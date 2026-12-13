@@ -8,10 +8,15 @@ extension BundledLicence {
     /// A function, so the purposes follow a language switch.
     static func enginePackages() -> [BundledLicence] {
         [
+            package("@nodable/entities", purpose: String(localized: "Part of fast-xml-parser")),
+            package("anynum", purpose: String(localized: "Part of fast-xml-parser")),
             package("csv-parse", purpose: String(localized: "Reading CSV files")),
             package("fast-xml-parser", purpose: String(localized: "Reading CAMT and Excel files")),
             package("fflate", purpose: String(localized: "Opening ZIP and Excel files")),
+            package("is-unsafe", purpose: String(localized: "Part of fast-xml-parser")),
+            package("path-expression-matcher", purpose: String(localized: "Part of fast-xml-parser")),
             package("strnum", purpose: String(localized: "Part of fast-xml-parser")),
+            package("xml-naming", purpose: String(localized: "Part of fast-xml-parser")),
         ]
     }
 
