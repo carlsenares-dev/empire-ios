@@ -551,6 +551,8 @@ final class TourWorld {
             for id in TourData.chosen { try await ledger.choose(id) }
             try await phone.addCustom(named: TourData.customName(), side: .spend)
             _ = try await phone.importFiles([TourData.bankFile(now: now)])
+            try await ledger.renameMadeUpAccounts(to: TourData.accountName)
+            try await phone.refresh()
             let trip = try await TourData.linkSamplePayback(in: phone)
             let widgetFolder = root.appending(path: "widget", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: widgetFolder, withIntermediateDirectories: true)

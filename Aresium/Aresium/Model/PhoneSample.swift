@@ -115,7 +115,7 @@ enum PhoneSample {
         }
         _ = try await backend.importFiles(files)
         if let name = LaunchArguments.value("-sampleAccountName") {
-            try await ledger.renameAccountsForSample(to: name)
+            try await ledger.renameMadeUpAccounts(to: name)
             try await backend.refresh()
         }
         if let savingsAccount { try await SavingsAccount.finish(backend, name: savingsAccount) }
@@ -559,7 +559,7 @@ enum PhoneSample {
                 try await backend.ledger.setCategory(payment.id, category: CategoryCatalog.ownTransfers, source: .manual)
                 if payment.counterparty == fromName { savings = payment.account }
             }
-            if let savings { try await backend.ledger.renameAccountsForSample(to: name, only: savings) }
+            if let savings { try await backend.ledger.renameMadeUpAccounts(to: name, only: savings) }
             try await backend.refresh()
         }
 
