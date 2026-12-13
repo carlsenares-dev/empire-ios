@@ -530,6 +530,8 @@ struct TourTests {
         }
         let payments = try #require(dashboard.dashboard?.transactions)
         #expect(payments.filter { $0.place.contains("NIMBO") }.count > 20, "enough repeat visits for adding up")
+        #expect(Set(dashboard.dashboard?.accountNames.values.map { $0 } ?? []) == [TourData.accountName],
+                "the tour names no real bank")
     }
 
     /// Every card has its German, and the cards about the new features say what they show, in both languages.

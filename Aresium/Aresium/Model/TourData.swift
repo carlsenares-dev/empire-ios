@@ -7,6 +7,8 @@ nonisolated enum TourData {
 
     static let paybackTripName = "Atelier Fiktivglas"
     static let paybackPersonName = "Max Mustermann"
+    /// The made-up account's name in the tour: no real bank's.
+    static let accountName = "Bank"
 
     /// Links the made-up payback; the trip's id (nil when the file had no trip).
     @MainActor @discardableResult

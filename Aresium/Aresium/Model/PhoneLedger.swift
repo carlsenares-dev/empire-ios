@@ -558,12 +558,13 @@ actor PhoneLedger: ModelActor {
         try fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == id })).first.map(Self.value)
     }
 
-    #if DEBUG
-    func renameAccountsForSample(to name: String, only id: String? = nil) throws {
+    /// Made-up stores only (the tour; `-sampleAccountName`, the App Store screenshots): every stored account takes this
+    /// name, so nothing shown names a real bank. A later import keeps it, as it keeps any stored account's name.
+    /// `only`: that account alone (`-sampleSavingsAccount`).
+    func renameMadeUpAccounts(to name: String, only id: String? = nil) throws {
         for stored in try fetch(FetchDescriptor<StoredAccount>()) where id == nil || stored.id == id { stored.name = name }
         try saveChanges()
     }
-    #endif
 
     func sortingSnapshot(excluding: Set<String> = [], removingImport: UUID? = nil, mergingInto: String? = nil,
                          today: String = LedgerExport.day(.now)) throws -> SortingSnapshot {
