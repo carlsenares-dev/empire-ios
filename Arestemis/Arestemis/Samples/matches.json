@@ -1,0 +1,113 @@
+{
+  "items": [
+    {
+      "id": 41,
+      "hunt_id": 1,
+      "state": "new",
+      "found": "2025-10-24T09:59:10Z",
+      "listing": {
+        "source": "immoscout24",
+        "source_name": "ImmoScout24",
+        "url": "https://immobilienscout24.example.invalid/expose/90000002",
+        "title": "Helle 2-Zimmer-Wohnung mit Balkon in Mintpark",
+        "kind": "flat",
+        "rent_warm": 934,
+        "rent_cold": 717,
+        "sqm": 42,
+        "rooms": 2,
+        "flatmates": null,
+        "city": "Quarzau",
+        "district": "Mintpark",
+        "address": "Fabelsternstraße",
+        "available_from": "2025-12-01",
+        "available_until": null,
+        "furnished": false,
+        "posted": "2025-10-24T09:58:00Z",
+        "image_url": null,
+        "description": "Zwei Zimmer mit Balkon am erfundenen Skulpturengarten. Leseecke neben der Küche. Warmmiete 934 € ab 1. Dezember.",
+        "description_partial": false,
+        "item": null
+      },
+      "reason": "€934 warm, 42 m² with a balcony in Mintpark, from 1 Dec — fits.",
+      "warnings": [],
+      "application": null,
+      "at_start": false,
+      "over_max": null
+    },
+    {
+      "id": 40,
+      "hunt_id": 1,
+      "state": "saved",
+      "found": "2025-10-24T07:22:30Z",
+      "listing": {
+        "source": "kleinanzeigen",
+        "source_name": "Kleinanzeigen",
+        "url": "https://kleinanzeigen.example.invalid/s-anzeige/2-zimmer-kieselau/3000000002",
+        "title": "2-Zi.-Whg. Kieselau am Sternenpark",
+        "kind": "flat",
+        "rent_warm": 1150,
+        "rent_cold": 960,
+        "sqm": 51,
+        "rooms": 2,
+        "flatmates": null,
+        "city": "Quarzau",
+        "district": "Kieselau",
+        "address": null,
+        "available_from": "2026-01-01",
+        "available_until": null,
+        "furnished": null,
+        "posted": "2025-10-24T07:21:00Z",
+        "image_url": null,
+        "description": "Ruhige 2-Zimmer-Wohnung, 51 m², Balkon zum Hof. Gesamtmiete 1.150 €. Bezug ab Januar.",
+        "description_partial": false,
+        "item": null
+      },
+      "reason": "51 m² for €1,150 warm in Kieselau, within your warm rent limit.",
+      "warnings": [
+        "Floor not stated with certainty"
+      ],
+      "application": {
+        "text": "Hallo,\n\nmit großem Interesse habe ich Ihre Anzeige für die 2-Zimmer-Wohnung in Kieselau gelesen. Gern würde ich sie besichtigen. Wann würde Ihnen ein Termin passen?\n\nViele Grüße",
+        "mode": "ai",
+        "created": "2025-10-24T07:25:00Z"
+      },
+      "at_start": false,
+      "over_max": null
+    },
+    {
+      "id": 38,
+      "hunt_id": 1,
+      "state": "applied",
+      "found": "2025-10-23T18:06:00Z",
+      "listing": {
+        "source": "wg_gesucht",
+        "source_name": "WG-Gesucht",
+        "url": "https://wg-gesucht.example.invalid/wg-zimmer-in-Mondtal.10000003.html",
+        "title": "Neue 2er-WG in Mondtal – du suchst den Mitbewohner aus",
+        "kind": "wg",
+        "rent_warm": 610,
+        "rent_cold": null,
+        "sqm": 19,
+        "rooms": 1,
+        "flatmates": 1,
+        "city": "Mondtal bei Quarzau",
+        "district": "Sternwiese",
+        "address": null,
+        "available_from": "2025-12-15",
+        "available_until": null,
+        "furnished": true,
+        "posted": "2025-10-23T18:05:00Z",
+        "image_url": null,
+        "description": "Wir ziehen beide aus, die ganze Wohnung (2 Zimmer) wird neu vermietet. Du ziehst mit einer Person deiner Wahl ein.",
+        "description_partial": false,
+        "item": null
+      },
+      "reason": "Whole 2-person WG is re-let; you choose the flatmate. €610 warm.",
+      "warnings": [],
+      "application": null,
+      "at_start": false,
+      "over_max": null
+    }
+  ],
+  "more": false
+}

@@ -1,0 +1,115 @@
+{
+  "offers": [
+    {
+      "source": "quartzmarket",
+      "source_name": "compare.example.invalid",
+      "shop": "Starquill",
+      "url": "https://billiger.example.invalid/products/123-orbital-headphones-2-blue#offers",
+      "price": 215,
+      "currency": "EUR",
+      "shipping": 0,
+      "availability": "in_stock",
+      "checked": "2025-10-24T09:58:40Z",
+      "fulfillment": "shipping",
+      "pickup_method": null,
+      "pickup_fee": null,
+      "store": null,
+      "total": 215
+    },
+    {
+      "source": "pixelcart",
+      "source_name": "Pixelcart",
+      "shop": "Pixelcart",
+      "url": "https://console.example.invalid/de/product/_orbital-2-blue-123.html",
+      "price": 229,
+      "currency": "EUR",
+      "shipping": 4.25,
+      "availability": "in_stock",
+      "checked": "2025-10-24T09:58:40Z",
+      "fulfillment": "shipping",
+      "pickup_method": null,
+      "pickup_fee": null,
+      "store": null,
+      "total": 233.25
+    }
+  ],
+  "sites": [
+    {
+      "id": "pixelcart",
+      "name": "Pixelcart",
+      "kind": "shop",
+      "state": "has_it",
+      "on": true
+    },
+    {
+      "id": "skycrate",
+      "name": "Skycrate",
+      "kind": "shop",
+      "state": "checking",
+      "on": true
+    },
+    {
+      "id": "cobaltshop",
+      "name": "Cobaltshop",
+      "kind": "shop",
+      "state": "checking",
+      "on": true
+    },
+    {
+      "id": "shimmerbay",
+      "name": "Shimmerbay",
+      "kind": "shop",
+      "state": "checking",
+      "on": true
+    },
+    {
+      "id": "tulipbox",
+      "name": "Tulipbox",
+      "kind": "shop",
+      "state": "checking",
+      "on": true
+    },
+    {
+      "id": "mosaicprice",
+      "name": "mosaicprice",
+      "kind": "comparison",
+      "state": "checking",
+      "on": true
+    },
+    {
+      "id": "quartzmarket",
+      "name": "compare.example.invalid",
+      "kind": "comparison",
+      "state": "has_it",
+      "on": true
+    },
+    {
+      "id": "quartzcompare",
+      "name": "Quartzcompare",
+      "kind": "comparison",
+      "state": "checking",
+      "on": true
+    },
+    {
+      "id": "ebay",
+      "name": "eBay",
+      "kind": "marketplace",
+      "state": "checking",
+      "on": true
+    },
+    {
+      "id": "mydealz",
+      "name": "mydealz",
+      "kind": "marketplace",
+      "state": "checking",
+      "on": true
+    }
+  ],
+  "identity": {
+    "name": "Orbital Headphones 2 Blue",
+    "eans": [
+      "4000000000013"
+    ],
+    "image_url": null
+  }
+}

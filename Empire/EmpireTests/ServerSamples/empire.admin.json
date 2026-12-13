@@ -1,0 +1,194 @@
+{
+  "version": 2,
+  "me": {
+    "id": "demo-admin",
+    "name": "Demo Admin",
+    "admin": true
+  },
+  "projects": [
+    {
+      "slug": "aresium",
+      "name": "Aresium",
+      "domain": "aresium.example.invalid",
+      "url": "https://aresium.example.invalid",
+      "logo": "brand/hermes.webp",
+      "status": "CONQUERED",
+      "blurb": "Explore a sample budget.",
+      "detail": {
+        "about": "Aresium sample workspace.",
+        "features": [
+          "Explore a sample budget."
+        ],
+        "setup": "Open the tour.",
+        "wip": [],
+        "ideas": [],
+        "changelog": []
+      },
+      "state": "open",
+      "live": "Four categories",
+      "app": "aresium://",
+      "install": null,
+      "access": "granted"
+    },
+    {
+      "slug": "quill",
+      "name": "Quill",
+      "domain": "quill.example.invalid",
+      "url": "https://quill.example.invalid",
+      "logo": "brand/quill.webp",
+      "status": "CONQUERED",
+      "blurb": "Collect poems.",
+      "detail": {
+        "about": "Quill sample workspace.",
+        "features": [
+          "Collect poems."
+        ],
+        "setup": "Open the tour.",
+        "wip": [],
+        "ideas": [],
+        "changelog": []
+      },
+      "state": "open",
+      "live": "Two sonnets",
+      "app": "quill://",
+      "install": null,
+      "access": "granted"
+    },
+    {
+      "slug": "arestemis",
+      "name": "Arestemis",
+      "domain": "arestemis.example.invalid",
+      "url": "https://arestemis.example.invalid",
+      "logo": "brand/artemis.webp",
+      "status": "CONQUERED",
+      "blurb": "Save favourite listings.",
+      "detail": {
+        "about": "Arestemis sample workspace.",
+        "features": [
+          "Save favourite listings."
+        ],
+        "setup": "Open the tour.",
+        "wip": [],
+        "ideas": [],
+        "changelog": []
+      },
+      "state": "open",
+      "live": "Three new listings",
+      "app": "arestemis://",
+      "install": null,
+      "access": "granted"
+    },
+    {
+      "slug": "lumen",
+      "name": "Lumen",
+      "domain": "lumen.example.invalid",
+      "url": "https://lumen.example.invalid",
+      "logo": "brand/lumen.webp",
+      "status": "CONQUERED",
+      "blurb": "Mix light colours.",
+      "detail": {
+        "about": "Lumen sample workspace.",
+        "features": [
+          "Mix light colours."
+        ],
+        "setup": "Open the tour.",
+        "wip": [],
+        "ideas": [],
+        "changelog": []
+      },
+      "state": "open",
+      "live": "Five palettes",
+      "app": "lumen://",
+      "install": null,
+      "access": "granted"
+    },
+    {
+      "slug": "mosaic",
+      "name": "Mosaic",
+      "domain": "",
+      "url": "",
+      "logo": "brand/mosaic.webp",
+      "status": "CONQUERED",
+      "blurb": "Design tiles.",
+      "detail": {
+        "about": "Mosaic sample workspace.",
+        "features": [
+          "Design tiles."
+        ],
+        "setup": "Open the tour.",
+        "wip": [],
+        "ideas": [],
+        "changelog": []
+      },
+      "state": "open",
+      "live": "Nine patterns",
+      "app": null,
+      "install": null,
+      "access": "granted"
+    },
+    {
+      "slug": "orbit",
+      "name": "Orbit",
+      "domain": "orbit.example.invalid",
+      "url": "https://orbit.example.invalid",
+      "logo": "brand/orbit.webp",
+      "status": "CONQUERED",
+      "blurb": "Compare moons.",
+      "detail": {
+        "about": "Orbit sample workspace.",
+        "features": [
+          "Compare moons."
+        ],
+        "setup": "Open the tour.",
+        "wip": [],
+        "ideas": [],
+        "changelog": []
+      },
+      "state": "open",
+      "live": "Six diagrams",
+      "app": "orbit://",
+      "install": null,
+      "access": "granted"
+    }
+  ],
+  "addable": [],
+  "pending": 3,
+  "chronicle": [
+    {
+      "at": "2024-02-20",
+      "project": "aresium",
+      "text": "Aresium added a tour. Explore a sample budget."
+    },
+    {
+      "at": "2024-02-19",
+      "project": "quill",
+      "text": "Quill added a tour. Collect poems."
+    },
+    {
+      "at": "2024-02-18",
+      "project": "arestemis",
+      "text": "Arestemis added a tour. Save favourite listings."
+    },
+    {
+      "at": "2024-02-17",
+      "project": "lumen",
+      "text": "Lumen added a tour. Mix light colours."
+    },
+    {
+      "at": "2024-02-16",
+      "project": "mosaic",
+      "text": "Mosaic added a tour. Design tiles."
+    },
+    {
+      "at": "2024-02-15",
+      "project": "orbit",
+      "text": "Orbit added a tour. Compare moons."
+    }
+  ],
+  "ideas": [
+    {
+      "title": "Tour cards",
+      "note": "Add a practice step."
+    }
+  ]
+}

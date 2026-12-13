@@ -1,0 +1,11 @@
+{
+  "error": "Kein Produkt mit diesem Namen gefunden.",
+  "field": "product",
+  "suggestions": [
+    "Pirva Windrad"
+  ],
+  "item_search": {
+    "query": "Pivra Windrad",
+    "extra": "blau"
+  }
+}

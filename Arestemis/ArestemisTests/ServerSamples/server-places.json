@@ -1,0 +1,24 @@
+[
+  {
+    "id": "wg:9902",
+    "name": "Mondtal bei Quarzau",
+    "region": "Beispielland",
+    "sources": [
+      "wg_gesucht",
+      "kleinanzeigen",
+      "immowelt",
+      "immoscout24"
+    ]
+  },
+  {
+    "id": "wg:401",
+    "name": "Mondtal an der Zitt",
+    "region": "Beispielland",
+    "sources": [
+      "wg_gesucht",
+      "kleinanzeigen",
+      "immowelt",
+      "immoscout24"
+    ]
+  }
+]

@@ -1,0 +1,87 @@
+{
+  "items": [
+    {
+      "id": 35,
+      "hunt_id": 6,
+      "state": "new",
+      "found": "2025-10-24T09:00:30Z",
+      "listing": {
+        "source": "page",
+        "source_name": "shelf.example.com",
+        "url": "https://shelf.example.com/demo/shelf/",
+        "title": "NUVORA Regal, weiß, 77x147 cm - IKEA Deutschland",
+        "kind": null,
+        "rent_warm": null,
+        "rent_cold": null,
+        "sqm": null,
+        "rooms": null,
+        "flatmates": null,
+        "city": null,
+        "district": null,
+        "address": null,
+        "available_from": null,
+        "available_until": null,
+        "furnished": null,
+        "posted": null,
+        "image_url": null,
+        "description": "+ Neuer niedrigerer Preis\n+ 44,25 €\n+ Gültig bis 15.11.2025\n− 49,25 €",
+        "item": null,
+        "page": {
+          "added": [
+            "Neuer niedrigerer Preis",
+            "44,25 €",
+            "Gültig bis 15.11.2025"
+          ],
+          "removed": [
+            "49,25 €"
+          ],
+          "now": "NUVORA 44,25 €"
+        }
+      },
+      "reason": "NUVORA now 44,25 € instead of 49,25 €",
+      "warnings": [],
+      "application": null,
+      "at_start": false,
+      "over_max": null
+    },
+    {
+      "id": 36,
+      "hunt_id": 8,
+      "state": "new",
+      "found": "2025-10-21T07:00:30Z",
+      "listing": {
+        "source": "page",
+        "source_name": "menu.example.invalid",
+        "url": "https://menu.example.invalid/cantina/speiseplan/demo.html",
+        "title": "Speiseplan Cantina Mondtal",
+        "kind": null,
+        "rent_warm": null,
+        "rent_cold": null,
+        "sqm": null,
+        "rooms": null,
+        "flatmates": null,
+        "city": null,
+        "district": null,
+        "address": null,
+        "available_from": null,
+        "available_until": null,
+        "furnished": null,
+        "posted": null,
+        "image_url": null,
+        "description": "",
+        "item": null,
+        "page": {
+          "added": [],
+          "removed": [],
+          "now": "Tuesday: Risotto with peas"
+        }
+      },
+      "reason": "Risotto with peas on Tuesday",
+      "warnings": [],
+      "application": null,
+      "at_start": true,
+      "over_max": null
+    }
+  ],
+  "more": false
+}

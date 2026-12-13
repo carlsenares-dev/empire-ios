@@ -1,0 +1,204 @@
+{
+  "offers": [
+    {
+      "source": "quartzmarket",
+      "source_name": "compare.example.invalid",
+      "shop": "Starquill",
+      "url": "https://billiger.example.invalid/products/123-orbital-headphones-2-blue#offers",
+      "price": 215,
+      "currency": "EUR",
+      "shipping": 0,
+      "availability": "in_stock",
+      "checked": "2025-10-24T09:58:40Z",
+      "fulfillment": "shipping",
+      "pickup_method": null,
+      "pickup_fee": null,
+      "store": null,
+      "total": 215
+    },
+    {
+      "source": "mosaicprice",
+      "source_name": "mosaicprice",
+      "shop": "Starquill",
+      "url": "https://mosaicprice.example.invalid/preisvergleich/OffersOfProduct/123_-orbital-headphones-2-blue.html#starquill",
+      "price": 215.0,
+      "currency": "EUR",
+      "shipping": 0,
+      "availability": "in_stock",
+      "checked": "2025-10-24T09:58:40Z",
+      "fulfillment": "shipping",
+      "pickup_method": null,
+      "pickup_fee": null,
+      "store": null,
+      "total": 215.0
+    },
+    {
+      "source": "mosaicprice",
+      "source_name": "mosaicprice",
+      "shop": "Papercove",
+      "url": "https://mosaicprice.example.invalid/preisvergleich/OffersOfProduct/123_-orbital-headphones-2-blue.html#papercove",
+      "price": 219.0,
+      "currency": "EUR",
+      "shipping": 0,
+      "availability": "in_stock",
+      "checked": "2025-10-24T09:58:40Z",
+      "fulfillment": "shipping",
+      "pickup_method": null,
+      "pickup_fee": null,
+      "store": null,
+      "total": 219.0
+    },
+    {
+      "source": "ebay",
+      "source_name": "eBay",
+      "shop": "eBay",
+      "url": "https://ebay.example.invalid/itm/123",
+      "price": 226.0,
+      "currency": "EUR",
+      "shipping": 0,
+      "availability": "in_stock",
+      "checked": "2025-10-24T09:58:40Z",
+      "fulfillment": "shipping",
+      "pickup_method": null,
+      "pickup_fee": null,
+      "store": null,
+      "total": 226.0
+    },
+    {
+      "source": "quartzcompare",
+      "source_name": "Quartzcompare",
+      "shop": "Tulipbox",
+      "url": "https://offers.example.invalid/orbital-headphones-2-blue-a123.html#tulipbox",
+      "price": 224.9,
+      "currency": "EUR",
+      "shipping": 5.25,
+      "availability": "in_stock",
+      "checked": "2025-10-24T09:58:40Z",
+      "fulfillment": "shipping",
+      "pickup_method": null,
+      "pickup_fee": null,
+      "store": null,
+      "total": 230.15
+    },
+    {
+      "source": "pixelcart",
+      "source_name": "Pixelcart",
+      "shop": "Pixelcart",
+      "url": "https://console.example.invalid/de/product/_orbital-2-blue-123.html",
+      "price": 229,
+      "currency": "EUR",
+      "shipping": 4.25,
+      "availability": "in_stock",
+      "checked": "2025-10-24T09:58:40Z",
+      "fulfillment": "shipping",
+      "pickup_method": null,
+      "pickup_fee": null,
+      "store": null,
+      "total": 233.25
+    },
+    {
+      "source": "quartzmarket",
+      "source_name": "compare.example.invalid",
+      "shop": "laptop.example.invalid",
+      "url": "https://billiger.example.invalid/products/123-orbital-headphones-2-blue#nbb",
+      "price": 239.0,
+      "currency": "EUR",
+      "shipping": 4.25,
+      "availability": "out_of_stock",
+      "checked": "2025-10-24T09:58:40Z",
+      "fulfillment": "shipping",
+      "pickup_method": null,
+      "pickup_fee": null,
+      "store": null,
+      "total": null
+    },
+    {
+      "source": "quartzcompare",
+      "source_name": "Quartzcompare",
+      "shop": "Shimmerbay",
+      "url": "https://offers.example.invalid/orbital-headphones-2-blue-a123.html#shimmerbay",
+      "price": 231.0,
+      "currency": "EUR",
+      "shipping": null,
+      "availability": "preorder",
+      "checked": "2025-10-24T09:58:40Z",
+      "fulfillment": "shipping",
+      "pickup_method": null,
+      "pickup_fee": null,
+      "store": null,
+      "total": null
+    }
+  ],
+  "sites": [
+    {
+      "id": "pixelcart",
+      "name": "Pixelcart",
+      "kind": "shop",
+      "state": "has_it",
+      "on": true
+    },
+    {
+      "id": "skycrate",
+      "name": "Skycrate",
+      "kind": "shop",
+      "state": "not_found",
+      "on": true
+    },
+    {
+      "id": "cobaltshop",
+      "name": "Cobaltshop",
+      "kind": "shop",
+      "state": "unreadable",
+      "on": true
+    },
+    {
+      "id": "shimmerbay",
+      "name": "Shimmerbay",
+      "kind": "shop",
+      "state": "checking",
+      "on": true
+    },
+    {
+      "id": "tulipbox",
+      "name": "Tulipbox",
+      "kind": "shop",
+      "state": "checking",
+      "on": true
+    },
+    {
+      "id": "mosaicprice",
+      "name": "mosaicprice",
+      "kind": "comparison",
+      "state": "has_it",
+      "on": true
+    },
+    {
+      "id": "quartzmarket",
+      "name": "compare.example.invalid",
+      "kind": "comparison",
+      "state": "has_it",
+      "on": true
+    },
+    {
+      "id": "quartzcompare",
+      "name": "Quartzcompare",
+      "kind": "comparison",
+      "state": "has_it",
+      "on": true
+    },
+    {
+      "id": "ebay",
+      "name": "eBay",
+      "kind": "marketplace",
+      "state": "has_it",
+      "on": true
+    },
+    {
+      "id": "mydealz",
+      "name": "mydealz",
+      "kind": "marketplace",
+      "state": "checking",
+      "on": false
+    }
+  ]
+}

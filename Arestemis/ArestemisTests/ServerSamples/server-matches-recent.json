@@ -1,0 +1,146 @@
+{
+  "items": [
+    {
+      "id": 41,
+      "hunt_id": 1,
+      "state": "new",
+      "found": "2025-10-24T09:59:10Z",
+      "listing": {
+        "source": "immoscout24",
+        "source_name": "ImmoScout24",
+        "url": "https://immobilienscout24.example.invalid/expose/90000002",
+        "title": "Helle 2-Zimmer-Wohnung mit Balkon in Mintpark",
+        "kind": "flat",
+        "rent_warm": 934,
+        "rent_cold": 717,
+        "sqm": 42,
+        "rooms": 2,
+        "flatmates": null,
+        "city": "Quarzau",
+        "district": "Mintpark",
+        "address": "Fabelsternstraße",
+        "available_from": "2025-12-01",
+        "available_until": null,
+        "furnished": false,
+        "posted": "2025-10-24T09:58:00Z",
+        "image_url": null,
+        "description": "Zwei Zimmer mit Balkon am erfundenen Skulpturengarten. Leseecke neben der Küche. Warmmiete 934 € ab 1. Dezember.",
+        "description_partial": false,
+        "item": null,
+        "page": null,
+        "price_change": null,
+        "facts_from_text": [
+          "rent_warm"
+        ]
+      },
+      "reason": "€934 warm, 42 m² with a balcony in Mintpark, from 1 Dec — fits.",
+      "warnings": [],
+      "application": null,
+      "at_start": false,
+      "over_max": null,
+      "seen": true,
+      "seen_at": "2025-11-05T14:20:00Z"
+    },
+    {
+      "id": 103,
+      "hunt_id": 3,
+      "state": "new",
+      "found": "2025-11-01T09:03:00Z",
+      "listing": {
+        "source": "kleinanzeigen",
+        "source_name": "Kleinanzeigen",
+        "url": "https://kleinanzeigen.example.invalid/s-anzeige/erfundener-buerostuhl/9900000203-93-9999",
+        "title": "Erfundener Bürostuhl mit Armlehnen",
+        "kind": null,
+        "rent_warm": null,
+        "rent_cold": null,
+        "sqm": null,
+        "rooms": null,
+        "flatmates": null,
+        "city": "Beispielstadt",
+        "district": null,
+        "address": null,
+        "available_from": null,
+        "available_until": null,
+        "furnished": null,
+        "posted": "2025-11-01T09:00:00Z",
+        "image_url": "https://images.example.invalid/office-chair.jpg",
+        "description": "Erfundenes Angebot eines Bürostuhls. Alle Angaben in diesem Beispiel sind fiktiv.",
+        "description_partial": false,
+        "item": {
+          "price": 75,
+          "price_kind": "fixed",
+          "shipping": "yes",
+          "shipping_cost": 4.25,
+          "condition": "like_new",
+          "condition_label": "Sehr Gut",
+          "seller": "private",
+          "distance_km": null,
+          "reserved": false,
+          "bids": null,
+          "ends": null
+        },
+        "page": null,
+        "price_change": null,
+        "facts_from_text": []
+      },
+      "reason": "75 € plus shipping from 4.25 €, like new — fits.",
+      "warnings": [
+        "Shipping cost is a lower bound"
+      ],
+      "application": null,
+      "at_start": false,
+      "over_max": null,
+      "seen": true,
+      "seen_at": "2025-11-05T09:05:00Z"
+    },
+    {
+      "id": 400,
+      "hunt_id": 40,
+      "state": "new",
+      "found": "2025-11-01T09:04:00Z",
+      "listing": {
+        "source": "page",
+        "source_name": "shop.example",
+        "url": "https://shop.example/shelf/",
+        "title": "Nimu shelf",
+        "kind": null,
+        "rent_warm": null,
+        "rent_cold": null,
+        "sqm": null,
+        "rooms": null,
+        "flatmates": null,
+        "city": null,
+        "district": null,
+        "address": null,
+        "available_from": null,
+        "available_until": null,
+        "furnished": null,
+        "posted": null,
+        "image_url": null,
+        "description": "+ 44,25 €\n- 49,25 €",
+        "description_partial": false,
+        "item": null,
+        "page": {
+          "added": [
+            "44,25 €"
+          ],
+          "removed": [
+            "49,25 €"
+          ],
+          "now": "NIMU 44,25 €"
+        },
+        "price_change": null,
+        "facts_from_text": []
+      },
+      "reason": "NIMU now 44,25 € instead of 49,25 €.",
+      "warnings": [],
+      "application": null,
+      "at_start": false,
+      "over_max": null,
+      "seen": true,
+      "seen_at": "2025-11-04T18:40:00Z"
+    }
+  ],
+  "more": false
+}

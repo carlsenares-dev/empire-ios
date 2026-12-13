@@ -1,0 +1,38 @@
+{
+  "id": 27,
+  "hunt_id": 1,
+  "state": "new",
+  "found": "2025-10-24T07:20:00Z",
+  "listing": {
+    "source": "immowelt",
+    "source_name": "Immowelt",
+    "url": "https://immowelt.example.invalid/expose/00000000-0000-4000-8000-000000000039",
+    "title": "Helle 2-Zimmer-Wohnung mit Balkon in Mintpark",
+    "kind": "flat",
+    "rent_warm": null,
+    "rent_cold": 717,
+    "sqm": 42,
+    "rooms": 2,
+    "flatmates": null,
+    "city": "Quarzau",
+    "district": "Mintpark",
+    "address": "Fabelsternstraße",
+    "available_from": "2025-12-01",
+    "available_until": null,
+    "furnished": false,
+    "posted": "2025-10-24T09:58:00Z",
+    "image_url": null,
+    "description": "Erfundene helle Wohnung mit Balkon. Die Anzeige bietet noch weitere Angaben ...",
+    "description_partial": true,
+    "item": null,
+    "page": null,
+    "price_change": null
+  },
+  "reason": "42 m² with a balcony in Mintpark; €717 cold.",
+  "warnings": [
+    "Only the cold rent is known"
+  ],
+  "application": null,
+  "at_start": false,
+  "over_max": null
+}

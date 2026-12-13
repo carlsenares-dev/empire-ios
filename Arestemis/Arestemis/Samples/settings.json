@@ -1,0 +1,10 @@
+{
+  "application_mode": "ai",
+  "own_text": "Hallo,\n\nist der Grundriss verfügbar? Vielen Dank!\nTavi Beispiel",
+  "application_notes": "Bitte den Grundriss zeigen.",
+  "about_me": "Tavi Beispiel, Figur aus einem Theaterstück.",
+  "notify": {
+    "push": true,
+    "time_sensitive": true
+  }
+}

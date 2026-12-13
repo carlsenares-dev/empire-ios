@@ -1,0 +1,10 @@
+"Fiktivbank eG";"Kontoumsätze"
+"Konto";"DE95 0000 0000 0000 0000 05"
+"Zeitraum";"01.02.2025 - 07.02.2025"
+
+"Buchungsdatum";"Valuta";"Gegenseite";"Buchungsinformation";"Lastschrift";"Gutschrift";"Kontostand"
+"07.02.2025";"07.02.2025";"Fiktiv Markt";"Einkauf Lebensmittel";"12,34";"";"1.182,66"
+"05.02.2025";"05.02.2025";"Märchenbäckerei";"Brötchen und Kuchen";"2,50";"";"1.195,00"
+"05.02.2025";"05.02.2025";"Märchenbäckerei";"Brötchen und Kuchen";"2,50";"";"1.197,50"
+"02.02.2025";"02.02.2025";"Fiktiv Werke GmbH";"Gehalt Februar";"";"1.200,00";"1.200,00"
+"";"";"";"Summe";"17,34";"1.200,00";""

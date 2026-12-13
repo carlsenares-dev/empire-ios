@@ -1,0 +1,41 @@
+{
+  "id": 41,
+  "hunt_id": 1,
+  "state": "new",
+  "found": "2025-10-24T09:59:10Z",
+  "listing": {
+    "source": "immoscout24",
+    "source_name": "ImmoScout24",
+    "url": "https://immobilienscout24.example.invalid/expose/90000002",
+    "title": "Helle 2-Zimmer-Wohnung mit Balkon in Mintpark",
+    "kind": "flat",
+    "rent_warm": 934,
+    "rent_cold": 717,
+    "sqm": 42,
+    "rooms": 2,
+    "flatmates": null,
+    "city": "Quarzau",
+    "district": "Mintpark",
+    "address": "Fabelsternstraße",
+    "available_from": "2025-12-01",
+    "available_until": null,
+    "furnished": false,
+    "posted": "2025-10-24T09:58:00Z",
+    "image_url": null,
+    "description": "Zwei Zimmer mit Balkon am erfundenen Skulpturengarten. Leseecke neben der Küche. Warmmiete 934 € ab 1. Dezember.",
+    "description_partial": false,
+    "item": null,
+    "page": null,
+    "price_change": null,
+    "facts_from_text": [
+      "rent_warm"
+    ]
+  },
+  "reason": "€934 warm, 42 m² with a balcony in Mintpark, from 1 Dec — fits.",
+  "warnings": [],
+  "application": null,
+  "at_start": false,
+  "over_max": null,
+  "seen": false,
+  "seen_at": null
+}

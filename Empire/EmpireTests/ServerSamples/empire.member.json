@@ -1,0 +1,69 @@
+{
+  "version": 2,
+  "me": {
+    "id": "demo-member",
+    "name": "Demo Member",
+    "admin": false
+  },
+  "projects": [
+    {
+      "slug": "arestemis",
+      "name": "Arestemis",
+      "domain": "arestemis.example.invalid",
+      "url": "https://arestemis.example.invalid",
+      "logo": "brand/artemis.webp",
+      "status": "CONQUERED",
+      "blurb": "Save favourite listings.",
+      "detail": {
+        "about": "Arestemis sample workspace.",
+        "features": [
+          "Save favourite listings."
+        ],
+        "setup": "Open the tour.",
+        "wip": [],
+        "ideas": [],
+        "changelog": []
+      },
+      "state": "open",
+      "live": null,
+      "app": "arestemis://",
+      "install": "https://apps.example.invalid/install",
+      "access": "granted"
+    }
+  ],
+  "addable": [
+    {
+      "slug": "aresium",
+      "name": "Aresium",
+      "domain": "aresium.example.invalid",
+      "url": "https://aresium.example.invalid",
+      "logo": "brand/hermes.webp",
+      "status": "CONQUERED",
+      "blurb": "Explore a sample budget.",
+      "detail": {
+        "about": "Aresium sample workspace.",
+        "features": [
+          "Explore a sample budget."
+        ],
+        "setup": "Open the tour.",
+        "wip": [],
+        "ideas": [],
+        "changelog": []
+      },
+      "state": "coming-soon",
+      "live": null,
+      "app": "aresium://",
+      "install": null,
+      "access": "none"
+    }
+  ],
+  "pending": 0,
+  "chronicle": [
+    {
+      "at": "2024-02-20",
+      "project": "arestemis",
+      "text": "Arestemis added a tour. Save favourite listings."
+    }
+  ],
+  "ideas": []
+}

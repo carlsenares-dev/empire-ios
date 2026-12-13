@@ -1,0 +1,1203 @@
+{
+  "toAresium": {
+    "safari": {
+      "de": [
+        "Fragt Safari, ob du die Datei laden willst: tippe auf „Laden“.",
+        "Die Datei liegt dann in der App „Dateien“ unter „Downloads“.",
+        "Tippe in Aresium auf „Datei auswählen“ und nimm sie aus „Downloads“."
+      ],
+      "en": [
+        "If Safari asks whether to download the file, choose to download it.",
+        "The file is then in the Files app, in “Downloads”.",
+        "In Aresium, tap “Choose file” and take it from “Downloads”."
+      ]
+    },
+    "share": {
+      "de": [
+        "Tippe in der App deiner Bank auf Teilen.",
+        "Wähle Aresium in der Reihe der Apps.",
+        "Oder sichere sie in „Dateien“ und tippe in Aresium auf „Datei auswählen“."
+      ],
+      "en": [
+        "In your bank's app, tap Share.",
+        "Pick Aresium in the row of apps.",
+        "Or save it to Files and tap “Choose file” in Aresium."
+      ]
+    },
+    "computer": {
+      "de": [
+        "Schick die Datei vom Computer per AirDrop an dein iPhone.",
+        "Oder leg sie in iCloud Drive und öffne sie am iPhone.",
+        "Tippe dann in Aresium auf „Datei auswählen“."
+      ],
+      "en": [
+        "Send the file from the computer to your iPhone with AirDrop.",
+        "Or put it in iCloud Drive and open it on the iPhone.",
+        "Then tap “Choose file” in Aresium."
+      ]
+    },
+    "unzip": {
+      "de": [
+        "Öffne die App „Dateien“ und such die ZIP-Datei.",
+        "Tippe auf die ZIP-Datei: daneben entsteht ein Ordner.",
+        "Tippe in Aresium auf „Datei auswählen“ und nimm die Dateien aus dem Ordner."
+      ],
+      "en": [
+        "Open the Files app and find the ZIP file.",
+        "Tap the ZIP file: a folder appears next to it.",
+        "Tap “Choose file” in Aresium and take the files from that folder."
+      ]
+    },
+    "desktopSite": {
+      "de": [
+        "Zeigt die Website auf dem iPhone keinen Export?",
+        "Wähle in Safaris Seitenmenü „Desktop-Website anfordern“.",
+        "Oder mach den Export am Computer."
+      ],
+      "en": [
+        "Does the website show no export on the iPhone?",
+        "In Safari's page menu, choose “Request Desktop Website”.",
+        "Or do the export on a computer."
+      ]
+    },
+    "numbers": {
+      "de": [
+        "Öffne die Excel-Datei in der App „Numbers“.",
+        "Tippe auf „Mehr“, dann „Exportieren“ und „CSV“.",
+        "Sichere die neue Datei in „Dateien“ oder teile sie an Aresium."
+      ],
+      "en": [
+        "Open the Excel file in the Numbers app.",
+        "Tap “More”, then “Export” and “CSV”.",
+        "Save the new file to Files or share it to Aresium."
+      ]
+    }
+  },
+  "banks": [
+    {
+      "id": "sparkasse-camt",
+      "title": "Sparkasse",
+      "names": [
+        "Sparkasse",
+        "Stadtsparkasse",
+        "Kreissparkasse",
+        "KSK",
+        "Spk",
+        "Sparkasse KölnBonn",
+        "Berliner Sparkasse",
+        "Frankfurter Sparkasse",
+        "Stadtsparkasse München",
+        "LZO"
+      ],
+      "website": {
+        "status": "found",
+        "de": [
+          "Melde dich im Online-Banking deiner Sparkasse an.",
+          "Klicke bei deinem Girokonto auf „Umsätze“.",
+          "Stell den Zeitraum ein (über „Filtern“).",
+          "Klicke auf „Exportieren & Drucken“ (ältere Seiten: „Export“).",
+          "Wähle „Excel (CSV-CAMT V8)“ oder „Excel (CSV-CAMT V2)“.",
+          "Speichere die Datei."
+        ],
+        "en": [
+          "Log in to your Sparkasse's online banking.",
+          "Next to your current account, click “Umsätze” (transactions).",
+          "Set the period (with “Filtern”, filter).",
+          "Click “Exportieren & Drucken” (export & print); older pages: “Export”.",
+          "Pick “Excel (CSV-CAMT V8)” or “Excel (CSV-CAMT V2)”.",
+          "Save the file."
+        ]
+      },
+      "app": {
+        "status": "none"
+      },
+      "toAresium": [
+        "safari",
+        "computer",
+        "desktopSite"
+      ],
+      "fileType": {
+        "pick": [
+          "Excel (CSV-CAMT V8)",
+          "Excel (CSV-CAMT V2)"
+        ],
+        "de": "Sie hat alles, was Aresium braucht, in einer Datei.",
+        "en": "It has everything Aresium needs, in one file.",
+        "offered": [
+          "Excel (CSV-CAMT V8)",
+          "Excel (CSV-CAMT V2)",
+          "Excel (CSV-MT940)",
+          "Excel (CSV gefilterte Einträge)",
+          "XML CAMT V8/V2 (ZIP)",
+          "Text MT940"
+        ]
+      },
+      "limits": {
+        "de": "Je nach Sparkasse etwa 2 Jahre zurück; manche nennen 90 oder 180 Tage.",
+        "en": "About 2 years back, depending on the Sparkasse; some guides say 90 or 180 days."
+      },
+      "confidence": {
+        "website": "medium",
+        "app": "high"
+      }
+    },
+    {
+      "id": "volksbank",
+      "title": "Volksbank, Raiffeisenbank",
+      "names": [
+        "Volksbank",
+        "Raiffeisenbank",
+        "VR Bank",
+        "VR-Bank",
+        "Volksbank Raiffeisenbank",
+        "Vereinigte Volksbank",
+        "VR Banking",
+        "VR-NetKey"
+      ],
+      "website": {
+        "status": "found",
+        "de": [
+          "Melde dich im OnlineBanking deiner Bank an (VR-NetKey, PIN).",
+          "Öffne die Umsätze deines Girokontos (Seite „Umsatzanzeige“).",
+          "Klicke oben auf „Export“ (neben „Drucken“).",
+          "Wähle bei „Format“ „CSV“.",
+          "Wähle bei „Zeitraum“ „eigener Zeitraum“ und gib die Daten ein.",
+          "Klicke auf „Exportieren“; ab 90 Tagen brauchst du eine TAN."
+        ],
+        "en": [
+          "Log in to your bank's online banking (VR-NetKey, PIN).",
+          "Open your current account's transactions (page “Umsatzanzeige”).",
+          "Click “Export” at the top (next to “Drucken”, print).",
+          "Under “Format”, pick “CSV”.",
+          "Under “Zeitraum” (period), pick “eigener Zeitraum” (own period), enter dates.",
+          "Click “Exportieren” (export); over 90 days needs a TAN."
+        ]
+      },
+      "app": {
+        "status": "unsure",
+        "de": [
+          "Öffne in der VR Banking App dein Konto (ab Version 9.2).",
+          "Such oder filtere die Umsätze für deinen Zeitraum.",
+          "Tippe in der „Umsatzübersicht“ auf „Exportieren“.",
+          "Wähle „CSV“ und teile die Datei an Aresium."
+        ],
+        "en": [
+          "Open your account in the VR Banking app (version 9.2 or newer).",
+          "Search or filter the transactions for your period.",
+          "In the transaction overview, tap “Exportieren” (export).",
+          "Pick “CSV” and share the file to Aresium."
+        ]
+      },
+      "toAresium": [
+        "safari",
+        "share",
+        "computer"
+      ],
+      "fileType": {
+        "pick": [
+          "CSV"
+        ],
+        "de": "Sie hat alles, was Aresium braucht. Die anderen Formate muss die Bank oft erst freischalten.",
+        "en": "It has everything Aresium needs. The other formats often have to be switched on by the bank first.",
+        "offered": [
+          "PDF",
+          "CSV",
+          "MT940 (.mta/.sta)",
+          "CAMT (only if the bank switched it on)"
+        ]
+      },
+      "limits": {
+        "de": "Bis 2 Jahre zurück; mehr als 90 Tage nur mit TAN.",
+        "en": "Up to 2 years back; more than 90 days only with a TAN."
+      },
+      "confidence": {
+        "website": "medium",
+        "app": "low"
+      }
+    },
+    {
+      "id": "sparda",
+      "title": "Sparda-Bank",
+      "names": [
+        "Sparda-Bank",
+        "Sparda",
+        "Spardabank",
+        "SpardaGiro",
+        "SpardaBanking",
+        "Sparda-NetKey",
+        "Sparda-Bank Augsburg",
+        "Sparda-Bank Baden-Württemberg",
+        "Sparda-Bank BW",
+        "Sparda-Bank Berlin",
+        "Sparda-Bank Hamburg",
+        "Sparda-Bank Hannover",
+        "Sparda-Bank Hessen",
+        "Sparda-Bank München",
+        "Sparda-Bank Nürnberg",
+        "Sparda-Bank Ostbayern",
+        "Sparda-Bank Südwest",
+        "Sparda-Bank West"
+      ],
+      "website": {
+        "status": "found",
+        "de": [
+          "Melde dich im Online-Banking deiner Sparda-Bank an (Sparda-NetKey, PIN).",
+          "Klicke in der Kontenübersicht auf dein Girokonto („Umsatzanzeige“).",
+          "Stell über die „Lupe“ den Zeitraum ein; über 90 Tage mit TAN.",
+          "Klicke auf „Export“ bzw. „Exportieren“ (neben „Drucken“).",
+          "Wähle als Format „CSV“.",
+          "Bestätige mit „Exportieren“ und speichere die Datei."
+        ],
+        "en": [
+          "Log in to your Sparda-Bank's online banking (Sparda-NetKey, PIN).",
+          "In the account overview, click your current account (“Umsatzanzeige”, transactions).",
+          "Set the period with the “Lupe” (magnifier); over 90 days needs a TAN.",
+          "Click “Export” or “Exportieren” (next to “Drucken”, print).",
+          "As the format, pick “CSV”.",
+          "Confirm with “Exportieren” (export) and save the file."
+        ]
+      },
+      "app": {
+        "status": "unsure"
+      },
+      "toAresium": [
+        "safari",
+        "computer"
+      ],
+      "fileType": {
+        "pick": [
+          "CSV"
+        ],
+        "de": "Sie hat alles, was Aresium braucht, in einer Datei.",
+        "en": "It has everything Aresium needs, in one file.",
+        "offered": [
+          "PDF",
+          "CSV",
+          "MT940",
+          "CAMT.052 (named by Sparda-Bank Südwest)"
+        ]
+      },
+      "limits": {
+        "de": "Bis 2 Jahre zurück, bis 13 Monate pro Datei; mehr als 90 Tage nur mit TAN.",
+        "en": "Up to 2 years back, up to 13 months per file; more than 90 days only with a TAN."
+      },
+      "confidence": {
+        "website": "medium",
+        "app": "low"
+      }
+    },
+    {
+      "id": "ing",
+      "title": "ING",
+      "names": [
+        "ING",
+        "ING-DiBa",
+        "ING Deutschland",
+        "ING Girokonto",
+        "Extra-Konto"
+      ],
+      "website": {
+        "status": "found",
+        "de": [
+          "Melde dich im Online-Banking der ING an (banking.ing.de).",
+          "Klicke auf dein Girokonto, um die Umsätze zu sehen.",
+          "Stell mit dem Filter den Zeitraum ein (bis 390 Tage).",
+          "Klicke ganz unten auf der Seite auf „Exportieren“.",
+          "Wähle „CSV (Excel)“ und klicke auf „Jetzt exportieren“."
+        ],
+        "en": [
+          "Log in to ING's online banking (banking.ing.de).",
+          "Click your current account to see the transactions.",
+          "Set the period with the filter (up to 390 days).",
+          "At the very bottom of the page, click “Exportieren” (export).",
+          "Pick “CSV (Excel)” and click “Jetzt exportieren” (export now)."
+        ]
+      },
+      "app": {
+        "status": "none"
+      },
+      "toAresium": [
+        "safari",
+        "computer",
+        "desktopSite"
+      ],
+      "fileType": {
+        "pick": [
+          "CSV (Excel)"
+        ],
+        "de": "Die einzige Datei, die die ING anbietet.",
+        "en": "The only file ING offers.",
+        "offered": [
+          "CSV (Excel)"
+        ]
+      },
+      "limits": {
+        "de": "Bis 390 Tage zurück; die Datei enthält die angezeigten Umsätze.",
+        "en": "Up to 390 days back; the file holds the transactions shown."
+      },
+      "confidence": {
+        "website": "medium",
+        "app": "medium"
+      }
+    },
+    {
+      "id": "dkb",
+      "title": "DKB",
+      "names": [
+        "DKB",
+        "Deutsche Kreditbank",
+        "DKB Girokonto",
+        "DKB Visa",
+        "DKB Kreditkarte"
+      ],
+      "website": {
+        "status": "found",
+        "de": [
+          "Melde dich im Web-Banking der DKB an (banking.dkb.de).",
+          "Klicke auf dein Girokonto: die „Umsatzübersicht“ öffnet sich.",
+          "Stell mit dem Filter den Zeitraum ein.",
+          "Klicke auf „Exportieren“ und wähle „CSV“.",
+          "Für die Visa Kreditkarte: öffne die Karte und wiederhole das."
+        ],
+        "en": [
+          "Log in to DKB's web banking (banking.dkb.de).",
+          "Click your current account: the “Umsatzübersicht” (transactions) opens.",
+          "Set the period with the filter.",
+          "Click “Exportieren” (export) and choose “CSV”.",
+          "For the Visa credit card: open the card and repeat."
+        ]
+      },
+      "app": {
+        "status": "none"
+      },
+      "toAresium": [
+        "safari",
+        "computer",
+        "desktopSite"
+      ],
+      "fileType": {
+        "pick": [
+          "CSV"
+        ],
+        "de": "Sie hat alles, was Aresium braucht. Ein PDF kann Aresium nicht lesen.",
+        "en": "It has everything Aresium needs. Aresium cannot read a PDF.",
+        "offered": [
+          "CSV",
+          "PDF"
+        ]
+      },
+      "limits": {
+        "de": "Karte und Konto einzeln exportieren.",
+        "en": "Export card and account separately."
+      },
+      "confidence": {
+        "website": "medium",
+        "app": "high"
+      }
+    },
+    {
+      "id": "comdirect",
+      "title": "comdirect",
+      "names": [
+        "comdirect",
+        "Comdirect",
+        "comdirect bank",
+        "comdirect Girokonto",
+        "comdirect Visa"
+      ],
+      "website": {
+        "status": "found",
+        "de": [
+          "Melde dich auf comdirect.de im „Persönlichen Bereich“ an.",
+          "Öffne „Konto & Karte“ → „Umsätze“.",
+          "Wähle das Konto oder die Karte.",
+          "Wähle den Zeitraum, z. B. „180 Tage“, oder gib Daten ein.",
+          "Lade die Liste mit dem neuen Zeitraum.",
+          "Klicke ganz unten auf „Export als csv“."
+        ],
+        "en": [
+          "Log in to the “Persönlicher Bereich” (personal area) on comdirect.de.",
+          "Open “Konto & Karte” (account & card) → “Umsätze” (transactions).",
+          "Pick the account or the card.",
+          "Pick the period, e.g. “180 Tage” (180 days), or enter dates.",
+          "Load the list for the new period.",
+          "At the very bottom, click “Export als csv”."
+        ]
+      },
+      "app": {
+        "status": "unsure"
+      },
+      "toAresium": [
+        "safari",
+        "computer",
+        "desktopSite"
+      ],
+      "fileType": {
+        "pick": [
+          "Export als csv"
+        ],
+        "de": "Die einzige Datei, die comdirect anbietet.",
+        "en": "The only file comdirect offers.",
+        "offered": [
+          "CSV"
+        ]
+      },
+      "limits": {
+        "de": "Bis 540 Tage zurück. Über 500 Buchungen: kürzere Zeiträume exportieren.",
+        "en": "Up to 540 days back. Over 500 bookings: export shorter periods."
+      },
+      "confidence": {
+        "website": "medium",
+        "app": "low"
+      }
+    },
+    {
+      "id": "commerzbank",
+      "title": "Commerzbank",
+      "names": [
+        "Commerzbank",
+        "Coba",
+        "Commerzbank Girokonto"
+      ],
+      "website": {
+        "status": "found",
+        "de": [
+          "Melde dich im Online Banking auf commerzbank.de an.",
+          "Öffne die Umsatzübersicht deines Girokontos.",
+          "Klicke rechts über den Umsätzen auf „PDF / CSV“.",
+          "Wähle „Umsätze exportieren“.",
+          "Stell den Zeitraum ein und wähle „CSV“.",
+          "Klicke auf „Exportieren“."
+        ],
+        "en": [
+          "Log in to Online Banking on commerzbank.de.",
+          "Open the transaction overview of your current account.",
+          "Above the transactions on the right, click “PDF / CSV”.",
+          "Choose “Umsätze exportieren” (export transactions).",
+          "Set the period and pick “CSV”.",
+          "Click “Exportieren” (export)."
+        ]
+      },
+      "app": {
+        "status": "none"
+      },
+      "toAresium": [
+        "safari",
+        "computer",
+        "desktopSite"
+      ],
+      "fileType": {
+        "pick": [
+          "CSV"
+        ],
+        "de": "Neben PDF die einzige Datei, und ein PDF kann Aresium nicht lesen.",
+        "en": "Besides PDF the only file, and Aresium cannot read a PDF.",
+        "offered": [
+          "PDF",
+          "CSV"
+        ]
+      },
+      "limits": {
+        "de": "12 Monate laut Export-Hilfe (eine andere Hilfeseite nennt 24 Monate).",
+        "en": "12 months per the export help (another help page says 24 months)."
+      },
+      "confidence": {
+        "website": "high",
+        "app": "high"
+      }
+    },
+    {
+      "id": "deutsche-bank",
+      "title": "Deutsche Bank",
+      "names": [
+        "Deutsche Bank",
+        "DB",
+        "meine.deutsche-bank.de",
+        "Deutsche Bank Banking & Brokerage"
+      ],
+      "website": {
+        "status": "unsure",
+        "de": [
+          "Melde dich auf meine.deutsche-bank.de an.",
+          "Wähle in der „Finanzübersicht“ dein Girokonto.",
+          "Klicke im Konto oben rechts auf die drei Punkte.",
+          "Wähle „Als CSV exportieren“.",
+          "Stell den Zeitraum ein und erstelle die Datei.",
+          "Lade die Datei herunter."
+        ],
+        "en": [
+          "Log in at meine.deutsche-bank.de.",
+          "In “Finanzübersicht” (financial overview), pick your current account.",
+          "In the account, click the three dots at the top right.",
+          "Choose “Als CSV exportieren” (export as CSV).",
+          "Set the period and create the file.",
+          "Download the file."
+        ]
+      },
+      "app": {
+        "status": "unsure"
+      },
+      "toAresium": [
+        "safari",
+        "computer",
+        "desktopSite"
+      ],
+      "fileType": {
+        "pick": [
+          "Als CSV exportieren"
+        ],
+        "de": "Sie hat alles, was Aresium braucht.",
+        "en": "It has everything Aresium needs.",
+        "offered": [
+          "CSV",
+          "PDF statements"
+        ]
+      },
+      "limits": {
+        "de": "Die Datei kommt nicht als ZIP.",
+        "en": "The file is not zipped."
+      },
+      "confidence": {
+        "website": "medium",
+        "app": "low"
+      }
+    },
+    {
+      "id": "postbank",
+      "title": "Postbank",
+      "names": [
+        "Postbank",
+        "Postbank Giro",
+        "Deutsche Postbank",
+        "Postbank Banking & Brokerage"
+      ],
+      "website": {
+        "status": "found",
+        "de": [
+          "Melde dich unter banking.postbank.de im Online-Banking an.",
+          "Wähle in der „Finanzübersicht“ dein Girokonto.",
+          "Klicke im Konto oben rechts auf das Drei-Punkte-Menü.",
+          "Wähle „Als CSV exportieren“.",
+          "Stell den Zeitraum bei „Von“ und „Bis“ ein.",
+          "Klicke auf „Erstellen“ und lade die Datei herunter."
+        ],
+        "en": [
+          "Log in to online banking at banking.postbank.de.",
+          "In “Finanzübersicht” (financial overview), pick your current account.",
+          "In the account, click the three-dot menu at the top right.",
+          "Choose “Als CSV exportieren” (export as CSV).",
+          "Set the period with “Von” (from) and “Bis” (to).",
+          "Click “Erstellen” (create), then download the file."
+        ]
+      },
+      "app": {
+        "status": "unsure"
+      },
+      "toAresium": [
+        "safari",
+        "computer",
+        "desktopSite"
+      ],
+      "fileType": {
+        "pick": [
+          "Als CSV exportieren"
+        ],
+        "de": "Die einzige Datei auf der Website, und sie hat alles, was Aresium braucht.",
+        "en": "The only file on the website, and it has everything Aresium needs.",
+        "offered": [
+          "CSV",
+          "PDF statements"
+        ]
+      },
+      "limits": {
+        "de": "Keine Grenze genannt; ein Forum nennt 12 Monate.",
+        "en": "No limit stated; a forum says 12 months."
+      },
+      "confidence": {
+        "website": "high",
+        "app": "low"
+      }
+    },
+    {
+      "id": "n26",
+      "title": "N26",
+      "names": [
+        "N26",
+        "Number26",
+        "N26 Bank"
+      ],
+      "website": {
+        "status": "found",
+        "de": [
+          "Öffne app.n26.com im Browser und melde dich an.",
+          "Bestätige die Anmeldung in der N26-App.",
+          "Wähle im „Home“-Tab dein Konto oder deinen Space.",
+          "Klicke auf „Downloads“.",
+          "Gib unter „Kontoaktivität“ Start- und Enddatum ein.",
+          "Wähle „CSV“ und klicke auf „Herunterladen“."
+        ],
+        "en": [
+          "Open app.n26.com in a browser and log in.",
+          "Confirm the login in the N26 app.",
+          "On the “Home” tab, pick your account or Space.",
+          "Click “Downloads”.",
+          "Under “Account Activity”, enter start and end date.",
+          "Choose “CSV”, then “Download”."
+        ]
+      },
+      "app": {
+        "status": "none"
+      },
+      "toAresium": [
+        "safari",
+        "computer"
+      ],
+      "fileType": {
+        "pick": [
+          "CSV"
+        ],
+        "de": "Sie hat alles, was Aresium braucht. Ein PDF kann Aresium nicht lesen.",
+        "en": "It has everything Aresium needs. Aresium cannot read a PDF.",
+        "offered": [
+          "PDF",
+          "CSV"
+        ]
+      },
+      "limits": {
+        "de": "Ein Konto oder Space pro Datei; keine Grenze für den Zeitraum genannt.",
+        "en": "One account or Space per file; no limit on the period stated."
+      },
+      "confidence": {
+        "website": "high",
+        "app": "high"
+      }
+    },
+    {
+      "id": "revolut",
+      "title": "Revolut",
+      "names": [
+        "Revolut",
+        "Revolut Bank"
+      ],
+      "website": {
+        "status": "unsure",
+        "de": [
+          "Melde dich auf app.revolut.com an.",
+          "Öffne das Konto und such den Kontoauszug.",
+          "Wähle Excel, den Zeitraum und erstelle die Datei."
+        ],
+        "en": [
+          "Log in at app.revolut.com.",
+          "Open the account and look for the statement.",
+          "Choose Excel and the period, then create the file."
+        ]
+      },
+      "app": {
+        "status": "found",
+        "de": [
+          "Tippe unter deinem Kontostand auf „Konten“.",
+          "Wähle das Währungskonto, z. B. EUR.",
+          "Tippe auf „Mehr“ und dann auf „Kontoauszug“.",
+          "Wähle die Daten und als Dokumenttyp „Excel“.",
+          "Tippe auf „Generieren“.",
+          "Teile die Datei an Aresium."
+        ],
+        "en": [
+          "Tap “Accounts” under your balance.",
+          "Choose the currency account, e.g. EUR.",
+          "Tap “More”, then “Statement”.",
+          "Select the dates and the document type “Excel”.",
+          "Tap “Generate”.",
+          "Share the file to Aresium."
+        ]
+      },
+      "toAresium": [
+        "share"
+      ],
+      "fileType": {
+        "pick": [
+          "Excel"
+        ],
+        "de": "„Excel“ gibt hier eine Datei, die Aresium lesen kann.",
+        "en": "Here “Excel” gives a file Aresium can read.",
+        "offered": [
+          "PDF",
+          "Excel (a CSV file)"
+        ]
+      },
+      "limits": {
+        "de": "Eine Datei pro Währungskonto; Pockets und Vaults haben eigene. Zurück bis zur Kontoeröffnung.",
+        "en": "One file per currency account; Pockets and Vaults have their own. Back to account opening."
+      },
+      "confidence": {
+        "website": "low",
+        "app": "medium"
+      }
+    },
+    {
+      "id": "trade-republic",
+      "title": "Trade Republic",
+      "names": [
+        "Trade Republic",
+        "TR",
+        "Trade Republic Girokonto",
+        "Trade Republic Karte"
+      ],
+      "website": {
+        "status": "none"
+      },
+      "app": {
+        "status": "found",
+        "de": [
+          "Öffne die App und tippe auf dein Profil (Namenssymbol).",
+          "Tippe auf „Kontoauszüge“.",
+          "Tippe auf „Transaktionsexport“.",
+          "Tippe auf „Teilen“ und wähle Start- und Enddatum.",
+          "Tippe auf „Erstellen“.",
+          "Teile die Datei an Aresium."
+        ],
+        "en": [
+          "Open the app and tap your profile.",
+          "Tap “Statements”.",
+          "Tap “Transactions Export”.",
+          "Tap “Share” and choose start and end date.",
+          "Tap “Create”.",
+          "Share the file to Aresium."
+        ]
+      },
+      "toAresium": [
+        "share"
+      ],
+      "fileType": {
+        "pick": {
+          "de": [
+            "Transaktionsexport"
+          ],
+          "en": [
+            "Transactions Export"
+          ]
+        },
+        "de": "Der Export hat alle Buchungen; der monatliche Kontoauszug ist nur ein PDF.",
+        "en": "The export has every payment; the monthly statement is only a PDF.",
+        "offered": [
+          "CSV (Transaktionsexport)",
+          "PDF (Kontoauszug)"
+        ]
+      },
+      "limits": {
+        "de": "Beliebiger Zeitraum bis zur Kontoeröffnung.",
+        "en": "Any period back to account opening."
+      },
+      "confidence": {
+        "website": "medium",
+        "app": "medium"
+      }
+    },
+    {
+      "id": "consorsbank",
+      "title": "Consorsbank",
+      "names": [
+        "Consorsbank",
+        "Consors",
+        "Cortal Consors",
+        "Consorsbank Girokonto",
+        "Verrechnungskonto"
+      ],
+      "website": {
+        "status": "unsure",
+        "de": [
+          "Melde dich auf consorsbank.de im Online-Banking an.",
+          "Öffne „Mein Konto & Depot“ und klicke auf dein Girokonto.",
+          "Wähle den Monat oder Zeitraum der Umsätze.",
+          "Scrolle ganz nach unten zum Export.",
+          "Wähle CSV und speichere die Datei."
+        ],
+        "en": [
+          "Log in to online banking on consorsbank.de.",
+          "Open “Mein Konto & Depot” (my account & portfolio), click your current account.",
+          "Choose the month or period.",
+          "Scroll to the very bottom to the export.",
+          "Choose CSV and save the file."
+        ]
+      },
+      "app": {
+        "status": "none"
+      },
+      "toAresium": [
+        "safari",
+        "computer",
+        "desktopSite"
+      ],
+      "fileType": {
+        "pick": [
+          "CSV"
+        ],
+        "de": "PDF kann Aresium nicht lesen.",
+        "en": "Aresium cannot read PDF.",
+        "offered": [
+          "PDF",
+          "CSV",
+          "Excel"
+        ]
+      },
+      "limits": {
+        "de": "Oft ein Monat pro Export; Umsätze älter als 6 Monate liegen im „OnlineArchiv“.",
+        "en": "Often one month per export; transactions older than 6 months are in the “OnlineArchiv”."
+      },
+      "confidence": {
+        "website": "low",
+        "app": "medium"
+      }
+    },
+    {
+      "id": "c24",
+      "title": "C24",
+      "names": [
+        "C24",
+        "C24 Bank",
+        "C24 Smartkonto",
+        "CHECK24 Bank",
+        "C24 Pockets"
+      ],
+      "website": {
+        "status": "found",
+        "de": [
+          "Öffne am Computer c24.de: „Anmelden“ → „Online Banking“.",
+          "In der C24-App: Profil-Icon oben links → „Online Banking“.",
+          "Scanne den QR-Code und gib deine PIN ein.",
+          "Klicke bei „Transaktionen“ auf das Export-Symbol neben dem Filter.",
+          "Wähle den Zeitraum und das „CSV-Format“.",
+          "Klicke auf „Exportieren“."
+        ],
+        "en": [
+          "On a computer, open c24.de: “Anmelden” (log in) → “Online Banking”.",
+          "In the C24 app: profile icon top left → “Online Banking”.",
+          "Scan the QR code and enter your PIN.",
+          "At “Transaktionen” (transactions), click the export icon next to the filter.",
+          "Pick the period and “CSV-Format” (CSV).",
+          "Click “Exportieren” (export)."
+        ]
+      },
+      "app": {
+        "status": "unsure"
+      },
+      "toAresium": [
+        "computer"
+      ],
+      "fileType": {
+        "pick": [
+          "CSV-Format"
+        ],
+        "de": "Sie hat alles, was Aresium braucht.",
+        "en": "It has everything Aresium needs.",
+        "offered": [
+          "CSV-Format",
+          "Excel-Format"
+        ]
+      },
+      "limits": {
+        "de": "Alle Transaktionen oder ein Zeitraum; keine Grenze genannt.",
+        "en": "All transactions or a period; no limit stated."
+      },
+      "confidence": {
+        "website": "high",
+        "app": "medium"
+      }
+    },
+    {
+      "id": "amex",
+      "title": "American Express",
+      "names": [
+        "American Express",
+        "Amex",
+        "Amex Gold",
+        "Amex Platinum",
+        "Payback Amex",
+        "americanexpress.de"
+      ],
+      "website": {
+        "status": "found",
+        "de": [
+          "Melde dich auf americanexpress.com/de-de an.",
+          "Klicke auf „Kontobewegungen und Abrechnungen“.",
+          "Klicke auf „Transaktionen herunterladen“.",
+          "Wähle den Zeitraum und das Format CSV.",
+          "Hak „alle weiteren Transaktionsdetails einschließen“ an.",
+          "Klicke auf „Herunterladen“ (Datei: activity.csv)."
+        ],
+        "en": [
+          "Log in at americanexpress.com/de-de.",
+          "Click “Kontobewegungen und Abrechnungen” (activity and statements).",
+          "Click “Transaktionen herunterladen” (download transactions).",
+          "Pick the period and the CSV format.",
+          "Tick “alle weiteren Transaktionsdetails einschließen” (include all details).",
+          "Click “Herunterladen” (download); the file is activity.csv."
+        ]
+      },
+      "app": {
+        "status": "unsure"
+      },
+      "toAresium": [
+        "safari",
+        "computer",
+        "desktopSite"
+      ],
+      "fileType": {
+        "pick": [
+          "CSV"
+        ],
+        "de": "Hak „alle weiteren Transaktionsdetails einschließen“ an: dann erkennt Aresium die Datei.",
+        "en": "Tick “alle weiteren Transaktionsdetails einschließen” (include all details): then Aresium knows the file.",
+        "offered": [
+          "CSV",
+          "QIF (not for every customer)",
+          "Excel (one source)"
+        ]
+      },
+      "limits": {
+        "de": "",
+        "en": ""
+      },
+      "confidence": {
+        "website": "medium",
+        "app": "low"
+      }
+    },
+    {
+      "id": "targobank",
+      "title": "Targobank",
+      "names": [
+        "Targobank",
+        "TARGOBANK",
+        "Targo Bank"
+      ],
+      "website": {
+        "status": "unsure",
+        "de": [
+          "Gehe auf targobank.de, klicke auf „Login“ und melde dich an.",
+          "Klicke oben auf „Konten“ und öffne deine Kontoübersicht.",
+          "Klicke auf „Download der Umsätze“.",
+          "Wähle Konto, Zeitraum und das CSV-Format.",
+          "Speichere die Datei."
+        ],
+        "en": [
+          "Go to targobank.de, click “Login” and log in.",
+          "Click “Konten” (accounts) at the top and open your account overview.",
+          "Click “Download der Umsätze” (download transactions).",
+          "Pick the account, the period and the CSV format.",
+          "Save the file."
+        ]
+      },
+      "app": {
+        "status": "unsure"
+      },
+      "toAresium": [
+        "safari",
+        "computer",
+        "desktopSite"
+      ],
+      "fileType": {
+        "pick": [
+          "CSV"
+        ],
+        "de": "Lass die Einstellungen so, wie die Bank sie vorschlägt.",
+        "en": "Leave the settings as the bank suggests them.",
+        "offered": [
+          "CSV (comma decimals)",
+          "CSV (point decimals)",
+          "QIF",
+          "Excel (XLSX)"
+        ]
+      },
+      "limits": {
+        "de": "Die Kreditkarte hat keinen Export.",
+        "en": "The credit card has no export."
+      },
+      "confidence": {
+        "website": "medium",
+        "app": "low"
+      }
+    },
+    {
+      "id": "barclays",
+      "title": "Barclays (easybank)",
+      "names": [
+        "Barclays",
+        "Barclays Visa",
+        "Barclaycard",
+        "easybank",
+        "easybank Deutschland"
+      ],
+      "website": {
+        "status": "unsure",
+        "de": [
+          "Melde dich auf banking.easybank.de an (früher Barclays).",
+          "Öffne die Umsätze deiner Kreditkarte.",
+          "Lade die Umsätze als Excel-Datei herunter.",
+          "Über 30 Tage fragt die Bank eventuell eine TAN ab.",
+          "Mach aus der Excel-Datei mit „Numbers“ eine CSV."
+        ],
+        "en": [
+          "Log in at banking.easybank.de (formerly Barclays).",
+          "Open your credit card's transactions.",
+          "Download them as an Excel file.",
+          "For more than 30 days the bank may ask for a TAN.",
+          "Turn the Excel file into a CSV with Numbers."
+        ]
+      },
+      "app": {
+        "status": "none"
+      },
+      "toAresium": [
+        "numbers",
+        "safari",
+        "computer"
+      ],
+      "fileType": {
+        "pick": [
+          "Excel"
+        ],
+        "de": "Die Bank gibt nur Excel. Mit „Numbers“ wird daraus eine Datei, die Aresium liest.",
+        "en": "The bank gives only Excel. Numbers turns it into a file Aresium reads.",
+        "offered": [
+          "Excel (.xlsx)",
+          "PDF statements"
+        ]
+      },
+      "limits": {
+        "de": "Über 30 Tage eventuell mit TAN; nur gebuchte Umsätze.",
+        "en": "Over 30 days possibly with a TAN; booked transactions only."
+      },
+      "confidence": {
+        "website": "low",
+        "app": "medium"
+      }
+    },
+    {
+      "id": "paypal",
+      "title": "PayPal",
+      "names": [
+        "PayPal",
+        "Paypal",
+        "PayPal Aktivitäten",
+        "PayPal Kontoauszug"
+      ],
+      "website": {
+        "status": "unsure",
+        "de": [
+          "Melde dich im Browser auf paypal.com an.",
+          "Klicke oben auf „Aktivitäten“, dann auf das Download-Symbol.",
+          "Wähle „Benutzerdefiniert“ und den Bericht mit deinen Zahlungen.",
+          "Wähle den Zeitraum (höchstens 12 Monate) und CSV.",
+          "Klicke auf „Bericht erstellen“; PayPal mailt, wenn er fertig ist.",
+          "Klicke auf „Herunterladen“."
+        ],
+        "en": [
+          "Log in at paypal.com in a browser.",
+          "Open “Aktivitäten” (activity) at the top, then the download icon.",
+          "Choose “Benutzerdefiniert” (custom) and the report with your payments.",
+          "Pick the period (12 months at most) and CSV.",
+          "Create the report; PayPal emails you when it is ready.",
+          "Click “Herunterladen” (download)."
+        ]
+      },
+      "app": {
+        "status": "none"
+      },
+      "toAresium": [
+        "safari",
+        "desktopSite",
+        "computer",
+        "unzip"
+      ],
+      "fileType": {
+        "pick": [
+          "CSV"
+        ],
+        "de": "Aresium braucht darin „Transaktionscode“ und „Netto“ oder „Brutto“.",
+        "en": "Aresium needs “Transaktionscode” (transaction code) and “Netto” or “Brutto” in it.",
+        "offered": [
+          "PDF",
+          "Quicken",
+          "QuickBooks",
+          "CSV",
+          "TAB"
+        ]
+      },
+      "limits": {
+        "de": "Höchstens 12 Monate pro Datei, bis 7 Jahre zurück. Große Berichte kommen als ZIP.",
+        "en": "12 months per file at most, up to 7 years back. Large reports come as a ZIP."
+      },
+      "confidence": {
+        "website": "low",
+        "app": "medium"
+      }
+    },
+    {
+      "id": "other",
+      "names": [
+        "Andere Bank",
+        "Another bank",
+        "Meine Bank fehlt",
+        "My bank is missing"
+      ],
+      "website": {
+        "status": "found",
+        "de": [
+          "Melde dich im Online-Banking deiner Bank an.",
+          "Öffne dein Girokonto und dort die „Umsätze“ (oder „Umsatzanzeige“).",
+          "Stell den Zeitraum ein.",
+          "Such „Export“, „Exportieren“, „Download“ oder drei Punkte.",
+          "Wähle CAMT (XML), sonst CSV, sonst MT940.",
+          "Speichere die Datei und importiere sie in Aresium."
+        ],
+        "en": [
+          "Log in to your bank's online banking.",
+          "Open your current account and its “Umsätze” (transactions).",
+          "Set the period.",
+          "Look for “Export”, “Exportieren”, “Download” or three dots.",
+          "Pick CAMT (XML), else CSV, else MT940.",
+          "Save the file and import it in Aresium."
+        ]
+      },
+      "app": {
+        "status": "unsure",
+        "de": [
+          "Öffne in der App deiner Bank dein Konto.",
+          "Such nach „Exportieren“, „Teilen“ oder drei Punkten.",
+          "Findest du nichts: Viele Bank-Apps exportieren keine Datei, nimm die Website."
+        ],
+        "en": [
+          "Open your account in your bank's app.",
+          "Look for an export, Share or three dots.",
+          "If there is nothing: many bank apps export no file, use the website."
+        ]
+      },
+      "toAresium": [
+        "safari",
+        "share",
+        "computer",
+        "unzip",
+        "desktopSite"
+      ],
+      "fileType": {
+        "pick": [
+          "CAMT",
+          "CSV",
+          "MT940"
+        ],
+        "de": "Aresium liest alle drei; nimm das erste, das deine Bank anbietet. Kommt „CAMT“ als ZIP, nimm „CSV“.",
+        "en": "Aresium reads all three; take the first your bank offers. If “CAMT” comes as a ZIP, take “CSV”.",
+        "offered": []
+      },
+      "limits": {
+        "de": "Viele Banken: TAN ab 90 Tagen, bis etwa 1–2 Jahre zurück.",
+        "en": "Many banks: a TAN beyond 90 days, about 1–2 years back."
+      },
+      "confidence": {
+        "website": "medium",
+        "app": "low"
+      }
+    }
+  ]
+}

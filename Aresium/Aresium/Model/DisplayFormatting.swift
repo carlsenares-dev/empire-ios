@@ -1,0 +1,49 @@
+import Foundation
+
+enum ChartAxis {
+    static func ticks(_ points: [ChartPoint], width: CGFloat = .infinity, gap: CGFloat = 5,
+                      label: (String) -> CGFloat = { _ in 0 }) -> [Int] {
+        let last = points.count - 1
+        guard last > 0 else { return points.map(\.index) }
+        let step = points.count <= 12 ? 1 : 5
+        for every in stride(from: step, through: last, by: step) {
+            var offsets = Array(stride(from: 0, to: last, by: every))
+            func touch(_ a: Int, _ b: Int) -> Bool {
+                let room = width * CGFloat(b - a) / CGFloat(last)
+                return room < (label(points[a].label) + label(points[b].label)) / 2 + gap
+            }
+            // The last point's label stays; the one before it goes if it is too near, as 26 beside 30.
+            if offsets.count > 1, let before = offsets.last, touch(before, last) { offsets.removeLast() }
+            offsets.append(last)
+            if !zip(offsets, offsets.dropFirst()).contains(where: touch) { return offsets.map { points[$0].index } }
+        }
+        return [points[last].index]
+    }
+
+    static func values(_ values: [Double]) -> (domain: ClosedRange<Double>, ticks: [Double]) {
+        let highest = max(values.filter(\.isFinite).max() ?? 0, 0)
+        let lowest = min(values.filter(\.isFinite).min() ?? 0, 0)
+        let span = highest - lowest
+        guard span > 0 else { return (0...100, [0]) }
+        let step = niceStep(span / 3)
+        let top = max((highest / step).rounded(.up) * step, step)
+        let bottom = -lowest > span * 0.005 ? lowest - span * 0.04 : 0
+        let first = (bottom / step).rounded(.up) * step
+        let ticks = stride(from: first, through: top + step / 2, by: step).map { $0 == 0 ? 0 : $0 }
+        return (bottom...top, ticks)
+    }
+
+    static func niceStep(_ raw: Double) -> Double {
+        guard raw > 0, raw.isFinite else { return 1 }
+        let magnitude = pow(10, (log10(raw)).rounded(.down))
+        return [1, 2, 2.5, 5, 10].map { $0 * magnitude }.first { $0 >= raw * 0.999_999 } ?? 10 * magnitude
+    }
+
+    /// The x range for a chart of one point (one month of data, or the first day): a line needs two points, so that one
+    /// is drawn as a stem with a dot in the middle of the plot (`SeriesChart`). nil with more points or none: the
+    /// chart's own range.
+    static func singlePointDomain(_ points: [ChartPoint]) -> ClosedRange<Int>? {
+        guard points.count == 1, let index = points.first?.index else { return nil }
+        return (index - 1)...(index + 1)
+    }
+}

@@ -1,0 +1,34 @@
+name: Something doesn't work
+description: An app crashes, shows something wrong or behaves differently than you expect.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everything here is public. Please never post a real bank file, receipt or screenshot of your own data.**
+        Show the problem in sample mode or describe it in words.
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      options: [Aresium, Arestemis, Ares Empire]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version and iOS version
+      placeholder: "1.2 (35), iOS 27.0.1"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, what happens, and what should happen
+    validations:
+      required: true
+  - type: checkboxes
+    id: data
+    attributes:
+      label: Data
+      options:
+        - label: Nothing I post here is real data (no real names, amounts, accounts or screenshots of my own data).
+          required: true

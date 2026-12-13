@@ -1,0 +1,27 @@
+{
+  "id": "fictional-detail",
+  "place": "Sample Market",
+  "amount": -42.50,
+  "currency": "EUR",
+  "bookingDate": "2025-10-03",
+  "valueDate": "2025-10-03",
+  "balance": 1420.75,
+  "category": "Groceries",
+  "categoryColor": "#E8B85C",
+  "tags": ["Dining"],
+  "categorySource": "starter",
+  "categorized": true,
+  "description": "Fictional card purchase at Sample Market",
+  "counterparty": "Sample Market",
+  "account": "Sample current account",
+  "iban": null,
+  "source": "bank",
+  "externalId": "fictional-export-001",
+  "raw": {
+    "Booking text": "Fictional card purchase",
+    "Reference": "SAMPLE-001",
+    "Amount": -42.50,
+    "Currency": "EUR",
+    "Note": null
+  }
+}

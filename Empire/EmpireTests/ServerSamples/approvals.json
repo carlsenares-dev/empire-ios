@@ -1,0 +1,37 @@
+[
+  {
+    "id": "demo-0",
+    "name": "Demo Reader",
+    "email": "reader0@example.invalid",
+    "created": "2024-02-01 12:00:00.000Z",
+    "requested": [
+      "aresium",
+      "orbit"
+    ],
+    "approved": true,
+    "verified": true
+  },
+  {
+    "id": "demo-1",
+    "name": "Demo Writer",
+    "email": "reader1@example.invalid",
+    "created": "2024-02-02 12:00:00.000Z",
+    "requested": [
+      "empire",
+      "arestemis"
+    ],
+    "approved": false,
+    "verified": true
+  },
+  {
+    "id": "demo-2",
+    "name": "",
+    "email": "reader2@example.invalid",
+    "created": "2024-02-03 12:00:00.000Z",
+    "requested": [
+      "aresium"
+    ],
+    "approved": false,
+    "verified": false
+  }
+]
