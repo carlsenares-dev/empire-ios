@@ -1,4 +1,4 @@
-Aresium includes strnum 1.1.2 (https://github.com/NaturalIntelligence/strnum) under the MIT licence:
+Aresium includes strnum 2.5.1 (https://github.com/NaturalIntelligence/strnum) under the MIT licence:
 
 MIT License
 

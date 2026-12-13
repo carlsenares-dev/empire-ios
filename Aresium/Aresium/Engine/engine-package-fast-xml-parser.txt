@@ -1,4 +1,4 @@
-Aresium includes fast-xml-parser 4.5.6 (https://github.com/NaturalIntelligence/fast-xml-parser) under the MIT licence:
+Aresium includes fast-xml-parser 5.12.1 (https://github.com/NaturalIntelligence/fast-xml-parser) under the MIT licence:
 
 MIT License
 

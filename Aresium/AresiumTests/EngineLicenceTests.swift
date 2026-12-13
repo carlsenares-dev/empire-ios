@@ -42,7 +42,9 @@ struct EngineLicenceTests {
         let licences = [BundledLicence.shopList(), .localPlaces()] + BundledLicence.enginePackages()
         #expect(licences.filter { $0.kind == .data }.map(\.name)
                 == ["name-suggestion-index", BundledLicence.localPlaces().name])
-        #expect(licences.filter { $0.kind == .code }.map(\.name) == ["csv-parse", "fast-xml-parser", "fflate", "strnum"])
+        #expect(licences.filter { $0.kind == .code }.map(\.name)
+                == ["@nodable/entities", "anynum", "csv-parse", "fast-xml-parser", "fflate", "is-unsafe",
+                    "path-expression-matcher", "strnum", "xml-naming"])
         #expect(Set(licences.map(\.id)).count == licences.count)
     }
 
@@ -54,8 +56,9 @@ struct EngineLicenceTests {
 
     @Test func purposesAreInGerman() {
         let german = AppLanguage.$scoped.withValue(.german) { BundledLicence.enginePackages() }
-        #expect(german.map(\.purpose) == ["CSV-Dateien lesen", "CAMT- und Excel-Dateien lesen",
-                                          "ZIP- und Excel-Dateien öffnen", "Teil von fast-xml-parser"])
+        let part = "Teil von fast-xml-parser"
+        #expect(german.map(\.purpose) == [part, part, "CSV-Dateien lesen", "CAMT- und Excel-Dateien lesen",
+                                          "ZIP- und Excel-Dateien öffnen", part, part, part, part])
     }
 }
 
