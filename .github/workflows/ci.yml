@@ -13,9 +13,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  strings:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: String catalogs
+        run: python3 scripts/strings.py check
+
   unit:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [Aresium, Empire, Arestemis]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,7 +39,5 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_27.1.app
           xcodebuild -version
           xcrun simctl list runtimes
-      - name: String catalogs
-        run: python3 scripts/strings.py check
       - name: Unit tests
-        run: bash scripts/test-unit.sh --ci --all
+        run: bash scripts/test-unit.sh --ci ${{ matrix.app }}
