@@ -270,6 +270,10 @@ nonisolated struct Totals: Codable {
     let income: Double
     let categories: [CategoryTotal]
     let incomeBuckets: [CategoryTotal]
+
+    /// A month's result: income less expenses in whole cents, so no binary rest of the two sums turns half a euro the
+    /// wrong way. The app's `MonthResult` and the widget's snapshot both take it from here.
+    static func result(income: Double, expense: Double) -> Double { ((income - expense) * 100).rounded() / 100 }
 }
 
 nonisolated struct MonthData: Codable {

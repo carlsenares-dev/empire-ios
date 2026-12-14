@@ -412,6 +412,9 @@ final class DashboardStore {
         leftApp = true
     }
 
+    /// Today (`YYYY-MM-DD`) from the store's clock; nil without one (only the app's own dashboard has a clock).
+    var today: String? { clock.map { ReceiptDay.day($0()) } }
+
     func appReturned() {
         guard leftApp else { return }
         leftApp = false

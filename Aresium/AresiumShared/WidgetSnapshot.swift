@@ -18,6 +18,9 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
     let newestTransactionDate: String?
     let categories: [SpendCategory]
     let phone: Bool
+    /// The month's income and result (`Totals.result`); nil in a snapshot saved before the widgets had them.
+    let income: Double?
+    let result: Double?
 
     init?(dashboard: Dashboard) {
         guard let month = dashboard.barMonths.last, let data = dashboard.byMonth[month.key],
@@ -28,6 +31,8 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
         daysInMonth = days
         dayExpenseRunning = data.dayExpenseRunning
         expense = data.expense
+        income = data.income
+        result = Totals.result(income: data.income, expense: data.expense)
         phone = true
         newestTransactionDate = dashboard.transactions.map(\.date).max()
         categories = dashboard.categories.filter { $0.kind == .spend }.map { category in
@@ -38,7 +43,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case monthKey, monthLabel, daysInMonth, dayExpenseRunning, expense, newestTransactionDate, categories,
-             phone
+             phone, income, result
     }
 
     init(from decoder: Decoder) throws {
@@ -51,6 +56,8 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
         newestTransactionDate = try container.decodeIfPresent(String.self, forKey: .newestTransactionDate)
         categories = try container.decode([SpendCategory].self, forKey: .categories)
         phone = try container.decodeIfPresent(Bool.self, forKey: .phone) ?? false
+        income = try container.decodeIfPresent(Double.self, forKey: .income)
+        result = try container.decodeIfPresent(Double.self, forKey: .result)
     }
 
     /// Reserve an available named default before filling missing slots. Never default to Rent.
@@ -72,6 +79,22 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
     }
 
     static var sample: WidgetSnapshot? { try? WidgetSnapshot(dashboard: Dashboard.sample()) }
+}
+
+/// The statement's numbers a widget may show: none while Aresium's lock is on, none from a month the calendar has left
+/// (the widget says so instead, `WidgetMonthNote`), none from a snapshot saved before it had income and the result.
+nonisolated struct WidgetStatement: Equatable {
+    let expense: Double
+    let income: Double
+    let result: Double
+
+    init?(snapshot: WidgetSnapshot?, locked: Bool, now: Date, calendar: Calendar) {
+        guard !locked, let snapshot, let income = snapshot.income, let result = snapshot.result,
+              WidgetMonthNote(snapshot: snapshot, now: now, calendar: calendar) == nil else { return nil }
+        expense = snapshot.expense
+        self.income = income
+        self.result = result
+    }
 }
 
 /// A note replaces saved amounts only when the device's calendar month is newer.
