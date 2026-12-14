@@ -244,6 +244,7 @@ private struct TourVeil: View {
     private static let margin: CGFloat = 6
     private static let radius: CGFloat = 14
     static let veil: Double = 0.3
+    @Environment(\.drawnLook) private var look
 
     var body: some View {
         let around = hole.insetBy(dx: -Self.margin, dy: -Self.margin)
@@ -251,7 +252,7 @@ private struct TourVeil: View {
         let clear = inside.isNull ? around : inside
         let shape = VeilShape(hole: clear, radius: Self.radius)
         ZStack {
-            shape.fill(Ink.background.opacity(Self.veil), style: FillStyle(eoFill: true))
+            shape.fill(look.ground.opacity(Self.veil), style: FillStyle(eoFill: true))
             // With the lighter veil the ring does the setting apart: full strength, a little thicker.
             RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
                 .strokeBorder(ring, lineWidth: 2)
@@ -297,10 +298,10 @@ struct TourCard<Link: View>: View {
     let leave: Text?
     /// Next, or at the last step the button that ends the tour.
     let main: Text
-    /// The main button's fill and words: ink and the wall's colour (Aresium's first screen's Import data), or the
-    /// app's accent and the words for it.
-    var mainFill: Color = Ink.primary
-    var mainInk: Color = Ink.background
+    /// The main button's fill and words: the look's ink and its wall's colour when nil (Aresium's first screen's
+    /// Import data), or the app's accent and the words for it.
+    var mainFill: Color? = nil
+    var mainInk: Color? = nil
     /// false: the card's glass without its blur (`GlassCard.blur`), where something moves under the card (Arestemis's
     /// pulsing searches): a blur would be taken again in every frame.
     var blur = true
@@ -308,6 +309,7 @@ struct TourCard<Link: View>: View {
     let onMain: () -> Void
     @ViewBuilder let link: Link
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.drawnLook) private var look
     @AccessibilityFocusState private var focused: Bool
 
     var body: some View {
@@ -318,7 +320,7 @@ struct TourCard<Link: View>: View {
                 Spacer(minLength: 8)
                 if let leave {
                     Button { onLeave() } label: {
-                        leave.font(AppFont.text(13.5, weight: .semibold)).foregroundStyle(Ink.secondary)
+                        leave.lookFont(13.5, weight: .semibold).foregroundStyle(look.secondary)
                             .multilineTextAlignment(.trailing)
                             .frame(minHeight: 32).contentShape(Rectangle())
                     }
@@ -348,8 +350,8 @@ struct TourCard<Link: View>: View {
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 6)
         .background {
             // The screen fades into the wall under the card, as under a bar, so no row shows half beneath it.
-            LinearGradient(stops: [.init(color: Ink.background.opacity(0), location: 0),
-                                   .init(color: Ink.background.opacity(0.9), location: 0.45)],
+            LinearGradient(stops: [.init(color: look.ground.opacity(0), location: 0),
+                                   .init(color: look.ground.opacity(0.9), location: 0.45)],
                            startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea(edges: .bottom)
                 .allowsHitTesting(false)
@@ -364,17 +366,17 @@ struct TourCard<Link: View>: View {
         if let title {
             VStack(alignment: .leading, spacing: 5) {
                 Text(title)
-                    .font(AppFont.text(17, weight: .semibold)).foregroundStyle(Ink.primary)
+                    .lookFont(17, weight: .semibold).foregroundStyle(look.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 text
-                    .font(AppFont.text(14.5)).foregroundStyle(Ink.secondary)
+                    .lookFont(14.5).foregroundStyle(look.secondary)
                     .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
         } else {
             text
-                .font(AppFont.text(16, weight: .semibold)).foregroundStyle(Ink.primary)
+                .lookFont(16, weight: .semibold).foregroundStyle(look.ink)
                 .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -384,9 +386,9 @@ struct TourCard<Link: View>: View {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { onMain() }
         } label: {
             main
-                .font(AppFont.text(15, weight: .semibold)).foregroundStyle(mainInk)
+                .lookFont(15, weight: .semibold).foregroundStyle(mainInk ?? look.ground)
                 .padding(.horizontal, 22).frame(minHeight: 44)
-                .background(mainFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(mainFill ?? look.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)

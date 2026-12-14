@@ -78,22 +78,24 @@ private struct UndoBarModifier: ViewModifier {
     }
 }
 
-/// The bar itself: the message and Undo in the app's accent (or ink), on the raised glass card; a line alone without it.
-private struct UndoBar: View {
+/// The bar itself: the message and Undo in the app's accent (or ink), on the raised card of the app's look; a line
+/// alone without it.
+struct UndoBar: View {
     let message: String
     let accent: AppAccent?
     let undo: (() -> Void)?
+    @Environment(\.drawnLook) private var look
 
     var body: some View {
         HStack(spacing: 12) {
             Text(message)
-                .font(AppFont.text(14, weight: .medium)).foregroundStyle(Ink.primary)
+                .lookFont(14, weight: .medium).foregroundStyle(look.ink)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let undo {
                 Button(action: undo) {
                     Text("Undo", tableName: "Shared")
-                        .font(AppFont.text(14, weight: .semibold)).foregroundStyle(accent?.color ?? Ink.primary)
+                        .lookFont(14, weight: .semibold).foregroundStyle(look.accent(accent) ?? look.ink)
                         .padding(.horizontal, 6)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())

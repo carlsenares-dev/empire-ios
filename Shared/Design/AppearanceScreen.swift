@@ -1,39 +1,54 @@
 import SwiftUI
 
-/// Settings → Appearance: like the iPhone, light or dark. The app (this page and Settings with it) switches at once,
-/// without a restart.
+/// Settings → Appearance: like the iPhone, light or dark, and after them the extra appearance the app's look offers
+/// (Aresium's Wine; `AppearanceSetting`). The app (this page and Settings with it) switches at once, without a restart.
 struct AppearanceScreen: View {
     let app: SettingsApp
     @AppStorage(Appearance.key) private var saved = Appearance.iPhone.rawValue
+    @Environment(\.drawnLook) private var look
 
     var body: some View {
-        let choice = Appearance(saved: saved)
-        ScrollView {
-            VStack(spacing: 0) {
-                ForEach(Array(Appearance.allCases.enumerated()), id: \.element) { index, option in
-                    if index > 0 { SettingsDivider() }
-                    Button { saved = option.rawValue } label: {
-                        HStack(spacing: 10) {
-                            Text(verbatim: option.name).font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
-                            Spacer(minLength: 12)
-                            Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(app.accent?.color ?? Ink.primary)
-                                .opacity(choice == option ? 1 : 0)
+        ExtraAppearanceFlag(extra: look.extraAppearance) { extraOn in
+            let setting = AppearanceSetting(saved: Appearance(saved: saved), extraOn: extraOn.wrappedValue,
+                                            offered: look.extraAppearance)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(setting.options.enumerated()), id: \.element) { index, option in
+                        if index > 0 { SettingsDivider() }
+                        row(option, in: setting) {
+                            var chosen = setting
+                            chosen.choose(option)
+                            saved = chosen.saved.rawValue
+                            if chosen.extraOn != extraOn.wrappedValue { extraOn.wrappedValue = chosen.extraOn }
                         }
-                        .frame(minHeight: 50).padding(.horizontal, 16)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(SettingsRowStyle())
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(choice == option ? .isSelected : [])
                 }
+                .glassCard()
+                .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 34)
             }
-            .glassCard()
-            .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 34)
+            .scrollIndicators(.hidden)
+            .background { SettingsWall(accent: app.accent) }
+            .navigationTitle(Text("Appearance", tableName: "Shared"))
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .scrollIndicators(.hidden)
-        .background { SettingsWall(accent: app.accent) }
-        .navigationTitle(Text("Appearance", tableName: "Shared"))
-        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ option: AppearanceOption, in setting: AppearanceSetting,
+                     choose: @escaping () -> Void) -> some View {
+        let selected = setting.chosen == option
+        return Button(action: choose) {
+            HStack(spacing: 10) {
+                Text(verbatim: setting.name(of: option)).lookFont(15, weight: .medium).foregroundStyle(look.ink)
+                Spacer(minLength: 12)
+                Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(look.accent(app.accent) ?? look.ink)
+                    .opacity(selected ? 1 : 0)
+            }
+            .frame(minHeight: 50).padding(.horizontal, 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SettingsRowStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

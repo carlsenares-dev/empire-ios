@@ -2,17 +2,25 @@ import Foundation
 import Observation
 import os
 
-/// Which Empire app this is: the service its account must have, its name for messages, and the site whose Privacy and
-/// Imprint pages it links (the hub's unless the app has a site of its own).
+/// Which Empire app this is: the service its account must have, its name for messages, the site whose Privacy and
+/// Imprint pages it links (the hub's unless the app has a site of its own), and the look its shared screens draw in
+/// (`AppLook`: faces, colours, accent, surfaces and an extra appearance; the Empire's unless the app brings its own).
 struct EmpireAppIdentity: Equatable, Sendable {
     let service: String
     let name: String
     let legalSite: URL
+    let look: AppLook
 
-    init(service: String, name: String, legalSite: URL = LegalPage.hub) {
+    init(service: String, name: String, legalSite: URL = LegalPage.hub, look: AppLook = .empire) {
         self.service = service
         self.name = name
         self.legalSite = legalSite
+        self.look = look
+    }
+
+    /// The same app in another look (an app choosing its look at launch).
+    func styled(_ look: AppLook) -> EmpireAppIdentity {
+        EmpireAppIdentity(service: service, name: name, legalSite: legalSite, look: look)
     }
 
     static let aresium = EmpireAppIdentity(service: "aresium", name: "Aresium", legalSite: LegalPage.aresium)

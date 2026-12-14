@@ -7,6 +7,8 @@ struct AresiumApp: App {
     /// The lock and its window, one per launch: a language restart builds the screens again but keeps them (it is no
     /// new launch, so it does not lock).
     @State private var lockWindow: LockWindow
+    /// Aresium with the look it runs in (`AresiumLaunchLook`).
+    private let identity = AresiumLaunchLook.identity()
 
     init() {
         AppFont.register()
@@ -14,7 +16,15 @@ struct AresiumApp: App {
     }
 
     var body: some Scene {
-        WindowGroup { AppRoot(widget: .aresium) { ContentView(lockWindow: lockWindow) } }
+        WindowGroup {
+            AppRoot(identity: identity, widget: .aresium) {
+                #if DEBUG
+                if LookSampler.isOn { LookSampler() } else { ContentView(lockWindow: lockWindow) }
+                #else
+                ContentView(lockWindow: lockWindow)
+                #endif
+            }
+        }
     }
 }
 

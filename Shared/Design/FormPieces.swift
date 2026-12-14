@@ -11,6 +11,7 @@ struct FormButtonStyle: ButtonStyle {
     let accent: AppAccent?
     var busy = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.drawnLook) private var look
 
     /// The words on the main button: dark on the bright dark-mode fills, white on the deeper light-mode ones.
     static let ink = AppAccent.onColor
@@ -27,14 +28,14 @@ struct FormButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         configuration.label
-            .font(AppFont.text(15, weight: .semibold))
+            .lookFont(15, weight: .semibold)
             .lineLimit(1).minimumScaleFactor(0.85)
             .foregroundStyle(foreground)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background {
                 switch (kind, isEnabled) {
-                case (.primary, true): shape.fill(accent?.color ?? Self.ivory).opacity(busy ? 0.75 : 1)
+                case (.primary, true): shape.fill(look.accent(accent) ?? Self.ivory).opacity(busy ? 0.75 : 1)
                 case (.secondary, true): Color.clear
                 case (.destructive, true): shape.fill(Self.dangerFill).opacity(busy ? 0.75 : 1)
                 case (_, false): shape.fill(Self.offFill)
@@ -42,9 +43,9 @@ struct FormButtonStyle: ButtonStyle {
             }
             .overlay {
                 switch (kind, isEnabled) {
-                case (.secondary, true): shape.strokeBorder(Ink.edge)
+                case (.secondary, true): shape.strokeBorder(look.edge)
                 case (.destructive, true): shape.strokeBorder(Self.dangerEdge)
-                case (_, false): shape.strokeBorder(Ink.edge)
+                case (_, false): shape.strokeBorder(look.edge)
                 default: EmptyView()
                 }
             }
@@ -54,10 +55,10 @@ struct FormButtonStyle: ButtonStyle {
     }
 
     private var foreground: Color {
-        guard isEnabled else { return Ink.muted }
+        guard isEnabled else { return look.muted }
         switch kind {
         case .primary: return Self.ink
-        case .secondary: return Ink.primary
+        case .secondary: return look.ink
         case .destructive: return Self.dangerInk
         }
     }
@@ -85,6 +86,7 @@ struct FormField: View {
     let placeholder: String
     @Binding var text: String
     var kind: Kind = .email
+    @Environment(\.drawnLook) private var look
 
     var body: some View {
         Group {
@@ -101,30 +103,34 @@ struct FormField: View {
                     .textContentType(.name).textInputAutocapitalization(.words).autocorrectionDisabled()
             }
         }
-        .font(AppFont.text(15)).foregroundStyle(Ink.primary)
+        .lookFont(15).foregroundStyle(look.ink)
         .padding(.horizontal, 16).frame(minHeight: 52)
         .accessibilityLabel(placeholder)
     }
 
-    private var prompt: Text { Text(placeholder).foregroundStyle(Ink.muted) }
+    private var prompt: Text { Text(placeholder).foregroundStyle(look.muted) }
 }
 
 struct EmpireSwitchStyle: ToggleStyle {
     var accent: AppAccent? = nil
 
     /// The track's colour while the switch is on.
-    static func onColor(_ accent: AppAccent?) -> Color { accent?.color ?? StatusTone.activeColor }
+    nonisolated static func onColor(_ accent: AppAccent?) -> Color { accent?.color ?? StatusTone.activeColor }
+
+    @Environment(\.drawnLook) private var look
 
     func makeBody(configuration: Configuration) -> some View {
-        Toggle(configuration).toggleStyle(.switch).tint(Self.onColor(accent))
+        Toggle(configuration).toggleStyle(.switch).tint(look.switchOn(accent))
     }
 }
 
 /// A short line under a form: what it does, what it needs.
 struct FormNote: View {
     let text: String
+    @Environment(\.drawnLook) private var look
+
     var body: some View {
-        Text(text).font(AppFont.text(12.5)).foregroundStyle(Ink.muted).lineSpacing(3)
+        Text(text).lookFont(12.5).foregroundStyle(look.muted).lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
@@ -138,7 +144,7 @@ struct FormProblem: View {
 
     var body: some View {
         Label { Text(text) } icon: { Image(systemName: "exclamationmark.circle") }
-            .font(AppFont.text(13)).foregroundStyle(Self.ink).lineSpacing(2)
+            .lookFont(13).foregroundStyle(Self.ink).lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
@@ -151,9 +157,12 @@ struct CalmDone: View {
     var symbol = "checkmark"
     let title: Text
     let text: Text
-    var highlight: Color = Ink.secondary
+    /// The mark's colour; nil: the second ink.
+    var highlight: Color? = nil
+    @Environment(\.drawnLook) private var look
 
     var body: some View {
+        let highlight = highlight ?? look.secondary
         VStack(spacing: 0) {
             Spacer()
             ZStack {
@@ -164,10 +173,10 @@ struct CalmDone: View {
             .frame(width: 64, height: 64)
             .accessibilityHidden(true)
             title
-                .font(AppFont.text(22, weight: .bold)).foregroundStyle(Ink.primary)
+                .lookFont(22, weight: .bold).foregroundStyle(look.ink)
                 .multilineTextAlignment(.center).padding(.top, 22)
             text
-                .font(AppFont.text(14)).foregroundStyle(Ink.secondary).lineSpacing(4)
+                .lookFont(14).foregroundStyle(look.secondary).lineSpacing(4)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
             Spacer()

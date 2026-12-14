@@ -8,6 +8,7 @@ struct SupportSheet: View {
     @FocusState private var replyField: ReplyField?
     private enum ReplyField { case name, email }
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.drawnLook) private var look
 
     /// - Parameters:
     ///   - accent: the app's accent (the wall's light, the Send button); nil keeps to ink (Empire, Aresium).
@@ -53,11 +54,11 @@ struct SupportSheet: View {
                 }
             }
         }
-        .tint(Ink.primary)
+        .tint(look.ownAccent ?? look.ink)
         .animation(.easeOut(duration: 0.2), value: form.phase)
         .sensoryFeedback(.success, trigger: form.phase) { _, phase in phase == .sent }
         .presentationDetents([.large])
-        .presentationBackground(Ink.background)
+        .presentationBackground(look.ground)
         .interactiveDismissDisabled(form.hasUnsentText || form.phase == .sending)
         .onAppear {
             // Opened with its text started: the person goes on typing right there.
@@ -90,13 +91,13 @@ struct SupportSheet: View {
                     // same function that writes them into the message.
                     Text("Sent with your message: \(details). The answer comes by email, to this address.",
                          tableName: "Shared")
-                        .font(AppFont.text(12)).foregroundStyle(Ink.muted).lineSpacing(3)
+                        .lookFont(12).foregroundStyle(look.muted).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4).padding(.top, 14)
                 } else {
                     Text("Your app version, iOS version and language are sent with it. The answer comes by email, to your account's address.",
                          tableName: "Shared")
-                        .font(AppFont.text(12)).foregroundStyle(Ink.muted).lineSpacing(3)
+                        .lookFont(12).foregroundStyle(look.muted).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4).padding(.top, 14)
                 }
@@ -123,11 +124,11 @@ struct SupportSheet: View {
             HStack(spacing: 12) {
                 Image(systemName: form.kind.symbol).font(.system(size: 15, weight: .medium))
                     .foregroundStyle(highlight).frame(width: 22).accessibilityHidden(true)
-                Text(form.kind.title).font(AppFont.text(15, weight: .semibold)).foregroundStyle(Ink.primary)
+                Text(form.kind.title).lookFont(15, weight: .semibold).foregroundStyle(look.ink)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Ink.muted).accessibilityHidden(true)
+                    .foregroundStyle(look.mark).accessibilityHidden(true)
             }
             .padding(.horizontal, 16).frame(minHeight: 52)
             .contentShape(Rectangle())
@@ -140,8 +141,8 @@ struct SupportSheet: View {
     }
 
     private var messageBox: some View {
-        TextField("", text: $form.text, prompt: Text(form.kind.placeholder).foregroundStyle(Ink.muted), axis: .vertical)
-            .font(AppFont.text(15)).foregroundStyle(Ink.primary).lineSpacing(4)
+        TextField("", text: $form.text, prompt: Text(form.kind.placeholder).foregroundStyle(look.muted), axis: .vertical)
+            .lookFont(15).foregroundStyle(look.ink).lineSpacing(4)
             .lineLimit(8...)
             .focused($writing)
             .padding(16)
@@ -181,8 +182,8 @@ struct SupportSheet: View {
         let text = form.length.formatted(.number.locale(locale)) + " / "
             + form.maxLength.formatted(.number.locale(locale))
         return Text(verbatim: text)
-            .font(AppFont.number(11, weight: .regular))
-            .foregroundStyle(form.isTooLong ? StatusTone.issue.color(accent ?? .standard) : Ink.muted)
+            .lookNumberFont(11, weight: .regular)
+            .foregroundStyle(form.isTooLong ? StatusTone.issue.color(accent ?? .standard) : look.muted)
             .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 4)
             .accessibilityLabel(Text("\(form.length) of \(form.maxLength) characters", tableName: "Shared"))
     }
@@ -230,11 +231,9 @@ struct SupportSheet: View {
     // MARK: look
 
     /// The accent where the sheet has one small highlight (the kind's symbol, the focused box, the check).
-    private var highlight: Color { accent?.color ?? Ink.secondary }
+    private var highlight: Color { look.accent(accent) ?? look.secondary }
 
-    @ViewBuilder private var wall: some View {
-        if let accent, accent.lightsWall { ProvinceWall(accent: accent) } else { Ink.background.ignoresSafeArea() }
-    }
+    private var wall: some View { SettingsWall(accent: accent) }
 }
 
 #if DEBUG
