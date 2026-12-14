@@ -20,17 +20,18 @@ nonisolated struct ExpenseShares: Equatable {
     let addsAboveWhole: Bool
 
     init(_ rows: [CategoryTotal], total: Double, language: AppLanguage = .current) {
-        let whole = Cents.of(total)
+        // Cents in 128 bits: 200 times any amount's cents fits, so no total, however large, overflows.
+        let whole = Int128(Cents.of(total))
         let style = FloatingPointFormatStyle<Double>.Percent().precision(.fractionLength(0)).locale(language.locale)
         shares = rows.map { row in
-            let part = Cents.of(row.total)
+            let part = Int128(Cents.of(row.total))
             guard part > 0, whole > 0 else { return Share(id: row.name, fraction: nil, label: nil) }
             // Whole percent, half away from zero, in integers: no binary rest decides a label.
             let percent = (part * 200 + whole) / (whole * 2)
             let label = part * 200 < whole ? "<" + 0.01.formatted(style) : (Double(percent) / 100).formatted(style)
             return Share(id: row.name, fraction: Double(part) / Double(whole), label: label)
         }
-        addsAboveWhole = whole > 0 && rows.reduce(0) { $0 + max(Cents.of($1.total), 0) } > whole
+        addsAboveWhole = whole > 0 && Cents.sum(rows.map { max($0.total, 0) }) > whole
     }
 
     /// The one line under a list whose shares add up to more than 100 % (either side).

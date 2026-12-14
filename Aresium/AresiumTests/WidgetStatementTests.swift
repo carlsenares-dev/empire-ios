@@ -69,8 +69,10 @@ struct WidgetStatementTests {
         await store.reload()
         let saved = try #require(files.load())
         #expect(saved.monthKey == "2025-10" && saved.income == 3_235 && saved.result == 2_195)
+        // Noon in the widgets' own calendar (UTC), so the device's time zone can't move a day into the month before.
         let calendar = WidgetFormatting.calendar
-        let october = try NumbersTest.day("2025-10-30"), november = try NumbersTest.day("2025-11-01")
+        let october = try #require(calendar.date(from: DateComponents(year: 2025, month: 10, day: 30, hour: 12)))
+        let november = try #require(calendar.date(from: DateComponents(year: 2025, month: 11, day: 1, hour: 12)))
         #expect(WidgetStatement(snapshot: saved, locked: false, now: october, calendar: calendar) != nil)
         #expect(WidgetStatement(snapshot: saved, locked: false, now: november, calendar: calendar) == nil,
                 "a month the calendar has left")

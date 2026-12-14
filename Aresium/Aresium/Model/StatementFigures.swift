@@ -1,12 +1,42 @@
 import Foundation
 
 /// Whole cents and whole euros, so the number types compare what the screen shows without a binary rest of a sum
-/// turning half a euro the wrong way.
+/// turning half a euro the wrong way. Nothing here traps on an amount, however large: the ledger takes any number of
+/// digits, and the engine counts them.
 nonisolated enum Cents {
-    static func of(_ euros: Double) -> Int { Int((euros * 100).rounded()) }
+    /// An amount beyond `Int`'s range (above about €92 quadrillion) stops at its edge, ±`Int.max`, never `Int.min`, so
+    /// negating or taking the size of any result is safe; not a number counts as 0.
+    static func of(_ euros: Double) -> Int {
+        let cents = (euros * 100).rounded()
+        guard let exact = Int(exactly: cents) else { return cents.isNaN ? 0 : cents > 0 ? .max : -.max }
+        return max(exact, -.max)
+    }
+
+    /// The cents of `amounts` added up, in a type no number of `Int` amounts can overflow.
+    static func sum<Amounts: Sequence>(_ amounts: Amounts) -> Int128 where Amounts.Element == Double {
+        amounts.reduce(Int128(0)) { $0 + Int128(of($1)) }
+    }
+
+    /// Back from a wide sum or difference, stopping at ±`Int.max` as `of` does.
+    static func clamped(_ cents: Int128) -> Int { Int(clamping: max(cents, -Int128(Int.max))) }
+
+    /// `cents` over `count` (above 0), half a cent away from zero, in integers (no binary rest decides it).
+    static func divided(_ cents: Int128, by count: Int) -> Int {
+        let size = Int128(clamping: (cents.magnitude * 2 + UInt128(count)) / (UInt128(count) * 2))
+        return clamped(cents < 0 ? -size : size)
+    }
 
     /// Whole euros as `Money` rounds them: half a euro away from zero.
-    static func euros(_ cents: Int) -> Int { cents >= 0 ? (cents + 50) / 100 : -((-cents + 50) / 100) }
+    static func euros(_ cents: Int) -> Int {
+        let (whole, rest) = cents.quotientAndRemainder(dividingBy: 100)
+        return whole + (rest >= 50 ? 1 : rest <= -50 ? -1 : 0)
+    }
+
+    /// Whole euros with their sign as `signed` shows them without cents ("+€50", "−€40", "€0").
+    static func signed(euros: Int, language: AppLanguage = .current) -> String {
+        let amount = Money.total(Double(euros.magnitude), language: language)
+        return euros == 0 ? amount : (euros < 0 ? "−" : "+") + amount
+    }
 
     /// "+" above zero, a real minus (−) below, no sign at zero as shown; in whole euros (`Money.total`) or with cents
     /// (`Money.precise`).

@@ -10,12 +10,11 @@ extension MonthlyAverage {
         return counted
     }
 
-    /// The average a month of `total` over these months, in whole cents: every month counts, one without money as 0.
-    /// nil below two months.
+    /// The average a month of `total` over these months, in whole cents (half a cent away from zero): every month
+    /// counts, one without money as 0. nil below two months.
     nonisolated static func of(months keys: [String], total: (String) -> Double) -> MonthlyAverage? {
         guard keys.count >= 2, let first = keys.first, let last = keys.last else { return nil }
-        let cents = keys.reduce(0) { $0 + Cents.of(total($1)) }
-        return MonthlyAverage(cents: Int((Double(cents) / Double(keys.count)).rounded()), count: keys.count,
+        return MonthlyAverage(cents: Cents.divided(Cents.sum(keys.map(total)), by: keys.count), count: keys.count,
                               first: first, last: last)
     }
 }
@@ -51,7 +50,7 @@ nonisolated struct AverageComparison: Equatable {
         guard let average, average.count >= Self.leastMonths,
               average.eligible(in: months)?.contains(where: { $0.key == key }) == true else { return nil }
         let cents = Cents.of(amount), shown = Cents.euros(cents), level = Cents.euros(average.cents)
-        differenceCents = cents - average.cents
+        differenceCents = Cents.clamped(Int128(cents) - Int128(average.cents))
         differenceEuros = shown - level
         self.amount = Money.total(Double(shown), language: language)
         self.average = Money.total(Double(level), language: language)
@@ -115,7 +114,7 @@ nonisolated struct DifferenceRows: Equatable {
         let figures = months.sorted { $0.key > $1.key }.map { month in
             let value = amount(month.key), cents = Cents.of(value)
             return (month: month, value: value, shown: Cents.euros(cents),
-                    exact: counted.contains(month.key) ? cents - mean : nil)
+                    exact: counted.contains(month.key) ? Cents.clamped(Int128(cents) - Int128(mean)) : nil)
         }
         let scale = figures.compactMap { $0.exact.map { abs($0) } }.max() ?? 0
         self.scale = scale
@@ -124,7 +123,7 @@ nonisolated struct DifferenceRows: Equatable {
             return Row(month: figure.month.key, running: figure.month.partial, leftOut: figure.month.isLeftOut,
                        amount: figure.value, amountText: Money.total(Double(figure.shown), language: language),
                        differenceCents: figure.exact, differenceEuros: printed,
-                       difference: printed.map { Cents.signed($0 * 100, withCents: false, language: language) },
+                       difference: printed.map { Cents.signed(euros: $0, language: language) },
                        stroke: figure.exact.flatMap { exact in
                            printed == 0 || scale == 0 ? nil : Double(exact) / Double(scale)
                        })

@@ -42,6 +42,16 @@ struct NamePeriodTests {
         #expect(building.spent == 420 && building.spentAverage == nil && building.receivedAverage == nil)
     }
 
+    @Test func noPeriodTrapsOnAnyAmount() {
+        // Two months beyond Int's cents add up past Int.max: the sums are wide, so neither total nor average traps.
+        let huge = group(["2025-06": (1e30, 0), "2025-07": (1e30, 0), "2025-08": (500_000_000_000_000, 0)])
+        let period = NamePeriod(group: huge, months: months, counted: counted)
+        #expect(period.spent == Double(2 * Int128(Int.max) + 50_000_000_000_000_000) / 100)
+        #expect(period.spentAverage?.cents == Cents.divided(2 * Int128(Int.max) + 50_000_000_000_000_000, by: 4))
+        let trillions = NamePeriod(group: group(["2025-08": (500_000_000_000_000, 0)]), months: months, counted: counted)
+        #expect(trillions.spent == 500_000_000_000_000 && trillions.spentAverage?.cents == 12_500_000_000_000_000)
+    }
+
     @Test func theStoreGivesANamesPeriod() async throws {
         let (_, store) = try await NumbersTest.store(AverageData.payments())
         let market = try AverageData.key(store, payment: "g9")
@@ -109,6 +119,74 @@ struct NameRankingTests {
         #expect(ranking.rows.first?.words(language: .german) == "200\u{a0}€ ausgegeben")
         #expect(ranking.rows.last?.words(language: .english) == "€300 received")
         #expect(ranking.rows.last?.words(language: .german) == "300\u{a0}€ erhalten")
+    }
+
+    @Test func noRankingTrapsOnAnyAmount() {
+        let huge = ["a": group("Alpha", ["2025-09": (1e30, 0), "2025-10": (1e30, 0)]),
+                    "b": group("Beta", ["2025-10": (500_000_000_000_000, 0)])]
+        let ranking = NameRanking(groups: huge, newest: "2025-10")
+        #expect(ranking.rows.map(\.name) == ["Alpha", "Beta"])
+        #expect(ranking.rows.map(\.amount) == [Double(2 * Int128(Int.max)) / 100, 500_000_000_000_000])
+    }
+
+    @Test func theWindowEndsWithALeftOutNewestMonthThatHasAResult() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles([
+            PhoneTest.vrBank([("03.10.2024", "Fiktiv Alt", "Books", -9900)], name: "old.csv"),
+            PhoneTest.vrBank([("03.09.2025", "Fiktiv Buch", "Books", -5678)], name: "september.csv"),
+            PhoneTest.vrBank([("03.10.2025", "Fiktiv Buch", "Books", -8000)], name: "october.csv"),
+        ])
+        for file in try await phone.export().imports where file.fileName == "october.csv" {
+            try await phone.setImportLeftOut(file.id, to: true)
+        }
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        let old = try #require(store.dashboard?.transactions.first { $0.date == "2024-10-03" }?.nameKey)
+        // October is left out and has nothing else: no data, so the window ends with September and takes in October 2024.
+        let without = try #require(store.nameRanking)
+        #expect(without.window.first == "2024-10" && without.window.last == "2025-09")
+        #expect(without.rows.contains { $0.key == old })
+
+        // A cash payment in left-out October gives the month a result: the newest month with data is October.
+        _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 25, date: "2025-10-05", what: "Fiktiv Kiosk"))
+        await store.reload()
+        let dashboard = try #require(store.dashboard)
+        let october = try #require(dashboard.months.first { $0.key == "2025-10" })
+        #expect(october.isLeftOut && dashboard.hasLeftOutResult(october) && dashboard.barMonths.last?.key == "2025-09")
+        let ranking = try #require(store.nameRanking)
+        #expect(ranking.window.first == "2024-11" && ranking.window.last == "2025-10")
+        let kiosk = try #require(dashboard.transactions.first { $0.date == "2025-10-05" }?.nameKey)
+        #expect(ranking.rows.first { $0.key == kiosk }?.moneyOut == 25, "October's cash counts")
+        #expect(!ranking.rows.contains { $0.key == old }, "October 2024 is outside the window now")
+    }
+
+    @Test func theRankingIsBuiltOncePerDashboardAndAgainWhenItChanges() async throws {
+        let (phone, store) = try await NumbersTest.store(AverageData.payments())
+        let first = try #require(store.nameRanking)
+        #expect(store.builtNameRanking?.revision == store.revision && store.builtNameRanking?.ranking == first)
+        // Read again on the same dashboard, the ranking comes from the cache: a marker put there is what it gives.
+        let marker = NameRanking(groups: [:], newest: "2020-01")
+        store.builtNameRanking = (store.revision, marker)
+        #expect(store.nameRanking == marker)
+        // A new dashboard builds it again, with the new payment.
+        let revision = store.revision
+        _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 1_000, date: "2025-10-05",
+                                                        what: "Fiktiv Kiosk"))
+        await store.reload()
+        #expect(store.revision != revision)
+        let changed = try #require(store.nameRanking)
+        #expect(changed != marker && changed != first && changed.rows.first?.amount == 1_000)
+        #expect(changed.rows.dropFirst().map(\.name) == first.rows.map(\.name))
+        #expect(store.builtNameRanking?.revision == store.revision)
+    }
+
+    @Test func noRankingWithoutNameGroups() async throws {
+        // The bundled sample is no phone dashboard: it has no name groups, so there is no ranking (not an empty one).
+        let store = DashboardStore(sample: try Dashboard.sample())
+        #expect(store.nameRanking == nil, "before the dashboard is there")
+        await store.reload()
+        #expect(store.dashboard != nil && store.dashboard?.nameGroups == nil)
+        #expect(store.nameRanking == nil)
     }
 
     @Test func theStoreRanksTheDashboardsNamesWithTheRunningMonth() async throws {

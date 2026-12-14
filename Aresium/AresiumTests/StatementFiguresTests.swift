@@ -111,6 +111,33 @@ struct StatementFiguresTests {
                 && whole.result == "−12.346\u{a0}€")
     }
 
+    @Test func halfAEuroRoundsAwayFromZeroOnBothSides() {
+        // 10,50 € income and 11 € expenses: 11 − 11 would say 0 against a result of −0,50, which rounds to −1.
+        let down = figures(10.50, 11, .german)
+        #expect(down.withCents)
+        #expect(down.income == "+10,50\u{a0}€" && down.expenses == "−11,00\u{a0}€" && down.result == "−0,50\u{a0}€")
+        let english = figures(10.50, 11, .english)
+        #expect(english.income == "+€10.50" && english.expenses == "−€11.00" && english.result == "−€0.50")
+        // The other way round: 11 − 11 against +0,50, which rounds to +1.
+        let up = figures(11, 10.50, .english)
+        #expect(up.withCents && up.income == "+€11.00" && up.expenses == "−€10.50" && up.result == "+€0.50")
+        // Where whole euros add up, x,50 rounds away from zero on either side: 11 − 0 = 11 and 0 − 11 = −11.
+        let income = figures(10.50, 0, .english)
+        #expect(!income.withCents && income.income == "+€11" && income.expenses == "€0" && income.result == "+€11")
+        let expenses = figures(0, 10.50, .german)
+        #expect(!expenses.withCents && expenses.income == "0\u{a0}€" && expenses.expenses == "−11\u{a0}€"
+                && expenses.result == "−11\u{a0}€")
+    }
+
+    @Test func noStatementTrapsOnAnyAmount() {
+        let huge = figures(500_000_000_000_000, 0, .english)
+        #expect(!huge.withCents && huge.income == "+€500,000,000,000,000" && huge.expenses == "€0"
+                && huge.result == "+€500,000,000,000,000")
+        // Beyond Int's cents the amounts stop at its edge rather than trap.
+        let beyond = figures(0, 1e30, .english)
+        #expect(beyond.expenses.hasPrefix("−€") && beyond.result.hasPrefix("−€"))
+    }
+
     @Test func theStoreGivesEachMonthItsStatementFromItsResult() async throws {
         let (_, store) = try await NumbersTest.store([
             NumbersTest.payment("pay", "2025-09-01", "10.49", category: "salary"),
@@ -126,5 +153,34 @@ struct StatementFiguresTests {
         #expect(store.statement(.month("2020-01")) == nil)
         let result = try #require(store.result(.month("2025-09")))
         #expect(september == StatementFigures(result, language: .german))
+    }
+}
+
+@MainActor
+struct CentsTests {
+    @Test func wholeEurosRoundAsMoneyShowsThem() {
+        // Half a euro away from zero, on both sides of zero, as `Money.total` rounds (not to the even euro).
+        #expect([50, -50, 49, -49, 250, -250, 1_050, -1_050, 36_950, -36_950].map(Cents.euros)
+                == [1, -1, 0, 0, 3, -3, 11, -11, 370, -370])
+        for amount in [0.50, -0.50, 2.50, -2.50, 10.50, -10.50, 11.49, -11.49, 369.50, -369.50, 12_345.50, -12_345.50] {
+            let euros = Double(Cents.euros(Cents.of(amount)))
+            #expect(Money.total(euros, language: .english) == Money.total(amount, language: .english), "\(amount)")
+            #expect(Money.total(euros, language: .german) == Money.total(amount, language: .german), "\(amount)")
+        }
+    }
+
+    @Test func noAmountTrapsCentsOrEuros() {
+        #expect(Cents.of(500_000_000_000_000) == 50_000_000_000_000_000)
+        // Beyond Int's range an amount stops at ±Int.max (never Int.min, so negating it is safe); not a number is 0.
+        #expect(Cents.of(1e30) == .max && Cents.of(-1e30) == -.max && Cents.of(-9.3e16) == -.max)
+        #expect(Cents.of(.infinity) == .max && Cents.of(-.infinity) == -.max && Cents.of(.nan) == 0)
+        #expect(Cents.euros(.max) == 92_233_720_368_547_758 && Cents.euros(-.max) == -92_233_720_368_547_758)
+        // Sums are wide; back in Int they stop at the edge too.
+        let twice = Cents.sum([1e30, 1e30])
+        #expect(twice == 2 * Int128(Int.max))
+        #expect(Cents.clamped(twice) == .max && Cents.clamped(-twice) == -.max)
+        #expect(Cents.divided(twice, by: 2) == .max && Cents.divided(-twice, by: 4) == -(Int.max / 2 + 1))
+        #expect(Cents.divided(15_001, by: 2) == 7_501 && Cents.divided(-15_001, by: 2) == -7_501)
+        #expect(Cents.signed(euros: -40, language: .english) == "−€40" && Cents.signed(euros: 0, language: .english) == "€0")
     }
 }

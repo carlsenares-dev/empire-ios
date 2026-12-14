@@ -84,6 +84,21 @@ struct ExpenseSharesTests {
         #expect(ExpenseShares(rows([("A", 10)]), total: -3).shares.first?.label == nil)
     }
 
+    @Test func noShareTrapsOnAnyAmountTheEngineAccepts() {
+        // €500,000,000,000,000: 200 times its cents is beyond Int, not beyond the shares' arithmetic.
+        let huge = ExpenseShares(rows([("Rent", 500_000_000_000_000)]), total: 500_000_000_000_000, language: .english)
+        #expect(huge.shares.map(\.label) == ["100%"] && huge.shares.map(\.fraction) == [1] && !huge.addsAboveWhole)
+        let half = ExpenseShares(rows([("Rent", 250_000_000_000_000), ("Fees", 1)]), total: 500_000_000_000_000,
+                                 language: .english)
+        #expect(half.shares.map(\.label) == ["50%", "<1%"] && half.shares.first?.fraction == 0.5)
+        let twice = ExpenseShares(rows([("A", 500_000_000_000_000), ("B", 500_000_000_000_000)]),
+                                  total: 500_000_000_000_000, language: .english)
+        #expect(twice.addsAboveWhole && twice.shares.map(\.label) == ["100%", "100%"])
+        // Beyond Int's cents (about €92 quadrillion) an amount stops at the edge: still no trap.
+        let beyond = ExpenseShares(rows([("A", 1e30), ("B", 1e30)]), total: 1e30, language: .english)
+        #expect(beyond.shares.map(\.label) == ["100%", "100%"] && beyond.addsAboveWhole)
+    }
+
     @Test func theOverlapNoteInEnglishAndGerman() {
         #expect(ExpenseShares.note(language: .english)
                 == "A payment in more than one category counts in each, so the shares add up to more than 100%.")

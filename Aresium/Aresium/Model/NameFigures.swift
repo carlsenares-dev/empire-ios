@@ -17,7 +17,7 @@ nonisolated struct NamePeriod: Equatable {
     init(group: PaymentNameGroup, months: [String], counted: [DashboardSide: [String]]) {
         let period = months.sorted(), inPeriod = Set(period)
         func sum(_ side: DashboardSide) -> Double {
-            Double(period.reduce(0) { $0 + Cents.of(group.months[$1]?.amount(side) ?? 0) }) / 100
+            Double(Cents.sum(period.map { group.months[$0]?.amount(side) ?? 0 })) / 100
         }
         func average(_ side: DashboardSide) -> MonthlyAverage? {
             guard let counted = counted[side] else { return nil }
@@ -76,8 +76,8 @@ nonisolated struct NameRanking: Equatable {
         self.window = window
         rows = groups.compactMap { key, group -> Row? in
             guard let newest = group.rows.first else { return nil }
-            let out = window.reduce(0) { $0 + Cents.of(group.months[$1]?.moneyOut ?? 0) }
-            let incoming = window.reduce(0) { $0 + Cents.of(group.months[$1]?.moneyIn ?? 0) }
+            let out = Cents.sum(window.map { group.months[$0]?.moneyOut ?? 0 })
+            let incoming = Cents.sum(window.map { group.months[$0]?.moneyIn ?? 0 })
             guard out > 0 || incoming > 0 else { return nil }
             let side: DashboardSide = out > 0 ? .expenses : .income
             return Row(key: key, name: newest.place, categoryName: newest.categoryName, side: side,
@@ -106,9 +106,15 @@ extension DashboardStore {
         return NamePeriod(group: group, months: months, counted: counted)
     }
 
-    /// Shops and people by money over the last 12 months of data; nil before the dashboard is there.
+    /// Shops and people by money over the 12 months that end with the newest month with data: the newest month the
+    /// dashboard offers (`selectableMonths`), so also a left-out month that has a result of its own (cash entries,
+    /// receipts). nil before the dashboard is there and for a dashboard without name groups (one not built on the
+    /// phone). Built once per dashboard.
     var nameRanking: NameRanking? {
-        guard let dashboard else { return nil }
-        return NameRanking(groups: dashboard.nameGroups ?? [:], newest: dashboard.barMonths.last?.key)
+        guard let dashboard, let groups = dashboard.nameGroups else { return nil }
+        if let builtNameRanking, builtNameRanking.revision == revision { return builtNameRanking.ranking }
+        let ranking = NameRanking(groups: groups, newest: dashboard.selectableMonths.last?.key)
+        builtNameRanking = (revision, ranking)
+        return ranking
     }
 }

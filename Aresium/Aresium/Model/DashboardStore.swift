@@ -89,6 +89,7 @@ final class DashboardStore {
     @ObservationIgnored var builtNotCounted = NotCountedCache()
     @ObservationIgnored var builtPaybackNames = PaybackNamesCache()
     @ObservationIgnored var builtResultMonths: (revision: Int, months: ResultMonths)?
+    @ObservationIgnored var builtNameRanking: (revision: Int, ranking: NameRanking)?
     @ObservationIgnored var builtPaybackTotals: (revision: Int, totals: PaybackTotals)?
     private(set) var builtQuickSort = QuickSortCache()
     private(set) var builtFixedCosts = FixedCostsCache()

@@ -58,6 +58,15 @@ struct BaselineTests {
         #expect(MonthlyAverage.of(months: ["2025-08", "2025-09"]) { $0 == "2025-08" ? 100 : 50.01 }?.cents == 7_501)
     }
 
+    @Test func noBaselineTrapsOnAnyAmount() {
+        let months = ["2025-08", "2025-09"]
+        #expect(MonthlyAverage.of(months: months) { $0 == "2025-08" ? 500_000_000_000_000 : 0 }?.cents
+                == 25_000_000_000_000_000)
+        // Two months beyond Int's cents add up past Int.max without a trap; their average stops at the edge.
+        #expect(MonthlyAverage.of(months: months) { _ in 1e30 }?.cents == .max)
+        #expect(MonthlyAverage.of(months: months) { $0 == "2025-08" ? 1e30 : -1e30 }?.cents == 0)
+    }
+
     @Test func theStoreBuildsCategoryAndShopBaselinesOnTheEnginesMonths() async throws {
         let (_, store) = try await NumbersTest.store(AverageData.payments())
         let side = try #require(store.monthlyAverage(side: .expenses))
@@ -157,6 +166,33 @@ struct AverageComparisonTests {
         #expect(odd.words == "€51 over the average of €371" && odd.differenceCents == 5_020)
         let under = try #require(compare(316.60, average: average))
         #expect(under.words == "€52 under the average of €369" && under.direction == .under)
+    }
+
+    @Test func halfAEuroRoundsAwayFromZeroInAmountAndAverage() throws {
+        // €369.50 shows as €370 against an average of €369.49 shown as €369: one cent apart, €1 as shown.
+        let over = try #require(compare(369.50, average: MonthlyAverage(cents: 36_949, count: 4, first: "2025-06",
+                                                                          last: "2025-09")))
+        #expect(over.words == "€1 over the average of €369" && over.amount == "€370")
+        #expect(over.differenceEuros == 1 && over.differenceCents == 1)
+        let half = MonthlyAverage(cents: 36_950, count: 4, first: "2025-06", last: "2025-09")
+        let under = try #require(compare(369.49, average: half))
+        #expect(under.words == "€1 under the average of €370" && under.differenceEuros == -1 && under.differenceCents == -1)
+        #expect(compare(369.49, average: half, language: .german)?.words == "1\u{a0}€ unter dem Durchschnitt von 370\u{a0}€")
+        #expect(compare(369.50, average: half)?.direction == .exactly)
+        // €368.50 is €369 as shown, the average's €369 too: half a euro under, shown as about the average.
+        let about = try #require(compare(368.50))
+        #expect(about.words == "About the average of €369" && about.differenceEuros == 0 && about.differenceCents == -50)
+    }
+
+    @Test func noComparisonTrapsOnAnyAmount() throws {
+        let huge = try #require(compare(500_000_000_000_000))
+        #expect(huge.words == "€499,999,999,999,631 over the average of €369")
+        #expect(huge.differenceCents == 50_000_000_000_000_000 - 36_900 && huge.direction == .over)
+        // Beyond Int's cents: the amount stops at the edge, and so does its difference from any average.
+        #expect(compare(1e30)?.differenceCents == .max - 36_900)
+        let lowest = MonthlyAverage(cents: -.max, count: 4, first: "2025-06", last: "2025-09")
+        let widest = try #require(compare(1e30, average: lowest))
+        #expect(widest.differenceCents == .max && widest.direction == .over)
     }
 
     @Test func noComparisonForTheRunningMonthOrALeftOutMonth() {
@@ -286,6 +322,37 @@ struct DifferenceRowsTests {
         #expect(list.scale == 6_860)
         // June is 80 cents over but shows €0: no stroke.
         #expect(list.rows.map(\.stroke) == [nil, -1, nil, 5_380.0 / 6_860, nil])
+    }
+
+    @Test func halfAEuroRoundsAwayFromZeroInTheList() {
+        // An average of €369.50 shows as €370. June: €369.50 → €370, exactly. July: €370.50 → €371, +€1.
+        // August: €369.49 → €369, a cent under but −€1 as shown. September: €368.50 → €369, −€1. October runs: €0.50 → €1.
+        let amounts = ["2025-06": 369.50, "2025-07": 370.50, "2025-08": 369.49, "2025-09": 368.50, "2025-10": 0.50]
+        let average = MonthlyAverage(cents: 36_950, count: 4, first: "2025-06", last: "2025-09")
+        let list = DifferenceRows(months: bar, amount: { amounts[$0] ?? 0 }, average: average, eligibleFrom: bar,
+                                  language: .english)
+        #expect(list.average == "€370")
+        #expect(list.rows.map(\.amountText) == ["€1", "€369", "€369", "€371", "€370"])
+        #expect(list.rows.map(\.differenceEuros) == [nil, -1, -1, 1, 0])
+        #expect(list.rows.map(\.difference) == [nil, "−€1", "−€1", "+€1", "€0"])
+        #expect(list.rows.map(\.differenceCents) == [nil, -100, -1, 100, 0])
+        #expect(list.scale == 100 && list.rows.map(\.stroke) == [nil, -1, -0.01, 1, nil])
+        let german = DifferenceRows(months: bar, amount: { amounts[$0] ?? 0 }, average: average, eligibleFrom: bar,
+                                    language: .german)
+        #expect(german.rows.map(\.difference) == [nil, "−1\u{a0}€", "−1\u{a0}€", "+1\u{a0}€", "0\u{a0}€"])
+        #expect(german.average == "370\u{a0}€")
+    }
+
+    @Test func noListTrapsOnAnyAmount() {
+        // June and October beyond Int's cents, July €500 trillion, September beyond it below zero.
+        let amounts = ["2025-06": 1e30, "2025-07": 500_000_000_000_000, "2025-08": 0, "2025-09": -1e30, "2025-10": 1e30]
+        let list = DifferenceRows(months: bar, amount: { amounts[$0] ?? 0 }, average: average, eligibleFrom: bar,
+                                  language: .english)
+        #expect(list.rows.first { $0.month == "2025-07" }?.difference == "+€499,999,999,999,900")
+        #expect(list.rows.first { $0.month == "2025-06" }?.differenceCents == .max - 10_000)
+        #expect(list.rows.first { $0.month == "2025-09" }?.differenceCents == -.max)
+        #expect(list.scale == .max && list.rows.first { $0.month == "2025-09" }?.stroke == -1)
+        #expect(list.rows.first?.differenceCents == nil, "the running month")
     }
 
     @Test func theStoresListsUseTheirOwnAverages() async throws {
