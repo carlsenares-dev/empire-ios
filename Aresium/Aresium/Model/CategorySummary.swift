@@ -6,14 +6,21 @@ nonisolated struct CategorySummary: Equatable {
     let average: String?
     let spoken: String
 
-    init(month: Month, total: Double, side: DashboardSide, average: MonthlyAverage?, language: AppLanguage = .current) {
+    /// The month's amount against the average ("€53 over the average of €369"); nil for the running month, a month the
+    /// average does not count, and below `AverageComparison.leastMonths` months.
+    var comparison: AverageComparison? = nil
+
+    /// With a comparison, VoiceOver reads the comparison's words after the total.
+    init(month: Month, total: Double, side: DashboardSide, average: MonthlyAverage?,
+         comparison: AverageComparison? = nil, language: AppLanguage = .current) {
         self.month = ResultWording.month(month, language: language)
         self.total = Money.total(total, language: language)
         self.average = average.map { Money.total($0.amount, language: language) }
+        self.comparison = comparison
         let caption = side == .expenses ? language.string("spent") : language.string("received")
-        spoken = ([self.month, "\(self.total) \(caption)"]
-                  + (average.map { [FixedCostWords.averageSpoken($0.cents, language: language)] } ?? []))
-            .joined(separator: ", ")
+        let after = comparison.map { [$0.words] }
+            ?? average.map { [FixedCostWords.averageSpoken($0.cents, language: language)] } ?? []
+        spoken = ([self.month, "\(self.total) \(caption)"] + after).joined(separator: ", ")
     }
 
     /// The caps line over the average.
@@ -21,11 +28,10 @@ nonisolated struct CategorySummary: Equatable {
 }
 
 extension MonthlyAverage {
-    func over(_ months: [Month], total: (String) -> Double) -> MonthlyAverage? {
-        let counted = months.filter { $0.key >= first && $0.key <= last && !$0.partial && !$0.isLeftOut }
-        guard count > 0, counted.count == count else { return nil }
-        let cents = counted.reduce(0) { $0 + Int((total($1.key) * 100).rounded()) }
-        return MonthlyAverage(cents: Int((Double(cents) / Double(count)).rounded()), count: count, first: first, last: last)
+    /// A baseline (a category's or a name's average month) over the months this average counts (`eligible(in:)`), every
+    /// one of them, one without money as 0; nil when they are not all there any more.
+    nonisolated func over(_ months: [Month], total: (String) -> Double) -> MonthlyAverage? {
+        eligible(in: months).flatMap { MonthlyAverage.of(months: $0.map(\.key), total: total) }
     }
 }
 
@@ -43,5 +49,18 @@ extension DashboardStore {
         guard let month = month(.current) else { return nil }
         let total = months(category: name, side: side).first { $0.month.key == month.key }?.total ?? 0
         return CategorySummary(month: month, total: total, side: side, average: categoryAverage(name, side: side))
+    }
+
+    /// The top of a category's page for any month the dashboard offers (`selectableMonths`): its total, the category's
+    /// average month and the comparison of the two. The running month says "so far" and has no comparison.
+    func categorySummary(_ name: String, side: DashboardSide, month key: String,
+                         language: AppLanguage = .current) -> CategorySummary? {
+        guard let dashboard, let month = dashboard.selectableMonths.first(where: { $0.key == key }) else { return nil }
+        let total = categoryAmount(name, side: side, month: key)
+        let average = categoryAverage(name, side: side)
+        let comparison = AverageComparison(amount: total, month: key, average: average, months: dashboard.barMonths,
+                                           language: language)
+        return CategorySummary(month: month, total: total, side: side, average: average, comparison: comparison,
+                               language: language)
     }
 }
