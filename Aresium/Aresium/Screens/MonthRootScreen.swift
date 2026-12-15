@@ -96,10 +96,10 @@ struct MonthRootScreen: View {
                     .padding(.top, root.caption == nil ? 20 : 8)
             }
             links(root).padding(.top, 8)
-            ForEach(root.paybackNotes, id: \.self) { note in
-                LookText(note, .note, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
+            ForEach(root.paybackNotes) { note in
+                LookText(note.text, .note, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 4)
-                    .accessibilityIdentifier("paybackNote")
+                    .accessibilityIdentifier("paybackNote-\(note.side.rawValue)")
             }
             if !root.notices.isEmpty {
                 VStack(spacing: 12) {
@@ -166,27 +166,41 @@ struct MonthRootScreen: View {
         }
     }
 
-    /// Under the statement: the other month, the accounts; side by side while they fit.
+    /// Under the statement: the other month, the accounts; side by side while they fit. Where the engine's accounts
+    /// check failed, "Accounts unavailable" in place of the link, as the Numbers screen says.
     @ViewBuilder private func links(_ root: MonthRoot) -> some View {
         let other = root.otherMonth.map { month in
             LookLink(title: month.title, fills: false) { show { store.showCurrent(month: month.key) } }
                 .accessibilityIdentifier("otherMonth")
         }
-        let accounts = root.showsAccounts ? root.key.map { key in
-            LookLink(title: String(localized: "Accounts"), fills: false) { actions.open(.monthAccounts(month: key)) }
-                .accessibilityIdentifier("accountsLink")
-        } : nil
-        if other != nil || accounts != nil {
+        let accounts = root.key != nil && root.accounts != .none
+        if other != nil || accounts {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 32) {
                     other.fixedSize()
-                    accounts.fixedSize()
+                    if accounts { accountsLink(root).fixedSize() }
                     Spacer(minLength: 0)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     other
-                    accounts
+                    if accounts { accountsLink(root) }
                 }
+            }
+        }
+    }
+
+    @ViewBuilder private func accountsLink(_ root: MonthRoot) -> some View {
+        if let key = root.key {
+            switch root.accounts {
+            case .month:
+                LookLink(title: String(localized: "Accounts"), fills: false) { actions.open(.monthAccounts(month: key)) }
+                    .accessibilityIdentifier("accountsLink")
+            case .unavailable:
+                LookText(String(localized: "Accounts unavailable"), ink: AresiumColor.ink2)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .accessibilityIdentifier("accountsUnavailable")
+            case .none:
+                EmptyView()
             }
         }
     }
@@ -194,8 +208,12 @@ struct MonthRootScreen: View {
     @ViewBuilder private func expenses(_ section: MonthRoot.Section) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let empty = section.empty {
+                // No category with money: the line, then Cash where there is cash, as today's list has it.
                 LookSectionHead(String(localized: "Expenses")).padding(.bottom, 8)
-                LookText(empty, ink: AresiumColor.ink2)
+                LookText(empty, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
+                if !section.rows.isEmpty {
+                    LookTable(rows: section.rows.map(tableRow)) { open($0, in: section) }.padding(.top, 8)
+                }
             } else {
                 LookTable(rows: section.rows.map(tableRow), title: String(localized: "Expenses"),
                           shareHead: MonthRootWording.share(), amountHead: MonthRootWording.amount()) { open($0, in: section) }
@@ -212,7 +230,7 @@ struct MonthRootScreen: View {
         if let empty = section.empty {
             VStack(alignment: .leading, spacing: 8) {
                 LookSectionHead(String(localized: "Income"))
-                LookText(empty, ink: AresiumColor.ink2)
+                LookText(empty, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
             }
         } else {
             LookTable(rows: section.rows.map(tableRow), title: String(localized: "Income")) { open($0, in: section) }
@@ -222,27 +240,37 @@ struct MonthRootScreen: View {
     @ViewBuilder private func notCounted(_ root: MonthRoot) -> some View {
         if let key = root.key, !root.notCounted.isEmpty || root.foreignCurrency != nil {
             LookTable(rows: notCountedRows(root), title: String(localized: "Not counted")) { row in
-                if row.id == "foreignCurrency" {
+                switch row.id {
+                case .foreignCurrency:
                     actions.open(store.foreignCurrencyRoute(month: key, side: .expenses))
-                } else if let shown = root.notCounted.first(where: { $0.category.name == row.id }) {
-                    actions.open(store.notCountedRoute(shown, month: key, side: .expenses))
+                case let .list(name):
+                    if let shown = root.notCounted.first(where: { $0.category.name == name }) {
+                        actions.open(store.notCountedRoute(shown, month: key, side: .expenses))
+                    }
                 }
             }
             .padding(.top, LookSpace.section)
         }
     }
 
+    /// A row of Not counted: a list of savings or own transfers by its category's name, or foreign currency, which no
+    /// category's name can stand for.
+    private enum NotCountedID: Hashable {
+        case list(String)
+        case foreignCurrency
+    }
+
     /// Not counted's rows: savings and own transfers in ink 2 (they count in no total), then foreign currency with
     /// each currency's sum in its own currency.
-    private func notCountedRows(_ root: MonthRoot) -> [LookTableRow] {
+    private func notCountedRows(_ root: MonthRoot) -> [LookTableRow<NotCountedID>] {
         var rows = root.notCounted.map { row in
-            LookTableRow(id: row.category.name, symbol: CategorySymbol.name(for: row.category.icon),
+            LookTableRow(id: NotCountedID.list(row.category.name), symbol: CategorySymbol.name(for: row.category.icon),
                          name: row.category.shownName, detail: row.caption(), amount: Money.total(row.amount),
                          amountInk: AresiumColor.ink2, identifier: "notCounted-\(row.meaning)")
         }
         if let foreign = root.foreignCurrency {
             let tile = ForeignCurrencyRow.tile()
-            rows.append(LookTableRow(id: "foreignCurrency", symbol: CategorySymbol.name(for: tile.icon),
+            rows.append(LookTableRow(id: NotCountedID.foreignCurrency, symbol: CategorySymbol.name(for: tile.icon),
                                      name: ForeignCurrencyRow.title(), detail: ForeignCurrencyRow.caption(),
                                      amount: foreign.sums.map { $0.text() }.joined(separator: "\n"),
                                      amountInk: AresiumColor.ink2, identifier: "notCounted-foreignCurrency"))
@@ -264,12 +292,12 @@ struct MonthRootScreen: View {
 
     // MARK: - actions
 
-    private func tableRow(_ row: MonthRoot.Row) -> LookTableRow {
+    private func tableRow(_ row: MonthRoot.Row) -> LookTableRow<MonthRoot.Row.ID> {
         LookTableRow(id: row.id, symbol: row.symbol, name: row.name, detail: row.detail, share: row.share,
-                     amount: row.amount, identifier: "row-\(row.id)")
+                     amount: row.amount, identifier: row.identifier)
     }
 
-    private func open(_ row: LookTableRow, in section: MonthRoot.Section) {
+    private func open(_ row: LookTableRow<MonthRoot.Row.ID>, in section: MonthRoot.Section) {
         if let shown = section.rows.first(where: { $0.id == row.id }) { actions.open(shown.route) }
     }
 

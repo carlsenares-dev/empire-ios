@@ -103,8 +103,10 @@ struct LookLink: View {
 
 // MARK: - Tables
 
-struct LookTableRow: Identifiable {
-    let id: String
+/// A table's row. `ID` says what the row is (a category, Cash, a list of Not counted), so a tap is routed by it and
+/// never by a name a person can type.
+struct LookTableRow<ID: Hashable>: Identifiable {
+    let id: ID
     var symbol: String? = nil
     let name: String
     var detail: String? = nil
@@ -116,35 +118,38 @@ struct LookTableRow: Identifiable {
     var identifier: String? = nil
 }
 
-/// Names, an optional share column and amounts, on the ground. The columns line up across the rows (each as wide as
-/// its widest entry, its head included); a row whose name does not fit beside them stacks, its amount under its name,
-/// as every row does at the accessibility sizes.
-struct LookTable: View {
-    let rows: [LookTableRow]
+/// Names, an optional share column and amounts, on the ground. The columns line up across the rows: each is as wide as
+/// its widest entry, its head included, measured once for the whole table. A row whose name does not fit beside them
+/// stacks, its amount under its name, as every row does at the accessibility sizes.
+struct LookTable<ID: Hashable>: View {
+    let rows: [LookTableRow<ID>]
     var title: String? = nil
     var shareHead: String? = nil
     var amountHead: String? = nil
     /// A tap on a row; nil: the rows only show.
-    var open: ((LookTableRow) -> Void)? = nil
+    var open: ((LookTableRow<ID>) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     /// From the symbol's middle down to the name's baseline, so the symbol sits on the name's line.
     @ScaledMetric(relativeTo: .body) private var symbolDrop: CGFloat = 6
-
-    private var hasShares: Bool { rows.contains { $0.share != nil } }
-    private var shares: [String] { rows.compactMap(\.share) + (shareHead.map { [$0] } ?? []) }
-    private var amounts: [String] { rows.compactMap(\.amount) + (amountHead.map { [$0] } ?? []) }
+    /// The columns' widths as measured (nil before the first measure: each cell as wide as its own entry).
+    @State private var shareWidth: CGFloat?
+    @State private var amountWidth: CGFloat?
 
     var body: some View {
+        let shares = Self.entries(rows.compactMap(\.share), head: shareHead)
+        let amounts = Self.entries(rows.compactMap(\.amount), head: amountHead)
+        let hasShares = rows.contains { $0.share != nil }
+        let hasAmounts = rows.contains { $0.amount != nil }
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 LookSectionHead(title: title) {
                     if !typeSize.isAccessibilitySize {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             if hasShares, let shareHead {
-                                column(shareHead, all: shares, style: .note, measure: .body, ink: AresiumColor.ink2)
+                                cell(shareHead, width: shareWidth, style: .note, ink: AresiumColor.ink2)
                             }
-                            if let amountHead, !amounts.isEmpty {
-                                column(amountHead, all: amounts, style: .note, measure: .bodyStrong, ink: AresiumColor.ink2)
+                            if hasAmounts, let amountHead {
+                                cell(amountHead, width: amountWidth, style: .note, ink: AresiumColor.ink2)
                             }
                         }
                         .accessibilityHidden(true)
@@ -154,17 +159,39 @@ struct LookTable: View {
             }
             ForEach(rows) { row in
                 if let open {
-                    Button { open(row) } label: { line(row) }
+                    Button { open(row) } label: { line(row, shares: hasShares, amounts: hasAmounts) }
                         .buttonStyle(LookPressStyle())
-                        .accessibilityIdentifier(row.identifier ?? row.id)
+                        .accessibilityIdentifier(row.identifier ?? "")
                 } else {
-                    line(row)
+                    line(row, shares: hasShares, amounts: hasAmounts)
                 }
             }
         }
+        .background(alignment: .topLeading) {
+            // Each column's entries once, unseen, at their own size: the widest sets the column's width.
+            HStack(alignment: .top, spacing: 0) {
+                widest(shares, style: .body).onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                    shareWidth = $0
+                }
+                widest(amounts, style: .bodyStrong).onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                    amountWidth = $0
+                }
+            }
+            .hidden()
+            .accessibilityHidden(true)
+        }
     }
 
-    private func line(_ row: LookTableRow) -> some View {
+    /// A column's distinct entries and its head, each measured once.
+    private static func entries(_ cells: [String], head: String?) -> [String] {
+        Array(Set(cells + (head.map { [$0] } ?? []))).sorted()
+    }
+
+    private func widest(_ entries: [String], style: AresiumType) -> some View {
+        ZStack { ForEach(entries, id: \.self) { LookText($0, style) } }.fixedSize()
+    }
+
+    private func line(_ row: LookTableRow<ID>, shares: Bool, amounts: Bool) -> some View {
         let drop = symbolDrop
         return Group {
             if typeSize.isAccessibilitySize {
@@ -186,10 +213,8 @@ struct LookTable: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        if hasShares { column(row.share ?? "", all: shares, style: .body, measure: .body, ink: AresiumColor.ink2) }
-                        if !amounts.isEmpty {
-                            column(row.amount ?? "", all: amounts, style: .bodyStrong, measure: .bodyStrong, ink: row.amountInk)
-                        }
+                        if shares { cell(row.share ?? "", width: shareWidth, style: .body, ink: AresiumColor.ink2) }
+                        if amounts { cell(row.amount ?? "", width: amountWidth, style: .bodyStrong, ink: row.amountInk) }
                     }
                     .padding(.vertical, 8)
                     .frame(minHeight: LookSpace.row)
@@ -200,7 +225,7 @@ struct LookTable: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func stacked(_ row: LookTableRow) -> some View {
+    private func stacked(_ row: LookTableRow<ID>) -> some View {
         HStack(alignment: .top, spacing: 12) {
             if let symbol = row.symbol { LookSymbol(name: symbol) }
             VStack(alignment: .leading, spacing: 4) {
@@ -222,15 +247,9 @@ struct LookTable: View {
         .frame(minHeight: LookSpace.row)
     }
 
-    /// A cell as wide as the widest entry of its column (each measured in the column's style, so the head lines up),
-    /// the entry at its end.
-    private func column(_ text: String, all: [String], style: AresiumType, measure: AresiumType,
-                        ink: LookColor) -> some View {
-        ZStack(alignment: .trailing) {
-            ForEach(Array(Set(all)).sorted(), id: \.self) { LookText($0, measure).hidden() }
-            LookText(text, style, ink: ink)
-        }
-        .fixedSize()
+    /// A cell of a column: its entry at the column's end, the column as wide as its widest entry.
+    private func cell(_ text: String, width: CGFloat?, style: AresiumType, ink: LookColor) -> some View {
+        LookText(text, style, ink: ink).fixedSize().frame(width: width, alignment: .trailing)
     }
 }
 
@@ -306,6 +325,9 @@ struct LookStatus: View {
 struct LookPage<Content: View>: View {
     let title: String
     var subtitle: String? = nil
+    /// Its numbers' store: while they load, and when they could not, the page says so with Retry (`LookStatus`), as the
+    /// Month screen does, so figures a failed refresh left are never shown unmarked.
+    let store: DashboardStore
     let back: () -> Void
     @ViewBuilder let content: Content
 
@@ -324,11 +346,13 @@ struct LookPage<Content: View>: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, LookSpace.margin - 14)
+            LookStatus(store: store)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 2) {
                         LookText(title, .title).fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("pageTitle")
                         if let subtitle {
                             LookText(subtitle, .note, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
                         }

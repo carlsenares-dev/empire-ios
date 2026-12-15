@@ -124,8 +124,10 @@ struct ContentView: View {
     )
 
     /// - Parameter testing: the tests' own store, cover and way in for links.
+    /// - Parameter defaults: where red mode's flag is kept (the tests' own, so no other test sees it move).
     init(lockWindow: LockWindow, arguments: [String] = LaunchArguments.current,
-         testing: (models: StoreModels, cover: DashboardCover, taps: MessageTapRouter)? = nil) {
+         testing: (models: StoreModels, cover: DashboardCover, taps: MessageTapRouter)? = nil,
+         defaults: UserDefaults = .standard) {
         self.lockWindow = lockWindow
         taps = testing?.taps ?? .shared
         var sample = false
@@ -137,10 +139,10 @@ struct ContentView: View {
         #endif
         redesign = AresiumLaunchLook.showsRedesign(arguments: arguments)
         let redKey = ThemeState.key(arguments: arguments)
-        _rememberedRed = AppStorage(wrappedValue: false, redKey)
+        _rememberedRed = AppStorage(wrappedValue: false, redKey, store: defaults)
         // A sample's flag starts as `-sampleRed` says (`ThemeState.startSample`). Light or dark in screenshots:
         // `-appearance light|dark`.
-        var initialTheme = ThemeState(red: UserDefaults.standard.bool(forKey: redKey))
+        var initialTheme = ThemeState(red: defaults.bool(forKey: redKey))
         var pausedProgress: Double?
         #if DEBUG
         if sample {

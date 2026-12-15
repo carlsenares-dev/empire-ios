@@ -279,10 +279,11 @@ struct DashboardStack<Top: View, Root: View>: View {
                                             set: { place.payment = $0 })
         switch page {
         case .allPayments:
-            AllPaymentsScreen(month: route.month ?? "", store: store, palette: palette, payment: payment, open: open,
-                              back: back)
+            AllPaymentsScreen(month: route.month ?? "", store: store, palette: palette, shortcuts: rows, payment: payment,
+                              open: open, back: back)
         case let .day(date):
-            DayPageScreen(date: date, store: store, palette: palette, payment: payment, open: open, back: back)
+            DayPageScreen(date: date, store: store, palette: palette, shortcuts: rows, payment: payment, open: open,
+                          back: back)
         case .accounts:
             MonthAccountsScreen(month: route.month ?? "", store: store, typeBalance: typeBalance, back: back)
         }

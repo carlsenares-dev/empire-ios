@@ -25,10 +25,13 @@ final class ShownApp {
 
     /// - Parameter opened: else the store opens with `open()`, as after a cold start.
     /// - Parameter arguments: the launch's arguments as `ContentView` reads them (the look, a sample's flag).
+    /// - Parameter payments: the bank file's made-up payments (day, name, text, cents).
+    /// - Parameter defaults: where red mode's flag is kept: the test's own suite, never the app's.
     init(_ layout: DashboardLayout = .numbers, chosen: [String] = ["groceries", "salary"], opened: Bool = true,
-         code: String? = nil, arguments: [String] = []) async throws {
+         code: String? = nil, arguments: [String] = [], payments: [(String, String, String, Int)] = ShownApp.payments,
+         defaults: UserDefaults = .standard) async throws {
         phone = try await PhoneTest.backend(storage: storage, chosen: chosen)
-        _ = try await phone.importFiles([PhoneTest.vrBank(Self.payments)])
+        _ = try await phone.importFiles([PhoneTest.vrBank(payments)])
         models = ContentView.StoreModels(dashboard: DashboardStore(widgetPublisher: .temporary(), clock: { ReceiptDay.date("2025-10-27") ?? .now }),
                                          outbox: .sample())
         cover = DashboardCover(layout: LayoutChoice(layout))
@@ -38,7 +41,7 @@ final class ShownApp {
         Accessibility.turnOn
         window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
         window.rootViewController = UIHostingController(rootView: ContentView(lockWindow: LockWindow(lock: lock), arguments: arguments,
-                                                                              testing: (models, cover, taps)))
+                                                                              testing: (models, cover, taps), defaults: defaults))
         window.layer.speed = 4                                                          // the motions, for a quick test
         window.makeKeyAndVisible()
         if opened { try await open() }
@@ -90,6 +93,22 @@ final class ShownApp {
         }
         if let topView { collect(topView) }
         return parts
+    }
+
+    /// The accessibility names (identifiers) on the window on top that start with one of `prefixes`, in reading order:
+    /// what the screen renders, as VoiceOver and a UI test find it.
+    func identifiers(_ prefixes: String...) -> [String] {
+        var found: [String] = []
+        let identifier = NSSelectorFromString("accessibilityIdentifier")
+        func collect(_ node: NSObject) {
+            if node.isAccessibilityElement, node.responds(to: identifier),
+               let name = node.perform(identifier)?.takeUnretainedValue() as? String, prefixes.contains(where: name.hasPrefix) {
+                found.append(name)
+            }
+            ((node.accessibilityElements as? [NSObject]) ?? (node as? UIView)?.subviews ?? []).forEach(collect)
+        }
+        if let topView { collect(topView) }
+        return found
     }
 
     /// The field on top.

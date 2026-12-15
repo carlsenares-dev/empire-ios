@@ -5,7 +5,8 @@ import UIKit
 
 /// The new look's rules the Month screen rests on: one red-mode flag per launch (a sample's own), light and dark from
 /// the colour scheme with Wine the only look of its own, the pressed row, the panel's labels, Wine over a held scheme,
-/// and the band that turns Wine on and back off.
+/// the band that turns Wine on and back off, the pages the Month screen opens, and the root that carries Wine to the
+/// screens and the switcher's cover.
 @MainActor
 @Suite(.serialized)
 struct MonthLookTests {
@@ -130,20 +131,18 @@ struct MonthLookTests {
     // MARK: the band
 
     /// The Month screen's band turns Wine on, and off back to the appearance chosen before. In a sample only the
-    /// sample's flag moves; outside one the real flag does (and is put back after the test).
+    /// sample's flag moves; outside one the real flag does. The flags live in the test's own defaults, so no other
+    /// test or app sees them move.
     @Test(arguments: [false, true])
     func theBandTurnsWineOnAndBackOff(sample: Bool) async throws {
-        let defaults = UserDefaults.standard
-        let real = defaults.object(forKey: ThemeState.preferenceKey)
-        let sampled = defaults.object(forKey: ThemeState.sampleKey)
-        defer {
-            defaults.set(real, forKey: ThemeState.preferenceKey)
-            defaults.set(sampled, forKey: ThemeState.sampleKey)
-        }
+        let name = "aresium-tests-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
         let key = sample ? ThemeState.sampleKey : ThemeState.preferenceKey
         defaults.set(sample, forKey: ThemeState.preferenceKey)          // in a sample, the real flag starts on
         defaults.set(false, forKey: key)
-        let app = try await ShownApp(arguments: ["-redesignLook"] + (sample ? ["-sampleData"] : []))
+        let real = UserDefaults.standard.object(forKey: ThemeState.preferenceKey) as? Bool
+        let app = try await ShownApp(arguments: ["-redesignLook"] + (sample ? ["-sampleData"] : []), defaults: defaults)
         defer { app.close() }
         try await app.wait("the Month screen") { app.control("Turn Wine on") != nil }
         try await app.tap("Turn Wine on")
@@ -151,6 +150,7 @@ struct MonthLookTests {
         try await app.tap("Turn Wine off")
         try await app.wait("Wine off") { !defaults.bool(forKey: key) }
         if sample { #expect(defaults.bool(forKey: ThemeState.preferenceKey), "the real flag untouched") }
+        #expect(UserDefaults.standard.object(forKey: ThemeState.preferenceKey) as? Bool == real, "the app's defaults untouched")
     }
 
     /// The Month screen's links push its pages on the Month tab's place, and their arrow back returns to it.
@@ -170,7 +170,131 @@ struct MonthLookTests {
         try await app.wait("back on the Month screen") { app.cover.places.month.path.isEmpty }
     }
 
+    /// All payments shows under each day the very rows that day's page shows, expenses and then income, as the two
+    /// screens render them: a day with a payment on each side, and a day with one expense.
+    @Test func allPaymentsShowsEachDaysPageRowsAsTheyRender() async throws {
+        let app = try await ShownApp(arguments: ["-redesignLook"], payments: [
+            ("05.10.2025", "Fiktiv Werke GmbH", "Gehalt", 200_000),
+            ("05.10.2025", "NIMBO Supermarkt GmbH", "NIMBO", -7_000),
+            ("06.10.2025", "Fiktiv Verein", "Beitrag", -1_000),
+        ])
+        defer { app.close() }
+        try await app.wait("the Month screen") { app.control("Turn Wine on") != nil }
+        try await app.tap("All payments")
+        try await app.wait("All payments' rows") { app.rests && app.identifiers("payment-").count == 3 }
+        // The page's days with the rows under each, in the order they show.
+        var days: [(date: String, rows: [String])] = []
+        for name in app.identifiers("day-", "payment-") {
+            if name.hasPrefix("day-") {
+                days.append((String(name.dropFirst("day-".count)), []))
+            } else if !days.isEmpty {
+                days[days.count - 1].rows.append(name)
+            }
+        }
+        #expect(days.map(\.date) == ["2025-10-06", "2025-10-05"], "newest day first")
+        #expect(days.map { $0.rows.map(Self.side) } == [["expenses"], ["expenses", "income"]])
+        for (date, rows) in days {
+            try await app.tap(DayPageWording.title(date))
+            try await app.wait("\(date)'s page") {
+                app.rests && app.cover.places.month.path.last == .dayPage(date) && app.identifiers("day-").isEmpty
+            }
+            #expect(app.identifiers("payment-") == rows, "\(date): the day's page lists what All payments shows")
+            try await app.tap("Back")
+            try await app.wait("back on All payments") { app.rests && !app.identifiers("day-").isEmpty }
+        }
+    }
+
+    /// Each of the Month screen's routes reaches its own page through the dashboard's stack (`DashboardStack`'s
+    /// destination), never a category's list.
+    @Test func eachMonthPageRouteShowsItsOwnPage() async throws {
+        let app = try await ShownApp(arguments: ["-redesignLook"])
+        defer { app.close() }
+        try await app.wait("the Month screen") { app.control("Turn Wine on") != nil }
+        let month = "2025-10"
+        #expect(app.store.accountsPage()?.accounts.months[month] != nil, "the made-up account has October")
+        let pages: [(route: DashboardRoute, title: String, shows: String)] = [
+            (.allPayments(month: month), MonthRootWording.allPayments(), "day-2025-10-06"),
+            (.dayPage("2025-10-05"), MonthPagesWording.weekday("2025-10-05"), "payment-expenses-"),
+            (.monthAccounts(month: month), String(localized: "Accounts"), "account-"),
+        ]
+        for page in pages {
+            app.cover.places.month.open(page.route)
+            try await app.wait("\(page.title)'s page") { app.rests && !app.identifiers("pageTitle").isEmpty }
+            #expect(app.control(page.title) != nil && app.identifiers("pageTitle") == ["pageTitle"])
+            #expect(!app.identifiers(page.shows).isEmpty, "\(page.title) shows its own rows")
+            app.cover.places.month.path = []
+            try await app.wait("back on the Month screen") { app.rests && app.identifiers("pageTitle").isEmpty }
+        }
+    }
+
+    /// The accounts page of a month the accounts don't have says so, and never shows another month's accounts under
+    /// the month's name.
+    @Test func theAccountsPageOfAMonthWithoutAccountsSaysSo() async throws {
+        let app = try await ShownApp(arguments: ["-redesignLook"])
+        defer { app.close() }
+        try await app.wait("the Month screen") { app.control("Turn Wine on") != nil }
+        let page = try #require(app.store.accountsPage())
+        #expect(page.accounts.months["2024-01"] == nil && !page.accounts.months.isEmpty)
+        app.cover.places.month.open(.monthAccounts(month: "2024-01"))
+        try await app.wait("the accounts page") { app.rests && !app.identifiers("noAccountsForMonth").isEmpty }
+        #expect(app.identifiers("account-", "accountsCard", "typeBalance-").isEmpty)
+        #expect(app.control(String(localized: "From result to accounts")) == nil)
+    }
+
+    // MARK: the root
+
+    /// The extra appearance's flag reaches the screens through `AppRoot` and the app switcher's cover takes it: on, the
+    /// screen draws Wine and the cover shows its Wine wall; off again, both go back to light or dark.
+    @Test func theExtraAppearanceReachesTheScreenAndTheCover() async throws {
+        let key = "aresium.tests.extra-" + UUID().uuidString        // a flag of the test's own
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        UserDefaults.standard.set(true, forKey: key)
+        let look = AppLook.aresium.extraFlag(at: key)
+        let word = "Fictional-" + UUID().uuidString
+        let shown = try Rooted(identity: .aresium.styled(look), word: word)
+        defer { shown.close() }
+        try await shown.wait("Wine on the screen") { shown.seen.look == .extra && shown.seen.extra == true }
+        let cover = try #require(shown.cover)
+        #expect(cover.rootView.extra && cover.rootView.look.extraAppearance?.key == key)
+        #expect(Self.same(cover.view.backgroundColor, PrivacyCoverView.ground(look, extra: true)))
+        #expect(!Self.same(PrivacyCoverView.ground(look, extra: true), PrivacyCoverView.ground(look, extra: false)))
+
+        UserDefaults.standard.set(false, forKey: key)
+        try await shown.wait("Wine off on the screen") { shown.seen.extra == false && shown.seen.look != .extra }
+        try await shown.wait("Wine off on the cover") { shown.cover?.rootView.extra == false }
+        #expect(Self.same(shown.cover?.view.backgroundColor, PrivacyCoverView.ground(look, extra: false)))
+    }
+
+    /// Without the new look no app offers an extra appearance, so nothing reaches the screens or the cover: Aresium as
+    /// its release build starts, the Empire and Arestemis.
+    @Test func withoutTheNewLookNoAppShowsAnExtraAppearance() async throws {
+        let identities = EmpireAppIdentity.all + [AresiumLaunchLook.identity(arguments: [])]
+        for identity in identities {
+            #expect(identity.look.extraAppearance == nil, "\(identity.name)")
+            let shown = try Rooted(identity: identity, word: "Fictional-" + UUID().uuidString)
+            defer { shown.close() }
+            try await shown.wait("\(identity.name) on screen") { shown.seen.look != nil && shown.cover != nil }
+            #expect(shown.seen.extra == false && shown.seen.look != .extra, "\(identity.name)")
+            #expect(shown.cover?.rootView.extra == false, "\(identity.name)")
+        }
+    }
+
     // MARK: helpers
+
+    /// A payment row's side, from its test name ("payment-income-…").
+    private static func side(_ name: String) -> String {
+        String(name.dropFirst("payment-".count).prefix { $0 != "-" })
+    }
+
+    private static func same(_ a: UIColor?, _ b: UIColor?) -> Bool {
+        guard let a, let b else { return a == nil && b == nil }
+        let traits = UITraitCollection(userInterfaceStyle: .light)
+        var (ar, ag, ab, aa): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        var (br, bg, bb, ba): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        a.resolvedColor(with: traits).getRed(&ar, green: &ag, blue: &ab, alpha: &aa)
+        b.resolvedColor(with: traits).getRed(&br, green: &bg, blue: &bb, alpha: &ba)
+        return [ar - br, ag - bg, ab - bb, aa - ba].allSatisfy { abs($0) < 0.002 }
+    }
 
     private func sampled(_ sheen: SilverSheen, at t: Double, _ look: WindowLook) -> (Double, Double, Double) {
         let stops = sheen.stops
@@ -207,5 +331,62 @@ struct MonthLookTests {
 
     private func contrast(_ a: LookColor, _ b: LookColor, _ look: WindowLook) -> Double {
         contrast(components(a, look), components(b, look))
+    }
+}
+
+/// What the root gives a screen: the look the tokens resolve from and whether Wine shows.
+@MainActor
+private final class Seen {
+    var look: WindowLook?
+    var extra: Bool?
+}
+
+private struct Probe: View {
+    let seen: Seen
+    @Environment(\.windowLook) private var look
+    @Environment(\.showsExtraAppearance) private var extra
+
+    var body: some View {
+        Color.clear
+            .onChange(of: look, initial: true) { _, look in seen.look = look }
+            .onChange(of: extra, initial: true) { _, extra in seen.extra = extra }
+    }
+}
+
+/// `AppRoot` in a window of its own, as an app starts it, with a probe for a screen and the switcher's cover found on
+/// the window's scene by its word.
+@MainActor
+private final class Rooted {
+    let seen = Seen()
+    let window: UIWindow
+    private let word: String
+
+    init(identity: EmpireAppIdentity, word: String) throws {
+        self.word = word
+        window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        let seen = seen
+        window.rootViewController = UIHostingController(rootView: AppRoot(identity: identity, cover: PrivacyCover(word: word)) {
+            Probe(seen: seen)
+        })
+        window.makeKeyAndVisible()
+    }
+
+    /// The cover's picture, which the root hands the look the window shows.
+    var cover: UIHostingController<PrivacyCoverView>? {
+        window.windowScene?.windows.lazy.compactMap { $0.rootViewController as? UIHostingController<PrivacyCoverView> }
+            .first { $0.rootView.cover.word == self.word }
+    }
+
+    func wait(_ what: String, _ condition: () -> Bool) async throws {
+        let start = ContinuousClock.now
+        while !condition() {
+            guard ContinuousClock.now - start < .seconds(10) else { throw ShownApp.TookTooLong(what: what) }
+            try await Task.sleep(for: .milliseconds(4))
+        }
+    }
+
+    func close() {
+        window.isHidden = true
+        window.rootViewController = nil
     }
 }

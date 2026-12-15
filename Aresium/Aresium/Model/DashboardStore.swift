@@ -93,6 +93,7 @@ final class DashboardStore {
     @ObservationIgnored var builtResultMonths: (revision: Int, months: ResultMonths)?
     @ObservationIgnored var builtNameRanking: (revision: Int, ranking: NameRanking)?
     @ObservationIgnored var builtPaybackTotals: (revision: Int, totals: PaybackTotals)?
+    @ObservationIgnored var builtMonthRoot: MonthRootCache?
     private(set) var builtQuickSort = QuickSortCache()
     private(set) var builtFixedCosts = FixedCostsCache()
     @ObservationIgnored private var averageEngine: AresiumEngine?

@@ -59,8 +59,13 @@ struct MonthRoot {
     /// One row of Expenses or Income: a category, Not sorted, or Cash.
     struct Row: Identifiable {
         enum Kind: Equatable { case category, notSorted, cash }
+        /// What the row is: a category by its name, or Cash, which no category's name can stand for.
+        enum ID: Hashable {
+            case category(String)
+            case cash
+        }
 
-        let id: String
+        let id: ID
         let kind: Kind
         /// The category's SF Symbol (drawn filled, in ink).
         let symbol: String
@@ -72,6 +77,14 @@ struct MonthRoot {
         /// Whole euros; "+" on income. None on Cash, whose line says what it counts.
         let amount: String?
         let route: DashboardRoute
+
+        /// The row's test and screenshot name.
+        var identifier: String {
+            switch id {
+            case let .category(name): "row-\(name)"
+            case .cash: "cashRow"
+            }
+        }
     }
 
     struct Section {
@@ -79,8 +92,27 @@ struct MonthRoot {
         let rows: [Row]
         /// Under the list: the one note when the shares add up to more than 100 %.
         let note: String?
-        /// The side has no money this month: one quiet line in place of the rows.
+        /// The side has no category with money this month: one quiet line in place of the categories (the Cash row, if
+        /// there is one, still under it, as today's list has it).
         let empty: String?
+    }
+
+    /// A paid-back note under the statement, naming its side: each side counts the links of its own payments, which may
+    /// lie in another month than the other side's.
+    struct PaybackLine: Identifiable, Equatable {
+        let side: DashboardSide
+        let text: String
+        var id: DashboardSide { side }
+    }
+
+    /// The way to the month's accounts under the statement.
+    enum AccountsLink: Equatable {
+        /// The accounts have this month: "Konten ›".
+        case month
+        /// The engine's accounts check failed: "Accounts unavailable", as the Numbers screen says.
+        case unavailable
+        /// No accounts, or none for this month.
+        case none
     }
 
     /// `YYYY-MM`; nil while there is no month to show.
@@ -90,7 +122,8 @@ struct MonthRoot {
     let title: String
     /// Without a month: why (as today's start screen says it).
     let emptyMessage: String?
-    /// The title's menu, newest first; empty when there is only one month to choose.
+    /// The title's menu, newest first; empty when there is only the shown month to choose. Without a shown month,
+    /// every month that can be chosen (a left-out month with cash or receipts), so none is out of reach.
     let menu: [MenuMonth]
     /// The menu's "Newest month": the running month's key while another one is shown.
     let newest: String?
@@ -101,23 +134,44 @@ struct MonthRoot {
     let running: Bool
     /// "December so far ›" (the newest month while an older one shows; in a month's first days, the other way round).
     let otherMonth: MenuMonth?
-    /// "Konten ›": the accounts page knows this month.
-    let showsAccounts: Bool
-    /// The paid-back notes under the statement (expenses', then income's when it says something else).
-    let paybackNotes: [String]
-    let notices: [Notice]
+    let accounts: AccountsLink
+    /// The paid-back notes under the statement: expenses', then income's, each naming its side.
+    let paybackNotes: [PaybackLine]
+    var notices: [Notice]
     let expenses: Section
     let income: Section
     let notCounted: [NotCountedRow]
     let foreignCurrency: ForeignCurrencyRow?
-    /// "All payments ›": the month has payments.
+    /// "All payments ›": the page will list rows (a month of only transfers, savings or foreign currency has its
+    /// payments under Not counted, and no link to a page without them).
     let showsAllPayments: Bool
+}
+
+/// What `monthRoot` built last: for the store's revision, the month shown, the day the app opened on and the language.
+struct MonthRootCache {
+    let revision: Int
+    let month: String?
+    let openedOn: String?
+    let language: AppLanguage
+    /// Without its notices, which are read anew each time.
+    let root: MonthRoot
 }
 
 extension MonthRoot {
     /// "9 payments this month" under Not sorted.
     static func paymentsThisMonth(_ count: Int, language: AppLanguage = .current) -> String {
         count == 1 ? language.string("1 payment this month") : language.string("\(count) payments this month")
+    }
+
+    /// A paid-back note naming its side ("Expenses exclude €64.00 paid back").
+    static func paybackLine(_ note: PaybackNote, side: DashboardSide, language: AppLanguage = .current) -> String {
+        let euros = Money.precise(note.linked, language: language)
+        return switch (side, note.subtracted) {
+        case (.expenses, true): language.string("Expenses exclude \(euros) paid back")
+        case (.income, true): language.string("Income excludes \(euros) paid back")
+        case (.expenses, false): language.string("Expenses include \(euros) paid back")
+        case (.income, false): language.string("Income includes \(euros) paid back")
+        }
     }
 
     /// The title: the month's full name and year ("December 2026"), whatever its state.
@@ -131,48 +185,69 @@ extension MonthRoot {
 
 extension DashboardStore {
     /// The Month screen for Current's month. `paymentsToCheck`: what an import holds back for a check (`ImportStore`).
+    /// Built once per revision, month, opening day and language; the notices are read anew each time.
     func monthRoot(paymentsToCheck: Int = 0, language: AppLanguage = .current) -> MonthRoot {
-        let scope = DashboardScope.current
         var notices: [MonthRoot.Notice] = []
         if waitsForCategories { notices.append(.chooseCategories) }
         if paymentsToCheck > 0 { notices.append(.paymentsToCheck(paymentsToCheck)) }
         if everyImportLeftOut { notices.append(.everyImportLeftOut) }
+        let month = currentMonth?.key
+        var root: MonthRoot
+        if let built = builtMonthRoot, built.revision == revision, built.month == month, built.openedOn == openedOn,
+           built.language == language {
+            root = built.root
+        } else {
+            root = buildMonthRoot(language: language)
+            builtMonthRoot = MonthRootCache(revision: revision, month: month, openedOn: openedOn, language: language,
+                                            root: root)
+        }
+        root.notices = notices
+        return root
+    }
+
+    private func buildMonthRoot(language: AppLanguage) -> MonthRoot {
+        let scope = DashboardScope.current
+        let selectable = dashboard?.selectableMonths ?? []
+        let menuMonths = selectable.reversed().map {
+            MonthRoot.MenuMonth(key: $0.key, title: ResultWording.month($0, language: language))
+        }
         guard let month = month(scope), let key = monthKey(scope) else {
-            // Before the first dashboard there is nothing to name yet (the loading line says why).
+            // Before the first dashboard there is nothing to name yet (the loading line says why). Without a shown month
+            // (every import left out), the months that can still be chosen stay in the menu, as Numbers lists them.
             return MonthRoot(key: nil, title: dashboard == nil ? "" : language.string("No payments"),
                              emptyMessage: dashboard == nil ? nil : emptyMessage(language: language),
-                             menu: [], newest: nil, caption: nil, statement: nil, running: false, otherMonth: nil,
-                             showsAccounts: false, paybackNotes: [], notices: notices,
+                             menu: menuMonths, newest: nil, caption: nil, statement: nil, running: false,
+                             otherMonth: nil, accounts: .none, paybackNotes: [], notices: [],
                              expenses: MonthRoot.Section(side: .expenses, rows: [], note: nil, empty: nil),
                              income: MonthRoot.Section(side: .income, rows: [], note: nil, empty: nil),
                              notCounted: [], foreignCurrency: nil, showsAllPayments: false)
         }
-        let selectable = dashboard?.selectableMonths ?? []
-        let menu = selectable.count > 1
-            ? selectable.reversed().map { MonthRoot.MenuMonth(key: $0.key, title: ResultWording.month($0, language: language)) }
-            : []
         let newest = dashboard?.barMonths.last.flatMap { $0.key == key ? nil : $0.key }
         let caption = month.partial || month.isLeftOut ? CurrentMonthWording.other(month, language: language) : nil
         let other = otherMonth(scope).map {
             MonthRoot.MenuMonth(key: $0.key, title: CurrentMonthWording.other($0, language: language))
         }
-        // A payback links a payment back to an expense: in one month both sides name the same euros, said once.
-        var notes: [String] = []
-        for side in [DashboardSide.expenses, .income] {
-            if let note = paybackNote(side: side, scope: scope)?.text(language: language), !notes.contains(note) {
-                notes.append(note)
+        let notes = DashboardSide.allCases.compactMap { side in
+            paybackNote(side: side, scope: scope).map {
+                MonthRoot.PaybackLine(side: side, text: MonthRoot.paybackLine($0, side: side, language: language))
             }
         }
-        let payments = dashboard?.transactions.contains { $0.month == key } == true
-        return MonthRoot(key: key, title: MonthRoot.title(key, language: language), emptyMessage: nil, menu: menu,
-                         newest: newest, caption: caption, statement: statement(scope, language: language),
-                         running: month.partial, otherMonth: other,
-                         showsAccounts: accountsPage(language: language)?.accounts.months[key] != nil,
-                         paybackNotes: notes, notices: notices,
+        return MonthRoot(key: key, title: MonthRoot.title(key, language: language), emptyMessage: nil,
+                         menu: selectable.count > 1 ? menuMonths : [], newest: newest, caption: caption,
+                         statement: statement(scope, language: language), running: month.partial, otherMonth: other,
+                         accounts: accountsLink(month: key), paybackNotes: notes, notices: [],
                          expenses: monthSection(.expenses, month: key, language: language),
                          income: monthSection(.income, month: key, language: language),
                          notCounted: notCounted(month: key), foreignCurrency: foreignCurrency(month: key),
-                         showsAllPayments: payments)
+                         showsAllPayments: !monthPayments(key).isEmpty)
+    }
+
+    /// As the Numbers screen: the link where the accounts have the month, "Accounts unavailable" where the engine's
+    /// accounts check failed (`AccountsPage` is nil for the same projection), nothing without accounts.
+    private func accountsLink(month key: String) -> MonthRoot.AccountsLink {
+        guard let accounts = dashboard?.accounts else { return .none }
+        guard accounts.error == nil, !accounts.months.isEmpty else { return .unavailable }
+        return accounts.months[key] != nil ? .month : .none
     }
 
     private func emptyMessage(language: AppLanguage) -> String {
@@ -180,7 +255,8 @@ extension DashboardStore {
     }
 
     /// A side's rows, largest first as the engine counted (`rows(side:scope:)`), Not sorted among them with its count,
-    /// then Cash on the expenses side where the dashboard has cash.
+    /// then Cash on the expenses side where the dashboard has cash. Without a category row the side says so, as today's
+    /// list does, and Cash still follows.
     private func monthSection(_ side: DashboardSide, month key: String, language: AppLanguage) -> MonthRoot.Section {
         let scope = DashboardScope.current
         let rows = rows(side: side, scope: scope)
@@ -192,7 +268,7 @@ extension DashboardStore {
             let amount = side == .income
                 ? Cents.signed(Cents.of(row.total), withCents: false, language: language)
                 : Money.total(row.total, language: language)
-            return MonthRoot.Row(id: name, kind: notSorted ? .notSorted : .category,
+            return MonthRoot.Row(id: .category(name), kind: notSorted ? .notSorted : .category,
                                  symbol: CategorySymbol.name(for: row.category.icon),
                                  name: CategoryName.shown(name, language: language),
                                  detail: notSorted ? MonthRoot.paymentsThisMonth(count, language: language) : nil,
@@ -200,12 +276,11 @@ extension DashboardStore {
                                  amount: amount, route: route(category: name, side: side, scope: scope))
         }
         if side == .expenses, hasCash {
-            shown.append(MonthRoot.Row(id: "cash", kind: .cash, symbol: "wallet.bifold", name: language.string("Cash"),
+            shown.append(MonthRoot.Row(id: .cash, kind: .cash, symbol: "wallet.bifold", name: language.string("Cash"),
                                        detail: CashRowWording.line(unaccounted: cashUnaccounted(scope), language: language),
                                        share: nil, amount: nil, route: cashRoute(scope)))
         }
-        let total = totals(scope).map { side == .income ? $0.income : $0.expense } ?? 0
-        let empty = rows.isEmpty && Cents.of(total) == 0
+        let empty = rows.isEmpty
             ? (side == .income ? language.string("No income this month.") : language.string("No spending this month."))
             : nil
         return MonthRoot.Section(side: side, rows: shown,

@@ -45,14 +45,14 @@ struct MonthRootTests {
         #expect(root.expenses.rows.map(\.kind) == [.category, .category])
         #expect(root.expenses.note == nil && root.expenses.empty == nil)
         let income = store.rows(side: .income, scope: .month("2025-09"))
-        #expect(root.income.rows.map(\.id) == income.map(\.category.name))
+        #expect(root.income.rows.map(\.id) == income.map { .category($0.category.name) })
         #expect(root.income.rows.map(\.amount) == income.map { "+" + Money.total($0.total, language: .english) })
         #expect(root.income.rows.map(\.amount).contains("+€2,000"))
         #expect(root.income.rows.allSatisfy { $0.share == nil })
         // Each row leads to its category's page of the month, as today's rows do.
         for row in root.expenses.rows {
             let route = row.route
-            #expect(route.month == "2025-09" && route.side == .expenses && route.category == row.id)
+            #expect(route.month == "2025-09" && route.side == .expenses && row.id == .category(route.category))
             #expect(route.monthScreenPage == nil)
         }
         #expect(root.showsAllPayments)
@@ -104,7 +104,7 @@ struct MonthRootTests {
         #expect(root.expenses.rows.first?.amount == "12.346\u{a0}€", "whole euros in the list, as today's")
         // The payment itself keeps its cents where it is listed (All payments, its day's page).
         let day = store.day("2025-10-04")
-        #expect(day.listed.map { PaybackWording.rowAmount($0.row.transaction, language: .german) } == ["−12.345,67"])
+        #expect(day.expenses.rows.map { PaybackWording.rowAmount($0.transaction, language: .german) } == ["−12.345,67"])
     }
 
     @Test func aMonthWithoutIncome() async throws {
@@ -149,7 +149,29 @@ struct MonthRootTests {
         #expect(notice.title(language: .english) == "No bank payment counts")
         #expect(notice.action(language: .english) == "Open Imports" && notice.id == "openImports")
         #expect(notice.action(language: .german) == "Importe öffnen")
-        #expect(root.statement == nil && !root.showsAllPayments)
+        #expect(root.statement == nil && !root.showsAllPayments && root.menu.isEmpty)
+    }
+
+    /// Every import left out, but a left-out month still has cash: the menu reaches it, as the Numbers screen's list
+    /// does, and choosing it shows its month.
+    @Test func everyImportLeftOutStillReachesAMonthWithCash() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles([PhoneTest.vrBank([("03.09.2025", "Fictional books", "Books", -1234)])])
+        for file in try await phone.export().imports { try await phone.setImportLeftOut(file.id, to: true) }
+        _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 4.03, date: "2025-09-04",
+                                                       what: "Fictional books"))
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        #expect(store.currentMonth == nil, "the left-out month is not shown by itself")
+        let months = try #require(store.dashboard?.selectableMonths).map(\.key)
+        #expect(months == ["2025-09"])
+        let root = store.monthRoot(language: .english)
+        #expect(root.key == nil && root.emptyMessage == "No payments in the numbers.")
+        #expect(root.menu.map(\.key) == ["2025-09"], "the month with cash stays one tap away")
+        store.showCurrent(month: "2025-09")
+        let chosen = store.monthRoot(language: .english)
+        #expect(chosen.key == "2025-09" && chosen.statement != nil && chosen.showsAllPayments)
+        #expect(chosen.menu.isEmpty, "one month: nothing else to choose")
     }
 
     @Test func categoriesNotChosenAndPaymentsToCheck() async throws {
@@ -213,36 +235,100 @@ struct MonthRootTests {
         let root = store.monthRoot(language: .english)
         #expect(store.hasCash)
         let cash = try #require(root.expenses.rows.last)
-        #expect(cash.kind == .cash && cash.amount == nil && cash.share == nil)
+        #expect(cash.kind == .cash && cash.id == .cash && cash.identifier == "cashRow")
+        #expect(cash.amount == nil && cash.share == nil)
         #expect(cash.detail == CashRowWording.line(unaccounted: store.cashUnaccounted(.current), language: .english))
         #expect(cash.route == store.cashRoute(.current))
         #expect(root.notCounted.map(\.category.name) == store.notCounted(month: key).map(\.category.name))
         #expect(root.notCounted.map(\.amount) == store.notCounted(month: key).map(\.amount))
     }
 
+    /// A month without spending still has the Cash row, under the empty line, as today's list draws it; and a
+    /// category named like Cash's row stays a category.
+    @Test func cashShowsInAMonthWithoutSpending() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles([PhoneTest.vrBank([("01.09.2025", "Fiktiv Werke GmbH", "Gehalt", 200_000),
+                                                           ("05.10.2025", "NIMBO Supermarkt GmbH", "NIMBO", -7_000)])])
+        _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 4.03, date: "2025-10-04",
+                                                       what: "Fictional books"))
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        store.showCurrent(month: "2025-09")
+        let root = store.monthRoot(language: .english)
+        #expect(root.key == "2025-09" && store.hasCash)
+        #expect(root.expenses.empty == "No spending this month.")
+        #expect(root.expenses.rows.map(\.kind) == [.cash] && root.expenses.rows.map(\.id) == [.cash])
+        #expect(root.expenses.rows.first?.route == store.cashRoute(.current))
+        #expect(MonthRoot.Row.ID.category("cash") != .cash)
+    }
+
+    // MARK: what the links show
+
+    /// "All payments ›" only where the page lists rows: a month of only savings and own transfers has them under Not
+    /// counted, and no link.
+    @Test func allPaymentsOnlyWhereThePageListsRows() async throws {
+        let (_, store) = try await T.store([
+            T.payment("save9", "2025-09-10", "-500.00", category: "savings-investing", name: "Fiktiv Depot"),
+            T.payment("pay10", "2025-10-01", "2000.00", category: "salary", name: "Fiktiv Werke"),
+        ], chosen: ["other", "groceries", "salary", "savings-investing"])
+        store.showCurrent(month: "2025-09")
+        let september = store.monthRoot(language: .english)
+        #expect(september.key == "2025-09" && store.monthPayments("2025-09").isEmpty)
+        #expect(!september.showsAllPayments && !september.notCounted.isEmpty)
+        store.showCurrent(month: "2025-10")
+        #expect(store.monthRoot(language: .english).showsAllPayments)
+    }
+
+    /// "Konten ›" where the accounts have the month; "Accounts unavailable" where the engine's accounts check failed,
+    /// as the Numbers screen says; nothing without accounts.
+    @Test func theAccountsLinkAsTheNumbersScreenHasIt() async throws {
+        let engine = try PhoneTest.engine()
+        let input = DashboardSourceInput(transactions: [
+            SourcePayment(id: "fictional", externalId: "fictional", date: "2025-10-02", amount: -12.34,
+                          currency: "EUR", description: "Fictional books", tags: [])
+        ], categories: [], today: "2025-10-30",
+            phoneLedger: EnginePhoneLedger(importSpans: [], excludedPaymentIds: [], transferContext: [],
+                                          accounts: [], balanceObservations: [], balanceBreaks: []))
+        let failed = DashboardStore(sample: try await engine.dashboard(input))
+        await failed.reload()
+        #expect(failed.dashboard?.accounts?.error != nil && failed.accountsPage() == nil)
+        let root = failed.monthRoot(language: .english)
+        #expect(root.key == "2025-10" && root.accounts == .unavailable)
+
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles([PhoneTest.vrBank([("05.10.2025", "NIMBO Supermarkt GmbH", "NIMBO", -7_000)])])
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        let page = try #require(store.accountsPage())
+        #expect(page.accounts.months["2025-10"] != nil)
+        #expect(store.monthRoot(language: .english).accounts == .month)
+    }
+
     // MARK: the pages it leads to
 
-    /// All payments lists, under each day, exactly the rows of that day's page, both sides; and a page's route never
-    /// opens a category list.
-    @Test func allPaymentsListsEachDaysPageRows() async throws {
+    /// All payments has every payment of the month that a day's list shows, on its own day, newest day first, both
+    /// sides. (That each day shows its page's rows as rendered: `MonthLookTests`.)
+    @Test func allPaymentsHasEveryListedPaymentOfTheMonth() async throws {
         let phone = try await PhoneSample.backend(empty: false, storage: PhoneTest.storage()).backend
         try await PhoneSample.addCash(phone)
         let store = DashboardStore(phone: phone)
         await store.reload()
         let dashboard = try #require(store.dashboard)
+        let expenseNames = Set(dashboard.categories.map(\.name)), incomeNames = Set(dashboard.incomeBuckets.map(\.name))
         var checked = 0
         for month in dashboard.months.map(\.key) {
             let payments = store.monthPayments(month)
-            let inMonth = Set(dashboard.transactions.filter { $0.month == month }.map(\.date))
-            #expect(Set(payments.days.map(\.date)).isSubset(of: inMonth))
             #expect(payments.days.map(\.date) == payments.days.map(\.date).sorted(by: >), "newest day first")
-            for day in payments.days {
-                let page = store.day(day.date)
-                #expect(day.listed.map(\.row.id) == page.listed.map(\.row.id))
-                #expect(day.listed.map(\.side) == page.listed.map(\.side))
-                #expect(day.expenses.total == page.expenses.total && day.income.total == page.income.total)
-                #expect(page.listed.count == page.expenses.rows.count + page.income.rows.count)
-                checked += day.listed.count
+            for side in DashboardSide.allCases {
+                let names = side == .expenses ? expenseNames : incomeNames
+                let expected = dashboard.transactions.filter { payment in
+                    payment.month == month
+                        && !(side == .expenses ? payment.categoriesIn : payment.incomeBuckets).filter(names.contains).isEmpty
+                }
+                let listed = payments.days.flatMap { day in day[side].rows.map { (day.date, $0.transaction) } }
+                #expect(Set(listed.map(\.1.id)) == Set(expected.map(\.id)), "\(month) \(side)")
+                #expect(listed.allSatisfy { $0.0 == $0.1.date }, "each on its own day")
+                checked += listed.count
             }
         }
         #expect(checked > 50)
@@ -303,9 +389,10 @@ struct MonthRootTests {
         try sameAsToday(on, store)
         #expect(on.statement?.income == "+€2,000" && on.statement?.expenses == "−€850" && on.statement?.result == "+€1,150")
         #expect(on.expenses.rows.map(\.amount) == ["€600", "€250"])
-        // The €400 back is linked on both sides of October: one note, not the same line twice.
+        // The €400 back is linked on both sides of October: each side's note names its side.
         #expect(store.paybackNote(side: .expenses, scope: .current) == store.paybackNote(side: .income, scope: .current))
-        #expect(on.paybackNotes == ["Excludes €400.00 paid back"])
+        #expect(on.paybackNotes.map(\.text) == ["Expenses exclude €400.00 paid back", "Income excludes €400.00 paid back"])
+        #expect(on.paybackNotes.map(\.side) == [.expenses, .income])
         let widgetOn = try #require(files.load())
         #expect(widgetOn.income == 2_000 && widgetOn.expense == 850 && widgetOn.result == 1_150)
 
@@ -314,8 +401,41 @@ struct MonthRootTests {
         try sameAsToday(off, store)
         #expect(off.statement?.income == "+€2,400" && off.statement?.expenses == "−€1,250" && off.statement?.result == "+€1,150")
         #expect(off.expenses.rows.map(\.amount) == ["€1,000", "€250"])
+        #expect(off.paybackNotes.map(\.text) == ["Expenses include €400.00 paid back", "Income includes €400.00 paid back"])
         let widgetOff = try #require(files.load())
         #expect(widgetOff.income == 2_400 && widgetOff.expense == 1_250 && widgetOff.result == 1_150)
+    }
+
+    /// Paid back across two months: each month's note names only its own side, in English and in German.
+    @Test func paybackNotesNameTheirSideAcrossMonths() async throws {
+        let (_, store) = try await T.store([
+            T.payment("trip", "2025-09-30", "-120.00", category: "groceries", name: "Fiktiv Reise"),
+            T.payment("pay", "2025-10-01", "2000.00", category: "salary", name: "Fiktiv Werke"),
+            T.payment("back", "2025-10-03", "50.00", category: "salary", name: "Fiktiv Freundin"),
+        ])
+        _ = try await store.setPayback(from: "back", to: "trip", amount: 50)
+        store.showCurrent(month: "2025-09")
+        #expect(store.monthRoot(language: .english).paybackNotes.map(\.text) == ["Expenses exclude €50.00 paid back"])
+        #expect(store.monthRoot(language: .german).paybackNotes.map(\.text) == ["Ausgaben ohne 50,00\u{a0}€ Rückzahlungen"])
+        store.showCurrent(month: "2025-10")
+        #expect(store.monthRoot(language: .english).paybackNotes.map(\.text) == ["Income excludes €50.00 paid back"])
+        #expect(store.monthRoot(language: .german).paybackNotes.map(\.text) == ["Einnahmen ohne 50,00\u{a0}€ Rückzahlungen"])
+    }
+
+    /// The model is built once per revision, month and language; a change of any of them builds it anew.
+    @Test func theMonthIsBuiltOncePerRevision() async throws {
+        let (_, store) = try await T.store(Self.twoMonths)
+        let first = store.monthRoot(language: .english)
+        let built = try #require(store.builtMonthRoot)
+        #expect(built.revision == store.revision && built.month == "2025-10" && built.language == .english)
+        #expect(store.monthRoot(language: .english).title == first.title)
+        #expect(store.builtMonthRoot?.revision == built.revision)
+        store.showCurrent(month: "2025-09")
+        #expect(store.monthRoot(language: .english).key == "2025-09" && store.builtMonthRoot?.month == "2025-09")
+        #expect(store.monthRoot(language: .german).title == "September 2025" && store.builtMonthRoot?.language == .german)
+        await store.reload(language: .english)
+        #expect(store.monthRoot(language: .english).key == "2025-09")
+        #expect(store.builtMonthRoot?.revision == store.revision)
     }
 
     /// PayPal's purchases folded into their bank payments, own transfers and savings, foreign currency: each where
@@ -389,7 +509,7 @@ struct MonthRootTests {
             let today = store.rows(side: side, scope: .month(key))
             let section = side == .income ? root.income : root.expenses
             let rows = section.rows.filter { $0.kind != .cash }
-            #expect(rows.map(\.id) == today.map(\.category.name))
+            #expect(rows.map(\.id) == today.map { .category($0.category.name) })
             #expect(rows.map(\.amount) == today.map {
                 side == .income ? Cents.signed(Cents.of($0.total), withCents: false, language: language)
                     : Money.total($0.total, language: language)

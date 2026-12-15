@@ -3399,7 +3399,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zahlungen prüfen"
+            "value" : "Buchungen prüfen"
           }
         }
       }
@@ -4315,6 +4315,26 @@
         }
       }
     },
+    "Expenses exclude %@ paid back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgaben ohne %@ Rückzahlungen"
+          }
+        }
+      }
+    },
+    "Expenses include %@ paid back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgaben mit %@ Rückzahlungen"
+          }
+        }
+      }
+    },
     "Export" : {
       "localizations" : {
         "de" : {
@@ -5157,6 +5177,26 @@
         }
       }
     },
+    "Income excludes %@ paid back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einnahmen ohne %@ Rückzahlungen"
+          }
+        }
+      }
+    },
+    "Income includes %@ paid back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einnahmen mit %@ Rückzahlungen"
+          }
+        }
+      }
+    },
     "Investments" : {
       "localizations" : {
         "de" : {
@@ -5969,6 +6009,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nein"
+          }
+        }
+      }
+    },
+    "No accounts for this month." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Konten für diesen Monat."
           }
         }
       }
