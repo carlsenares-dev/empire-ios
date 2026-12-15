@@ -45,6 +45,8 @@ struct DashboardPlace {
     var day: DayRoute?
     var selection: PaymentSelection?
     var quickSort: QuickSortFlow?
+    /// An account's balance being typed (the Accounts page's "Type balance").
+    var typedBalance: TypedBalanceModel?
     var choosesCategories = false
 
     /// Selecting belongs to the list on top: it follows that list (a category renamed meanwhile) and ends when another
@@ -67,12 +69,31 @@ struct DashboardPlace {
         }
     }
 
-    /// A name renamed from one of its pages (`NamePageStep.follow`): every page of the name on the stack (the name's
-    /// page and its month's) shows the new name in its place.
+    /// A name renamed (`NamePageStep.follow`): every page of the name on the stack (the name's page and its month's) shows
+    /// the new name in its place.
     mutating func follow(_ old: PaymentNameRoute, to new: PaymentNameRoute) {
         for index in path.indices where path[index].name?.key == old.key {
             path[index] = path[index].month.map { DashboardRoute(name: new, month: $0) } ?? DashboardRoute(name: new)
         }
+    }
+
+    /// The names a dashboard built again moved (`NameMoves`): each page of such a name takes the step a page takes after a
+    /// payment opened on it moved (`NamePageStep`). It shows the name the payment goes by now; a month's page without
+    /// payments of the name left goes, and the pages over it stay. A name's page that now shows a name whose page is over
+    /// it already (pushed from the payment's page before the move was followed) is back on top, as opening it again would
+    /// be (`open`).
+    mutating func follow(_ moves: NameMoves, in dashboard: Dashboard?) {
+        guard let dashboard, let groups = dashboard.nameGroups,
+              path.contains(where: { $0.name.map { moves.payments[$0.key] != nil } ?? false }) else { return }
+        for index in path.indices.reversed() {
+            guard let name = path[index].name, let id = moves.payments[name.key] else { continue }
+            let step = NamePageStep(after: dashboard.transactions.first { $0.id == id }, route: name,
+                                    month: path[index].month, groups: groups)
+            if step.back { path.remove(at: index) } else if let next = step.follow { follow(name, to: next) }
+        }
+        let names = path.indices.filter { path[$0].name != nil && path[$0].month == nil }
+        let twice = names.first { lower in names.contains { $0 > lower && path[$0].name?.key == path[lower].name?.key } }
+        if let twice { path.removeSubrange((twice + 1)...) }
     }
 
     /// Keep the open category pages on rename, and return calmly if their category was removed.
@@ -86,13 +107,6 @@ struct DashboardPlace {
             path[index].categoryID = id
             path[index].category = name
         }
-    }
-
-    /// The start screen as it opens: Current on its own month, expenses, nothing over it. So it shows when another layout is
-    /// put in use, which may have none of the pages open before.
-    mutating func showStart(in store: DashboardStore) {
-        self = DashboardPlace()
-        store.showReview(month: nil)
     }
 
     mutating func follow(_ link: AresiumURL, in store: DashboardStore) {
@@ -118,17 +132,16 @@ struct DashboardPlace {
     mutating func back() {
         if !path.isEmpty { path.removeLast() }
     }
-
-    #if DEBUG
-    /// The launch arguments' place in a layout: where Overview is a page, what was asked for over it lies over that page.
-    mutating func arrange(for layout: DashboardLayout) {
-        guard layout.overviewIsPage, !current else { return }
-        current = true
-        path.insert(.overview(side), at: 0)
-    }
-    #endif
 }
 
+/// A tab's root headed by the navigation bar in place of the app's header: its title, and the gear to Settings.
+struct RootBar {
+    let title: String
+    let openSettings: () -> Void
+}
+
+/// One stack of the dashboard: its root and every page it pushes. The windows its pages ask for hang over the whole
+/// dashboard once (`dashboardWindows`), however many stacks it has.
 struct DashboardStack<Top: View, Root: View>: View {
     let store: DashboardStore
     let palette: Palette
@@ -141,26 +154,17 @@ struct DashboardStack<Top: View, Root: View>: View {
     private var rows: Bool { rowShortcuts ?? shortcuts }
     var chooseLayout: (() -> Void)? = nil
     var openGuide: (() -> Void)? = nil
+    /// The root under the navigation bar; nil: under the header `top(nil)`, the bar hidden.
+    var bar: RootBar? = nil
     /// The header (and any line under it) of the start screen (nil) or a pushed screen.
     @ViewBuilder let top: (DashboardRoute?) -> Top
     /// The start screen.
     @ViewBuilder let root: () -> Root
-    /// A name's page asked for in the day's sheet (a row's All, a payment's "All from"): pushed once the sheet has
-    /// gone, so it is one on the dashboard's stack with the arrow and the back swipe.
-    @State private var afterDay: DashboardRoute?
-    @State private var typedBalance: TypedBalanceModel?
     @Environment(\.dashboardCover) private var cover
 
     var body: some View {
         NavigationStack(path: $place.path) {
-            VStack(spacing: 0) {
-                top(nil)
-                root()
-            }
-            .background { Wall(palette: palette) }
-            .gesture(EmptySpotHold(held: chooseLayout))
-            .toolbar(.hidden, for: .navigationBar)
-            .tourSpotlight()
+            rootPage
             .navigationDestination(for: DashboardRoute.self) { route in
                 VStack(spacing: 0) {
                     PageHeader(selection: $place.selection, route: route, store: store, palette: palette) { top(route) }
@@ -178,10 +182,10 @@ struct DashboardStack<Top: View, Root: View>: View {
                         pages(.overview, opensOn: route.side)
                     } else if let name = route.name, let month = route.month {
                         NameMonthScreen(route: name, month: month, store: store, palette: palette, band: band,
-                                        shortcuts: rows, pick: open, follow: follow, back: back)
+                                        shortcuts: rows, pick: open)
                     } else if let name = route.name {
                         NameScreen(route: name, store: store, palette: palette, band: band,
-                                   showsGraph: layout.showsMonthsGraph, shortcuts: rows, pick: open, follow: follow)
+                                   showsGraph: layout.showsMonthsGraph, shortcuts: rows, pick: open)
                     } else if route.cash, let month = route.month {
                         CashScreen(month: month, store: store, palette: palette, band: band, shortcuts: rows,
                                    pick: open)
@@ -203,36 +207,39 @@ struct DashboardStack<Top: View, Root: View>: View {
                 .tourSpotlight()
             }
         }
-        .task { if store.dashboard == nil { await store.reload() } }
-        .onChange(of: store.revision) {
-            if let phone = store.phone, let catalog = phone.catalog {
-                place.followCategories(PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen))
+    }
+
+    @ViewBuilder private var rootPage: some View {
+        if let bar {
+            root()
+                .background { Wall(palette: palette) }
+                .navigationTitle(bar.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(action: bar.openSettings) {
+                            Image(systemName: "gearshape").foregroundStyle(palette.ink)
+                        }
+                        .accessibilityLabel(String(localized: "Settings"))
+                    }
+                }
+        } else {
+            VStack(spacing: 0) {
+                top(nil)
+                root()
             }
+            .background { Wall(palette: palette) }
+            .gesture(EmptySpotHold(held: chooseLayout))
+            .toolbar(.hidden, for: .navigationBar)
+            .tourSpotlight()
         }
-        .onChange(of: store.phone?.importEdit) { _, edit in
-            if let edit { place.selection?.ids.subtract(edit.removed) }
-        }
-        .sheet(item: $place.day, onDismiss: dayClosed) { day in
-            DaySheet(day: day, store: store, palette: palette, shortcuts: rows) { route in
-                afterDay = route
-                place.day = nil
-            }
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(item: $place.quickSort) { flow in
-            QuickSortSheet(flow: flow, palette: palette)
-        }
-        .sheet(item: $typedBalance) { model in
-            TypedBalanceSheet(model: model)
-        }
-        .asksForWindow { [place.day?.id, place.quickSort?.id, typedBalance?.id] }
     }
 
     /// "Type balance" or the pen on an account of the Accounts page: its sheet, named as the page names the account.
     private func typeBalance(_ accountID: String) {
         guard cover?.link == nil else { return }
         let name = store.dashboard?.accountNames[accountID] ?? String(localized: "Account")
-        typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store)
+        place.typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store)
     }
 
     /// A month's page or Overview's.
@@ -250,23 +257,84 @@ struct DashboardStack<Top: View, Root: View>: View {
     }
 
     private func openDay(_ day: DayRoute) { place.day = day }
+}
 
-    /// The day's sheet closed: the name's page asked for in it, if any.
+extension View {
+    /// What hangs over a dashboard once, however many stacks it has (`DashboardStack`): its first load; the data's changes
+    /// followed in every place (a category renamed or removed, a name moved, an import's payments taken away from a
+    /// selection); and the windows its pages ask for, over the place shown: a day's page, the quick sort and a typed
+    /// balance. `rows`: the day's rows take their swipe and long press.
+    func dashboardWindows(store: DashboardStore, palette: Palette, shown: Binding<DashboardPlace>, every: EveryPlace,
+                          rows: Bool = true) -> some View {
+        modifier(DashboardWindows(store: store, palette: palette, place: shown, every: every, rows: rows))
+    }
+}
+
+private struct DashboardWindows: ViewModifier {
+    let store: DashboardStore
+    let palette: Palette
+    @Binding var place: DashboardPlace
+    let every: EveryPlace
+    let rows: Bool
+    /// A name's page asked for in the day's sheet (a row's All, a payment's "All from"): pushed once the sheet has
+    /// gone, so it is one on the stack shown with the arrow and the back swipe.
+    @State private var afterDay: DashboardRoute?
+    /// Names moved (`DashboardStore.nameMoves`) that the pages follow once no window is open: one opened on a name's page
+    /// shows the new name under it (`NameMonthScreen.shownRoute`), and the page under a window stays the one it came from.
+    @State private var moves: [NameMoves] = []
+    @Environment(\.dashboardCover) private var cover
+
+    func body(content: Content) -> some View {
+        content
+            .task { if store.dashboard == nil { await store.reload() } }
+            .onChange(of: store.revision) {
+                if let phone = store.phone, let catalog = phone.catalog {
+                    let list = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen)
+                    every.change { $0.followCategories(list) }
+                }
+            }
+            .onChange(of: store.nameMoves) { _, moved in moves.append(moved) }
+            .task(id: moves.isEmpty) {
+                while !moves.isEmpty, !Task.isCancelled {
+                    if cover?.windows.areOpen == true { try? await Task.sleep(for: .milliseconds(50)) } else { followMoves() }
+                }
+            }
+            .onChange(of: store.phone?.importEdit) { _, edit in
+                if let edit { every.change { $0.selection?.ids.subtract(edit.removed) } }
+            }
+            .sheet(item: $place.day, onDismiss: dayClosed) { day in
+                DaySheet(day: day, store: store, palette: palette, shortcuts: rows) { route in
+                    afterDay = route
+                    place.day = nil
+                }
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $place.quickSort) { flow in
+                QuickSortSheet(flow: flow, palette: palette)
+            }
+            .sheet(item: $place.typedBalance) { model in
+                TypedBalanceSheet(model: model)
+            }
+            .asksForWindow { [place.day?.id, place.quickSort?.id, place.typedBalance?.id] }
+    }
+
+    /// The day's sheet closed: the name's page asked for in it, if any, unless a link waits.
     private func dayClosed() {
         guard let route = afterDay else { return }
         afterDay = nil
-        open(route)
+        if cover?.link == nil { place.open(route) }
     }
 
-    /// A name's pages following a rename (`DashboardPlace.follow`), in place, without the push animation.
-    private func follow(_ old: PaymentNameRoute, to new: PaymentNameRoute) {
+    /// The moved names' pages in every place, in place, without the push animation.
+    private func followMoves() {
+        let moved = moves
+        moves = []
         var quiet = SwiftUI.Transaction()
         quiet.disablesAnimations = true
-        withTransaction(quiet) { place.follow(old, to: new) }
+        withTransaction(quiet) {
+            for each in moved { every.change { $0.follow(each, in: store.dashboard) } }
+        }
     }
-
-    /// One page back (a name's month page whose month has no payments of the name left).
-    private func back() { place.back() }
 }
 
 private struct PageHeader<Top: View>: View {
@@ -304,6 +372,7 @@ private struct PageHeader<Top: View>: View {
 struct StartScreen: View {
     let store: DashboardStore
     let palette: Palette
+    /// Current (true) or Overview (false).
     @Binding var current: Bool
     @Binding var side: DashboardSide
     let layout: DashboardLayout
@@ -312,6 +381,9 @@ struct StartScreen: View {
     let band: AresiumBand
     /// Current on the month it opens on, whatever month was chosen since (`DashboardScope.opening`).
     var asItOpens = false
+    /// The Current/Overview switch above the pages, and Overview a page of its own where the layout has it so (the tour). A
+    /// tab's root has neither: it shows the range `current` says, Month's or History's.
+    var picksRange = true
     /// Where its lists rest (`StartScroll`); the chooser's cards are pictures of it.
     var rest = StartRest.unkept
     var openGuide: (() -> Void)? = nil
@@ -321,22 +393,23 @@ struct StartScreen: View {
     let pick: (DashboardRoute) -> Void
 
     var body: some View {
-        let scope = DashboardScope(current: current || layout.start == .numbers)
+        let scope = DashboardScope(current: current || (picksRange && layout.overviewIsPage))
         let shown = asItOpens && scope == .current ? .opening : scope
-        switch layout.start {
-        case .numbers:
+        if layout.start == .numbers && scope.isMonth {
             NumbersScreen(store: store, palette: palette, scope: shown, band: band, openGuide: openGuide,
                           openCategories: openCategories, openImports: openImports, rest: rest, pick: pick)
-        case .pages:
+        } else {
             VStack(spacing: 0) {
-                Picker("Range", selection: $current) {
-                    Text("Current").tag(true)
-                    Text("Overview").tag(false)
+                if picksRange {
+                    Picker("Range", selection: $current) {
+                        Text("Current").tag(true)
+                        Text("Overview").tag(false)
+                    }
+                    .pickerStyle(.segmented).frame(maxWidth: 260)
+                    .tourAnchor(.overview)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 14).padding(.bottom, 2)
                 }
-                .pickerStyle(.segmented).frame(maxWidth: 260)
-                .tourAnchor(.overview)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 14).padding(.bottom, 2)
                 DashboardStatus(store: store, palette: palette)
                 DashboardPages(store: store, palette: palette, scope: shown, side: $side,
                                layout: layout, graphMoves: graphMoves, band: band, openGuide: openGuide, openDay: openDay,

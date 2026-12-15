@@ -23,12 +23,15 @@ struct CoverSheetTests {
         }
     }
 
-    /// Where the link leads, with nothing over it but the import's file picker; and once.
-    private func expectFollowed(_ link: AresiumURL, in app: ShownApp, line: Int = #line) async throws {
+    /// Where the link leads, in Month's tab (Import's file picker over the tab shown, `over`), with nothing over it but that
+    /// picker; and once.
+    private func expectFollowed(_ link: AresiumURL, in app: ShownApp, over tab: DashboardTab = .month,
+                                line: Int = #line) async throws {
         try await app.wait("\(link) to be followed, line \(line)") {
             app.cover.link == nil && app.rests && app.windows.count == (link == .importData ? 1 : 0)
         }
-        let place = app.cover.place
+        #expect(app.cover.tab == (link.tab ?? tab), "its tab, line \(line)")
+        let place = app.cover.places.month
         switch link {
         case .category: #expect(place.path.map(\.category) == ["Groceries"] && place.path.map(\.month) == ["2025-10"])
         case .review(let month): #expect(place.path.isEmpty && app.store.currentMonth?.key == month)
@@ -581,5 +584,309 @@ struct CoverSheetTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(app.windows.isEmpty && app.phone.receiptQuestions.isEmpty)
         #expect(try await app.phone.receipts().map(\.state) == [.joined])
+    }
+
+    // MARK: the tabs
+
+    private func name(in app: ShownApp, month: String? = nil) throws -> DashboardRoute {
+        let key = try #require(app.store.dashboard?.transactions.first { $0.place == "NIMBO Supermarkt GmbH" }?.nameKey)
+        let name = PaymentNameRoute(key: key, title: "NIMBO Supermarkt GmbH")
+        return month.map { DashboardRoute(name: name, month: $0) } ?? DashboardRoute(name: name)
+    }
+
+    /// What the page open in a tab (`pagesInEveryTab`) says under its title.
+    private func page(_ tab: DashboardTab) -> String {
+        switch tab {
+        case .month: "· payments"
+        case .history: "Expenses and income"
+        case .search: "All payments"
+        }
+    }
+
+    /// A page open in every tab where no link leads, and `tab` shown with its page (`seen`: on the screen; behind the lock it
+    /// is only laid out).
+    private func pagesInEveryTab(in app: ShownApp, showing tab: DashboardTab, seen: Bool = true) async throws -> DashboardPlaces {
+        app.store.showCurrent(month: "2025-09")
+        app.cover.places.month.path = [DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09", categoryID: "groceries")]
+        app.cover.places.history.path = [DashboardRoute(monthPage: "2025-09", side: .expenses)]
+        app.cover.places.search.path = [try name(in: app)]
+        app.cover.tab = tab
+        try await app.wait("\(tab)'s page") { app.rests && (!seen || app.control(page(tab)) != nil) }
+        return app.cover.places
+    }
+
+    /// Each tab shows its own page again when it is chosen again.
+    @Test func eachTabKeepsItsPagesWhileAnotherShows() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let places = try await pagesInEveryTab(in: app, showing: .month)
+        for tab in [DashboardTab.history, .search, .month, .search, .history, .month] {
+            app.cover.tab = tab
+            try await app.wait("\(tab)'s page") { app.rests && app.control(page(tab)) != nil }
+            for each in DashboardTab.allCases { #expect(app.cover.places[each].path == places[each].path) }
+        }
+    }
+
+    @Test(arguments: DashboardTab.allCases, [AresiumURL.start, .review("2025-08"), .category("Groceries"), .importData])
+    func aLinkLeadsIntoItsTabFromEveryTab(tab: DashboardTab, link: AresiumURL) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let before = try await pagesInEveryTab(in: app, showing: tab)
+        try await app.openLink(link)
+        try await app.wait("the link") { app.cover.link == nil && app.rests }
+        for other in DashboardTab.allCases where other != link.tab {
+            #expect(app.cover.places[other].path == before[other].path, "\(other) keeps its page")
+        }
+        try await expectFollowed(link, in: app, over: tab)
+    }
+
+    @Test(arguments: [DashboardTab.history, .search])
+    func aLinkWaitsBehindTheLockInAnyTab(tab: DashboardTab) async throws {
+        let app = try await ShownApp(code: "123456")
+        defer { app.close() }
+        #expect(app.lock.isLocked)
+        let before = try await pagesInEveryTab(in: app, showing: tab, seen: false)
+        try await app.openLink(.category("Groceries"))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.cover.link != nil && app.cover.tab == tab && app.cover.places.month.path == before.month.path, "behind the lock")
+        #expect(await app.lock.enterCode("123456") == .right)
+        try await expectFollowed(.category("Groceries"), in: app, over: tab)
+    }
+
+    /// A window that holds what was typed keeps a link waiting over any tab; one that holds nothing (a day's page) makes way.
+    @Test(arguments: [DashboardTab.history, .search], [false, true])
+    func aLinkWaitsForTheWindowOverAnyTab(tab: DashboardTab, typed: Bool) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        _ = try await pagesInEveryTab(in: app, showing: tab)
+        if typed {
+            try await openGuide(in: app)
+            try await app.type("Fiktivbank Nord")
+        } else {
+            app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses)
+            try await app.wait("the day's page") { app.windows.count == 1 && app.rests }
+        }
+        let windows = app.windows
+        try await app.openLink(.review("2025-08"))
+        if typed {
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(app.windows == windows && app.cover.link == .review("2025-08") && app.cover.tab == tab, "it waits")
+            app.window.rootViewController?.dismiss(animated: true)                      // a swipe down
+        }
+        try await expectFollowed(.review("2025-08"), in: app, over: tab)
+        #expect(app.cover.places[tab].day == nil)
+    }
+
+    /// A link that comes while the tour runs ends the tour and leads into Month once; the other tabs are as the tour found
+    /// them.
+    @Test func aLinkEndsTheTourAndLeadsIntoMonth() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let before = try await pagesInEveryTab(in: app, showing: .history)
+        app.cover.showsSettings = true
+        try await app.tap("Tour of Aresium")
+        let start = ContinuousClock.now
+        while !(app.rests && app.control("Next") != nil) {                              // the made-up store takes a moment
+            guard ContinuousClock.now - start < .seconds(30) else { throw ShownApp.TookTooLong(what: "the tour") }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let link = AresiumURL.review("2025-08")
+        try await app.openLink(link)
+        try await expectFollowed(link, in: app, over: .history)
+        #expect(app.control("Next") == nil && app.control("End tour") == nil, "the tour has ended")
+        #expect(app.cover.places.history.path == before.history.path && app.cover.places.search.path == before.search.path)
+    }
+
+    /// The app gone to the background (`DashboardCover.appLeft`, what `ContentView` does then) drops the link that waits
+    /// behind the lock: unlocked, the tabs are as they were, on the month the app opens on.
+    @Test func aLinkDroppedOnTheWayToTheBackgroundLeadsNowhere() async throws {
+        let app = try await ShownApp(code: "123456")
+        defer { app.close() }
+        #expect(app.lock.isLocked)
+        let before = try await pagesInEveryTab(in: app, showing: .history, seen: false)
+        #expect(app.store.currentMonth?.key == "2025-09")
+        try await app.openLink(.review("2025-08"))
+        #expect(app.cover.link == .review("2025-08"), "it waits behind the lock")
+        app.cover.appLeft(app.store)
+        #expect(app.cover.link == nil)
+        #expect(await app.lock.enterCode("123456") == .right)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(app.cover.link == nil && app.cover.tab == .history)
+        #expect(app.store.currentMonth?.key == "2025-10", "the month the app opens on (the 27th), not the link's")
+        for each in DashboardTab.allCases { #expect(app.cover.places[each].path == before[each].path) }
+    }
+
+    /// The windows a page asks for open once, over the tab shown, whichever it is; one asked for in a tab that does not show
+    /// asks for nothing.
+    @Test(arguments: DashboardTab.allCases)
+    func theWindowsOpenOnceOverTheTabShown(tab: DashboardTab) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        _ = try await pagesInEveryTab(in: app, showing: tab)
+        for shown in DashboardTab.allCases + [tab] {                                    // every tab's stack is there
+            app.cover.tab = shown
+            try await app.wait("\(shown)") { app.rests && app.control(page(shown)) != nil }
+        }
+        let other = try #require(DashboardTab.allCases.first { $0 != tab })
+        app.cover.places[other].day = DayRoute(date: "2025-09-05", side: .expenses)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.windows.isEmpty && !app.cover.windows.areOpen, "a tab that does not show asks for nothing")
+        app.cover.places[other].day = nil
+
+        app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses)
+        try await app.wait("the day's page") { app.windows.count == 1 && app.rests }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.windows.count == 1 && app.cover.tab == tab)
+        app.window.rootViewController?.dismiss(animated: true)
+        try await app.wait("its end") { app.windows.isEmpty && !app.cover.windows.areOpen }
+        #expect(app.cover.place.day == nil)
+
+        app.cover.place.quickSort = QuickSortFlow(store: app.store)
+        try await app.wait("the quick sort") { app.windows.count == 1 && app.rests }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.windows.count == 1)
+        app.window.rootViewController?.dismiss(animated: true)
+        try await app.wait("its end") { app.windows.isEmpty && !app.cover.windows.areOpen }
+        #expect(app.cover.place.quickSort == nil)
+    }
+
+    /// A category renamed: the pages and the selection of a tab that does not show follow it.
+    @Test func aRenamedCategoryFollowsInATabThatDoesNotShow() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let groceries = DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09", categoryID: "groceries")
+        app.cover.places.history.path = [groceries]
+        let payment = try #require(app.store.transactions(category: "Groceries", month: "2025-09", side: .expenses).first?.transaction)
+        app.cover.places.history.selection = PaymentSelection(route: groceries, ids: [payment.id])
+        app.cover.tab = .search
+        try await app.wait("Search") { app.rests }
+        try await app.phone.rename("groceries", to: "Fiktiv Vorrat")
+        await app.store.reloadAfterTransactionChange()
+        try await app.wait("the page follows") { app.cover.places.history.path.last?.category == "Fiktiv Vorrat" }
+        #expect(app.cover.places.history.selection?.route == app.cover.places.history.path.last, "the selection follows its list")
+        #expect(app.cover.places.history.selection?.ids == [payment.id])
+        app.cover.places.history.selection = nil                                        // its header names the list again
+        app.cover.tab = .history
+        try await app.wait("the renamed page") { app.rests && app.control("Fiktiv Vorrat") != nil }
+    }
+
+    /// Payments an import edit took away leave the selection of a tab that does not show.
+    @Test func paymentsAnImportEditRemovedLeaveASelectionInATabThatDoesNotShow() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let kiosk = ImportAttempt(file: PhoneTest.vrBank([("12.09.2025", "NIMBO Supermarkt GmbH", "NIMBO Kiosk", -300)]))
+        _ = try await app.phone.importFiles(attempts: [kiosk])
+        await app.store.reloadAfterImport()
+        let groceries = DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09", categoryID: "groceries")
+        let rows = app.store.transactions(category: "Groceries", month: "2025-09", side: .expenses).map(\.transaction)
+        let ids = Set(rows.map(\.id))
+        let kept = try #require(rows.first { $0.amount == -60 }?.id)
+        #expect(ids.count == 2 && rows.contains { $0.amount == -3 })
+        app.cover.places.history.path = [groceries]
+        app.cover.places.history.selection = PaymentSelection(route: groceries, ids: ids)
+        try await app.wait("the dashboard") { app.rests }
+        try await app.phone.deleteImport(kiosk.id, plan: app.phone.deletionPlan(kiosk.id))
+        await app.store.reloadAfterTransactionChange()
+        try await app.wait("the removed payment leaves the selection") { app.cover.places.history.selection?.ids.count == 1 }
+        #expect(app.cover.places.history.selection?.ids == [kept], "the payment of the import kept stays selected")
+    }
+
+    /// A name renamed from one tab's page follows on the name's pages in the other tabs.
+    @Test func aRenamedNameFollowsInTheTabsThatDoNotShow() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        app.cover.places.month.path = [try name(in: app, month: "2025-09")]
+        app.cover.places.history.path = [try name(in: app), try name(in: app, month: "2025-10")]
+        app.cover.places.search.path = [try name(in: app)]
+        try await app.wait("the name's month") { app.rests && app.control("60.00") != nil }
+        try await app.tap("60.00")
+        try await app.tap("Rename")
+        try await app.type("Corner shop")
+        try await app.tap("Save")
+        try await app.tap("All 2")
+        try await app.wait("the saved name") { app.store.dashboard?.transactions.contains { $0.place == "Corner shop" } == true }
+        try await app.tap("Done")
+        try await app.wait("every page of the name follows") {
+            app.windows.isEmpty && DashboardTab.allCases.allSatisfy { tab in
+                app.cover.places[tab].path.allSatisfy { $0.name?.title == "Corner shop" }
+            }
+        }
+        #expect(app.cover.places.history.path.map(\.month) == [nil, "2025-10"] && app.cover.places.month.path.count == 1)
+    }
+
+    /// A name renamed from a category's list (the whole shop, or the payment alone) reaches the name's pages in the tabs that
+    /// do not show: they show the name the payments go by now, and a month left without payments of the name goes.
+    @Test(arguments: [true, false])
+    func aNameRenamedFromACategoryListFollowsInEveryTab(all: Bool) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let groceries = DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09", categoryID: "groceries")
+        app.cover.places.month.path = [groceries]
+        app.cover.places.history.path = [try name(in: app), try name(in: app, month: "2025-09")]
+        app.cover.places.search.path = [try name(in: app)]
+        try await app.wait("the category's list") { app.rests && app.control("NIMBO Supermarkt GmbH") != nil }
+        try await app.tap("NIMBO Supermarkt GmbH")
+        try await app.tap("Rename")
+        try await app.type("Corner shop")
+        try await app.tap("Save")
+        try await app.tap(all ? "All 2" : "Only this one")
+        try await app.wait("the saved name") { app.store.dashboard?.transactions.contains { $0.place == "Corner shop" } == true }
+        try await app.tap("Done")
+        let key = try #require(app.store.dashboard?.transactions.first { $0.place == "Corner shop" }?.nameKey)
+        let corner = PaymentNameRoute(key: key, title: "Corner shop")
+        let history = all ? [DashboardRoute(name: corner), DashboardRoute(name: corner, month: "2025-09")] : [try name(in: app)]
+        let search = all ? [DashboardRoute(name: corner)] : [try name(in: app)]
+        try await app.wait("the name's pages follow") {
+            app.windows.isEmpty && app.cover.places.history.path == history && app.cover.places.search.path == search
+        }
+        #expect(app.cover.places.month.path == [groceries] && app.cover.tab == .month)
+        app.cover.tab = .search
+        try await app.wait("Search's page") { app.rests && app.control(all ? "Corner shop" : "NIMBO Supermarkt GmbH") != nil }
+        #expect(app.control("No payments with this name any more.") == nil)
+    }
+
+    /// The last import deleted: the first screen comes on Month with no page of the data before in any tab, and the next
+    /// import brings none of them back.
+    @Test func theFirstScreenLeavesNoPageInAnyTab() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        _ = try await pagesInEveryTab(in: app, showing: .history)
+        for record in try await app.phone.export().imports {
+            try await app.phone.deleteImport(record.id, plan: app.phone.deletionPlan(record.id))
+        }
+        await app.store.reloadAfterTransactionChange()
+        try await app.wait("the first screen") {
+            app.rests && app.cover.tab == .month && DashboardTab.allCases.allSatisfy { app.cover.places[$0].path.isEmpty }
+        }
+        _ = try await app.phone.importFiles([PhoneTest.vrBank(ShownApp.payments)])
+        await app.store.reloadAfterImport()
+        try await app.wait("the dashboard") { app.rests && app.store.dashboard?.transactions.isEmpty == false }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.cover.tab == .month)
+        for each in DashboardTab.allCases { #expect(app.cover.places[each].path.isEmpty, "\(each)") }
+    }
+
+    /// The import's result stands once over every tab, above the tab bar: the same card, still typed into, as another tab
+    /// is chosen.
+    @Test func theImportResultStandsOnceOverEveryTab() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let card = try #require(app.models.outbox.card(for: [BankFormatTests.format]))
+        app.models.imports.show("3 new · 0 already there", success: true, share: card)
+        try await app.wait("the card") { app.rests && app.field != nil }
+        let field = try #require(app.field)
+        field.becomeFirstResponder()
+        field.insertText("Fiktivbank")
+        for tab in [DashboardTab.history, .month, .history] {
+            app.cover.tab = tab
+            try await app.wait("\(tab)") { app.rests }
+            #expect(field.window != nil && field.isFirstResponder && field.text == "Fiktivbank", "the same card in \(tab)")
+            #expect(app.controls("Help Aresium learn your bank").count == 1, "once in \(tab)")
+        }
+        field.resignFirstResponder()
+        try await Task.sleep(for: .milliseconds(500))                                   // the keyboard goes
+        func tabBar(_ view: UIView) -> UITabBar? { view as? UITabBar ?? view.subviews.lazy.compactMap(tabBar).first }
+        let bar = try #require(tabBar(app.window))
+        #expect(field.convert(field.bounds, to: nil).maxY < bar.convert(bar.bounds, to: nil).minY, "above the tab bar")
     }
 }

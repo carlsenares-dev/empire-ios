@@ -4731,6 +4731,16 @@
         }
       }
     },
+    "History" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlauf"
+          }
+        }
+      }
+    },
     "Hold the graph and slide to read each month. A tap opens the month, or the day where it shows days." : {
       "localizations" : {
         "de" : {

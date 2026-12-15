@@ -19,6 +19,7 @@ struct ContentView: View {
     @AppStorage(ThemeState.preferenceKey) private var rememberedRed = false
     /// Where the dashboard is, what lies over it, and the link that waits for its turn.
     @State private var cover: DashboardCover
+    /// The place of the tab shown: what the header's back and Select, a root's pages and the windows act on.
     private var place: DashboardPlace {
         get { cover.place }
         nonmutating set { cover.place = newValue }
@@ -35,6 +36,8 @@ struct ContentView: View {
     @State private var theme: ThemeState
     private let pausedIntroProgress: Double?
     private let messagesActive: Bool
+    /// Where a tapped message's link waits for the screen (`route`); the tests send theirs this way too.
+    private let taps: MessageTapRouter
     /// The tour, while it runs in place of the dashboard (on a made-up store of its own, `TourModel`).
     @State private var tour: TourModel?
     @State private var showsGuide = false
@@ -117,10 +120,11 @@ struct ContentView: View {
         outbox: BankOutbox(file: PhoneStorage.standard.bankOutboxURL)
     )
 
-    /// - Parameter testing: the tests' own store and cover.
+    /// - Parameter testing: the tests' own store, cover and way in for links.
     init(lockWindow: LockWindow, arguments: [String] = LaunchArguments.current,
-         testing: (models: StoreModels, cover: DashboardCover)? = nil) {
+         testing: (models: StoreModels, cover: DashboardCover, taps: MessageTapRouter)? = nil) {
         self.lockWindow = lockWindow
+        taps = testing?.taps ?? .shared
         var sample = false
         var phoneSample = false
         #if DEBUG
@@ -217,8 +221,7 @@ struct ContentView: View {
                 let month = LaunchArguments.value("-cashMonth") ?? String(LedgerExport.day(.now).prefix(7))
                 place.path = [DashboardRoute(category: "", side: .expenses, month: place.current ? month : nil, cash: true)]
             }
-            place.arrange(for: cover.layout.layout)
-            cover.place = place
+            cover.showLaunched(place, arguments: arguments)
         }
         // Screenshots: `-openGuide list|<bank id>` (the guide), `-tour <step>` (the tour at that step, 1–25).
         if sample, LaunchArguments.value("-openGuide") != nil { _showsGuide = State(initialValue: true) }
@@ -241,9 +244,10 @@ struct ContentView: View {
                 }
                 place.path = routes
             }
-            place.arrange(for: cover.layout.layout)
-            cover.place = place
+            cover.showLaunched(place, arguments: arguments)
         }
+        // `-tab month|history|search` on the person's own store too.
+        if !sample, let tab = DashboardTab(launch: arguments) { cover.tab = tab }
         #endif
     }
 
@@ -267,42 +271,7 @@ struct ContentView: View {
                         StoreStatusScreen(holder: holder, palette: palette)
                     }
                 case .firstScreen, .dashboard:
-                    DashboardStack(store: store, palette: palette, place: $cover.place, layout: layout,
-                                   graphMoves: graphMoves, band: band(in: geometry),
-                                   chooseLayout: offersChooser ? { openChooser(from: .start) } : nil,
-                                   openGuide: { showsGuide = true }) { route in
-                        let start = route == nil && mainScreen == .dashboard
-                        header(route, imports: start ? dashboardImport : nil,
-                               search: start && store.offersSearch ? { place.open(.search) } : nil,
-                               dropPoint: takesDrops,
-                               chooseLayout: start && offersChooser ? { openChooser(from: .start) } : nil)
-                    } root: {
-                        switch mainScreen {
-                        case .firstScreen:
-                            PhoneFirstScreen(imports: imports, palette: palette, band: band(in: geometry),
-                                             restoreProblem: phoneData.problem, importChoices: phoneImportChoices,
-                                             startTour: startTour, openGuide: { showsGuide = true },
-                                             restore: { restoringExport = true })
-                        default:
-                            VStack(spacing: 0) {
-                                if imports.paymentsToCheck > 0 {
-                                    ListCard(symbol: "doc.on.doc", title: ImportPresentation.openChecks(imports.paymentsToCheck),
-                                             line: ImportPresentation.checkLine(), palette: palette, open: imports.reviewPayments)
-                                        .fixedSize(horizontal: false, vertical: true)   // its words wrap, never cut
-                                        .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 8)
-                                }
-                                StartScreen(store: store, palette: palette, current: $cover.place.current,
-                                            side: $cover.place.side, layout: layout, graphMoves: graphMoves,
-                                            band: band(in: geometry), rest: .keeps(cover.startScroll),
-                                            openGuide: { showsGuide = true },
-                                            openDay: { place.day = $0 },
-                                            openCategories: { place.choosesCategories = true },
-                                            openImports: openImports) {
-                                    place.path.append($0)
-                                }
-                            }
-                        }
-                    }
+                    dashboard(in: geometry)
                 }
             }
             .foregroundStyle(palette.ink).background { Wall(palette: palette) }
@@ -342,16 +311,13 @@ struct ContentView: View {
             .task { await startPhoneSample() }
             .task(id: store.dashboard == nil) {
                 // `-sampleIncome` without a page: the income side of the month shown, which only a page shows in Numbers.
-                guard sampleActive, layout.start == .numbers, place.path.isEmpty, let month = store.currentMonth,
-                      LaunchArguments.current.contains("-sampleIncome") else { return }
+                guard sampleActive, layout.start == .numbers, cover.tab == .month, place.path.isEmpty,
+                      let month = store.currentMonth, LaunchArguments.current.contains("-sampleIncome") else { return }
                 place.path = [DashboardRoute(monthPage: month.key, side: .income)]
             }
             #endif
             .onChange(of: scenePhase) { _, phase in
-                if phase == .background {
-                    store.appLeft()
-                    cover.forgetLink()
-                }
+                if phase == .background { cover.appLeft(store) }
                 if phase == .active {
                     store.appReturned()
                     let generation = outbox.generation
@@ -380,9 +346,7 @@ struct ContentView: View {
             }
             .onOpenURL(perform: route)
             .overlay(alignment: .bottom) {
-                ImportFeedback(store: imports, palette: palette, offer: reminderOffer, quickSort: quickSortOffer) {
-                    showsGuide = true
-                }
+                if mainScreen != .dashboard { bottomNotices }                // the tabs show them above their bar
             }
             .fileDrops(enabled: takesDrops, palette: palette, dropped: receiveDropped)
             .sheet(isPresented: $cover.showsSettings, onDismiss: importPickedInGuide) {
@@ -465,15 +429,9 @@ struct ContentView: View {
             .fileImporter(isPresented: $restoringExport, allowedContentTypes: [.json]) { result in
                 if case let .success(url) = result { Task { await phoneData.restore(from: url) } }
             }
-            .overlay(alignment: .bottom) {
-                // A restore from the first screen shows its problem there.
-                if let problem = phoneData.problem, !cover.showsSettings, mainScreen != .firstScreen {
-                    Text(problem).font(AppFont.text(13)).foregroundStyle(palette.expenseText).padding(18)
-                }
-            }
         }
-        .onChange(of: MessageTapRouter.shared.openedURL, initial: true) { _, _ in
-            if let url = MessageTapRouter.shared.take() { route(url) }
+        .onChange(of: taps.openedURL, initial: true) { _, _ in
+            if let url = taps.take() { route(url) }
         }
         .onChange(of: tour != nil) { _, touring in store.messages?.setTour(touring) }
         .onChange(of: place.quickSort != nil) { _, open in if open { imports.quickSortOfferAnswered() } }
@@ -507,6 +465,78 @@ struct ContentView: View {
             openChooser(from: origin == "settings" ? .settings : .start)
         }
         #endif
+    }
+
+    /// The person's dashboard: the first screen on Month's stack, or the three tabs; over either, once, the windows its pages
+    /// ask for, over the place of the tab shown.
+    private func dashboard(in geometry: GeometryProxy) -> some View {
+        ZStack {
+            if mainScreen == .firstScreen {
+                DashboardStack(store: store, palette: palette, place: $cover.places.month, layout: layout,
+                               graphMoves: graphMoves, band: band(in: geometry),
+                               openGuide: { showsGuide = true }) { route in
+                    header(route, dropPoint: takesDrops)
+                } root: {
+                    PhoneFirstScreen(imports: imports, palette: palette, band: band(in: geometry),
+                                     restoreProblem: phoneData.problem, importChoices: phoneImportChoices,
+                                     startTour: startTour, openGuide: { showsGuide = true },
+                                     restore: { restoringExport = true })
+                }
+            } else {
+                DashboardShell(cover: cover, store: store, palette: palette, layout: layout, graphMoves: graphMoves,
+                               band: band(in: geometry), showsSearch: store.offersSearch,
+                               chooseLayout: offersChooser ? { openChooser(from: .start) } : nil,
+                               openGuide: { showsGuide = true }, openSettings: { cover.showsSettings = true }) { route in
+                    header(route, imports: route == nil ? dashboardImport : nil,
+                           search: route == nil && store.offersSearch ? { cover.open(.search, in: cover.tab) } : nil,
+                           dropPoint: takesDrops,
+                           chooseLayout: route == nil && offersChooser ? { openChooser(from: .start) } : nil)
+                } month: {
+                    VStack(spacing: 0) {
+                        if imports.paymentsToCheck > 0 {
+                            ListCard(symbol: "doc.on.doc", title: ImportPresentation.openChecks(imports.paymentsToCheck),
+                                     line: ImportPresentation.checkLine(), palette: palette, open: imports.reviewPayments)
+                                .fixedSize(horizontal: false, vertical: true)   // its words wrap, never cut
+                                .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 8)
+                        }
+                        StartScreen(store: store, palette: palette, current: .constant(true),
+                                    side: $cover.places.month.side, layout: layout, graphMoves: graphMoves,
+                                    band: band(in: geometry), picksRange: false, rest: .keeps(cover.startScroll),
+                                    openGuide: { showsGuide = true }, openDay: { place.day = $0 },
+                                    openCategories: { place.choosesCategories = true }, openImports: openImports) {
+                            cover.open($0, in: .month)
+                        }
+                    }
+                } history: {
+                    StartScreen(store: store, palette: palette, current: .constant(false),
+                                side: $cover.places.history.side, layout: layout, graphMoves: graphMoves,
+                                band: band(in: geometry), picksRange: false,
+                                openGuide: { showsGuide = true }, openDay: { place.day = $0 },
+                                openCategories: { place.choosesCategories = true }, openImports: openImports) {
+                        cover.open($0, in: .history)
+                    }
+                } bottom: {
+                    bottomNotices
+                }
+            }
+        }
+        .dashboardWindows(store: store, palette: palette, shown: $cover.place, every: cover.everyPlace)
+        // The first screen is Month's root: what its header and windows do acts there, and nothing of the data before stays
+        // in any tab (the last import deleted), over it or after the next import.
+        .onChange(of: mainScreen == .firstScreen, initial: true) { _, first in if first { cover.showStart(in: store) } }
+    }
+
+    /// The import's result and offers, and a restore's problem, at the bottom of the screen (above the tab bar on the tabs).
+    private var bottomNotices: some View {
+        ZStack(alignment: .bottom) {
+            ImportFeedback(store: imports, palette: palette, offer: reminderOffer, quickSort: quickSortOffer) {
+                showsGuide = true
+            }
+            // A restore from the first screen shows its problem there.
+            if let problem = phoneData.problem, !cover.showsSettings, mainScreen != .firstScreen {
+                Text(problem).font(AppFont.text(13)).foregroundStyle(palette.expenseText).padding(18)
+            }
+        }
     }
 
     /// Bank formats supported by the bundled engine.
@@ -679,7 +709,7 @@ struct ContentView: View {
     private var ownWindows: [OwnWindow] {
         guard let phone = holder.phone else { return [] }
         return [imports.layoutRequest.map(OwnWindow.fileCheck)].compactMap(\.self)
-            + (imports.asksForCategories || place.choosesCategories ? [.categories] : [])
+            + (imports.asksForCategories || cover.places.any(\.choosesCategories) ? [.categories] : [])
             + (imports.wantsPaymentReview ? [.importReview] : [])
             + phone.receiptQuestions.map(OwnWindow.receipt)
     }
@@ -712,7 +742,7 @@ struct ContentView: View {
     /// The category list closed (Done, its question answered, or swiped away once something is ticked).
     private func categoryListClosed() {
         imports.categoriesClosed()
-        place.choosesCategories = false
+        cover.places.changeEach { $0.choosesCategories = false }
     }
 
     private var reminderOffer: ReminderOfferChoice? {
@@ -1064,7 +1094,8 @@ struct ContentView: View {
     }
 
     private func openChooser(from origin: LayoutChooser.Origin) {
-        guard cover.chooser == nil, origin == .settings || (offersChooser && !windowOpen && place.path.isEmpty) else { return }
+        guard cover.chooser == nil,
+              origin == .settings || (offersChooser && !windowOpen && cover.tab == .month && place.path.isEmpty) else { return }
         // The answer to the hold, at once: the cards take a moment to be drawn before the screen shrinks.
         if origin == .start { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
         cover.openChooser(from: origin, hasStart: mainScreen == .dashboard)
@@ -1074,13 +1105,13 @@ struct ContentView: View {
         LayoutChooserScreen(chooser: chooser, palette: palette,
                             use: { cover.putInUse(from: chooser, in: store) },
                             close: { cover.ended(chooser) }) { shown in
-            // The start screen as `DashboardStack` shows it: as it stands in the layout in use, as it opens in the others.
+            // Month's root as the tabs show it: as it stands in the layout in use, as it opens in the others.
             let inUse = shown == chooser.inUse
             VStack(spacing: 0) {
                 header(imports: dashboardImport, search: store.offersSearch ? {} : nil)
-                StartScreen(store: store, palette: palette, current: .constant(!inUse || place.current),
-                            side: .constant(inUse ? place.side : .expenses), layout: shown, graphMoves: graphMoves,
-                            band: band(in: geometry), asItOpens: !inUse,
+                StartScreen(store: store, palette: palette, current: .constant(true),
+                            side: .constant(inUse ? cover.places.month.side : .expenses), layout: shown, graphMoves: graphMoves,
+                            band: band(in: geometry), asItOpens: !inUse, picksRange: false,
                             rest: .picture(inUse ? cover.startScroll : nil, in: chooser),
                             openGuide: {}, openDay: { _ in }, openCategories: {}) { _ in }
             }

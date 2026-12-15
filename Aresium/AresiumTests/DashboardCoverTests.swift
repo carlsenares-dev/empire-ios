@@ -49,6 +49,7 @@ struct DashboardCoverTests {
 
     @Test func cancelKeepsEverything() async throws {
         let store = try await store(), cover = DashboardCover(layout: LayoutChoice(.categories))
+        cover.tab = .history
         cover.place = DashboardPlace(current: false, side: .income)
         cover.showsSettings = true
         cover.openChooser(from: .settings, hasStart: true)
@@ -57,7 +58,7 @@ struct DashboardCoverTests {
         #expect(chooser.leave())
         end(chooser, in: cover, store)
         #expect(cover.layout.layout == .categories && cover.chooser == nil)
-        #expect(cover.showsSettings && !cover.place.current && cover.place.side == .income)
+        #expect(cover.showsSettings && cover.tab == .history && !cover.place.current && cover.place.side == .income)
     }
 
     // MARK: something from outside while a card grows

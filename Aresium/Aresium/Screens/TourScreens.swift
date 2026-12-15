@@ -86,6 +86,8 @@ struct TourScreen<Header: View>: View {
                         place.wrappedValue.path.append($0)
                     }
                 }
+                .dashboardWindows(store: world.dashboard, palette: palette, shown: place, every: .one(place),
+                                  rows: tour.rowShortcuts)
                 .tourCard()
             } else {
                 VStack(spacing: 0) {

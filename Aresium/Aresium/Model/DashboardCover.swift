@@ -6,8 +6,18 @@ final class DashboardCover {
     let layout: LayoutChoice
     /// Where the start screen's lists rest, for the chooser's card of the layout in use.
     let startScroll = StartScroll()
-    /// Where the person's dashboard is (pushed screens, Current/Overview, the page, the open payment).
-    var place = DashboardPlace()
+    /// The tab shown.
+    var tab = DashboardTab.month
+    /// Where each tab's stack is (pushed screens, the page, the open payment), kept while another tab shows.
+    var places = DashboardPlaces()
+    /// The shown tab's place: where the header's back and Select act, and where a day, the quick sort and a typed balance
+    /// open (`dashboardWindows`).
+    var place: DashboardPlace {
+        get { places[tab] }
+        set { places[tab] = newValue }
+    }
+    /// Every tab's place, for what the data changes on their pages.
+    var everyPlace: EveryPlace { EveryPlace { [self] change in places.changeEach(change) } }
     var showsSettings = false
     /// The chooser of the layouts while it is open, over the start screen or over Settings.
     private(set) var chooser: LayoutChooser?
@@ -24,14 +34,31 @@ final class DashboardCover {
         makeWay(in: store)
     }
 
+    /// The link that waits, followed in the tab it leads into (`AresiumURL.tab`); the other tabs keep their pages.
     func follow(in store: DashboardStore) -> AresiumURL? {
         guard let link else { return nil }
         self.link = nil
-        place.follow(link, in: store)
+        if let tab = link.tab {
+            self.tab = tab
+            places[tab].follow(link, in: store)
+        }
         return link
     }
 
     func forgetLink() { link = nil }
+
+    /// The app gone to the background (`ContentView`'s scene phase): the month chosen goes (`DashboardStore.appLeft`), and so
+    /// does the link that waits, which would lead somewhere long after it came.
+    func appLeft(_ store: DashboardStore) {
+        store.appLeft()
+        forgetLink()
+    }
+
+    /// A page pushed from a tab's root, unless a link waits: what came from outside wins, as on the pages pushed
+    /// (`DashboardStack`).
+    func open(_ route: DashboardRoute, in tab: DashboardTab) {
+        if link == nil { places[tab].open(route) }
+    }
 
     /// A layout just taken in the chooser is in use first, so its start screen doesn't come after what was led to.
     func makeWay(in store: DashboardStore) {
@@ -47,7 +74,8 @@ final class DashboardCover {
 
     /// The data is gone or opens anew: nothing stays, and nothing waits.
     func closeAll() {
-        place = DashboardPlace()
+        places = DashboardPlaces()
+        tab = .month
         showsSettings = false
         chooser = nil
         link = nil
@@ -65,8 +93,16 @@ final class DashboardCover {
     func putInUse(from chooser: LayoutChooser, in store: DashboardStore) {
         guard chooser === self.chooser, let taken = chooser.takenOnce() else { return }
         layout.use(taken)
-        place.showStart(in: store)
+        showStart(in: store)
         startScroll.reset()
+    }
+
+    /// The start screen as it opens: Month's root on its own month, expenses, and nothing pushed in any tab. So it shows when
+    /// another layout is put in use, which may have none of the pages open before.
+    func showStart(in store: DashboardStore) {
+        places = DashboardPlaces()
+        tab = .month
+        store.showReview(month: nil)
     }
 
     /// A chooser's own way out is over: what is under it looks as its last card does. After a layout was put in use Settings,
@@ -83,3 +119,22 @@ final class DashboardCover {
         }
     }
 }
+
+#if DEBUG
+extension DashboardCover {
+    /// The place the launch arguments ask for, in the tab that shows it: `-tab month|history|search`, else Search for its
+    /// page, History for what lies over Overview (`-sampleOverview`, `-openMonthPage`, `-openFixedCosts`), else Month.
+    func showLaunched(_ place: DashboardPlace, arguments: [String]) {
+        var place = place
+        var tab: DashboardTab = place.current ? .month : .history
+        if place.path.first == .search {
+            place.path.removeFirst()                            // the Search tab's root is that page
+            tab = .search
+        }
+        tab = DashboardTab(launch: arguments) ?? tab
+        place.current = tab != .history
+        places[tab] = place
+        self.tab = tab
+    }
+}
+#endif

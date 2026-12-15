@@ -80,6 +80,8 @@ final class DashboardStore {
         didSet { revision &+= 1 }
     }
     private(set) var revision = 0
+    /// The names the last dashboard published moved (`NameMoves`); the dashboard's pages follow them.
+    private(set) var nameMoves = NameMoves()
     let sums: PaymentSums
     /// The payment lists built since the dashboard or the choices last changed (`paymentList(category:month:side:)`).
     @ObservationIgnored var builtLists = PaymentListCache()
@@ -194,6 +196,7 @@ final class DashboardStore {
                 let publish = {
                     if let observer, let token { self.publishedRevision = (observer, token) }
                     else { self.publishedRevision = nil }
+                    let moved = NameMoves.payments(from: self.dashboard?.nameGroups, to: loaded)
                     PickerTiming.measure("dashboard.publish") {
                         self.dashboard = loaded
                         self.builtQuickSort = QuickSortCache(revision: self.revision, groups: groups)
@@ -203,6 +206,7 @@ final class DashboardStore {
                         do { try self.widgetPublisher.publish(loaded) }
                         catch { self.error = error.localizedDescription }
                     }
+                    if !moved.isEmpty { self.nameMoves = NameMoves(number: self.nameMoves.number + 1, payments: moved) }
                 }
                 if let observer, let token {
                     guard observer.publish(at: token, publish) else { continue }
