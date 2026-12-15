@@ -239,13 +239,16 @@ struct PaymentRowLabel: View {
         PaybackWording.rowLine(transaction) { store.paybackName($0) }
     }
 
+    private var line: String { Self.line(transaction, category: category, store: store) }
+
     /// The second line: the place or the receipt's state (a linked payment: why it counts what it does), after the
     /// category's name on a day's page.
-    private var line: String {
+    static func line(_ transaction: Transaction, category: Category?, store: DashboardStore) -> String {
         if transaction.isForeignCurrency { return transaction.foreignLine() }
         // Which account a transfer is seen from (its name often says only the other one).
         if transaction.countsOnNoSide, let account = transaction.accountName { return account }
-        let line = paidBack ?? ReceiptRowWording.line(transaction, movement: store.cashMovement(transaction.receiptId))
+        let line = PaybackWording.rowLine(transaction) { store.paybackName($0) }
+            ?? ReceiptRowWording.line(transaction, movement: store.cashMovement(transaction.receiptId))
         guard let category else { return line }
         return DayPageWording.line(category: category.name, listLine: line)
     }

@@ -148,12 +148,14 @@ struct AppLookTests {
         }
     }
 
-    /// A screen holding a look (Aresium's red mode) holds the window and the cover in it; the extra appearance stays.
+    /// A screen holding a look (Aresium's red mode) holds the window and the cover in it over light or dark; the extra
+    /// appearance stays as it is, scheme included.
     @Test func aHeldLookGoesOverTheChoice() {
         let light = ShownAppearance(scheme: .light, extra: false)
         #expect(light.holding(.dark) == ShownAppearance(scheme: .dark, extra: false))
         #expect(light.holding(nil) == light)
-        #expect(ShownAppearance(scheme: .dark, extra: true).holding(.dark).extra)
+        let extra = ShownAppearance(scheme: .dark, extra: true)
+        #expect(extra.holding(.dark) == extra && extra.holding(.light) == extra)
     }
 
     /// The cover's wall: the launch background in the Empire's look, a look's own ground (and its extra one) otherwise.

@@ -22,6 +22,11 @@ struct DayPayments {
 
     subscript(_ side: DashboardSide) -> Side { side == .expenses ? expenses : income }
 
+    /// Every row the day's page lists, with its side: expenses first, then income, each side in its list's order.
+    var listed: [(side: DashboardSide, row: Row)] {
+        expenses.rows.map { (DashboardSide.expenses, $0) } + income.rows.map { (DashboardSide.income, $0) }
+    }
+
     init(date: String, dashboard: Dashboard?) {
         self.date = date
         let month = String(date.prefix(7))

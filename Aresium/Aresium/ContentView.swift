@@ -16,7 +16,8 @@ struct ContentView: View {
     @State private var outbox: BankOutbox
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
-    @AppStorage(ThemeState.preferenceKey) private var rememberedRed = false
+    /// Red mode's flag under this launch's key (`ThemeState.key(arguments:)`: a sample's own in a sample).
+    @AppStorage private var rememberedRed: Bool
     /// Where the dashboard is, what lies over it, and the link that waits for its turn.
     @State private var cover: DashboardCover
     /// The place of the tab shown: what the header's back and Select, a root's pages and the windows act on.
@@ -38,6 +39,8 @@ struct ContentView: View {
     private let messagesActive: Bool
     /// Where a tapped message's link waits for the screen (`route`); the tests send theirs this way too.
     private let taps: MessageTapRouter
+    /// The new look's Month screen at the dashboard's root (`AresiumLaunchLook`), in place of the start screen.
+    private let redesign: Bool
     /// The tour, while it runs in place of the dashboard (on a made-up store of its own, `TourModel`).
     @State private var tour: TourModel?
     @State private var showsGuide = false
@@ -132,12 +135,15 @@ struct ContentView: View {
         sample = arguments.contains("-sampleData") || phoneSample
         let debugLaunch = DebugLaunch.isTesting || sample
         #endif
-        var initialTheme = ThemeState(red: UserDefaults.standard.bool(forKey: ThemeState.preferenceKey))
+        redesign = AresiumLaunchLook.showsRedesign(arguments: arguments)
+        let redKey = ThemeState.key(arguments: arguments)
+        _rememberedRed = AppStorage(wrappedValue: false, redKey)
+        // A sample's flag starts as `-sampleRed` says (`ThemeState.startSample`). Light or dark in screenshots:
+        // `-appearance light|dark`.
+        var initialTheme = ThemeState(red: UserDefaults.standard.bool(forKey: redKey))
         var pausedProgress: Double?
         #if DEBUG
         if sample {
-            // Light or dark in screenshots: `-appearance light|dark`.
-            initialTheme = ThemeState(red: arguments.contains("-sampleRed"))
             if let index = arguments.firstIndex(of: "-sampleIntroProgress"), arguments.indices.contains(index + 1),
                let progress = Double(arguments[index + 1]), progress.isFinite {
                 let clamped = min(1, max(0, progress))
@@ -291,7 +297,7 @@ struct ContentView: View {
                 if reduced { theme.finishImmediately() }
             }
             .onChange(of: theme.red) { _, red in
-                if !store.isSample { rememberedRed = red }
+                rememberedRed = red                         // a sample's own flag in a sample
                 store.setWidgetRedMode(red)
             }
             // Red mode's flag set elsewhere (Wine on Settings → Appearance, offered by the redesign's look).
@@ -487,24 +493,30 @@ struct ContentView: View {
                                band: band(in: geometry), showsSearch: store.offersSearch,
                                chooseLayout: offersChooser ? { openChooser(from: .start) } : nil,
                                openGuide: { showsGuide = true }, openSettings: { cover.showsSettings = true }) { route in
-                    header(route, imports: route == nil ? dashboardImport : nil,
-                           search: route == nil && store.offersSearch ? { cover.open(.search, in: cover.tab) } : nil,
-                           dropPoint: takesDrops,
-                           chooseLayout: route == nil && offersChooser ? { openChooser(from: .start) } : nil)
+                    if route != nil || !redesign {
+                        header(route, imports: route == nil ? dashboardImport : nil,
+                               search: route == nil && store.offersSearch ? { cover.open(.search, in: cover.tab) } : nil,
+                               dropPoint: takesDrops,
+                               chooseLayout: route == nil && offersChooser ? { openChooser(from: .start) } : nil)
+                    }
                 } month: {
-                    VStack(spacing: 0) {
-                        if imports.paymentsToCheck > 0 {
-                            ListCard(symbol: "doc.on.doc", title: ImportPresentation.openChecks(imports.paymentsToCheck),
-                                     line: ImportPresentation.checkLine(), palette: palette, open: imports.reviewPayments)
-                                .fixedSize(horizontal: false, vertical: true)   // its words wrap, never cut
-                                .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 8)
-                        }
-                        StartScreen(store: store, palette: palette, current: .constant(true),
-                                    side: $cover.places.month.side, layout: layout, graphMoves: graphMoves,
-                                    band: band(in: geometry), picksRange: false, rest: .keeps(cover.startScroll),
-                                    openGuide: { showsGuide = true }, openDay: { place.day = $0 },
-                                    openCategories: { place.choosesCategories = true }, openImports: openImports) {
-                            cover.open($0, in: .month)
+                    if redesign {
+                        monthRoot
+                    } else {
+                        VStack(spacing: 0) {
+                            if imports.paymentsToCheck > 0 {
+                                ListCard(symbol: "doc.on.doc", title: ImportPresentation.openChecks(imports.paymentsToCheck),
+                                         line: ImportPresentation.checkLine(), palette: palette, open: imports.reviewPayments)
+                                    .fixedSize(horizontal: false, vertical: true)   // its words wrap, never cut
+                                    .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 8)
+                            }
+                            StartScreen(store: store, palette: palette, current: .constant(true),
+                                        side: $cover.places.month.side, layout: layout, graphMoves: graphMoves,
+                                        band: band(in: geometry), picksRange: false, rest: .keeps(cover.startScroll),
+                                        openGuide: { showsGuide = true }, openDay: { place.day = $0 },
+                                        openCategories: { place.choosesCategories = true }, openImports: openImports) {
+                                cover.open($0, in: .month)
+                            }
                         }
                     }
                 } history: {
@@ -639,6 +651,23 @@ struct ContentView: View {
     /// Whether the main screen takes dropped files now (`FileDrop.targetOn`).
     private var takesDrops: Bool {
         FileDrop.targetOn(screen: mainScreen, storeOpen: holder.phone != nil, locked: lock.isLocked)
+    }
+
+    /// The new look's Month screen at the dashboard's root: its "N payments to check" is its own notice, so the
+    /// start screen's card above it does not show.
+    private var monthRoot: some View {
+        MonthRootScreen(store: store, paymentsToCheck: imports.paymentsToCheck,
+                        imports: dashboardImport, dropPoint: takesDrops, wine: theme.red,
+                        actions: MonthRootActions(open: { cover.open($0, in: .month) },
+                                                  chooseCategories: { cover.places.month.choosesCategories = true },
+                                                  reviewPayments: imports.reviewPayments,
+                                                  openImports: openImports,
+                                                  openSettings: { cover.showsSettings = true },
+                                                  band: {
+            // Wine on or off at once: the window, its sheets and the cover follow red mode's flag.
+            guard !theme.isAnimating else { return }
+            theme.send(.band, reduceMotion: true)
+        }))
     }
 
     private func openImports() {

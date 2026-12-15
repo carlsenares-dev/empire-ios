@@ -84,6 +84,11 @@ enum PhoneSample {
         if LaunchArguments.current.contains("-sampleLoss") {
             files.append(ImportFile(name: "Umsaetze-Umzug.csv", data: Data(line(monthsBack: 4, "Fiktiv Umzug & Moebel", -1_334).utf8)))
         }
+        // `-sampleLargeLoss`: a large made-up bill with cents two months back, for a long negative amount.
+        if LaunchArguments.current.contains("-sampleLargeLoss") {
+            files.append(ImportFile(name: "Umsaetze-Werkstatt.csv",
+                                    data: Data(line(monthsBack: 2, "Fiktiv Werkstatt", cents: -1_234_567).utf8)))
+        }
         if LaunchArguments.current.contains("-sampleLarge") {
             files.append(ImportFile(name: "Umsaetze-Verkauf.csv", data: Data(line(monthsBack: 1, "Fiktiv Autohaus", 250_000).utf8)))
             files.append(ImportFile(name: "Umsaetze-Kauf.csv", data: Data(line(monthsBack: 1, "Fiktiv Baugesellschaft", -132_700).utf8)))
@@ -174,13 +179,19 @@ enum PhoneSample {
 
     /// One made-up payment on the 12th, so many months back, in whole euros.
     private static func line(monthsBack: Int, _ name: String, _ euros: Int) -> String {
+        line(monthsBack: monthsBack, name, cents: euros * 100)
+    }
+
+    /// One made-up payment on the 12th, so many months back, in cents.
+    private static func line(monthsBack: Int, _ name: String, cents: Int) -> String {
         let calendar = ReceiptDay.calendar
         let thisMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: .now)) ?? .now
         let month = calendar.date(byAdding: .month, value: -monthsBack, to: thisMonth) ?? thisMonth
         let day = "12." + ReceiptDay.day(month).split(separator: "-").prefix(2).reversed().joined(separator: ".")
+        let amount = String(format: "%d,%02d", abs(cents) / 100, abs(cents) % 100)
         return """
             IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung
-            ;\(day);\(day);\(name);\(euros < 0 ? "Lastschrift" : "Gutschrift");Rechnung 3901;\(abs(euros)),00;EUR;\(euros < 0 ? "S" : "H");
+            ;\(day);\(day);\(name);\(cents < 0 ? "Lastschrift" : "Gutschrift");Rechnung 3901;\(amount);EUR;\(cents < 0 ? "S" : "H");
 
             """
     }

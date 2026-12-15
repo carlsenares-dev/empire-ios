@@ -36,7 +36,7 @@ struct RedesignLookTests {
         #expect(look.colors.ink == AresiumColor.ink && look.colors.secondary == AresiumColor.ink2)
         #expect(look.colors.muted == AresiumColor.ink2, "words in ink 2; ink 3 is for marks only")
         #expect(look.colors.mark == AresiumColor.ink3)
-        #expect(look.colors.line == AresiumColor.line && look.colors.press == AresiumColor.fill)
+        #expect(look.colors.line == AresiumColor.line && look.colors.press == AresiumColor.press)
         #expect(look.extraAppearance == .wine)
     }
 
@@ -126,7 +126,7 @@ struct RedesignLookTests {
             let silver = AresiumColor.silver
             for stop in [silver.start, silver.shade, silver.band, silver.glow, silver.end] {
                 #expect(contrast(AresiumColor.ink, stop, look) >= 7, "the figure and the amounts on the panel")
-                #expect(contrast(AresiumColor.ink2, stop, look) >= 3.5, "the labels on the panel")
+                #expect(contrast(AresiumColor.ink2OnSilver, stop, look) >= 4.5, "the labels on the panel")
             }
         }
     }

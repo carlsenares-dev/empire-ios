@@ -31,7 +31,7 @@ struct PrivacyCoverView: View {
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
-        .environment(\.windowLook, window)
+        .environment(\.showsExtraAppearance, extra)
         .environment(\.appLook, look)
     }
 

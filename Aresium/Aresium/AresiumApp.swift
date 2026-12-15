@@ -12,6 +12,9 @@ struct AresiumApp: App {
 
     init() {
         AppFont.register()
+        #if DEBUG
+        ThemeState.startSample()
+        #endif
         _lockWindow = State(initialValue: LockWindow(lock: AppLock.forLaunch()))
     }
 

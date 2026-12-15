@@ -24,8 +24,9 @@ final class ShownApp {
                            ("06.10.2025", "Fiktiver Verein", "Beitrag", -1_000)]
 
     /// - Parameter opened: else the store opens with `open()`, as after a cold start.
+    /// - Parameter arguments: the launch's arguments as `ContentView` reads them (the look, a sample's flag).
     init(_ layout: DashboardLayout = .numbers, chosen: [String] = ["groceries", "salary"], opened: Bool = true,
-         code: String? = nil) async throws {
+         code: String? = nil, arguments: [String] = []) async throws {
         phone = try await PhoneTest.backend(storage: storage, chosen: chosen)
         _ = try await phone.importFiles([PhoneTest.vrBank(Self.payments)])
         models = ContentView.StoreModels(dashboard: DashboardStore(widgetPublisher: .temporary(), clock: { ReceiptDay.date("2025-10-27") ?? .now }),
@@ -36,7 +37,7 @@ final class ShownApp {
                        rounds: 1_000, now: { .now })
         Accessibility.turnOn
         window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
-        window.rootViewController = UIHostingController(rootView: ContentView(lockWindow: LockWindow(lock: lock), arguments: [],
+        window.rootViewController = UIHostingController(rootView: ContentView(lockWindow: LockWindow(lock: lock), arguments: arguments,
                                                                               testing: (models, cover, taps)))
         window.layer.speed = 4                                                          // the motions, for a quick test
         window.makeKeyAndVisible()

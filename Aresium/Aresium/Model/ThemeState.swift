@@ -2,6 +2,30 @@ import Foundation
 
 nonisolated struct ThemeState {
     static let preferenceKey = "aresium.red"
+    /// Where a sample keeps red mode (DEBUG): its band, Settings, the window and the cover follow one flag of its own,
+    /// and nothing in a sample writes the real one.
+    static let sampleKey = "aresium.sample.red"
+
+    /// Red mode's key in this launch: a sample's own in a DEBUG sample (made-up payments or a phone sample), else the
+    /// real one. The band, the header's X, Settings → Appearance (Wine), the window and the cover all use it.
+    static func key(arguments: [String] = LaunchArguments.current) -> String {
+        #if DEBUG
+        if isSample(arguments) { return sampleKey }
+        #endif
+        return preferenceKey
+    }
+
+    #if DEBUG
+    static func isSample(_ arguments: [String]) -> Bool {
+        ["-sampleData", "-samplePhone", "-samplePhoneEmpty"].contains(where: arguments.contains)
+    }
+
+    /// Once per launch, before any screen reads the flag: a sample starts in red mode exactly when `-sampleRed` says.
+    static func startSample(arguments: [String] = LaunchArguments.current, defaults: UserDefaults = .standard) {
+        guard isSample(arguments) else { return }
+        defaults.set(arguments.contains("-sampleRed"), forKey: sampleKey)
+    }
+    #endif
 
     enum Action { case band, header }
 

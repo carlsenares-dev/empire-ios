@@ -18,21 +18,35 @@ extension AppLook {
         numbers: .system(tabularDigits: true),
         colors: LookColors(ground: AresiumColor.ground, coverGround: AresiumColor.ground, ink: AresiumColor.ink,
                            secondary: AresiumColor.ink2, muted: AresiumColor.ink2, mark: AresiumColor.ink3,
-                           line: AresiumColor.line, press: AresiumColor.fill, raised: AresiumColor.fill,
+                           line: AresiumColor.line, press: AresiumColor.press, raised: AresiumColor.fill,
                            edge: AresiumColor.line),
         accent: AresiumColor.steel,
         switchOn: LookColor(StatusTone.activeColor),
         surface: .panel(fill: AresiumColor.fill, edge: nil, shadow: false),
         extraAppearance: .wine)
+
+    /// The same look with its extra appearance's flag kept under `key` (a sample's own, `ThemeState.key(arguments:)`).
+    func extraFlag(at key: String) -> AppLook {
+        var look = self
+        look.extraAppearance = extraAppearance.map { ExtraAppearance(key: key, scheme: $0.scheme, name: $0.name) }
+        return look
+    }
 }
 
 /// Which look Aresium runs in, chosen once at launch and nowhere else (never in a view): today's in every build. DEBUG:
 /// `-redesignLook` shows the new one, as does the look sampler (`-lookSampler`).
 enum AresiumLaunchLook {
     static func identity(arguments: [String] = LaunchArguments.current) -> EmpireAppIdentity {
+        showsRedesign(arguments: arguments)
+            ? .aresium.styled(AppLook.aresium.extraFlag(at: ThemeState.key(arguments: arguments))) : .aresium
+    }
+
+    /// Whether this launch shows the new look: never in a release build.
+    static func showsRedesign(arguments: [String] = LaunchArguments.current) -> Bool {
         #if DEBUG
-        if arguments.contains("-redesignLook") || arguments.contains("-lookSampler") { return .aresium.styled(.aresium) }
+        arguments.contains("-redesignLook") || arguments.contains("-lookSampler")
+        #else
+        false
         #endif
-        return .aresium
     }
 }

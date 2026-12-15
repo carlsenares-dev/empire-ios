@@ -88,13 +88,19 @@ nonisolated enum AresiumColor {
     static let ink2 = LookColor(light: 0x686868, dark: 0x979798, wine: 0xBAA3AA)
     /// Marks only (a menu's chevron, the average line, guides), never words.
     static let ink3 = LookColor(light: 0xACACAC, dark: 0x535353, wine: 0x88606B)
-    /// A panel you act on as a unit (search field, a notice, a Settings group), a pressed row.
+    /// A panel you act on as a unit (search field, a notice, a Settings group), a pressed row on the ground.
     static let fill = LookColor(light: 0xEEEEEE, dark: 0x1D1D1D, wine: 0x5C2634)
+    /// A row while it is pressed inside a panel (a Settings group): a step past the panel's fill, so the press shows
+    /// there too.
+    static let press = LookColor(light: 0xE0E0E0, dark: 0x2F2F2F, wine: 0x6F3645)
     /// A line between things where space alone does not part them.
     static let line = LookColor(light: 0xDDDDDD, dark: 0x2C2C2C, wine: 0x673542)
     /// Steel: links, the tab and what is chosen. Wine's is a cool light silver, so it stays steel on the wine ground,
     /// apart from the warm second ink.
     static let steel = LookColor(light: 0x5B636E, dark: 0xC5CAD1, wine: 0xD4D8DE)
+    /// Secondary words on the silver panel (the statement's labels): a step stronger than `ink2`, so they keep 4.5:1
+    /// against every part of the sheen, wherever its band lies.
+    static let ink2OnSilver = LookColor(light: 0x5D5D5D, dark: 0xA7A7A8, wine: 0xC6B2B8)
     /// The statement's polished-silver panel; in Wine a warm gunmetal, picked with Wine's steel.
     static let silver = AresiumSilver(start: LookColor(light: 0xF4F4F6, dark: 0x2B2C30, wine: 0x3C3539),
                                       shade: LookColor(light: 0xE2E3E7, dark: 0x18191B, wine: 0x2D272A),
@@ -151,15 +157,16 @@ nonisolated struct SilverSheen: ShapeStyle {
     /// The band's place as drawn: inside the panel.
     var place: Double { min(max(band.isFinite ? band : Self.still, Self.reach + 0.02), 1 - Self.reach - 0.02) }
 
+    /// The gradient's stops along the diagonal: each colour with its place, from 0 to 1.
+    var stops: [(color: LookColor, location: Double)] {
+        [(silver.start, 0), (silver.shade, place - Self.reach), (silver.band, place), (silver.glow, place + Self.reach),
+         (silver.end, 1)]
+    }
+
     func resolve(in environment: EnvironmentValues) -> LinearGradient {
         let look = environment.windowLook
-        return LinearGradient(stops: [
-            .init(color: silver.start.color(look), location: 0),
-            .init(color: silver.shade.color(look), location: place - Self.reach),
-            .init(color: silver.band.color(look), location: place),
-            .init(color: silver.glow.color(look), location: place + Self.reach),
-            .init(color: silver.end.color(look), location: 1),
-        ], startPoint: .topLeading, endPoint: .bottomTrailing)
+        return LinearGradient(stops: stops.map { .init(color: $0.color.color(look), location: $0.location) },
+                              startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 
