@@ -259,6 +259,22 @@
         }
       }
     },
+    "%@ over the average of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ über dem Durchschnitt von %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ over the average of %2$@"
+          }
+        }
+      }
+    },
     "%@ paid back" : {
       "localizations" : {
         "de" : {
@@ -371,6 +387,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ aus den regelmäßigen Einnahmen genommen."
+          }
+        }
+      }
+    },
+    "%@ under the average of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ unter dem Durchschnitt von %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ under the average of %2$@"
           }
         }
       }
@@ -1690,6 +1722,16 @@
         }
       }
     },
+    "A payment in more than one category counts in each, so the shares add up to more than %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Buchung in mehreren Kategorien zählt in jeder, daher ergeben die Anteile mehr als %@."
+          }
+        }
+      }
+    },
     "A reminder every 2 weeks after your last import, and a review of last month on the 3rd." : {
       "localizations" : {
         "de" : {
@@ -1776,6 +1818,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine Umbuchung zwischen deinen eigenen Konten."
+          }
+        }
+      }
+    },
+    "About the average of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Etwa der Durchschnitt von %@"
           }
         }
       }
@@ -4143,6 +4195,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alles ist sortiert."
+          }
+        }
+      }
+    },
+    "Exactly the average of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genau der Durchschnitt von %@"
           }
         }
       }

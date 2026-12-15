@@ -89,6 +89,7 @@ final class DashboardStore {
     @ObservationIgnored var builtNotCounted = NotCountedCache()
     @ObservationIgnored var builtPaybackNames = PaybackNamesCache()
     @ObservationIgnored var builtResultMonths: (revision: Int, months: ResultMonths)?
+    @ObservationIgnored var builtNameRanking: (revision: Int, ranking: NameRanking)?
     @ObservationIgnored var builtPaybackTotals: (revision: Int, totals: PaybackTotals)?
     private(set) var builtQuickSort = QuickSortCache()
     private(set) var builtFixedCosts = FixedCostsCache()
@@ -411,6 +412,9 @@ final class DashboardStore {
         currentChoice = nil
         leftApp = true
     }
+
+    /// Today (`YYYY-MM-DD`) from the store's clock; nil without one (only the app's own dashboard has a clock).
+    var today: String? { clock.map { ReceiptDay.day($0()) } }
 
     func appReturned() {
         guard leftApp else { return }

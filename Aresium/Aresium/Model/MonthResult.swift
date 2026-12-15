@@ -18,7 +18,7 @@ nonisolated struct MonthResult: Equatable {
     }
 
     /// In whole cents, so no binary rest of the two sums turns half a euro the wrong way.
-    var value: Double { ((income - expense) * 100).rounded() / 100 }
+    var value: Double { Totals.result(income: income, expense: expense) }
 
     func otherSide(from side: DashboardSide, language: AppLanguage = .current) -> String {
         side == .expenses ? language.string("\(Money.total(income, language: language)) received")
