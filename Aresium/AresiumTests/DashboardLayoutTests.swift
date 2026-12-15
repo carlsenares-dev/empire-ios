@@ -174,10 +174,15 @@ struct DashboardLayoutTests {
     @Test(arguments: DashboardLayout.allCases)
     func anotherLayoutStartsAsItOpens(layout: DashboardLayout) async throws {
         let store = try await store()
-        var place = deep(layout, in: store)
-        place.showStart(in: store)
+        let cover = DashboardCover(layout: LayoutChoice(layout))
+        cover.places.history = deep(layout, in: store)
+        cover.tab = .history
+        cover.showStart(in: store)
+        #expect(cover.tab == .month)
+        let place = cover.places.month
         #expect(place.path.isEmpty && place.current && place.side == .expenses)
         #expect(place.day == nil && place.payment == nil && place.selection == nil && place.quickSort == nil)
+        #expect(cover.places.history.path.isEmpty && cover.places.history.day == nil, "every tab")
         #expect(store.currentChoice == nil && store.currentMonth?.key == "2025-10")
     }
 
@@ -187,22 +192,5 @@ struct DashboardLayoutTests {
         #expect(route.monthPage == nil && route.month == nil && route.name == nil && !route.cash && !route.fixedCosts && !route.search)
         #expect(!route.isCategoryList && !route.isNamePage)
         #expect(route != .overview(.expenses) && route != DashboardRoute(category: "", side: .income))
-    }
-
-    /// The launch arguments' pages over Overview lie over its page where it is one, and are as before elsewhere.
-    @Test func launchArgumentsShowTheSameInEveryLayout() {
-        var asked = DashboardPlace(current: false, side: .income)
-        asked.path = [.fixedCosts(.income)]
-        var numbers = asked
-        numbers.arrange(for: .numbers)
-        #expect(numbers.path == [.overview(.income), .fixedCosts(.income)] && numbers.current)
-        for layout in [DashboardLayout.categories, .graph] {
-            var place = asked
-            place.arrange(for: layout)
-            #expect(place.path == asked.path && !place.current)
-        }
-        var current = DashboardPlace()
-        current.arrange(for: .numbers)
-        #expect(current.path.isEmpty && current.current)
     }
 }

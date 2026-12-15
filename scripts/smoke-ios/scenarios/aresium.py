@@ -1,4 +1,4 @@
-"""Check the start screen, a category change, the layouts and the lock using invented payments."""
+"""Check the tabs, a category change, the layouts and the lock using invented payments."""
 from decimal import Decimal
 import re
 
@@ -20,14 +20,14 @@ def cents(text, language):
 def run(r):
     # The fresh simulator has no saved layout, so this is Numbers, which everybody starts with.
     pick_month(r)
-    r.tap(id='overview')
+    show_tab(r, 'History')
     source = r.wait_for(SOURCE, literal=True, contains=True, type='Button')[0]
     before_label = source['AXLabel']
     before = cents(before_label, r.language)
     r.screenshot('before')
     amount = open_payment(r)
     change_category(r, before_label, before, amount)
-    r.tap(id='chevron.left', type='Button')
+    show_tab(r, 'Month')
     r.expect(id='monthNumber')
     switch_layout(r)
     check_lock_and_forget(r)
@@ -44,6 +44,13 @@ def is_shown(row, above):
     """Whether the number above is this row's month: it is headed "October 2025", or as the row while the month runs."""
     name, year = row['AXLabel'].split(', ')[0], row['AXUniqueId'].removeprefix('month-')[:4]
     return above.split(', ')[0] in (name, f'{name} {year}')
+
+
+def show_tab(r, name):
+    """A tap on the tab bar's tab of that name (Month, History or Search); AXe lists the tabs as radio buttons, the one
+    shown with the value 1."""
+    r.tap(name, type='RadioButton')
+    r.expect(name, type='RadioButton', value='1')
 
 
 def pick_month(r):
@@ -194,6 +201,7 @@ def check_lock_and_forget(r):
     forget(r, 'payment')
 
     r.relaunch(args)
+    show_tab(r, 'Month')
     r.tap('Import', type='PopUpButton')
     r.wait_for('Add cash', type='Button')
     r.tap('Add cash', type='Button')

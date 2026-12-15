@@ -197,8 +197,7 @@ struct LayoutChooserTests {
         #expect(store.month(.current)?.key == "2025-08" && store.month(.opening)?.key == "2025-10")
         #expect(store.result(.opening)?.value == -70 && store.result(.current)?.value == 2000)
         #expect(store.rows(side: .expenses, scope: .opening).map(\.id) == ["Groceries"])
-        var place = DashboardPlace()
-        place.showStart(in: store)
+        DashboardCover(layout: LayoutChoice(.numbers)).showStart(in: store)
         #expect(store.month(.current)?.key == store.month(.opening)?.key)
         #expect(DashboardScope.opening.isCurrent && DashboardScope.opening.isMonth && !DashboardScope.overview.isCurrent)
     }

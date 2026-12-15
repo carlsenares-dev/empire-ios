@@ -75,9 +75,9 @@ struct TourScreen<Header: View>: View {
                 // The tour's own layout, the graph's motion as the person had it when the tour started.
                 // The back swipe and the rows' shortcuts are off while the tour holds the screen; at its swipe steps
                 // the rows' swipe and long press work on the ringed row (`TourModel.rowShortcuts`).
-                DashboardStack(store: world.dashboard, palette: palette, place: place, layout: tour.layout,
-                               graphMoves: tour.graphMoves, band: band, shortcuts: !tour.holdsTheScreen,
-                               rowShortcuts: tour.rowShortcuts) { route in
+                DashboardStack(store: world.dashboard, palette: palette, place: place, every: .one(place),
+                               layout: tour.layout, graphMoves: tour.graphMoves, band: band,
+                               shortcuts: !tour.holdsTheScreen, rowShortcuts: tour.rowShortcuts) { route in
                     header(route) { tour.openSettings() }
                 } root: {
                     StartScreen(store: world.dashboard, palette: palette, current: place.current, side: place.side,
@@ -86,6 +86,8 @@ struct TourScreen<Header: View>: View {
                         place.wrappedValue.path.append($0)
                     }
                 }
+                .dashboardWindows(store: world.dashboard, palette: palette, shown: place, every: .one(place),
+                                  rows: tour.rowShortcuts)
                 .tourCard()
             } else {
                 VStack(spacing: 0) {
