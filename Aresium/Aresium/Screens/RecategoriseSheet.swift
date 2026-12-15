@@ -207,7 +207,8 @@ struct CategoryGrid<Window: CategoryWindow>: View {
     /// columns.
     private var tileMinimum: CGFloat? {
         guard typeSize > .large else { return nil }
-        let word = LongestWord.width(in: window.choices.map(\.shownName), size: TileLook.name, at: min(typeSize, TileLook.largest))
+        let word = LongestWord.width(in: window.choices.map(\.shownName), face: TileLook.face, size: TileLook.name,
+                                   at: min(typeSize, TileLook.largest))
         return word + TileLook.beside(typeSize) + (pick == nil ? TileLook.spacing + TileLook.check(typeSize) : 0)
     }
 
@@ -256,7 +257,7 @@ struct CategoryGrid<Window: CategoryWindow>: View {
                     .foregroundStyle(palette.categoryMark(category.color))
                     .modifier(TileWell(fill: palette.categorySquare(category.color)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(category.shownName).font(AppFont.text(TileLook.name, weight: .semibold))
+                    Text(category.shownName).modifier(FaceFont(face: TileLook.face, size: TileLook.name, weight: .semibold))
                     if category.name == current { Text("current").font(AppFont.text(9, weight: .semibold)) }
                     else if category.name == window.suggested { Text("Suggestion").font(AppFont.text(9, weight: .semibold)) }
                 }
@@ -284,6 +285,8 @@ struct CategoryGrid<Window: CategoryWindow>: View {
 
 /// A tile's measures, shared by its look and `CategoryGrid.tileMinimum`.
 enum TileLook {
+    /// The names' face: drawn and measured (`LongestWord`) in the same one.
+    static let face = LookFace.spaceGrotesk
     static let name: CGFloat = 13
     static let padding: CGFloat = 10
     static let spacing: CGFloat = 7

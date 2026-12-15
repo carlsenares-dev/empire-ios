@@ -112,6 +112,7 @@ private struct RowSwipe: ViewModifier {
     /// A destructive action ran: the row stands slid away until the list takes it out.
     @State private var leaving = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.drawnLook) private var look
 
     static let settle = Animation.snappy(duration: 0.3)
 
@@ -194,7 +195,7 @@ private struct RowSwipe: ViewModifier {
         return Button { perform(action) } label: {
             VStack(spacing: 3) {
                 Image(systemName: action.systemImage).font(.system(size: 17, weight: .semibold))
-                Text(verbatim: action.label).font(AppFont.text(12, weight: .semibold)).lineLimit(1)
+                Text(verbatim: action.label).lookFont(12, weight: .semibold).lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
             // The tile keeps its width, so its word grows only to the largest standard text size (as Mail's actions):
@@ -210,12 +211,12 @@ private struct RowSwipe: ViewModifier {
             // the first ink, as the header's buttons, so the two actions never look alike. A destructive one (Delete)
             // is the destructive form button's soft red: its tint over a faint fill with an edge, never a loud red.
             .foregroundStyle(action.isDestructive ? FormButtonStyle.dangerInk
-                             : action.quiet ? Ink.primary : Ink.background)
+                             : action.quiet ? look.ink : look.ground)
             .background(action.isDestructive ? FormButtonStyle.dangerFill
-                        : action.quiet ? Ink.card2 : Ink.secondary, in: shape)
+                        : action.quiet ? look.raised : look.secondary, in: shape)
             .overlay {
                 if action.isDestructive { shape.strokeBorder(FormButtonStyle.dangerEdge) }
-                else if action.quiet { shape.strokeBorder(Ink.edge) }
+                else if action.quiet { shape.strokeBorder(look.edge) }
             }
             .clipShape(shape)
             .contentShape(shape)

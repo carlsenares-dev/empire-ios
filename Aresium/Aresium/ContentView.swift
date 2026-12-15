@@ -325,6 +325,8 @@ struct ContentView: View {
                 if !store.isSample { rememberedRed = red }
                 store.setWidgetRedMode(red)
             }
+            // Red mode's flag set elsewhere (Wine on Settings → Appearance, offered by the redesign's look).
+            .onChange(of: rememberedRed) { _, red in theme.follow(red: red) }
             .task(id: locale) {
                 guard !sampleActive else { return }
                 if holder.state == .open {

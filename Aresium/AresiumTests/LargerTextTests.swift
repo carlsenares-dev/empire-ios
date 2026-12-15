@@ -29,10 +29,10 @@ struct LargerTextTests {
         #expect(TileGrid.columns(width: 362, spacing: 8, minimum: 178) == 1)
         AppFont.register()
         let words = ["Versicherungen", "Bus & Bahn"]
-        let standard = LongestWord.width(in: words, size: 13, at: .large)
-        #expect(standard > 60 && standard == LongestWord.width(in: ["Versicherungen"], size: 13, at: .large))
-        #expect(LongestWord.width(in: words, size: 13, at: .accessibility3) > 2 * standard)
-        #expect(LongestWord.width(in: [], size: 13, at: .large) == 0)
+        let standard = LongestWord.width(in: words, face: .spaceGrotesk, size: 13, at: .large)
+        #expect(standard > 60 && standard == LongestWord.width(in: ["Versicherungen"], face: .spaceGrotesk, size: 13, at: .large))
+        #expect(LongestWord.width(in: words, face: .spaceGrotesk, size: 13, at: .accessibility3) > 2 * standard)
+        #expect(LongestWord.width(in: [], face: .spaceGrotesk, size: 13, at: .large) == 0)
     }
 
     /// The graph's labels: as before while they fit, then every second one and so on, the last always there.

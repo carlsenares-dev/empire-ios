@@ -198,7 +198,7 @@ struct ValueRow: View {
 
     /// The room the widest of a list's totals takes, as `number` sets them.
     static func amountWidth(_ totals: [Double], at typeSize: DynamicTypeSize) -> CGFloat {
-        LongestWord.amounts(totals.map { Money.total($0) }, size: 15, at: typeSize)
+        LongestWord.amounts(totals.map { Money.total($0) }, face: .spaceGrotesk, size: 15, at: typeSize)
     }
 
     /// Where the words start: the divider under a row begins there.

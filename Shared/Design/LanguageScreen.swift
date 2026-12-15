@@ -10,6 +10,7 @@ struct LanguageScreen: View {
     @State private var choice: AppLanguage?
     @State private var pending: LanguageSwitch?
     @Environment(\.switchLanguage) private var switchLanguage
+    @Environment(\.drawnLook) private var look
 
     init(app: SettingsApp, setting: LanguageSetting = .standard) {
         self.app = app
@@ -32,7 +33,7 @@ struct LanguageScreen: View {
 
                 Text("iOS keeps the same setting in Settings → Apps → \(app.name) → Language, shown there when the iPhone has more than one language.",
                      tableName: "Shared")
-                    .font(AppFont.text(12)).foregroundStyle(Ink.muted).lineSpacing(2)
+                    .lookFont(12).foregroundStyle(look.muted).lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4).padding(.top, 14)
             }
@@ -84,10 +85,10 @@ struct LanguageScreen: View {
             }
         } label: {
             HStack(spacing: 10) {
-                Text(verbatim: title).font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
+                Text(verbatim: title).lookFont(15, weight: .medium).foregroundStyle(look.ink)
                 Spacer(minLength: 12)
                 Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(app.accent?.color ?? Ink.primary)
+                    .foregroundStyle(look.accent(app.accent) ?? look.ink)
                     .opacity(selected ? 1 : 0)
             }
             .frame(minHeight: 50).padding(.horizontal, 16)

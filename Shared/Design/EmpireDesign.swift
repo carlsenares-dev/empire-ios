@@ -3,7 +3,7 @@ import UIKit
 
 
 extension Color {
-    init(hex: UInt32, opacity: Double = 1) {
+    nonisolated init(hex: UInt32, opacity: Double = 1) {
         self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
                   blue: Double(hex & 0xFF) / 255, opacity: opacity)
     }
@@ -16,7 +16,7 @@ extension Color {
 /// An app's accent: the colour of its key control, highlights and the faint light on its wall. On the light wall
 /// the accent is a deeper shade of the same colour, so text and marks in it read as well as on the dark one (at
 /// least 4.5:1 on `Ink.background`).
-struct AppAccent: Sendable {
+nonisolated struct AppAccent: Sendable {
     let color: Color        // controls, selected tab, highlights
     let deep: Color         // the wall's light and the glass edge tint
     var lightsWall = true
@@ -31,7 +31,7 @@ struct AppAccent: Sendable {
                                   deep: Color(hex: 0x2F6BEA))
 }
 
-enum Ink {
+nonisolated enum Ink {
     static let background = Color(light: Color(hex: 0xECEDF2), dark: Color(hex: 0x050507))           // --bg
     static let primary = Color(light: Color(hex: 0x0A0C12), dark: Color(hex: 0xF6F7FB))              // --ink
     static let secondary = Color(light: Color(hex: 0x525A69), dark: Color(hex: 0xB3B9C6))            // --ink-2
@@ -54,7 +54,7 @@ enum Ink {
 
 /// Status words: green for running, red for a problem, grey for off; the same green as the hub's CONQUERED. Deeper
 /// on the light wall, as the accents.
-enum StatusTone: Sendable {
+nonisolated enum StatusTone: Sendable {
     case active, issue, inactive, accent
 
     static let activeColor = Color(light: Color(hex: 0x12784A), dark: Color(hex: 0x6FCF9B))
@@ -85,9 +85,11 @@ struct StatusLabel: View {
 
 struct SectionHeading: View {
     let text: String
+    @Environment(\.drawnLook) private var look
+
     var body: some View {
-        Text(text.uppercased()).font(AppFont.text(11, weight: .semibold)).tracking(1.3)
-            .foregroundStyle(Ink.muted).accessibilityAddTraits(.isHeader)
+        Text(text.uppercased()).lookFont(11, weight: .semibold).tracking(1.3)
+            .foregroundStyle(look.muted).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -258,9 +260,35 @@ private struct CardShadow {
 }
 
 extension View {
+    /// A card or a group of rows in the app's surface (`AppLook.surface`): the glass card, or the look's flat panel.
     func glassCard(accent: AppAccent? = nil, radius: CGFloat = Ink.cardRadius, raised: Bool = false,
                    edge: Color? = nil, blur: Bool = true) -> some View {
-        modifier(GlassCard(accent: accent, radius: radius, raised: raised, edge: edge, blur: blur))
+        modifier(LookCard(card: GlassCard(accent: accent, radius: radius, raised: raised, edge: edge, blur: blur)))
+    }
+}
+
+/// `glassCard()` in the app's look: the glass card itself, or a flat panel (its fill, its edge or the caller's, a shape
+/// style's shadow when the look has one; no material, no offscreen pass).
+private struct LookCard: ViewModifier {
+    let card: GlassCard
+    @Environment(\.drawnLook) private var look
+
+    func body(content: Content) -> some View {
+        switch look.surface {
+        case .glass:
+            content.modifier(card)
+        case let .panel(fill, edge, shadow):
+            let shape = RoundedRectangle(cornerRadius: card.radius, style: .continuous)
+            let color = fill.color(look.window)
+            content
+                .background {
+                    if shadow { shape.fill(color.shadow(.drop(color: Ink.shadow, radius: 18, y: 10))) }
+                    else { shape.fill(color) }
+                }
+                .overlay {
+                    if let line = card.edge ?? edge?.color(look.window) { shape.strokeBorder(line, lineWidth: 1) }
+                }
+        }
     }
 }
 
@@ -286,9 +314,16 @@ struct GlassIconButton: View {
 struct WordmarkBand: View {
     let word: String
     let width: CGFloat
-    var fill = AnyShapeStyle(LinearGradient(stops: [.init(color: Ink.primary, location: 0),
-                                                    .init(color: Color(hex: 0x7F7F7F, opacity: 0.18), location: 1.16)],
-                                            startPoint: .top, endPoint: .bottom))
+    var fill = WordmarkBand.fill(ink: Ink.primary)
+    /// The letters' face (the app's text face: Space Grotesk unless its look brings its own).
+    var face = LookFace.spaceGrotesk
+
+    /// The band's ink, fading down into grey.
+    static func fill(ink: Color) -> AnyShapeStyle {
+        AnyShapeStyle(LinearGradient(stops: [.init(color: ink, location: 0),
+                                             .init(color: Color(hex: 0x7F7F7F, opacity: 0.18), location: 1.16)],
+                                     startPoint: .top, endPoint: .bottom))
+    }
 
     /// The letters' size for a word across a width.
     static func letterSize(of word: String, width: CGFloat) -> CGFloat {
@@ -305,7 +340,7 @@ struct WordmarkBand: View {
             .mask {
                 Canvas { context, canvasSize in
                     let glyphs = letters.map {
-                        context.resolve(Text(String($0)).font(.custom(AppFont.textName, fixedSize: size).weight(.bold))
+                        context.resolve(Text(String($0)).font(face.font(fixedSize: size, weight: .bold))
                             .tracking(-size * 0.015))
                     }
                     let proposal = CGSize(width: canvasSize.width, height: .infinity)

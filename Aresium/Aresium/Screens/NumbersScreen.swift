@@ -434,8 +434,8 @@ struct ResultColumns: Equatable {
     static let least: CGFloat = 56, most: CGFloat = 128
 
     init(width: CGFloat, names: [String], amounts: [String], typeSize: DynamicTypeSize) {
-        let name = LongestWord.line(names, size: 15, weight: .medium, at: typeSize)
-        self.amounts = LongestWord.amounts(amounts, size: 15, at: typeSize)
+        let name = LongestWord.line(names, face: .spaceGrotesk, size: 15, weight: .medium, at: typeSize)
+        self.amounts = LongestWord.amounts(amounts, face: .spaceGrotesk, size: 15, at: typeSize)
         let room = width - name - self.amounts - 2 * Self.spacing
         bars = typeSize.isAccessibilitySize || room < Self.least ? nil : min(room, Self.most)
     }

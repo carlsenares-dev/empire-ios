@@ -12,22 +12,33 @@ struct PrivacyCover {
     }
 }
 
+/// The cover's picture: the app's name on its wall, in the app's look and the look the window shows (passed in: the
+/// cover's window inherits nothing from the app's).
 struct PrivacyCoverView: View {
     let cover: PrivacyCover
+    var look = AppLook.empire
+    var extra = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let window: WindowLook = extra ? .extra : WindowLook(scheme)
         GeometryReader { proxy in
             ZStack {
-                Color("LaunchBackground")
-                if let fill = cover.fill {
-                    WordmarkBand(word: cover.word, width: proxy.size.width, fill: fill)
-                } else {
-                    WordmarkBand(word: cover.word, width: proxy.size.width)
-                }
+                if let ground = look.colors.coverGround { ground.color(window) } else { Color("LaunchBackground") }
+                WordmarkBand(word: cover.word, width: proxy.size.width,
+                             fill: cover.fill ?? WordmarkBand.fill(ink: look.colors.ink.color(window)), face: look.text)
             }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
+        .environment(\.windowLook, window)
+        .environment(\.appLook, look)
+    }
+
+    /// The hosting view's colour behind it, the same wall.
+    static func ground(_ look: AppLook, extra: Bool) -> UIColor? {
+        guard let ground = look.colors.coverGround else { return UIColor(named: "LaunchBackground") }
+        return UIColor(ground.color(extra ? .extra : .light))
     }
 }
 
@@ -83,17 +94,38 @@ nonisolated enum PrivacyCoverRule {
 /// scene. Shown at once when the scene stops being active (`willDeactivate`, before iOS takes the app switcher's
 /// picture) and when it goes to the background (`PrivacyCoverRule`: not behind the app's own prompts); faded out when the
 /// scene is active again. Never takes touches.
-/// `AppRoot` attaches it to the app's window (`WindowReference`). DEBUG: `-privacyCover` keeps it shown, for screenshots.
+/// `AppRoot` attaches it to the app's window (`WindowReference`) and tells it the look the window shows (`show(_:)`):
+/// it takes that look, also the app's extra appearance (Aresium's Wine), never the launch screen's in its place.
+/// DEBUG: `-privacyCover` keeps it shown, for screenshots.
 final class PrivacyCoverWindow {
     private let cover: PrivacyCover
+    private let look: AppLook
+    /// The look the app's window shows now (`AppRoot`).
+    private var shown = ShownAppearance(scheme: nil, extra: false)
     private weak var appWindow: UIWindow?
     private var coverWindow: UIWindow?
+    private var host: UIHostingController<PrivacyCoverView>?
     private var observers: [NSObjectProtocol] = []
     private var pinned = false
     private static let log = Logger(subsystem: "de.ares-empire.shared", category: "cover")
 
-    init(cover: PrivacyCover) {
+    init(cover: PrivacyCover, look: AppLook = .empire) {
         self.cover = cover
+        self.look = look
+    }
+
+    /// The look the app's window shows now; a cover on screen (DEBUG `-privacyCover`) takes it at once.
+    func show(_ shown: ShownAppearance) {
+        guard shown != self.shown else { return }
+        let extraChanged = shown.extra != self.shown.extra
+        self.shown = shown
+        if extraChanged, let host { dress(host) }
+        if let coverWindow, !coverWindow.isHidden { coverWindow.overrideUserInterfaceStyle = shown.interfaceStyle }
+    }
+
+    private func dress(_ host: UIHostingController<PrivacyCoverView>) {
+        host.rootView = PrivacyCoverView(cover: cover, look: look, extra: shown.extra)
+        host.view.backgroundColor = PrivacyCoverView.ground(look, extra: shown.extra)
     }
 
     isolated deinit {
@@ -110,8 +142,9 @@ final class PrivacyCoverWindow {
         let coverWindow = UIWindow(windowScene: scene)
         coverWindow.windowLevel = .alert + 1
         coverWindow.isUserInteractionEnabled = false
-        let host = UIHostingController(rootView: PrivacyCoverView(cover: cover))
-        host.view.backgroundColor = UIColor(named: "LaunchBackground")
+        let host = UIHostingController(rootView: PrivacyCoverView(cover: cover, look: look, extra: shown.extra))
+        dress(host)
+        self.host = host
         coverWindow.rootViewController = host
         coverWindow.isHidden = true
         self.coverWindow = coverWindow
@@ -146,8 +179,9 @@ final class PrivacyCoverWindow {
 
     private func show() {
         guard let coverWindow else { return }
-        // The cover takes the look the app shows now (its choice, or a mode that holds one, like Aresium's red).
-        coverWindow.overrideUserInterfaceStyle = appWindow?.overrideUserInterfaceStyle ?? .unspecified
+        // The cover takes the look the app shows now (its choice, a mode that holds one, like Aresium's red, or the
+        // app's extra appearance), as `AppRoot` resolved it for the window.
+        coverWindow.overrideUserInterfaceStyle = shown.interfaceStyle
         coverWindow.layer.removeAllAnimations()
         coverWindow.alpha = 1
         coverWindow.isHidden = false

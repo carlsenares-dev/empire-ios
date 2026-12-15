@@ -28,36 +28,52 @@ struct AppRoot<Content: View>: View {
     private let setting: LanguageSetting
     private let widget: WidgetLanguage?
     private let extensionLook: ExtensionAppearance?
+    /// The app's look (`EmpireAppIdentity.look`): the shared pieces read it from the environment.
+    private let look: AppLook
     private let content: () -> Content
     @State private var language = AppLanguage.current
     @State private var window: WindowReference
     @AppStorage(Appearance.key) private var appearance = Appearance.iPhone.rawValue
+    /// The extra appearance's flag (Aresium's `aresium.red`); an app without one reads a key nothing writes: off.
+    @AppStorage private var extraOn: Bool
     @State private var held: ColorScheme?
     /// The iPhone's own look; nil until the window is shown.
     @State private var iPhoneScheme: ColorScheme?
     @Environment(\.colorScheme) private var windowScheme
     @Environment(\.scenePhase) private var scenePhase
 
-    init(setting: LanguageSetting = .standard, widget: WidgetLanguage? = nil, extensionLook: ExtensionAppearance? = nil,
-         cover: PrivacyCover = .app, @ViewBuilder content: @escaping () -> Content) {
+    /// - Parameter identity: the app, whose look the root sets for every screen, sheet and the switcher cover (and its
+    ///   extra appearance, if it offers one); nil: the Empire's look.
+    init(identity: EmpireAppIdentity? = nil, setting: LanguageSetting = .standard, widget: WidgetLanguage? = nil,
+         extensionLook: ExtensionAppearance? = nil, cover: PrivacyCover = .app,
+         @ViewBuilder content: @escaping () -> Content) {
+        let look = identity?.look ?? .empire
         self.setting = setting
         self.widget = widget
         self.extensionLook = extensionLook
+        self.look = look
         self.content = content
-        _window = State(initialValue: WindowReference(cover: cover))
+        _extraOn = AppStorage(wrappedValue: false, look.extraAppearance?.key ?? "empire.look.noExtraAppearance")
+        _window = State(initialValue: WindowReference(cover: cover, look: look))
     }
 
+    /// The app in the look its appearance resolves to: the window (with its sheets) and the switcher cover are held in
+    /// it, a screen's held look (`holdsColorScheme`) over it; the tokens resolve from the window's look.
     var body: some View {
-        let chosen = Appearance(saved: appearance).colorScheme
+        let choice = AppearanceSetting(saved: Appearance(saved: appearance), extraOn: extraOn,
+                                       offered: look.extraAppearance)
+        let shown = choice.shown.holding(held)
         content()
             .id(language)                                       // a new language: every view and its state anew
             .environment(\.locale, language.locale)            // SwiftUI's own lookups (Text, Button, …) and formats
             .environment(\.switchLanguage, SwitchLanguageAction(run: switchLanguage))
-            .environment(\.appearanceScheme, chosen ?? iPhoneScheme ?? windowScheme)
+            .environment(\.appearanceScheme, choice.saved.colorScheme ?? iPhoneScheme ?? windowScheme)
+            .environment(\.appLook, look)
+            .environment(\.windowLook, shown.windowLook(showing: windowScheme))
             .onPreferenceChange(HeldColorScheme.self) { scheme in
                 Task { @MainActor in held = scheme }
             }
-            .onChange(of: held ?? chosen, initial: true) { _, scheme in window.show(scheme) }
+            .onChange(of: shown, initial: true) { _, shown in window.show(shown) }
             .onChange(of: appearance, initial: true) { _, saved in extensionLook?.publish(Appearance(saved: saved)) }
             .background { WindowReader(reference: window, sceneChanged: readIPhoneScheme) }
             .onChange(of: scenePhase) { _, phase in
@@ -136,19 +152,17 @@ private final class WindowReference {
     /// The app switcher's cover, on the same scene (`PrivacyCover`).
     private let cover: PrivacyCoverWindow
 
-    init(cover: PrivacyCover) {
-        self.cover = PrivacyCoverWindow(cover: cover)
+    init(cover: PrivacyCover, look: AppLook) {
+        self.cover = PrivacyCoverWindow(cover: cover, look: look)
     }
     /// The look the window shows: the app's choice or a held one; unspecified follows the iPhone.
     private var style = UIUserInterfaceStyle.unspecified
 
-    func show(_ scheme: ColorScheme?) {
-        style = switch scheme {
-        case .light: .light
-        case .dark: .dark
-        default: .unspecified
-        }
+    /// Holds the window in the look and hands it to the cover, which inherits nothing from the window.
+    func show(_ shown: ShownAppearance) {
+        style = shown.interfaceStyle
         window?.overrideUserInterfaceStyle = style
+        cover.show(shown)
     }
 
     var iPhoneStyle: UIUserInterfaceStyle? {

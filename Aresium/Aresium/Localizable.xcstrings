@@ -9805,6 +9805,16 @@
         }
       }
     },
+    "Wine" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wein"
+          }
+        }
+      }
+    },
     "With All, new payments from %@ get the name too." : {
       "localizations" : {
         "de" : {

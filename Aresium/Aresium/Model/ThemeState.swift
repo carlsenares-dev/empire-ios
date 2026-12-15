@@ -32,6 +32,13 @@ nonisolated struct ThemeState {
         }
     }
 
+    /// The flag changed outside the band and the header (Settings → Appearance's Wine, in the redesign's look): red
+    /// follows it at once, without the intro. While a transition runs, the transition decides.
+    mutating func follow(red: Bool) {
+        guard !isAnimating else { return }
+        self.red = red
+    }
+
     mutating func advance(to progress: Double) {
         guard let transition else { return }
         if progress >= IntroTimeline.swapAt { red = transition.entering }

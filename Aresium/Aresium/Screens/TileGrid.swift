@@ -51,31 +51,30 @@ struct TileGrid: Layout {
 }
 
 /// How wide the app's text draws its longest word, so a layout can give it the room: a text in too narrow a frame breaks
-/// inside the word.
+/// inside the word. Each call names the face its column draws in (`LookFace`), so it measures what is drawn: today's
+/// screens draw `AppFont`'s Space Grotesk (`.spaceGrotesk`), the redesign's SF Pro (`.sfPro`).
 enum LongestWord {
-    static func width(in texts: [String], size: CGFloat, weight: UIFont.Weight = .semibold, at typeSize: DynamicTypeSize) -> CGFloat {
-        line(texts.flatMap { $0.split(whereSeparator: \.isWhitespace).map(String.init) }, size: size, weight: weight, at: typeSize)
+    static func width(in texts: [String], face: LookFace, size: CGFloat, weight: UIFont.Weight = .semibold,
+                      at typeSize: DynamicTypeSize) -> CGFloat {
+        line(texts.flatMap { $0.split(whereSeparator: \.isWhitespace).map(String.init) }, face: face, size: size,
+             weight: weight, at: typeSize)
     }
 
-    /// The longest text as one line, for columns that stand below each other in every row; `name`: one of `AppFont`'s.
-    static func line(_ texts: [String], name: String = AppFont.textName, size: CGFloat, weight: UIFont.Weight = .semibold,
+    /// The longest text as one line, for columns that stand below each other in every row.
+    static func line(_ texts: [String], face: LookFace, size: CGFloat, weight: UIFont.Weight = .semibold,
                      at typeSize: DynamicTypeSize) -> CGFloat {
-        let descriptor = UIFontDescriptor(name: name, size: size)
-            .addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: weight]])
-        return measure(texts, descriptor, size: size, at: typeSize)
+        measure(texts, face.uiFont(size: size, weight: weight), at: typeSize)
     }
 
-    /// The longest of a column of amounts as `AppFont.amount` sets them (even-width figures).
-    static func amounts(_ texts: [String], size: CGFloat, weight: UIFont.Weight = .semibold,
+    /// The longest of a column of amounts as they are set with even-width figures (`AppFont.amount` in Space Grotesk).
+    static func amounts(_ texts: [String], face: LookFace, size: CGFloat, weight: UIFont.Weight = .semibold,
                         at typeSize: DynamicTypeSize) -> CGFloat {
-        measure(texts, AppFont.amountDescriptor(size: size, weight: weight), size: size, at: typeSize)
+        measure(texts, face.uiFont(size: size, weight: weight, tabularDigits: true), at: typeSize)
     }
 
-    private static func measure(_ texts: [String], _ descriptor: UIFontDescriptor, size: CGFloat,
-                                at typeSize: DynamicTypeSize) -> CGFloat {
+    private static func measure(_ texts: [String], _ base: UIFont, at typeSize: DynamicTypeSize) -> CGFloat {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
-        let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(descriptor: descriptor, size: size),
-                                                                 compatibleWith: traits)
+        let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: base, compatibleWith: traits)
         return Set(texts).map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max().map { ceil($0) } ?? 0
     }
 }

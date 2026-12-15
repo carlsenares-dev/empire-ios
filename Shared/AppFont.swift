@@ -3,7 +3,7 @@ import CoreText
 
 /// The Empire's two typefaces (Shared/Fonts, OFL): Space Grotesk for text, JetBrains Mono for numbers.
 /// Call `register()` once at launch in every app and extension.
-enum AppFont {
+nonisolated enum AppFont {
     static let textName = "SpaceGrotesk-Light_Regular"
     static let numberName = "JetBrainsMono-Regular"
     static func text(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {

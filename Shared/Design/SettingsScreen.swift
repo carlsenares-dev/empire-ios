@@ -50,6 +50,7 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
     @State private var showsFonts = false
     #endif
     @AppStorage(Appearance.key) private var appearance = Appearance.iPhone.rawValue
+    @Environment(\.drawnLook) private var look
     @State private var path: [AccountPage] = []
     @State private var logOutQuestion = LogOutQuestion()
     @State private var browser = InAppBrowser()
@@ -126,10 +127,10 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
             }
         }
         .inAppBrowser(browser)
-        .tint(Ink.primary)
+        .tint(look.ownAccent ?? look.ink)
         .toggleStyle(EmpireSwitchStyle(accent: app.accent))
         .presentationDetents([.large])
-        .presentationBackground(Ink.background)
+        .presentationBackground(look.ground)
         .sheet(isPresented: $showsSupport) {
             SupportSheet(sender: supportSender, accent: app.accent, sample: sample)
         }
@@ -149,12 +150,16 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
             .buttonStyle(SettingsRowStyle())
             .navigationDestination(isPresented: $showsLanguage) { LanguageScreen(app: app) }
             SettingsDivider()
-            Button { showsAppearance = true } label: {
-                SettingsRow(title: String(localized: LocalizedStringResource("Appearance", table: "Shared",
-                                                                             locale: .appLanguage)),
-                            value: Appearance(saved: appearance).name)
+            ExtraAppearanceFlag(extra: look.extraAppearance) { extraOn in
+                let setting = AppearanceSetting(saved: Appearance(saved: appearance), extraOn: extraOn.wrappedValue,
+                                                offered: look.extraAppearance)
+                Button { showsAppearance = true } label: {
+                    SettingsRow(title: String(localized: LocalizedStringResource("Appearance", table: "Shared",
+                                                                                 locale: .appLanguage)),
+                                value: setting.name(of: setting.chosen))
+                }
+                .buttonStyle(SettingsRowStyle())
             }
-            .buttonStyle(SettingsRowStyle())
             .navigationDestination(isPresented: $showsAppearance) { AppearanceScreen(app: app) }
             if app.sendsNotifications {
                 SettingsDivider()
@@ -208,9 +213,9 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
             .navigationDestination(isPresented: $showsFonts) { FontsScreen(accent: app.accent, licences: app.licences) }
             SettingsDivider()
             HStack {
-                Text("Version", tableName: "Shared").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
+                Text("Version", tableName: "Shared").lookFont(15, weight: .medium).foregroundStyle(look.ink)
                 Spacer(minLength: 12)
-                Text(verbatim: AppVersion.text()).font(AppFont.number(13, weight: .regular)).foregroundStyle(Ink.secondary)
+                Text(verbatim: AppVersion.text()).lookNumberFont(13, weight: .regular).foregroundStyle(look.secondary)
             }
             .frame(minHeight: 50).padding(.horizontal, 16)
             .accessibilityElement(children: .combine)
@@ -222,8 +227,8 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
             SettingsSection(String(localized: LocalizedStringResource("Account", table: "Shared", locale: .appLanguage))) {
                 if let email = sample ? "sample@example.com" : session.email {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Signed in as", tableName: "Shared").font(AppFont.text(12)).foregroundStyle(Ink.muted)
-                        Text(verbatim: email).font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
+                        Text("Signed in as", tableName: "Shared").lookFont(12).foregroundStyle(look.muted)
+                        Text(verbatim: email).lookFont(15, weight: .medium).foregroundStyle(look.ink)
                             .lineLimit(1).truncationMode(.middle)
                     }
                     .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading).padding(.horizontal, 16)
@@ -346,21 +351,23 @@ struct SettingsRow: View {
     var subtitle: String? = nil
     var value: String? = nil
     var trailing: Trailing = .push
-    var tint: Color = Ink.primary       // the title's colour (the hub's soft red for leaving and deleting)
+    /// The title's colour (the hub's soft red for leaving and deleting); nil: ink.
+    var tint: Color? = nil
+    @Environment(\.drawnLook) private var look
 
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(AppFont.text(15, weight: .medium)).foregroundStyle(tint)
-                if let subtitle { Text(subtitle).font(AppFont.text(12)).foregroundStyle(Ink.muted) }
+                Text(title).lookFont(15, weight: .medium).foregroundStyle(tint ?? look.ink)
+                if let subtitle { Text(subtitle).lookFont(12).foregroundStyle(look.muted) }
             }
             Spacer(minLength: 12)
-            if let value { Text(value).font(AppFont.text(15)).foregroundStyle(Ink.secondary).lineLimit(1) }
+            if let value { Text(value).lookFont(15).foregroundStyle(look.secondary).lineLimit(1) }
             switch trailing {
             case .push:
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.muted)
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(look.mark)
             case .external:
-                Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.muted)
+                Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(look.mark)
             case .none:
                 EmptyView()
             }
@@ -373,22 +380,28 @@ struct SettingsRow: View {
 
 /// The thin line between rows inside a card.
 struct SettingsDivider: View {
-    var body: some View { Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 16) }
+    @Environment(\.drawnLook) private var look
+    var body: some View { Rectangle().fill(look.line).frame(height: 1).padding(.horizontal, 16) }
 }
 
 /// A row that answers a press with a faint shade, like the rows of iOS's own lists.
 struct SettingsRowStyle: ButtonStyle {
+    @Environment(\.drawnLook) private var look
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(configuration.isPressed ? Ink.press : .clear)
+            .background(configuration.isPressed ? look.press : .clear)
     }
 }
 
-/// The wall, with the app's accent as a faint light when it has one that lights it (`AppAccent.lightsWall`).
+/// The wall, with the app's accent as a faint light when it has one that lights it (`AppAccent.lightsWall`) and the
+/// app's look keeps it; else the look's ground.
 struct SettingsWall: View {
     let accent: AppAccent?
+    @Environment(\.drawnLook) private var look
+
     var body: some View {
-        if let accent, accent.lightsWall { ProvinceWall(accent: accent) } else { Ink.background.ignoresSafeArea() }
+        if let light = look.wallLight(accent) { ProvinceWall(accent: light) } else { look.ground.ignoresSafeArea() }
     }
 }
 
@@ -399,6 +412,7 @@ struct SettingsWall: View {
 struct FontsScreen: View {
     let accent: AppAccent?
     var licences: [BundledLicence] = []
+    @Environment(\.drawnLook) private var look
     #if DEBUG
     /// Screenshots: `-openLicence <name>` opens that licence at once (`-openFonts -openLicence name-suggestion-index`).
     @State private var shown: BundledLicence?
@@ -449,7 +463,7 @@ struct FontsScreen: View {
             NavigationLink {
                 LicenceScreen(title: licence.name, text: licence.text(), accent: accent, links: licence.links)
             } label: {
-                row(Text(verbatim: licence.name).font(AppFont.text(15, weight: .medium)),
+                row(Text(verbatim: licence.name).lookFont(15, weight: .medium),
                     detail: "\(licence.purpose) · \(licence.licenceName)")
             }
             .buttonStyle(SettingsRowStyle())
@@ -471,15 +485,15 @@ struct FontsScreen: View {
         }
     }
 
-    private func row(_ title: Text, detail: String) -> some View {
+    private func row(_ title: some View, detail: String) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                title.foregroundStyle(Ink.primary)
-                Text(verbatim: detail).font(AppFont.text(12)).foregroundStyle(Ink.muted)
+                title.foregroundStyle(look.ink)
+                Text(verbatim: detail).lookFont(12).foregroundStyle(look.muted)
             }
             Spacer(minLength: 12)
             Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Ink.muted)
+                .foregroundStyle(look.mark)
         }
         .frame(minHeight: 58).padding(.horizontal, 16).contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -492,13 +506,14 @@ struct LicenceScreen: View {
     let text: String?
     let accent: AppAccent?
     var links: [BundledLicence.SourceLink] = []
+    @Environment(\.drawnLook) private var look
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(links, id: \.url) { link in
                     Link(destination: link.url) {
-                        Text(verbatim: link.title).font(AppFont.text(14, weight: .medium))
+                        Text(verbatim: link.title).lookFont(14, weight: .medium)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.vertical, 4)
@@ -509,8 +524,8 @@ struct LicenceScreen: View {
                         SectionHeading(text: paragraph.text).padding(.top, 10)
                     } else {
                         Text(verbatim: paragraph.text)
-                            .font(AppFont.text(index == 0 ? 14 : 13, weight: index == 0 ? .medium : .regular))
-                            .foregroundStyle(index == 0 ? Ink.primary : Ink.secondary)
+                            .lookFont(index == 0 ? 14 : 13, weight: index == 0 ? .medium : .regular)
+                            .foregroundStyle(index == 0 ? look.ink : look.secondary)
                             .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
