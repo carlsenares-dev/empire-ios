@@ -28,7 +28,7 @@ struct AresiumApp: App {
                     ContentView(lockWindow: lockWindow)
                     #endif
                 }
-                .followsSilverLight()           // the silver panels' light: still, or following the tilt
+                .followsSilverLight(lock: lockWindow.lock)  // the silver panels' light: still, or following the tilt
             }
         }
     }

@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// First run in the new look, full screen while Aresium has no data: what it does, then Import (its menu: the import's
-/// choices) and three ways on in steel: how to get the file, a look around with made-up data, restoring an export. Ink
+/// choices) and three ways on in steel: how to get the file, a look around with made-up data, restoring an export (off,
+/// and saying why, where Settings has it off). Ink
 /// on the ground, no card around the words; the gear for Settings at the top. VoiceOver reads the title first, then
 /// Import, then the rest. It ends with the band, as the first screen always has.
 struct FirstRunScreen: View {
@@ -15,6 +16,10 @@ struct FirstRunScreen: View {
     let openGuide: () -> Void
     /// Look around with sample data: the made-up store, apart from the person's.
     let lookAround: () -> Void
+    /// An export can be restored now: only while Aresium keeps nothing on this iPhone (`PhoneDataModel.canRestore`).
+    let canRestore: Bool
+    /// An export or a restore is under way.
+    let dataBusy: Bool
     /// The restore's file picker.
     let restore: () -> Void
     let openSettings: () -> Void
@@ -87,6 +92,14 @@ struct FirstRunScreen: View {
                 link(Text("How do I get my file?"), id: "firstRunGuide", action: openGuide)
                 link(Text("Look around with sample data"), id: "lookAround", action: lookAround)
                 link(Text("Restore from an export"), id: "firstRunRestore", action: restore)
+                    .opacity(canRestore ? 1 : 0.5)
+                    .disabled(dataBusy || !canRestore)
+                if !canRestore {
+                    Text("Only while Aresium has no data on this iPhone").aresiumType(.note)
+                        .foregroundStyle(AresiumColor.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 8)
+                }
             }
             .padding(.top, 12)
             .accessibilitySortPriority(1)

@@ -214,7 +214,7 @@ private struct SampleLinks: View {
 
 /// Settings → Display's light on the silver card, on the real setting, and where the app's light puts the band now.
 private struct LightChoice: View {
-    @AppStorage(SilverLightSetting.key) private var light = SilverLightSetting.standard
+    @StoredSilverLight private var light
     @Environment(\.silverLight) private var silverLight
 
     var body: some View {

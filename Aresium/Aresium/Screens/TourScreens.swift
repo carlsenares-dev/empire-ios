@@ -150,7 +150,7 @@ private struct TourSettingsSheet: View {
     /// The new look: Display in place of Dashboard, as the person's Settings has it.
     @Environment(\.showsRedesign) private var redesign
     /// The light on the silver card as the person chose it; only shown here, never changed.
-    @AppStorage(SilverLightSetting.key) private var light = SilverLightSetting.standard
+    @StoredSilverLight private var light
     let tour: TourModel
     let world: TourWorld
     @Environment(\.dismiss) private var dismiss

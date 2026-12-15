@@ -7,7 +7,7 @@ import SwiftUI
 struct DisplaySettingsSection: View {
     /// The person's choices of adding up; nil in the bundled sample.
     var sums: PaymentSums? = nil
-    @AppStorage(SilverLightSetting.key) private var light = SilverLightSetting.standard
+    @StoredSilverLight private var light
 
     var body: some View {
         SettingsSection(String(localized: "Display")) {
@@ -62,7 +62,7 @@ struct DisplaySettingsRows: View {
 /// The light on the silver card: Still or Moves when you tilt, chosen as Appearance is (a checkmark on the chosen row),
 /// with a line on what each does and, while Reduce Motion is on, that the light stays still.
 struct SilverLightScreen: View {
-    @AppStorage(SilverLightSetting.key) private var light = SilverLightSetting.standard
+    @StoredSilverLight private var light
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {

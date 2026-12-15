@@ -283,7 +283,8 @@ struct ContentView: View {
                 case .firstScreen where redesign:
                     FirstRunScreen(imports: imports, band: band(in: geometry), restoreProblem: phoneData.problem,
                                    importChoices: phoneImportChoices, openGuide: { showsGuide = true },
-                                   lookAround: startTour, restore: { restoringExport = true },
+                                   lookAround: startTour, canRestore: phoneData.canRestore,
+                                   dataBusy: phoneData.isWorking, restore: { restoringExport = true },
                                    openSettings: { cover.showsSettings = true })
                 case .firstScreen, .dashboard:
                     dashboard(in: geometry)

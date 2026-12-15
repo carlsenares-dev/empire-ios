@@ -3,39 +3,19 @@ import Testing
 import UIKit
 @testable import Aresium
 
-/// The app's whole screen (`ContentView`) in today's look or the new one, on a store of its own (empty, or with made-up
-/// payments) and defaults of its own, found and used as with VoiceOver: by what a control is called or its identifier.
+/// A screen in a window of its own on the app's scene, found and used as with VoiceOver: by what a control is called
+/// or its identifier.
 @MainActor
-private final class LookedApp {
-    let phone: PhoneBackend
-    let models: ContentView.StoreModels
-    let cover: DashboardCover
-    let defaults = PhoneTest.defaults()
+private class HostedScreen {
     let window: UIWindow
-    private let storage = PhoneTest.storage()
-    var store: DashboardStore { models.holder.dashboard }
 
-    init(look: AppLook, payments: Bool) async throws {
-        phone = try await PhoneTest.backend(storage: storage, chosen: ["groceries", "salary"])
-        if payments { _ = try await phone.importFiles([PhoneTest.vrBank(ShownApp.payments)]) }
-        models = ContentView.StoreModels(dashboard: DashboardStore(widgetPublisher: .temporary(),
-                                                                   clock: { ReceiptDay.date("2025-10-27") ?? .now }),
-                                         outbox: .sample())
-        cover = DashboardCover(layout: LayoutChoice(.numbers))
-        let lock = AppLock(storage: MemoryLockStorage(nil), marker: nil,
-                           authenticator: SampleAuthenticator(available: false, answer: .success), widget: nil,
-                           rounds: 1_000, now: { .now })
+    init(_ root: some View) throws {
         LookedAutomation.turnOn
         window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }.first))
-        window.rootViewController = UIHostingController(rootView: ContentView(lockWindow: LockWindow(lock: lock),
-                                                                              arguments: [], testing: (models, cover))
-            .environment(\.appLook, look)
-            .defaultAppStorage(defaults))
+        window.rootViewController = UIHostingController(rootView: root)
         window.layer.speed = 4                                                          // the motions, for a quick test
         window.makeKeyAndVisible()
-        await models.holder.showFixed(phone, storage: storage)
-        try await wait("the store") { self.store.dashboard != nil && self.rests }
     }
 
     func close() {
@@ -137,6 +117,47 @@ private final class LookedApp {
             guard ContinuousClock.now - start < .seconds(seconds) else { throw ShownApp.TookTooLong(what: what) }
             try await Task.sleep(for: .milliseconds(4))
         }
+    }
+}
+
+/// The app's whole screen (`ContentView`) in today's look or the new one, on a store of its own (empty, or with made-up
+/// payments, or keeping only a bank's file layout) and defaults of its own.
+@MainActor
+private final class LookedApp: HostedScreen {
+    let phone: PhoneBackend
+    let models: ContentView.StoreModels
+    let cover: DashboardCover
+    let defaults: UserDefaults
+    private let storage: PhoneStorage
+    var store: DashboardStore { models.holder.dashboard }
+
+    init(look: AppLook, payments: Bool, layout: Bool = false) async throws {
+        let storage = PhoneTest.storage(), defaults = PhoneTest.defaults()
+        self.storage = storage
+        self.defaults = defaults
+        phone = try await PhoneTest.backend(storage: storage, chosen: ["groceries", "salary"])
+        if payments { _ = try await phone.importFiles([PhoneTest.vrBank(ShownApp.payments)]) }
+        if layout {
+            try await phone.saveLayout(CsvLayout(separator: ";", header: ["Day", "Value day", "Name", "Purpose", "Amount",
+                                                                          "Currency"],
+                                                 dateFormat: "YYYY-MM-DD", numberFormat: "de",
+                                                 columns: .init(date: 0, valueDate: 1, amount: 4, counterparty: [2],
+                                                                text: [3], currency: 5)))
+        }
+        let models = ContentView.StoreModels(dashboard: DashboardStore(widgetPublisher: .temporary(),
+                                                                       clock: { ReceiptDay.date("2025-10-27") ?? .now }),
+                                             outbox: .sample())
+        let cover = DashboardCover(layout: LayoutChoice(.numbers))
+        self.models = models
+        self.cover = cover
+        let lock = AppLock(storage: MemoryLockStorage(nil), marker: nil,
+                           authenticator: SampleAuthenticator(available: false, answer: .success), widget: nil,
+                           rounds: 1_000, now: { .now })
+        try super.init(ContentView(lockWindow: LockWindow(lock: lock), arguments: [], testing: (models, cover))
+            .environment(\.appLook, look)
+            .defaultAppStorage(defaults))
+        await models.holder.showFixed(phone, storage: storage)
+        try await wait("the store") { self.store.dashboard != nil && self.rests }
     }
 }
 
@@ -258,6 +279,9 @@ struct DisplayAndFirstRunTests {
     @Test func restoreOpensTheRestoresPicker() async throws {
         let app = try await LookedApp(look: .aresium, payments: false)
         defer { app.close() }
+        try await app.wait("First run") { app.rests && app.identified("firstRunRestore") != nil }
+        #expect(app.identified("firstRunRestore")?.accessibilityTraits.contains(.notEnabled) == false)
+        #expect(app.control(Self.restoreOff) == nil)
         try await app.tap(id: "firstRunRestore")
         try await app.wait("the restore's picker") { app.windows.first is UIDocumentPickerViewController && app.rests }
         let picker = try #require(app.windows.first as? UIDocumentPickerViewController)
@@ -266,6 +290,24 @@ struct DisplayAndFirstRunTests {
         try await app.wait("the picker to go") { app.windows.isEmpty && app.rests }
         #expect(app.phone.summary.payments == 0)
     }
+
+    /// Where an export cannot be restored (Aresium keeps something already, here only a bank's file layout, so First run
+    /// still shows), Restore is off and says why, as Settings has it.
+    @Test func restoreIsOffWhereSettingsHasItOff() async throws {
+        let app = try await LookedApp(look: .aresium, payments: false, layout: true)
+        defer { app.close() }
+        try await app.wait("First run") { app.rests && app.identified("firstRunRestore") != nil }
+        #expect(!(app.models.phoneData.canRestore), "Settings has it off too")
+        let restore = try #require(app.identified("firstRunRestore"))
+        #expect(restore.accessibilityTraits.contains(.notEnabled))
+        #expect(app.control(Self.restoreOff) != nil)
+        _ = restore.accessibilityActivate()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(app.windows.isEmpty, "no picker")
+    }
+
+    /// What Settings says where an export cannot be restored.
+    private static let restoreOff = "Only while Aresium has no data on this iPhone"
 
     @Test func howDoIGetMyFileOpensTheGuide() async throws {
         let app = try await LookedApp(look: .aresium, payments: false)
@@ -276,17 +318,65 @@ struct DisplayAndFirstRunTests {
         }
     }
 
-    /// Look around starts the tour on its own made-up store; the person's store gets nothing, and ending it brings First
-    /// run back.
+    /// Look around starts the tour on its own made-up store; the person's store and light get nothing, and ending it
+    /// brings First run back.
     @Test func lookAroundStartsTheToursMadeUpStore() async throws {
         let app = try await LookedApp(look: .aresium, payments: false)
         defer { app.close() }
+        app.defaults.set(SilverLightSetting.moves.rawValue, forKey: SilverLightSetting.key)
         try await app.tap(id: "lookAround")
-        try await app.wait("the tour", seconds: 30) { app.rests && app.control("End tour") != nil }
+        // The step's card, shown only on the made-up dashboard once its store is filled ("Next"; the screens while it is
+        // made, or could not be, have only End tour).
+        try await app.wait("the tour's dashboard", seconds: 30) { app.rests && app.control("Next") != nil }
         #expect(app.identified("lookAround") == nil)
         try await app.tap("End tour")
         try await app.wait("First run again", seconds: 15) { app.rests && app.identified("lookAround") != nil }
         try await app.phone.refresh()
         #expect(app.phone.summary.payments == 0, "the made-up data never reaches the person's store")
+        #expect(app.defaults.string(forKey: SilverLightSetting.key) == "moves", "nor the light's setting")
+    }
+
+    // MARK: the tour's Settings
+
+    /// The tour's Settings has the section the person's Settings has in that look: Display in the new one (the light as
+    /// the person chose it), Dashboard in today's. Its rows only point: tapping Display writes no light.
+    @Test(arguments: [AppLook.aresium, .empire])
+    func theToursSettingsFollowsTheLook(_ look: AppLook) async throws {
+        let parent = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "build/test-tours/\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let now = try #require(Calendar.current.date(from: DateComponents(year: 2025, month: 10, day: 27, hour: 12)))
+        let tour = TourModel(layout: .numbers, graphMoves: false) {
+            try await TourWorld.make(in: parent, now: now, makeEngine: { try PhoneTest.engine() })
+        }
+        defer { tour.end() }
+        let defaults = PhoneTest.defaults()
+        let palette = Palette(theme: .light)
+        let screen = try HostedScreen(TourScreen(tour: tour, palette: palette,
+                                                 band: AresiumBand(palette: palette, width: 402, hidden: false) { _ in }) {
+            _, _ in EmptyView()
+        }
+        .environment(\.appLook, look)
+        .defaultAppStorage(defaults))
+        defer { screen.close() }
+        await tour.start()
+        #expect(tour.phase == .running)
+        tour.openSettings()
+        let section = look == .aresium ? "DISPLAY" : "DASHBOARD"
+        try await screen.wait("the tour's Settings") {
+            screen.windows.count == 1 && screen.rests && screen.control(section) != nil
+        }
+        let light = screen.control("Light on the silver card")
+        if look == .aresium {
+            let row = try #require(light)
+            #expect(row.accessibilityLabel?.contains("Still") == true, "\(row.accessibilityLabel ?? "")")
+            #expect(screen.control("DASHBOARD") == nil)
+            _ = row.accessibilityActivate()
+            try await Task.sleep(for: .milliseconds(300))
+        } else {
+            #expect(light == nil && screen.control("DISPLAY") == nil)
+        }
+        #expect(defaults.object(forKey: SilverLightSetting.key) == nil, "the tour never writes the person's light")
     }
 }
