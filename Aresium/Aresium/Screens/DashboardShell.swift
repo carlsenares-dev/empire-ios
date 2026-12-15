@@ -20,8 +20,12 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
     @ViewBuilder let top: (DashboardRoute?) -> Top
     @ViewBuilder let month: () -> Month
     @ViewBuilder let history: () -> History
-    /// What stands at the bottom of each tab, above the tab bar (the import's result and offers).
+    /// What stands at the bottom over every tab, once, above the tab bar (the import's result and offers): it stays as it is
+    /// while another tab is chosen.
     @ViewBuilder let bottom: () -> Bottom
+    /// How far each tab's content keeps clear of the bottom, and the shell itself: between them is the tab bar.
+    @State private var tabBottoms: [DashboardTab: CGFloat] = [:]
+    @State private var ownBottom: CGFloat = 0
 
     var body: some View {
         TabView(selection: $cover.tab) {
@@ -35,11 +39,13 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
             if showsSearch {
                 Tab("Search", systemImage: "magnifyingglass", value: DashboardTab.search, role: .search) {
                     stack(.search, bar: RootBar(title: String(localized: "Search"), openSettings: openSettings)) {
-                        SearchScreen(store: store, palette: palette, band: band) { open($0, in: .search) }
+                        SearchScreen(store: store, palette: palette, band: band) { cover.open($0, in: .search) }
                     }
                 }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { ownBottom = $0 }
+        .overlay(alignment: .bottom) { bottom().padding(.bottom, tabBar) }
         .onChange(of: showsSearch, initial: true) { _, shows in
             if !shows, cover.tab == .search { cover.tab = .month }         // no tab of that name to show
         }
@@ -47,11 +53,14 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
 
     private func stack<Root: View>(_ tab: DashboardTab, bar: RootBar? = nil, chooseLayout: (() -> Void)? = nil,
                                    @ViewBuilder root: @escaping () -> Root) -> some View {
-        DashboardStack(store: store, palette: palette, place: place(tab), every: cover.everyPlace, layout: layout,
-                       graphMoves: graphMoves, band: band, chooseLayout: chooseLayout, openGuide: openGuide, bar: bar,
-                       top: top, root: root)
-            .overlay(alignment: .bottom) { bottom() }
+        DashboardStack(store: store, palette: palette, place: place(tab), layout: layout, graphMoves: graphMoves,
+                       band: band, chooseLayout: chooseLayout, openGuide: openGuide, bar: bar, top: top, root: root)
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { tabBottoms[tab] = $0 }
     }
+
+    /// The tab bar's height over the shell's bottom, as the tab shown keeps clear of it (none with the keyboard up, which
+    /// covers the bar).
+    private var tabBar: CGFloat { max(0, (tabBottoms[cover.tab] ?? 0) - ownBottom) }
 
     private func place(_ tab: DashboardTab) -> Binding<DashboardPlace> {
         switch tab {
@@ -59,10 +68,5 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
         case .history: $cover.places.history
         case .search: $cover.places.search
         }
-    }
-
-    /// A page pushed from a tab's root, unless a link waits: what came from outside wins.
-    private func open(_ route: DashboardRoute, in tab: DashboardTab) {
-        if cover.link == nil { cover.places[tab].open(route) }
     }
 }

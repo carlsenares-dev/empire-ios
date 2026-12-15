@@ -288,10 +288,9 @@ struct PaymentPageSheet: View {
 extension View {
     func paymentListSheets(_ menu: PaymentRowMenu, store: DashboardStore, palette: Palette,
                            selection: Binding<Transaction?>, namePage: String? = nil,
-                           pick: @escaping (DashboardRoute) -> Void,
-                           closed: @escaping (String) -> Void = { _ in }) -> some View {
+                           pick: @escaping (DashboardRoute) -> Void) -> some View {
         modifier(PaymentListSheets(menu: menu, store: store, palette: palette, selection: selection, namePage: namePage,
-                                   pick: pick, closed: closed))
+                                   pick: pick))
     }
 }
 
@@ -302,19 +301,18 @@ private struct PaymentListSheets: ViewModifier {
     @Binding var selection: Transaction?
     let namePage: String?
     let pick: (DashboardRoute) -> Void
-    let closed: (String) -> Void
 
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: Binding(get: { menu.changing?.showsRecategorisation == true },
                                         set: { if !$0 { menu.changing?.showsRecategorisation = false } }),
-                   onDismiss: { menu.changing = nil; windowClosed() }) {
+                   onDismiss: { menu.changing = nil }) {
                 if let changing = menu.changing { RecategoriseSheet(window: changing, palette: palette) }
             }
             .sheet(isPresented: Binding(get: {
                 menu.receiptEdit.map { $0.editing != nil || $0.showsEditResult } ?? false
             }, set: { if !$0 { menu.receiptEdit?.endEdit() } }),
-                   onDismiss: { menu.receiptEdit = nil; windowClosed() }) {
+                   onDismiss: { menu.receiptEdit = nil }) {
                 if let page = menu.receiptEdit {
                     if page.showsEditResult { ReceiptPageSheet(model: page, palette: palette) }
                     else { ReceiptEditSheet(page: page, palette: palette) }
@@ -333,13 +331,8 @@ private struct PaymentListSheets: ViewModifier {
             }
     }
 
-    private func windowClosed() {
-        if let id = menu.lastOpened { closed(id) }
-    }
-
     private func pageClosed() {
         menu.renamesPage = nil
-        windowClosed()
         guard let route = menu.pendingName else { return }
         menu.pendingName = nil
         pick(route)

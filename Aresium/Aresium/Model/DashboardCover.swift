@@ -47,6 +47,19 @@ final class DashboardCover {
 
     func forgetLink() { link = nil }
 
+    /// The app gone to the background (`ContentView`'s scene phase): the month chosen goes (`DashboardStore.appLeft`), and so
+    /// does the link that waits, which would lead somewhere long after it came.
+    func appLeft(_ store: DashboardStore) {
+        store.appLeft()
+        forgetLink()
+    }
+
+    /// A page pushed from a tab's root, unless a link waits: what came from outside wins, as on the pages pushed
+    /// (`DashboardStack`).
+    func open(_ route: DashboardRoute, in tab: DashboardTab) {
+        if link == nil { places[tab].open(route) }
+    }
+
     /// A layout just taken in the chooser is in use first, so its start screen doesn't come after what was led to.
     func makeWay(in store: DashboardStore) {
         let chooser = chooser

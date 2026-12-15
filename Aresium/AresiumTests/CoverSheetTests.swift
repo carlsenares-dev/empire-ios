@@ -632,7 +632,7 @@ struct CoverSheetTests {
         let app = try await ShownApp()
         defer { app.close() }
         let before = try await pagesInEveryTab(in: app, showing: tab)
-        app.receive(link)
+        try await app.openLink(link)
         try await app.wait("the link") { app.cover.link == nil && app.rests }
         for other in DashboardTab.allCases where other != link.tab {
             #expect(app.cover.places[other].path == before[other].path, "\(other) keeps its page")
@@ -646,7 +646,7 @@ struct CoverSheetTests {
         defer { app.close() }
         #expect(app.lock.isLocked)
         let before = try await pagesInEveryTab(in: app, showing: tab, seen: false)
-        app.receive(.category("Groceries"))
+        try await app.openLink(.category("Groceries"))
         try await Task.sleep(for: .milliseconds(300))
         #expect(app.cover.link != nil && app.cover.tab == tab && app.cover.places.month.path == before.month.path, "behind the lock")
         #expect(await app.lock.enterCode("123456") == .right)
@@ -667,7 +667,7 @@ struct CoverSheetTests {
             try await app.wait("the day's page") { app.windows.count == 1 && app.rests }
         }
         let windows = app.windows
-        app.receive(.review("2025-08"))
+        try await app.openLink(.review("2025-08"))
         if typed {
             try await Task.sleep(for: .milliseconds(400))
             #expect(app.windows == windows && app.cover.link == .review("2025-08") && app.cover.tab == tab, "it waits")
@@ -677,11 +677,12 @@ struct CoverSheetTests {
         #expect(app.cover.places[tab].day == nil)
     }
 
-    /// While the tour runs a link waits for its end, then leads into Month.
-    @Test func aLinkAfterTheTourLeadsIntoMonth() async throws {
+    /// A link that comes while the tour runs ends the tour and leads into Month once; the other tabs are as the tour found
+    /// them.
+    @Test func aLinkEndsTheTourAndLeadsIntoMonth() async throws {
         let app = try await ShownApp()
         defer { app.close() }
-        _ = try await pagesInEveryTab(in: app, showing: .history)
+        let before = try await pagesInEveryTab(in: app, showing: .history)
         app.cover.showsSettings = true
         try await app.tap("Tour of Aresium")
         let start = ContinuousClock.now
@@ -690,25 +691,28 @@ struct CoverSheetTests {
             try await Task.sleep(for: .milliseconds(20))
         }
         let link = AresiumURL.review("2025-08")
-        app.receive(link)
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(app.cover.link == link && app.control("Next") != nil, "the link waits while the tour runs")
-        try await app.tap("End tour")
+        try await app.openLink(link)
         try await expectFollowed(link, in: app, over: .history)
+        #expect(app.control("Next") == nil && app.control("End tour") == nil, "the tour has ended")
+        #expect(app.cover.places.history.path == before.history.path && app.cover.places.search.path == before.search.path)
     }
 
-    /// The app gone to the background drops the link that waits (`ContentView` forgets it then): opened again, the tabs are
-    /// as they were.
+    /// The app gone to the background (`DashboardCover.appLeft`, what `ContentView` does then) drops the link that waits
+    /// behind the lock: unlocked, the tabs are as they were, on the month the app opens on.
     @Test func aLinkDroppedOnTheWayToTheBackgroundLeadsNowhere() async throws {
         let app = try await ShownApp(code: "123456")
         defer { app.close() }
+        #expect(app.lock.isLocked)
         let before = try await pagesInEveryTab(in: app, showing: .history, seen: false)
-        app.receive(.review("2025-08"))
-        app.cover.forgetLink()
+        #expect(app.store.currentMonth?.key == "2025-09")
+        try await app.openLink(.review("2025-08"))
+        #expect(app.cover.link == .review("2025-08"), "it waits behind the lock")
+        app.cover.appLeft(app.store)
+        #expect(app.cover.link == nil)
         #expect(await app.lock.enterCode("123456") == .right)
         try await Task.sleep(for: .milliseconds(400))
         #expect(app.cover.link == nil && app.cover.tab == .history)
-        #expect(app.store.currentMonth?.key != "2025-08", "the link's month was never chosen")
+        #expect(app.store.currentMonth?.key == "2025-10", "the month the app opens on (the 27th), not the link's")
         for each in DashboardTab.allCases { #expect(app.cover.places[each].path == before[each].path) }
     }
 
@@ -774,15 +778,17 @@ struct CoverSheetTests {
         _ = try await app.phone.importFiles(attempts: [kiosk])
         await app.store.reloadAfterImport()
         let groceries = DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09", categoryID: "groceries")
-        let ids = Set(app.store.transactions(category: "Groceries", month: "2025-09", side: .expenses).map(\.transaction.id))
-        #expect(ids.count == 2)
+        let rows = app.store.transactions(category: "Groceries", month: "2025-09", side: .expenses).map(\.transaction)
+        let ids = Set(rows.map(\.id))
+        let kept = try #require(rows.first { $0.amount == -60 }?.id)
+        #expect(ids.count == 2 && rows.contains { $0.amount == -3 })
         app.cover.places.history.path = [groceries]
         app.cover.places.history.selection = PaymentSelection(route: groceries, ids: ids)
         try await app.wait("the dashboard") { app.rests }
         try await app.phone.deleteImport(kiosk.id, plan: app.phone.deletionPlan(kiosk.id))
         await app.store.reloadAfterTransactionChange()
         try await app.wait("the removed payment leaves the selection") { app.cover.places.history.selection?.ids.count == 1 }
-        #expect(app.cover.places.history.selection.map { ids.isSuperset(of: $0.ids) } == true)
+        #expect(app.cover.places.history.selection?.ids == [kept], "the payment of the import kept stays selected")
     }
 
     /// A name renamed from one tab's page follows on the name's pages in the other tabs.
@@ -806,5 +812,81 @@ struct CoverSheetTests {
             }
         }
         #expect(app.cover.places.history.path.map(\.month) == [nil, "2025-10"] && app.cover.places.month.path.count == 1)
+    }
+
+    /// A name renamed from a category's list (the whole shop, or the payment alone) reaches the name's pages in the tabs that
+    /// do not show: they show the name the payments go by now, and a month left without payments of the name goes.
+    @Test(arguments: [true, false])
+    func aNameRenamedFromACategoryListFollowsInEveryTab(all: Bool) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let groceries = DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09", categoryID: "groceries")
+        app.cover.places.month.path = [groceries]
+        app.cover.places.history.path = [try name(in: app), try name(in: app, month: "2025-09")]
+        app.cover.places.search.path = [try name(in: app)]
+        try await app.wait("the category's list") { app.rests && app.control("NIMBO Supermarkt GmbH") != nil }
+        try await app.tap("NIMBO Supermarkt GmbH")
+        try await app.tap("Rename")
+        try await app.type("Corner shop")
+        try await app.tap("Save")
+        try await app.tap(all ? "All 2" : "Only this one")
+        try await app.wait("the saved name") { app.store.dashboard?.transactions.contains { $0.place == "Corner shop" } == true }
+        try await app.tap("Done")
+        let key = try #require(app.store.dashboard?.transactions.first { $0.place == "Corner shop" }?.nameKey)
+        let corner = PaymentNameRoute(key: key, title: "Corner shop")
+        let history = all ? [DashboardRoute(name: corner), DashboardRoute(name: corner, month: "2025-09")] : [try name(in: app)]
+        let search = all ? [DashboardRoute(name: corner)] : [try name(in: app)]
+        try await app.wait("the name's pages follow") {
+            app.windows.isEmpty && app.cover.places.history.path == history && app.cover.places.search.path == search
+        }
+        #expect(app.cover.places.month.path == [groceries] && app.cover.tab == .month)
+        app.cover.tab = .search
+        try await app.wait("Search's page") { app.rests && app.control(all ? "Corner shop" : "NIMBO Supermarkt GmbH") != nil }
+        #expect(app.control("No payments with this name any more.") == nil)
+    }
+
+    /// The last import deleted: the first screen comes on Month with no page of the data before in any tab, and the next
+    /// import brings none of them back.
+    @Test func theFirstScreenLeavesNoPageInAnyTab() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        _ = try await pagesInEveryTab(in: app, showing: .history)
+        for record in try await app.phone.export().imports {
+            try await app.phone.deleteImport(record.id, plan: app.phone.deletionPlan(record.id))
+        }
+        await app.store.reloadAfterTransactionChange()
+        try await app.wait("the first screen") {
+            app.rests && app.cover.tab == .month && DashboardTab.allCases.allSatisfy { app.cover.places[$0].path.isEmpty }
+        }
+        _ = try await app.phone.importFiles([PhoneTest.vrBank(ShownApp.payments)])
+        await app.store.reloadAfterImport()
+        try await app.wait("the dashboard") { app.rests && app.store.dashboard?.transactions.isEmpty == false }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.cover.tab == .month)
+        for each in DashboardTab.allCases { #expect(app.cover.places[each].path.isEmpty, "\(each)") }
+    }
+
+    /// The import's result stands once over every tab, above the tab bar: the same card, still typed into, as another tab
+    /// is chosen.
+    @Test func theImportResultStandsOnceOverEveryTab() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let card = try #require(app.models.outbox.card(for: [BankFormatTests.format]))
+        app.models.imports.show("3 new · 0 already there", success: true, share: card)
+        try await app.wait("the card") { app.rests && app.field != nil }
+        let field = try #require(app.field)
+        field.becomeFirstResponder()
+        field.insertText("Fiktivbank")
+        for tab in [DashboardTab.history, .month, .history] {
+            app.cover.tab = tab
+            try await app.wait("\(tab)") { app.rests }
+            #expect(field.window != nil && field.isFirstResponder && field.text == "Fiktivbank", "the same card in \(tab)")
+            #expect(app.controls("Help Aresium learn your bank").count == 1, "once in \(tab)")
+        }
+        field.resignFirstResponder()
+        try await Task.sleep(for: .milliseconds(500))                                   // the keyboard goes
+        func tabBar(_ view: UIView) -> UITabBar? { view as? UITabBar ?? view.subviews.lazy.compactMap(tabBar).first }
+        let bar = try #require(tabBar(app.window))
+        #expect(field.convert(field.bounds, to: nil).maxY < bar.convert(bar.bounds, to: nil).minY, "above the tab bar")
     }
 }

@@ -69,12 +69,31 @@ struct DashboardPlace {
         }
     }
 
-    /// A name renamed from one of its pages (`NamePageStep.follow`): every page of the name on the stack (the name's
-    /// page and its month's) shows the new name in its place.
+    /// A name renamed (`NamePageStep.follow`): every page of the name on the stack (the name's page and its month's) shows
+    /// the new name in its place.
     mutating func follow(_ old: PaymentNameRoute, to new: PaymentNameRoute) {
         for index in path.indices where path[index].name?.key == old.key {
             path[index] = path[index].month.map { DashboardRoute(name: new, month: $0) } ?? DashboardRoute(name: new)
         }
+    }
+
+    /// The names a dashboard built again moved (`NameMoves`): each page of such a name takes the step a page takes after a
+    /// payment opened on it moved (`NamePageStep`). It shows the name the payment goes by now; a month's page without
+    /// payments of the name left goes, and the pages over it stay. A name's page that now shows a name whose page is over
+    /// it already (pushed from the payment's page before the move was followed) is back on top, as opening it again would
+    /// be (`open`).
+    mutating func follow(_ moves: NameMoves, in dashboard: Dashboard?) {
+        guard let dashboard, let groups = dashboard.nameGroups,
+              path.contains(where: { $0.name.map { moves.payments[$0.key] != nil } ?? false }) else { return }
+        for index in path.indices.reversed() {
+            guard let name = path[index].name, let id = moves.payments[name.key] else { continue }
+            let step = NamePageStep(after: dashboard.transactions.first { $0.id == id }, route: name,
+                                    month: path[index].month, groups: groups)
+            if step.back { path.remove(at: index) } else if let next = step.follow { follow(name, to: next) }
+        }
+        let names = path.indices.filter { path[$0].name != nil && path[$0].month == nil }
+        let twice = names.first { lower in names.contains { $0 > lower && path[$0].name?.key == path[lower].name?.key } }
+        if let twice { path.removeSubrange((twice + 1)...) }
     }
 
     /// Keep the open category pages on rename, and return calmly if their category was removed.
@@ -127,8 +146,6 @@ struct DashboardStack<Top: View, Root: View>: View {
     let store: DashboardStore
     let palette: Palette
     @Binding var place: DashboardPlace
-    /// Every place of the dashboard the stack is part of: a name renamed on one of its pages follows on each.
-    let every: EveryPlace
     let layout: DashboardLayout
     let graphMoves: Bool
     let band: AresiumBand
@@ -165,10 +182,10 @@ struct DashboardStack<Top: View, Root: View>: View {
                         pages(.overview, opensOn: route.side)
                     } else if let name = route.name, let month = route.month {
                         NameMonthScreen(route: name, month: month, store: store, palette: palette, band: band,
-                                        shortcuts: rows, pick: open, follow: follow, back: back)
+                                        shortcuts: rows, pick: open)
                     } else if let name = route.name {
                         NameScreen(route: name, store: store, palette: palette, band: band,
-                                   showsGraph: layout.showsMonthsGraph, shortcuts: rows, pick: open, follow: follow)
+                                   showsGraph: layout.showsMonthsGraph, shortcuts: rows, pick: open)
                     } else if route.cash, let month = route.month {
                         CashScreen(month: month, store: store, palette: palette, band: band, shortcuts: rows,
                                    pick: open)
@@ -240,24 +257,13 @@ struct DashboardStack<Top: View, Root: View>: View {
     }
 
     private func openDay(_ day: DayRoute) { place.day = day }
-
-    /// A name's pages following a rename (`DashboardPlace.follow`), in place, without the push animation: on every stack of
-    /// the dashboard, as each may have the name's pages open.
-    private func follow(_ old: PaymentNameRoute, to new: PaymentNameRoute) {
-        var quiet = SwiftUI.Transaction()
-        quiet.disablesAnimations = true
-        withTransaction(quiet) { every.change { $0.follow(old, to: new) } }
-    }
-
-    /// One page back (a name's month page whose month has no payments of the name left).
-    private func back() { place.back() }
 }
 
 extension View {
     /// What hangs over a dashboard once, however many stacks it has (`DashboardStack`): its first load; the data's changes
-    /// followed in every place (a category renamed or removed, an import's payments taken away from a selection); and the
-    /// windows its pages ask for, over the place shown: a day's page, the quick sort and a typed balance. `rows`: the day's
-    /// rows take their swipe and long press.
+    /// followed in every place (a category renamed or removed, a name moved, an import's payments taken away from a
+    /// selection); and the windows its pages ask for, over the place shown: a day's page, the quick sort and a typed
+    /// balance. `rows`: the day's rows take their swipe and long press.
     func dashboardWindows(store: DashboardStore, palette: Palette, shown: Binding<DashboardPlace>, every: EveryPlace,
                           rows: Bool = true) -> some View {
         modifier(DashboardWindows(store: store, palette: palette, place: shown, every: every, rows: rows))
@@ -273,6 +279,9 @@ private struct DashboardWindows: ViewModifier {
     /// A name's page asked for in the day's sheet (a row's All, a payment's "All from"): pushed once the sheet has
     /// gone, so it is one on the stack shown with the arrow and the back swipe.
     @State private var afterDay: DashboardRoute?
+    /// Names moved (`DashboardStore.nameMoves`) that the pages follow once no window is open: one opened on a name's page
+    /// shows the new name under it (`NameMonthScreen.shownRoute`), and the page under a window stays the one it came from.
+    @State private var moves: [NameMoves] = []
     @Environment(\.dashboardCover) private var cover
 
     func body(content: Content) -> some View {
@@ -282,6 +291,12 @@ private struct DashboardWindows: ViewModifier {
                 if let phone = store.phone, let catalog = phone.catalog {
                     let list = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen)
                     every.change { $0.followCategories(list) }
+                }
+            }
+            .onChange(of: store.nameMoves) { _, moved in moves.append(moved) }
+            .task(id: moves.isEmpty) {
+                while !moves.isEmpty, !Task.isCancelled {
+                    if cover?.windows.areOpen == true { try? await Task.sleep(for: .milliseconds(50)) } else { followMoves() }
                 }
             }
             .onChange(of: store.phone?.importEdit) { _, edit in
@@ -308,6 +323,17 @@ private struct DashboardWindows: ViewModifier {
         guard let route = afterDay else { return }
         afterDay = nil
         if cover?.link == nil { place.open(route) }
+    }
+
+    /// The moved names' pages in every place, in place, without the push animation.
+    private func followMoves() {
+        let moved = moves
+        moves = []
+        var quiet = SwiftUI.Transaction()
+        quiet.disablesAnimations = true
+        withTransaction(quiet) {
+            for each in moved { every.change { $0.follow(each, in: store.dashboard) } }
+        }
     }
 }
 

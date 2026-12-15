@@ -1,6 +1,7 @@
 import SwiftUI
 import Testing
 import UIKit
+import UserNotifications
 @testable import Aresium
 
 /// The app's whole screen (`ContentView`) in a window of its own, on a store with made-up payments. It is used as with
@@ -11,6 +12,8 @@ final class ShownApp {
     let models: ContentView.StoreModels
     let cover: DashboardCover
     let lock: AppLock
+    /// The app's way in for a tapped message's link, this window's own.
+    let taps = MessageTapRouter()
     let window: UIWindow
     private let storage = PhoneTest.storage()
     var store: DashboardStore { models.holder.dashboard }
@@ -34,7 +37,7 @@ final class ShownApp {
         Accessibility.turnOn
         window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
         window.rootViewController = UIHostingController(rootView: ContentView(lockWindow: LockWindow(lock: lock), arguments: [],
-                                                                              testing: (models, cover)))
+                                                                              testing: (models, cover, taps)))
         window.layer.speed = 4                                                          // the motions, for a quick test
         window.makeKeyAndVisible()
         if opened { try await open() }
@@ -71,13 +74,21 @@ final class ShownApp {
 
     /// The control called that, or with that in its name.
     func control(_ name: String) -> NSObject? {
+        let parts = parts
+        return parts.first { $0.accessibilityLabel == name } ?? parts.first { $0.accessibilityLabel?.contains(name) == true }
+    }
+
+    /// Every control with that in its name.
+    func controls(_ name: String) -> [NSObject] { parts.filter { $0.accessibilityLabel?.contains(name) == true } }
+
+    private var parts: [NSObject] {
         var parts: [NSObject] = []
         func collect(_ node: NSObject) {
             if node.isAccessibilityElement { parts.append(node) }
             ((node.accessibilityElements as? [NSObject]) ?? (node as? UIView)?.subviews ?? []).forEach(collect)
         }
         if let topView { collect(topView) }
-        return parts.first { $0.accessibilityLabel == name } ?? parts.first { $0.accessibilityLabel?.contains(name) == true }
+        return parts
     }
 
     /// The field on top.
@@ -144,6 +155,13 @@ final class ShownApp {
     }
 
     func receive(_ link: AresiumURL) { cover.receive(link, in: store) }
+
+    /// A link from outside, as a tapped message brings it: through the app's own way in (`ContentView.route`), which ends the
+    /// tour, and drops an Import while the file picker is open, before the link waits in its slot.
+    func openLink(_ link: AresiumURL) async throws {
+        taps.open(action: UNNotificationDefaultActionIdentifier, url: link.url)
+        try await wait("the app to take \(link)") { self.taps.openedURL == nil }
+    }
 
     struct TookTooLong: Error { let what: String }
 

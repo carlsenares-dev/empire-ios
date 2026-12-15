@@ -36,6 +36,8 @@ struct ContentView: View {
     @State private var theme: ThemeState
     private let pausedIntroProgress: Double?
     private let messagesActive: Bool
+    /// Where a tapped message's link waits for the screen (`route`); the tests send theirs this way too.
+    private let taps: MessageTapRouter
     /// The tour, while it runs in place of the dashboard (on a made-up store of its own, `TourModel`).
     @State private var tour: TourModel?
     @State private var showsGuide = false
@@ -118,10 +120,11 @@ struct ContentView: View {
         outbox: BankOutbox(file: PhoneStorage.standard.bankOutboxURL)
     )
 
-    /// - Parameter testing: the tests' own store and cover.
+    /// - Parameter testing: the tests' own store, cover and way in for links.
     init(lockWindow: LockWindow, arguments: [String] = LaunchArguments.current,
-         testing: (models: StoreModels, cover: DashboardCover)? = nil) {
+         testing: (models: StoreModels, cover: DashboardCover, taps: MessageTapRouter)? = nil) {
         self.lockWindow = lockWindow
+        taps = testing?.taps ?? .shared
         var sample = false
         var phoneSample = false
         #if DEBUG
@@ -314,10 +317,7 @@ struct ContentView: View {
             }
             #endif
             .onChange(of: scenePhase) { _, phase in
-                if phase == .background {
-                    store.appLeft()
-                    cover.forgetLink()
-                }
+                if phase == .background { cover.appLeft(store) }
                 if phase == .active {
                     store.appReturned()
                     let generation = outbox.generation
@@ -430,8 +430,8 @@ struct ContentView: View {
                 if case let .success(url) = result { Task { await phoneData.restore(from: url) } }
             }
         }
-        .onChange(of: MessageTapRouter.shared.openedURL, initial: true) { _, _ in
-            if let url = MessageTapRouter.shared.take() { route(url) }
+        .onChange(of: taps.openedURL, initial: true) { _, _ in
+            if let url = taps.take() { route(url) }
         }
         .onChange(of: tour != nil) { _, touring in store.messages?.setTour(touring) }
         .onChange(of: place.quickSort != nil) { _, open in if open { imports.quickSortOfferAnswered() } }
@@ -472,8 +472,8 @@ struct ContentView: View {
     private func dashboard(in geometry: GeometryProxy) -> some View {
         ZStack {
             if mainScreen == .firstScreen {
-                DashboardStack(store: store, palette: palette, place: $cover.places.month, every: cover.everyPlace,
-                               layout: layout, graphMoves: graphMoves, band: band(in: geometry),
+                DashboardStack(store: store, palette: palette, place: $cover.places.month, layout: layout,
+                               graphMoves: graphMoves, band: band(in: geometry),
                                openGuide: { showsGuide = true }) { route in
                     header(route, dropPoint: takesDrops)
                 } root: {
@@ -488,7 +488,7 @@ struct ContentView: View {
                                chooseLayout: offersChooser ? { openChooser(from: .start) } : nil,
                                openGuide: { showsGuide = true }, openSettings: { cover.showsSettings = true }) { route in
                     header(route, imports: route == nil ? dashboardImport : nil,
-                           search: route == nil && store.offersSearch ? { place.open(.search) } : nil,
+                           search: route == nil && store.offersSearch ? { cover.open(.search, in: cover.tab) } : nil,
                            dropPoint: takesDrops,
                            chooseLayout: route == nil && offersChooser ? { openChooser(from: .start) } : nil)
                 } month: {
@@ -504,7 +504,7 @@ struct ContentView: View {
                                     band: band(in: geometry), picksRange: false, rest: .keeps(cover.startScroll),
                                     openGuide: { showsGuide = true }, openDay: { place.day = $0 },
                                     openCategories: { place.choosesCategories = true }, openImports: openImports) {
-                            place.path.append($0)
+                            cover.open($0, in: .month)
                         }
                     }
                 } history: {
@@ -513,7 +513,7 @@ struct ContentView: View {
                                 band: band(in: geometry), picksRange: false,
                                 openGuide: { showsGuide = true }, openDay: { place.day = $0 },
                                 openCategories: { place.choosesCategories = true }, openImports: openImports) {
-                        place.path.append($0)
+                        cover.open($0, in: .history)
                     }
                 } bottom: {
                     bottomNotices
@@ -521,8 +521,9 @@ struct ContentView: View {
             }
         }
         .dashboardWindows(store: store, palette: palette, shown: $cover.place, every: cover.everyPlace)
-        // The first screen is Month's root: what its header and windows do acts there.
-        .onChange(of: mainScreen == .firstScreen, initial: true) { _, first in if first { cover.tab = .month } }
+        // The first screen is Month's root: what its header and windows do acts there, and nothing of the data before stays
+        // in any tab (the last import deleted), over it or after the next import.
+        .onChange(of: mainScreen == .firstScreen, initial: true) { _, first in if first { cover.showStart(in: store) } }
     }
 
     /// The import's result and offers, and a restore's problem, at the bottom of the screen (above the tab bar on the tabs).

@@ -220,6 +220,42 @@ nonisolated struct NamePageStep: Equatable {
     }
 }
 
+/// The names a dashboard built again moved, wherever the change was made (a payment or a whole shop renamed, from any
+/// list or a selection, a receipt's shop changed, a rename undone): for each name of the dashboard before whose payments
+/// go by another name or spelling now, or that has a month without payments of it left, one of its payments as it is
+/// now. The name's pages follow that payment (`DashboardPlace.follow(_:in:)`), as a page follows a payment opened on it.
+nonisolated struct NameMoves: Equatable {
+    /// Counts the dashboards that moved names: the same moves twice are two.
+    var number = 0
+    /// A payment of each name that moved, by the name's key on the dashboard before.
+    var payments: [String: String] = [:]
+
+    /// What became of the names of `old` on `new`. Only a name gone, spelt otherwise or with fewer payments is looked at
+    /// more closely.
+    static func payments(from old: [String: PaymentNameGroup]?, to new: Dashboard) -> [String: String] {
+        guard let old, let groups = new.nameGroups else { return [:] }
+        var moved: [String: String] = [:]
+        var gone: [String: String] = [:]                                // a payment of a name gone → the name's key
+        for (key, before) in old {
+            guard let now = groups[key] else {
+                for row in before.allRows where gone[row.id] == nil { gone[row.id] = key }
+                continue
+            }
+            guard let newest = now.allRows.first else { continue }
+            let respelt = before.allRows.first?.place != newest.place
+            let monthLeft = before.rows.count != now.rows.count
+                && !Set(before.rows.map(\.month)).isSubset(of: now.rows.map(\.month))
+            if respelt || monthLeft { moved[key] = newest.id }
+        }
+        guard !gone.isEmpty else { return moved }
+        for payment in new.transactions {
+            guard let key = gone[payment.id], moved[key] == nil, let now = payment.nameKey, groups[now] != nil else { continue }
+            moved[key] = payment.id
+        }
+        return moved
+    }
+}
+
 nonisolated struct NamePage {
     struct MonthAmount: Identifiable {
         let month: Month

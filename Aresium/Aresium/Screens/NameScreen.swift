@@ -10,8 +10,6 @@ struct NameScreen: View {
     /// The rows' long press (`DashboardStack.shortcuts`): the payments under "Not counted".
     var shortcuts = true
     let pick: (DashboardRoute) -> Void
-    /// The name's pages on the stack show another name in place (`DashboardStack.follow`).
-    let follow: (_ from: PaymentNameRoute, _ to: PaymentNameRoute) -> Void
     @State private var opened: Transaction?
     @State private var menu = PaymentRowMenu()
 
@@ -27,16 +25,7 @@ struct NameScreen: View {
             } band: { _ in band }
             .refreshable { await store.reload() }.scrollBounceBehavior(.always)
         }
-        .paymentListSheets(menu, store: store, palette: palette, selection: $opened, namePage: route.key, pick: pick,
-                           closed: settle)
-    }
-
-    /// A window of a payment under "Not counted" closed: the page follows a rename that took the name along.
-    private func settle(_ id: String) {
-        let payment = store.dashboard?.transactions.first { $0.id == id }
-        if let next = NamePageStep(after: payment, route: route, month: nil, groups: store.dashboard?.nameGroups).follow {
-            follow(route, next)
-        }
+        .paymentListSheets(menu, store: store, palette: palette, selection: $opened, namePage: route.key, pick: pick)
     }
 
     private func content(_ page: NamePage) -> some View {
@@ -136,10 +125,6 @@ struct NameMonthScreen: View {
     /// The rows' long press and swipe (`DashboardStack.shortcuts`).
     var shortcuts = true
     let pick: (DashboardRoute) -> Void
-    /// The name's pages on the stack show another name in place (`DashboardStack.follow`).
-    let follow: (_ from: PaymentNameRoute, _ to: PaymentNameRoute) -> Void
-    /// One page back: the month has no payments of the name left.
-    let back: () -> Void
     @State private var opened: Transaction?
     @State private var menu = PaymentRowMenu()
 
@@ -164,24 +149,15 @@ struct NameMonthScreen: View {
             .refreshable { await store.reload() }.scrollBounceBehavior(.always)
             .closesRowSwipe($menu.openRow)          // as the month's list: a scroll closes an open row
         }
-        .paymentListSheets(menu, store: store, palette: palette, selection: $opened, pick: pick, closed: settle)
+        .paymentListSheets(menu, store: store, palette: palette, selection: $opened, pick: pick)
     }
 
     /// While a payment opened here has just taken the whole name elsewhere (its shop renamed), the page already shows
-    /// the new name's payments under the open window; the stack follows once it closes (`settle`).
+    /// the new name's payments under the open window; the stack follows once it closes (`DashboardPlace.follow(_:in:)`).
     private var shownRoute: PaymentNameRoute {
         guard let dashboard = store.dashboard, dashboard.nameGroups?[route.key] == nil, let id = menu.lastOpened,
               let next = route.following(dashboard.transactions.first { $0.id == id }, groups: dashboard.nameGroups)
         else { return route }
         return next
-    }
-
-    /// A row's page, change sheet or Edit window closed: follow a rename that took the name along, and go back when the
-    /// month has no payments of the name left.
-    private func settle(_ id: String) {
-        let payment = store.dashboard?.transactions.first { $0.id == id }
-        let step = NamePageStep(after: payment, route: route, month: month, groups: store.dashboard?.nameGroups)
-        if let next = step.follow { follow(route, next) }
-        if step.back { back() }
     }
 }

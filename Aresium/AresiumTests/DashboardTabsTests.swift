@@ -108,14 +108,33 @@ struct DashboardTabsTests {
         #expect(cover.place.path == [DashboardRoute(name: nimbo)])
     }
 
+    /// NIMBO's name with the key the dashboard gives it (`nimbo` stands for a name's pages only).
+    private func nimboName(in store: DashboardStore) throws -> PaymentNameRoute {
+        let key = try #require(store.dashboard?.transactions.first { $0.place == nimbo.title }?.nameKey)
+        return PaymentNameRoute(key: key, title: nimbo.title)
+    }
+
+    /// One of NIMBO's payments, renamed on its page (as from any list) for `scope`.
+    private func rename(_ month: String, to name: String, scope: PaymentNameScope, in store: DashboardStore) async throws {
+        let payment = try #require(store.dashboard?.transactions.first { $0.place == nimbo.title && $0.month == month })
+        let page = store.transactionDetailStore(for: payment)
+        await page.prepareRename()
+        await page.rename(to: name, scope: scope)
+        #expect(page.saveError == nil)
+    }
+
     /// A name renamed, a category renamed or removed and an import's payments taken away reach the pages and selections of
     /// every tab, whichever shows.
     @Test func whatTheDataChangesReachesEveryTab() async throws {
         let store = try await store()
         let cover = deep(in: store, showing: .history)
+        let nimbo = try nimboName(in: store)
+        cover.places.search.path = [DashboardRoute(name: nimbo)]
         cover.places.history.path = [DashboardRoute(name: nimbo), DashboardRoute(name: nimbo, month: "2025-09")]
+        try await rename("2025-09", to: "Weekly shop", scope: .shop, in: store)
+        #expect(Set(store.nameMoves.payments.keys) == [nimbo.key], "the store tells which name moved")
+        cover.everyPlace.change { $0.follow(store.nameMoves, in: store.dashboard) }
         let renamed = PaymentNameRoute(key: "own:weekly shop", title: "Weekly shop")
-        cover.everyPlace.change { $0.follow(nimbo, to: renamed) }
         #expect(cover.places.search.path == [DashboardRoute(name: renamed)])
         #expect(cover.places.history.path == [DashboardRoute(name: renamed), DashboardRoute(name: renamed, month: "2025-09")])
 
@@ -136,6 +155,51 @@ struct DashboardTabsTests {
         #expect(!cover.places.any(\.choosesCategories))
         cover.places.search.choosesCategories = true
         #expect(cover.places.any(\.choosesCategories))
+    }
+
+    /// A payment renamed alone leaves its name's month without payments of the name: that month's page goes in every tab,
+    /// the pages over it stay, and the name's page stays. A name's page pushed from the payment's page before the move was
+    /// followed is not there twice.
+    @Test func aNameMovedLeavesNoEmptyMonthAndNoPageTwice() async throws {
+        let store = try await store()
+        let cover = deep(in: store, showing: .month)
+        let nimbo = try nimboName(in: store)
+        cover.places.history.path = [DashboardRoute(name: nimbo), DashboardRoute(name: nimbo, month: "2025-09")]
+        cover.places.search.path = [DashboardRoute(name: nimbo, month: "2025-09"), .search]
+        let month = cover.places.month.path
+        try await rename("2025-09", to: "Fiktiv Party", scope: .payment, in: store)
+        cover.everyPlace.change { $0.follow(store.nameMoves, in: store.dashboard) }
+        #expect(cover.places.history.path == [DashboardRoute(name: nimbo)])
+        #expect(cover.places.search.path == [.search])
+        #expect(cover.places.month.path == month, "pages of other names stay")
+
+        let weekly = PaymentNameRoute(key: "own:weekly shop", title: "Weekly shop")
+        cover.places.search.path = [DashboardRoute(name: nimbo), DashboardRoute(name: weekly)]
+        try await rename("2025-10", to: "Weekly shop", scope: .shop, in: store)
+        cover.everyPlace.change { $0.follow(store.nameMoves, in: store.dashboard) }
+        #expect(cover.places.search.path == [DashboardRoute(name: weekly)], "once")
+        #expect(cover.places.history.path == [DashboardRoute(name: weekly)])
+    }
+
+    /// What became of the names: a name gone leads to where its payments are now, one spelt otherwise or with a month
+    /// fewer is told with its newest payment, and one unchanged is not told.
+    @Test func theNamesMovedAreToldOnce() async throws {
+        let store = try await store()
+        let nimbo = try nimboName(in: store)
+        let before = try #require(store.dashboard?.nameGroups)
+        let unchanged = try #require(store.dashboard)
+        #expect(NameMoves.payments(from: before, to: unchanged).isEmpty)
+        #expect(NameMoves.payments(from: nil, to: unchanged).isEmpty, "nothing before")
+
+        try await rename("2025-09", to: "Fiktiv Party", scope: .payment, in: store)
+        let alone = try #require(store.dashboard)
+        let newest = try #require(alone.nameGroups?[nimbo.key]?.allRows.first)
+        #expect(NameMoves.payments(from: before, to: alone) == [nimbo.key: newest.id], "a month fewer")
+
+        try await rename("2025-10", to: "Weekly shop", scope: .shop, in: store)
+        let moved = try #require(store.dashboard)
+        let id = try #require(NameMoves.payments(from: alone.nameGroups, to: moved)[nimbo.key])
+        #expect(moved.transactions.first { $0.id == id }?.nameKey == "own:weekly shop")
     }
 
     /// The launch arguments' pages show in the tab that has them, whatever the layout: what lay over Overview in History,
