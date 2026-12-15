@@ -21,11 +21,14 @@ struct AresiumApp: App {
     var body: some Scene {
         WindowGroup {
             AppRoot(identity: identity, widget: .aresium) {
-                #if DEBUG
-                if LookSampler.isOn { LookSampler() } else { ContentView(lockWindow: lockWindow) }
-                #else
-                ContentView(lockWindow: lockWindow)
-                #endif
+                Group {
+                    #if DEBUG
+                    if LookSampler.isOn { LookSampler() } else { ContentView(lockWindow: lockWindow) }
+                    #else
+                    ContentView(lockWindow: lockWindow)
+                    #endif
+                }
+                .followsSilverLight()           // the silver panels' light: still, or following the tilt
             }
         }
     }

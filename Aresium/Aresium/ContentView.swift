@@ -33,6 +33,8 @@ struct ContentView: View {
 
     /// Light or dark as Settings → Appearance (or the iPhone) says; red mode shows over it.
     @Environment(\.appearanceScheme) private var appearanceScheme
+    /// The new look: Display in Settings and First run in place of today's section and first screen.
+    @Environment(\.showsRedesign) private var redesign
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var theme: ThemeState
     private let pausedIntroProgress: Double?
@@ -278,6 +280,11 @@ struct ContentView: View {
                         header()
                         StoreStatusScreen(holder: holder, palette: palette)
                     }
+                case .firstScreen where redesign:
+                    FirstRunScreen(imports: imports, band: band(in: geometry), restoreProblem: phoneData.problem,
+                                   importChoices: phoneImportChoices, openGuide: { showsGuide = true },
+                                   lookAround: startTour, restore: { restoringExport = true },
+                                   openSettings: { cover.showsSettings = true })
                 case .firstScreen, .dashboard:
                     dashboard(in: geometry)
                 }
@@ -366,8 +373,12 @@ struct ContentView: View {
                         MessagesSettingsSection(messages: messages, lock: lock)
                     }
                     LockSettingsSection(lock: lock).makesWay()
-                    DashboardSettingsSection(layout: layout, chooseLayout: { openChooser(from: .settings) },
-                                             splitBar: splitBar, sums: holder.phone != nil ? store.sums : nil)
+                    if redesign {
+                        DisplaySettingsSection(sums: holder.phone != nil ? store.sums : nil)
+                    } else {
+                        DashboardSettingsSection(layout: layout, chooseLayout: { openChooser(from: .settings) },
+                                                 splitBar: splitBar, sums: holder.phone != nil ? store.sums : nil)
+                    }
                     AppIconSettingsSection()
                 } help: {
                     NavigationLink {

@@ -2844,6 +2844,16 @@
         }
       }
     },
+    "Aresium sorts the payments in it into categories and adds them up. Everything stays on this iPhone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aresium sortiert die Buchungen darin in Kategorien und rechnet sie zusammen. Alles bleibt auf diesem iPhone."
+          }
+        }
+      }
+    },
     "Aresium sorts them again" : {
       "localizations" : {
         "de" : {
@@ -3971,6 +3981,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Änderungen verwerfen?"
+          }
+        }
+      }
+    },
+    "Display" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anzeige"
           }
         }
       }
@@ -5553,6 +5573,16 @@
         }
       }
     },
+    "Light on the silver card" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licht auf der Silberkarte"
+          }
+        }
+      }
+    },
     "Link" : {
       "localizations" : {
         "de" : {
@@ -5649,6 +5679,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit Touch ID sperren"
+          }
+        }
+      }
+    },
+    "Look around with sample data" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Beispieldaten umsehen"
           }
         }
       }
@@ -5809,6 +5849,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buchungen verschieben nach"
+          }
+        }
+      }
+    },
+    "Moves" : {
+      "comment" : "The light on the silver card follows the tilt",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewegt sich"
+          }
+        }
+      }
+    },
+    "Moves when you tilt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewegt sich beim Neigen"
           }
         }
       }
@@ -7463,6 +7524,16 @@
         }
       }
     },
+    "Reduce Motion is on, so the light stays still." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Bewegung reduzieren“ ist an, daher bleibt das Licht ruhig."
+          }
+        }
+      }
+    },
     "Reference" : {
       "localizations" : {
         "de" : {
@@ -8263,12 +8334,32 @@
         }
       }
     },
+    "Start with your bank's file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fang mit der Datei deiner Bank an"
+          }
+        }
+      }
+    },
     "Status" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Status"
+          }
+        }
+      }
+    },
+    "Still" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruhig"
           }
         }
       }
@@ -8701,6 +8792,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das Diagramm über deinen Kategorien"
+          }
+        }
+      }
+    },
+    "The light on the month's silver card stays still, or moves a little as you tilt the iPhone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Licht auf der Silberkarte des Monats bleibt ruhig oder bewegt sich ein wenig, wenn du das iPhone neigst."
           }
         }
       }

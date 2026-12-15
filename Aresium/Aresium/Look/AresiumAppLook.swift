@@ -33,6 +33,11 @@ extension AppLook {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether Aresium runs in its new look (`AresiumLaunchLook`): the screens rebuilt for it show in place of today's.
+    var showsRedesign: Bool { appLook == .aresium }
+}
+
 /// Which look Aresium runs in, chosen once at launch and nowhere else (never in a view): today's in every build. DEBUG:
 /// `-redesignLook` shows the new one, as does the look sampler (`-lookSampler`).
 enum AresiumLaunchLook {
