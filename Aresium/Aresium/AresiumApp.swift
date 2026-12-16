@@ -9,6 +9,7 @@ struct AresiumApp: App {
     @State private var lockWindow: LockWindow
     /// Aresium with the look it runs in (`AresiumLaunchLook`).
     private let identity = AresiumLaunchLook.identity()
+    private let showsRedesign = AresiumLaunchLook.showsRedesign()
 
     init() {
         AppFont.register()
@@ -29,6 +30,7 @@ struct AresiumApp: App {
                     #endif
                 }
                 .followsSilverLight(lock: lockWindow.lock)  // the silver panels' light: still, or following the tilt
+                .environment(\.showsRedesign, showsRedesign)
             }
         }
     }

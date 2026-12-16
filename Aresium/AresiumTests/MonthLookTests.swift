@@ -101,9 +101,15 @@ struct MonthLookTests {
 
     // MARK: the panel's labels
 
+    private nonisolated static var bandPositions: [Double] {
+        let travel = SilverSheen.travel
+        let span = travel.upperBound - travel.lowerBound
+        return [travel.lowerBound] + (1..<8).map { travel.lowerBound + span * Double($0) / 8 } + [travel.upperBound]
+    }
+
     /// The statement's labels read at every point of the silver, wherever the band lies: the gradient sampled along
     /// its diagonal, between its stops as it is drawn.
-    @Test(arguments: [SilverSheen.still, 0.3, 0.7])
+    @Test(arguments: bandPositions)
     func theStatementsLabelsReadOnEveryPointOfTheSheen(band: Double) {
         let sheen = SilverSheen(band: band)
         for look in WindowLook.allCases {

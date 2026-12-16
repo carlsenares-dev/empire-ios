@@ -440,6 +440,29 @@ struct SilverLightTests {
 
     // MARK: the app's conditions
 
+    @Test(arguments: [
+        ["-redesignLook"], ["-lookSampler"],
+        ["-redesignLook", "-sampleData"], ["-lookSampler", "-sampleData"],
+    ])
+    func theBandCanMoveInEachRedesignLaunch(arguments: [String]) async throws {
+        let sensor = TestSensor()
+        let tilt = SilverTilt(sensor: sensor)
+        let defaults = PhoneTest.defaults()
+        defaults.set(SilverLightSetting.moves.rawValue, forKey: SilverLightSetting.key)
+        let window = try show(Text(verbatim: "panel").padding(40).silverPanel()
+            .followsSilverLight(lock: nil) { tilt }
+            .environment(\.appLook, AresiumLaunchLook.identity(arguments: arguments).look)
+            .environment(\.showsRedesign, AresiumLaunchLook.showsRedesign(arguments: arguments))
+            .environment(\.scenePhase, .active)
+            .environment(\._accessibilityReduceMotion, false)
+            .defaultAppStorage(defaults))
+        defer { close(window) }
+        try await waitUntil("the sensor to start") { sensor.running }
+        guard sensor.running else { return }
+        try await lean(sensor)
+        #expect(tilt.light.band > SilverSheen.still)
+    }
+
     /// The new look's root tells the tilt the stored setting (read leniently), Reduce Motion, the scene's phase and the
     /// lock, and keeps telling it as they change.
     @Test func theAppsConditionsReachTheTilt() async throws {
@@ -516,7 +539,8 @@ struct SilverLightTests {
         var body: some View {
             Color.clear
                 .followsSilverLight(lock: lock) { tilt }
-                .environment(\.appLook, .aresium)
+                .environment(\.appLook, AresiumLaunchLook.identity(arguments: ["-redesignLook"]).look)
+                .environment(\.showsRedesign, AresiumLaunchLook.showsRedesign(arguments: ["-redesignLook"]))
                 .environment(\.scenePhase, conditions.phase)
                 .environment(\._accessibilityReduceMotion, conditions.reduceMotion)
         }

@@ -40,7 +40,10 @@ final class DashboardCover {
         self.link = nil
         if let tab = link.tab {
             self.tab = tab
-            places[tab].follow(link, in: store)
+            // Changing the store's month can redraw views that read the tab's place.
+            var destination = places[tab]
+            destination.follow(link, in: store)
+            places[tab] = destination
         }
         return link
     }
