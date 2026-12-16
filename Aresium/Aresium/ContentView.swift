@@ -125,12 +125,17 @@ struct ContentView: View {
         outbox: BankOutbox(file: PhoneStorage.standard.bankOutboxURL)
     )
 
+    private let testingOpenURL: ((@escaping (URL) -> Void, @escaping () -> TourModel?) -> Void)?
+
     /// - Parameter testing: the tests' own store, cover and way in for links.
+    /// - Parameter testingOpenURL: gives the test host the open-URL handler and the current tour.
     /// - Parameter defaults: where red mode's flag is kept (the tests' own, so no other test sees it move).
     init(lockWindow: LockWindow, arguments: [String] = LaunchArguments.current,
          testing: (models: StoreModels, cover: DashboardCover, taps: MessageTapRouter)? = nil,
-         defaults: UserDefaults = .standard) {
+         defaults: UserDefaults = .standard,
+         testingOpenURL: ((@escaping (URL) -> Void, @escaping () -> TourModel?) -> Void)? = nil) {
         self.lockWindow = lockWindow
+        self.testingOpenURL = testingOpenURL
         taps = testing?.taps ?? .shared
         var sample = false
         var phoneSample = false
@@ -370,8 +375,12 @@ struct ContentView: View {
                 receiveSharedFiles(files, generation: heldFilesGeneration)
             }
             .onOpenURL(perform: route)
+            .onAppear { testingOpenURL?(route, { tour }) }
             .overlay(alignment: .bottom) {
-                if mainScreen != .dashboard { bottomNotices }                // the tabs show them above their bar
+                // The live tabs show these above their bar. Look around has its own feedback.
+                if mainScreen != .dashboard, mainScreen != .tour || tour?.guided == true {
+                    bottomNotices
+                }
             }
             .fileDrops(enabled: takesDrops, palette: palette, dropped: receiveDropped)
             .sheet(isPresented: $cover.showsSettings, onDismiss: importPickedInGuide) {
@@ -491,7 +500,7 @@ struct ContentView: View {
         .environment(\.showsSplitBar, splitBar.wrappedValue)
         .task { store.installMessages(lock: lock, active: messagesActive) }
         .task { handOverForgotCode() }
-        // A tour the app was closed in left its made-up store behind: it goes now (no tour runs yet).
+        // Clean up tour folders left by earlier launches.
         .task { if tour == nil { TourWorld.removeLeftovers() } }
         .onChange(of: tour?.phase == .ended) { _, ended in
             if ended { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { tour = nil } }
@@ -1200,7 +1209,7 @@ struct ContentView: View {
         let list = store.paymentList(route)
         guard list.canSum else { return nil }
         let category = store.sumCategoryKey(route.category)
-        // On while the list shows every name with two or more payments as one row (fix 58); the tap reads the list
+        // On while the list shows every name with two or more payments as one row; the tap reads the list
         // again, in case the dashboard changed since the header was drawn.
         return ScreenHeader.Sums(on: list.allSummed) {
             let names = store.paymentList(route).sumKeys

@@ -16,7 +16,10 @@ final class ShownApp {
     let taps = MessageTapRouter()
     let window: UIWindow
     private let storage = PhoneTest.storage()
+    private(set) var routeOpenURL: ((URL) -> Void)?
+    private var currentTour: (() -> TourModel?)?
     var store: DashboardStore { models.holder.dashboard }
+    var tour: TourModel? { currentTour?() }
 
     static let payments = [("01.08.2025", "Fiktiv Werke GmbH", "Gehalt", 200_000),
                            ("05.09.2025", "NIMBO Supermarkt GmbH", "NIMBO", -6_000),
@@ -28,22 +31,26 @@ final class ShownApp {
     /// - Parameter payments: the bank file's made-up payments (day, name, text, cents).
     /// - Parameter defaults: where red mode's flag is kept: the test's own suite, never the app's.
     /// - Parameter todaysLook: today's screens (the layouts, the chooser, the start screen), which the app no longer
-    ///   shows, for the tests of those screens until they are removed; else the look the app launches in.
+    ///   shows, for the tests of those screens; else the look the app launches in.
     init(_ layout: DashboardLayout = .numbers, chosen: [String] = ["groceries", "salary"], opened: Bool = true,
          code: String? = nil, arguments: [String] = [], payments: [(String, String, String, Int)] = ShownApp.payments,
-         defaults: UserDefaults = .standard, todaysLook: Bool = false) async throws {
+         defaults: UserDefaults = .standard, todaysLook: Bool = false, lockClock: @escaping () -> Date = Date.init) async throws {
         phone = try await PhoneTest.backend(storage: storage, chosen: chosen)
-        _ = try await phone.importFiles([PhoneTest.vrBank(payments)])
+        if !payments.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(payments)]) }
         models = ContentView.StoreModels(dashboard: DashboardStore(widgetPublisher: .temporary(), clock: { ReceiptDay.date("2025-10-27") ?? .now }),
                                          outbox: .sample())
         cover = DashboardCover(layout: LayoutChoice(layout))
         lock = AppLock(storage: MemoryLockStorage(code.map { LockState(faceID: false, code: LockCodeHash.make($0, rounds: 1_000)) }),
                        marker: nil, authenticator: SampleAuthenticator(available: false, answer: .success), widget: nil,
-                       rounds: 1_000, now: { .now })
+                       rounds: 1_000, now: lockClock)
         Accessibility.turnOn
         window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
-        window.rootViewController = UIHostingController(rootView: ContentView(lockWindow: LockWindow(lock: lock), arguments: arguments,
-                                                                              testing: (models, cover, taps), defaults: defaults)
+        let content = ContentView(lockWindow: LockWindow(lock: lock), arguments: arguments,
+                                  testing: (models, cover, taps), defaults: defaults) { [weak self] route, tour in
+            self?.routeOpenURL = route
+            self?.currentTour = tour
+        }
+        window.rootViewController = UIHostingController(rootView: content
             .environment(\.appLook, todaysLook ? EmpireAppIdentity.aresium.look : AresiumLaunchLook.identity(arguments: arguments).look)
             .environment(\.showsRedesign, !todaysLook && AresiumLaunchLook.showsRedesign(arguments: arguments)))
         window.layer.speed = 4                                                          // the motions, for a quick test
@@ -57,6 +64,8 @@ final class ShownApp {
     }
 
     func close() {
+        routeOpenURL = nil
+        currentTour = nil
         window.rootViewController?.dismiss(animated: false)
         window.isHidden = true
         window.rootViewController = nil
@@ -204,9 +213,9 @@ final class ShownApp {
         try await wait("the app to take \(link)") { self.taps.openedURL == nil }
     }
 
-    /// Look around from Settings → Help, until it shows its made-up store (which takes a moment to fill).
-    func startLookAround() async throws {
-        cover.showsSettings = true
+    /// Look around from Settings → Help or First run, until it shows its made-up store (which takes a moment to fill).
+    func startLookAround(fromFirstRun: Bool = false) async throws {
+        if !fromFirstRun { cover.showsSettings = true }
         try await tap("Look around with sample data")
         do {
             try await wait("Look around", seconds: 30) { lookAroundShows }

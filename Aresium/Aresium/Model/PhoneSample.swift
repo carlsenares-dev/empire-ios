@@ -15,6 +15,9 @@ enum PhoneSample {
         let ledger = try await Task.detached { try storage.open() }.value
         let backend = PhoneBackend(ledger: ledger, engine: try await AresiumEngine.bundledForPhone(),
                                    defaults: UserDefaults(suiteName: "aresium.phone.sample")!)
+        // Pin the generated statement and quick-sort example independently of the dashboard's opening day.
+        let sampleDay = LaunchArguments.value("-sampleOn").flatMap { ReceiptDay.date($0) }
+        if let sampleDay { backend.today = { LedgerExport.day(sampleDay) } }
         try await backend.load()
         guard !empty else { return (backend, storage) }
         for id in chosen { try await ledger.choose(id) }
@@ -52,7 +55,7 @@ enum PhoneSample {
         let tourOnly = LaunchArguments.current.contains("-sampleTourOnly") || AccountsSample.setup != nil
         // `-sampleMadeUpNames` (the App Store screenshots): the tour's contracts under made-up names (`MadeUpContracts`).
         let madeUpNames = LaunchArguments.current.contains("-sampleMadeUpNames")
-        var tourFile = TourData.sampleCSV(now: .now)
+        var tourFile = TourData.sampleCSV(now: sampleDay ?? .now)
         if madeUpNames { tourFile = MadeUpContracts.rename(tourFile) }
         let savingsAccount = LaunchArguments.value("-sampleSavingsAccount")
         if savingsAccount != nil { tourFile = SavingsAccount.withTransfers(tourFile, now: .now) }
@@ -76,7 +79,7 @@ enum PhoneSample {
             files.append(ImportFile(name: "Umsaetze-Quarzo AG.csv", data: Data(shopLines(now: .now).utf8)))
         }
         if LaunchArguments.current.contains("-sampleQuickSort") {
-            files.append(ImportFile(name: "Umsaetze-Privat.csv", data: Data(quickSortLines(now: .now).utf8)))
+            files.append(ImportFile(name: "Umsaetze-Privat.csv", data: Data(quickSortLines(now: sampleDay ?? .now).utf8)))
         }
         if LaunchArguments.current.contains("-sampleSuggestion") {
             files.append(ImportFile(name: "Umsaetze-Tier.csv", data: Data(petShopLines(now: .now).utf8)))

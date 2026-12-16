@@ -8,7 +8,9 @@ import re
 # keys, whereas these invented user category names stay verbatim in both languages.
 SOURCE = 'Smoke groceries'
 TARGET = 'Smoke target'
-ARGS = ('-samplePhone', '-sampleRenameCategory', 'groceries',
+# The mid-month statement includes NIMBO and opens on the newest month.
+SAMPLE_DAY = '2025-10-15'
+ARGS = ('-samplePhone', '-sampleOn', SAMPLE_DAY, '-openedOn', SAMPLE_DAY, '-sampleRenameCategory', 'groceries',
         '-categoryName', SOURCE, '-sampleOwn', TARGET)
 
 
@@ -60,7 +62,7 @@ def month_items(r, title):
 
 def pick_month(r, title):
     """The title's menu: another month shows as the title, and the menu's Newest month brings the first one back. The
-    open menu marks the month shown with a checkmark (named "December so far" while it runs)."""
+    open menu marks the month shown with a checkmark."""
     r.tap(id='monthMenu')
     r.wait_for(id='checkmark', type='Button')
     months = month_items(r, title)

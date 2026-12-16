@@ -214,6 +214,32 @@ struct LookAroundTests {
         #expect(Self.tempFolders().isSubset(of: folders), "its folder is gone")
     }
 
+    @Test func pendingImportFailureIsHiddenUntilDone() async throws {
+        let app = try await ShownApp(chosen: [], payments: [])
+        defer { app.close() }
+        let imports = app.models.imports
+        imports.seedDebugImportFailure()
+        let banner = try #require(imports.banner)
+        let waiting = imports.waitingCount
+        try #require(imports.canRetry && waiting > 0)
+        try await app.wait("the failed import") {
+            app.control(banner.message) != nil && app.control("Retry") != nil && app.control("Discard") != nil
+        }
+
+        try await app.startLookAround(fromFirstRun: true)
+        #expect(app.control(banner.message) == nil)
+        #expect(app.control("Retry") == nil)
+        #expect(app.control("Discard") == nil)
+        #expect(imports.banner?.id == banner.id && imports.waitingCount == waiting && imports.canRetry)
+
+        try await app.endLookAround()
+        try await app.wait("the same failed import") {
+            app.control(id: "lookAround") != nil && app.control(banner.message) != nil
+                && app.control("Retry") != nil && app.control("Discard") != nil
+        }
+        #expect(imports.banner?.id == banner.id && imports.waitingCount == waiting && imports.canRetry)
+    }
+
     enum Open: CaseIterable { case page, payment, settings }
 
     /// A link from outside while Look around shows a page, a payment or its Settings ends it and is followed in the
@@ -252,6 +278,66 @@ struct LookAroundTests {
         #expect(after.defaults == before.defaults && after.sums == before.sums)
         #expect(try await app.phone.ledger.export(on: Self.now) == ledger, "the person's store is untouched")
         #expect(Self.tempFolders().isSubset(of: folders), "its folder is gone")
+    }
+
+    @Test(arguments: [false, true])
+    func aSharedFileEndsLookAroundAndImportsIntoTheLiveStore(locked: Bool) async throws {
+        let clock = LockTests.Clock()
+        let app = try await ShownApp(code: locked ? "123456" : nil, lockClock: { clock.now })
+        defer { app.close() }
+        if locked {
+            try #require(await app.lock.enterCode("123456") == .right)
+        }
+        let liveBefore = try await app.phone.ledger.export(on: Self.now)
+        let file = PhoneTest.vrBank([("14.10.2025", "Fiktiv Papierladen", "Pens", -1_234)],
+                                    name: "shared-\(UUID().uuidString).csv")
+        let container = URL(fileURLWithPath: NSHomeDirectory())
+        let inbox = try #require(ImportFileReader.inboxes(container: container).first)
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let url = inbox.appendingPathComponent(file.name)
+        try file.data.write(to: url)
+        defer { ImportFileReader.removeSharedCopy(url, container: container) }
+
+        try await app.startLookAround()
+        let tour = try #require(app.tour)
+        let world = try #require(tour.world)
+        let sampleWork = PhoneWork(world.phone)
+        let samplePayments = world.phone.summary.payments
+        let openURL = try #require(app.routeOpenURL)
+        if locked {
+            app.lock.enteredBackground()
+            clock.advance(11)
+            app.lock.willEnterForeground()
+            try #require(app.lock.isLocked)
+        }
+        openURL(url)
+        #expect(tour.phase == .ended)
+        if locked {
+            try await app.wait("Look around closed behind the lock") { app.tour == nil }
+            #expect(try await app.phone.ledger.export(on: Self.now) == liveBefore)
+            #expect(FileManager.default.fileExists(atPath: url.path))
+            #expect(!app.models.imports.isBusy)
+            try #require(await app.lock.enterCode("123456") == .right)
+        }
+
+        let imports = app.models.imports
+        try await app.wait("the shared file imported") {
+            app.rests && app.identifiers("endLookAround").isEmpty && !imports.isBusy && imports.banner != nil
+        }
+        let result = try #require(imports.banner?.results.first)
+        #expect(result.name == file.name && result.added == 1 && !result.failed)
+        let liveAfter = try await app.phone.ledger.export(on: Self.now)
+        let originalIDs = Set(liveBefore.payments.map(\.id))
+        #expect(liveAfter.payments.filter { originalIDs.contains($0.id) } == liveBefore.payments)
+        let added = liveAfter.payments.filter { !originalIDs.contains($0.id) }
+        #expect(added.count == 1)
+        let payment = try #require(added.first)
+        #expect(payment.counterparty == "Fiktiv Papierladen" && payment.bookingDate == "2025-10-14"
+                && payment.amountValue == -12.34)
+        #expect(sampleWork.count(.importFiles) == 0 && world.phone.summary.payments == samplePayments)
+        #expect(world.imports.banner == nil && world.imports.waitingCount == 0)
+        #expect(!FileManager.default.fileExists(atPath: world.root.path))
+        #expect(!FileManager.default.fileExists(atPath: url.path))
     }
 
     /// The person's data deleted while Look around runs (Settings' Delete all data, from another window): it ends with

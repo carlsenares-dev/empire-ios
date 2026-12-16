@@ -531,6 +531,8 @@ final class TourWorld {
     /// The folder's name starts with this; a folder left by a tour that never ended (the app was closed) is removed at
     /// the next launch (`removeLeftovers`).
     static let folderPrefix = "aresium-tour-"
+    /// Roots are registered before opening their stores so cleanup also spares tours still being built.
+    private static var liveRoots: Set<URL> = []
 
     let root: URL
     let phone: PhoneBackend
@@ -551,10 +553,13 @@ final class TourWorld {
         self.paybackTrip = paybackTrip
     }
 
+    isolated deinit { Self.liveRoots.remove(root) }
+
     /// Makes and fills the store in a new folder inside `parent` (the app's temporary folder; tests give their own).
     static func make(in parent: URL = FileManager.default.temporaryDirectory, now: Date = .now,
                      makeEngine: () async throws -> AresiumEngine = { try await AresiumEngine.bundledForPhone() }) async throws -> TourWorld {
         let root = parent.appending(path: folderPrefix + UUID().uuidString, directoryHint: .isDirectory)
+        liveRoots.insert(root)
         do {
             let storage = PhoneStorage(root: root)
             let ledger = try await Task.detached { try storage.open() }.value
@@ -580,6 +585,7 @@ final class TourWorld {
                              firstCategory: first, paybackTrip: trip)
         } catch {
             try? FileManager.default.removeItem(at: root)
+            liveRoots.remove(root)
             throw error
         }
     }
@@ -587,14 +593,17 @@ final class TourWorld {
     /// Deletes the made-up store's folder (only ever a tour's own).
     func delete() {
         guard root.lastPathComponent.hasPrefix(Self.folderPrefix) else { return }
+        defer { Self.liveRoots.remove(root) }
         do { try FileManager.default.removeItem(at: root) }
         catch { Self.log.error("the tour's folder was not deleted: \(String(describing: error), privacy: .public)") }
     }
 
-    /// Removes tours' folders left in `parent` (a tour the app was closed in); call at launch, before any tour runs.
+    /// Removes tour folders left by earlier launches, sparing stores this process is opening or using.
     static func removeLeftovers(in parent: URL = FileManager.default.temporaryDirectory) {
         let folders = (try? FileManager.default.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil)) ?? []
-        for folder in folders where folder.lastPathComponent.hasPrefix(folderPrefix) {
+        let livePaths = Set(liveRoots.map { $0.resolvingSymlinksInPath().standardizedFileURL.path })
+        for folder in folders where folder.lastPathComponent.hasPrefix(folderPrefix)
+            && !livePaths.contains(folder.resolvingSymlinksInPath().standardizedFileURL.path) {
             try? FileManager.default.removeItem(at: folder)
         }
     }

@@ -669,6 +669,27 @@ struct TourTests {
         #expect(FileManager.default.fileExists(atPath: other.path))
     }
 
+    @Test func leftoverCleanupKeepsToursBeingBuiltAndUsed() async throws {
+        let parent = Self.parent()
+        let files = FileManager.default
+        let stale = parent.appending(path: TourWorld.folderPrefix + "left")
+        try files.createDirectory(at: stale, withIntermediateDirectories: true)
+        let world = try await TourWorld.make(in: parent, now: Self.now) {
+            let building = try #require(Self.tourFolders(in: parent).first {
+                $0.lastPathComponent != stale.lastPathComponent
+            })
+            TourWorld.removeLeftovers(in: parent)
+            #expect(!files.fileExists(atPath: stale.path))
+            // Stop before importing if cleanup deleted the open database.
+            try #require(files.fileExists(atPath: building.path))
+            return try PhoneTest.engine()
+        }
+        defer { world.delete() }
+        #expect(world.phone.summary.payments > 100)
+        TourWorld.removeLeftovers(in: parent)
+        #expect(files.fileExists(atPath: world.root.path))
+    }
+
     /// The tour opens on "this month": on the 1st its payments are all there, dated the 1st.
     @Test func theMadeUpMonthIsFullOnAnyDay() throws {
         let first = Calendar.current.date(from: DateComponents(year: 2025, month: 11, day: 1, hour: 9))!
