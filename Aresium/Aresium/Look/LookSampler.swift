@@ -227,7 +227,7 @@ private struct WineCandidates: View {
         .padding(16)
         .background(AresiumColor.ground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .foregroundStyle(AresiumColor.ink)
-        .environment(\.windowLook, .extra)
+        .environment(\.showsExtraAppearance, true)
     }
 }
 

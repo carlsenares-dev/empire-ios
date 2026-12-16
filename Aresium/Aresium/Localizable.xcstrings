@@ -1252,6 +1252,16 @@
         }
       }
     },
+    "%lld payments this month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Zahlungen diesen Monat"
+          }
+        }
+      }
+    },
     "%lld payments to check" : {
       "localizations" : {
         "de" : {
@@ -1598,6 +1608,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 Rückzahlung dafür wird wieder verrechnet."
+          }
+        }
+      }
+    },
+    "1 payment this month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Zahlung diesen Monat"
           }
         }
       }
@@ -2044,6 +2064,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle Buchungen"
+          }
+        }
+      }
+    },
+    "All payments of the month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Zahlungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "All payments"
           }
         }
       }
@@ -3008,6 +3044,16 @@
         }
       }
     },
+    "Balance %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontostand %@"
+          }
+        }
+      }
+    },
     "Balance after" : {
       "localizations" : {
         "de" : {
@@ -3388,12 +3434,32 @@
         }
       }
     },
+    "Choose a month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monat wählen"
+          }
+        }
+      }
+    },
     "Choose card or cash." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wähl Karte oder Bar."
+          }
+        }
+      }
+    },
+    "Choose categories" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kategorien wählen"
           }
         }
       }
@@ -4249,6 +4315,26 @@
         }
       }
     },
+    "Expenses exclude %@ paid back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgaben ohne %@ Rückzahlungen"
+          }
+        }
+      }
+    },
+    "Expenses include %@ paid back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgaben mit %@ Rückzahlungen"
+          }
+        }
+      }
+    },
     "Export" : {
       "localizations" : {
         "de" : {
@@ -4557,6 +4643,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aus den Einnahmen"
+          }
+        }
+      }
+    },
+    "From result to accounts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Ergebnis zu den Konten"
           }
         }
       }
@@ -5077,6 +5173,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einnahmen"
+          }
+        }
+      }
+    },
+    "Income excludes %@ paid back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einnahmen ohne %@ Rückzahlungen"
+          }
+        }
+      }
+    },
+    "Income includes %@ paid back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einnahmen mit %@ Rückzahlungen"
           }
         }
       }
@@ -5867,6 +5983,16 @@
         }
       }
     },
+    "Newest month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuester Monat"
+          }
+        }
+      }
+    },
     "Next" : {
       "localizations" : {
         "de" : {
@@ -5883,6 +6009,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nein"
+          }
+        }
+      }
+    },
+    "No accounts for this month." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Konten für diesen Monat."
           }
         }
       }
@@ -5997,6 +6133,16 @@
         }
       }
     },
+    "No income this month." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Einnahmen in diesem Monat."
+          }
+        }
+      }
+    },
     "No name found for “%@”." : {
       "localizations" : {
         "de" : {
@@ -6057,6 +6203,16 @@
         }
       }
     },
+    "No payments this month." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Zahlungen in diesem Monat."
+          }
+        }
+      }
+    },
     "No payments to check." : {
       "localizations" : {
         "de" : {
@@ -6113,6 +6269,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine Ausgaben erfasst."
+          }
+        }
+      }
+    },
+    "No spending this month." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Ausgaben in diesem Monat."
           }
         }
       }
@@ -7857,6 +8023,16 @@
         }
       }
     },
+    "Share" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anteil"
+          }
+        }
+      }
+    },
     "Shop" : {
       "localizations" : {
         "de" : {
@@ -9191,6 +9367,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "Turn Wine off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wein ausschalten"
+          }
+        }
+      }
+    },
+    "Turn Wine on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wein einschalten"
           }
         }
       }

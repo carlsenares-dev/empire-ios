@@ -27,18 +27,16 @@ extension EnvironmentValues {
         set { self[AppLookKey.self] = newValue }
     }
 
-    /// The window's look as `AppRoot` set it; nil outside a root (a widget, a preview).
-    nonisolated var rootWindowLook: WindowLook? {
-        get { self[RootWindowLookKey.self] }
-        set { self[RootWindowLookKey.self] = newValue }
+    /// Whether the window shows the app's extra appearance (Aresium's Wine), as `AppRoot` sets it for the window and its
+    /// sheets; off outside a root (a widget, a preview).
+    nonisolated var showsExtraAppearance: Bool {
+        get { self[ExtraAppearanceShownKey.self] }
+        set { self[ExtraAppearanceShownKey.self] = newValue }
     }
 
-    /// The look the window shows, which the tokens resolve from: the one `AppRoot` sets for the window (with its
-    /// sheets), else light or dark as SwiftUI's colour scheme says.
-    nonisolated var windowLook: WindowLook {
-        get { rootWindowLook ?? WindowLook(colorScheme) }
-        set { rootWindowLook = newValue }
-    }
+    /// The look the window shows, which the tokens resolve from: the app's extra appearance where the window shows it,
+    /// else light or dark as SwiftUI's colour scheme says, so a part held in light or dark draws in it.
+    nonisolated var windowLook: WindowLook { showsExtraAppearance ? .extra : WindowLook(colorScheme) }
 
     /// The app's look with its colours for the window's look: what a shared piece draws with.
     nonisolated var drawnLook: DrawnLook { DrawnLook(look: appLook, window: windowLook) }
@@ -50,8 +48,8 @@ private nonisolated struct AppLookKey: EnvironmentKey {
     static let defaultValue = AppLook.empire
 }
 
-private nonisolated struct RootWindowLookKey: EnvironmentKey {
-    static let defaultValue: WindowLook? = nil
+private nonisolated struct ExtraAppearanceShownKey: EnvironmentKey {
+    static let defaultValue = false
 }
 
 // MARK: - Colours
@@ -395,9 +393,11 @@ nonisolated struct ShownAppearance: Equatable, Sendable {
     let scheme: ColorScheme?
     let extra: Bool
 
-    /// With a look a screen holds the window in (`holdsColorScheme`, Aresium's red mode): that scheme, the same extra.
+    /// With a look a screen holds the window in (`holdsColorScheme`, Aresium's red mode): that scheme over light or
+    /// dark. The extra appearance stays as it is, its tokens with its own scheme: a held scheme never puts the
+    /// system's parts in light over Wine's colours.
     func holding(_ held: ColorScheme?) -> ShownAppearance {
-        ShownAppearance(scheme: held ?? scheme, extra: extra)
+        extra ? self : ShownAppearance(scheme: held ?? scheme, extra: false)
     }
 
     /// UIKit's look for the window; `.unspecified` follows the iPhone.

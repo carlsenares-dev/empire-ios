@@ -69,7 +69,7 @@ struct AppRoot<Content: View>: View {
             .environment(\.switchLanguage, SwitchLanguageAction(run: switchLanguage))
             .environment(\.appearanceScheme, choice.saved.colorScheme ?? iPhoneScheme ?? windowScheme)
             .environment(\.appLook, look)
-            .environment(\.windowLook, shown.windowLook(showing: windowScheme))
+            .environment(\.showsExtraAppearance, shown.extra)
             .onPreferenceChange(HeldColorScheme.self) { scheme in
                 Task { @MainActor in held = scheme }
             }

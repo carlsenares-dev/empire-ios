@@ -495,8 +495,9 @@ final class TourModel {
 }
 
 extension DashboardRoute {
-    /// A category's payments in one month (not a name's, the Cash page's or a month's page).
-    var isCategoryList: Bool { month != nil && !cash && name == nil && monthPage == nil }
+    /// A category's payments in one month (not a name's, the Cash page's, a month's page or a page of the Month
+    /// screen, which carry a month too).
+    var isCategoryList: Bool { month != nil && !cash && name == nil && monthPage == nil && monthScreenPage == nil }
     /// A name's page with its months (not one of its month's pages).
     var isNamePage: Bool { name != nil && month == nil }
 }
