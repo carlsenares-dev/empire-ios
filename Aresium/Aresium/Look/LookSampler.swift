@@ -4,11 +4,13 @@ import UIKit
 
 /// DEBUG `-lookSampler`: the redesign's look on one page, for screenshots before any screen uses it. Every
 /// type style at the text size set and at the largest one, every colour token with its value, the silver panel with
-/// a made-up statement, steel links, and shared pieces in the new look (a Settings section with a switch, form
+/// a made-up statement, steel links and the light's two settings (the real setting, so the panel shows what it does),
+/// the band at both ends of its travel, and shared pieces in the new look (a Settings section with a switch, form
 /// buttons, the undo bar, a tour card). Light and dark with `-appearance light|dark`, Wine with `-aresium.red YES`.
-/// `-samplerPart type|largest|colours|panel|pieces` shows one part (`type`: at the text size set; `largest`: at the
-/// largest); `-samplerPart wine` the three pairs of steel and silver Wine's were picked from, on the Wine ground
-/// whatever the appearance (`-samplerCandidate 0|1|2`: one of them, with a chosen row in its steel).
+/// `-samplerPart type|largest|colours|panel|travel|pieces` shows one part (`type`: at the text size set; `largest`: at
+/// the largest); `-samplerPart wine` the three pairs of steel and silver Wine's were picked from, on the Wine ground
+/// whatever the appearance (`-samplerCandidate 0|1|2`: one of them, with a chosen row in its steel). Where there is no
+/// device motion, `-silverSweep` sways the light by itself and `-silverBand start|end|<place>` holds it (`SilverTilt`).
 struct LookSampler: View {
     static var isOn: Bool { LaunchArguments.current.contains("-lookSampler") }
 
@@ -27,7 +29,9 @@ struct LookSampler: View {
                     if shows("panel") {
                         SampleStatement(silver: AresiumColor.silver)
                         SampleLinks(steel: AresiumColor.steel)
+                        LightChoice()
                     }
+                    if shows("travel") { BandTravel() }
                     if shows("pieces") { pieces }
                 }
             }
@@ -149,6 +153,8 @@ private struct ColourTokens: View {
 /// one large figure.
 private struct SampleStatement: View {
     let silver: AresiumSilver
+    /// A fixed place for the band; nil: where the app's light puts it.
+    var band: Double? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -171,7 +177,7 @@ private struct SampleStatement: View {
             .padding(.top, 4)
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
-        .silverPanel(silver: silver)
+        .silverPanel(band: band, silver: silver)
     }
 
     private func line(_ label: String, _ amount: String) -> some View {
@@ -203,6 +209,40 @@ private struct SampleLinks: View {
         }
         .aresiumType(.body)
         .foregroundStyle(steel)
+    }
+}
+
+/// Settings → Display's light on the silver card, on the real setting, and where the app's light puts the band now.
+private struct LightChoice: View {
+    @StoredSilverLight private var light
+    @Environment(\.silverLight) private var silverLight
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Light on the silver card").aresiumType(.note).foregroundStyle(AresiumColor.ink2)
+            SilverLightChoices(chosen: $light)
+            Text(verbatim: "band \(place(silverLight?.band ?? SilverSheen.still)) · travel "
+                 + "\(place(SilverSheen.travel.lowerBound))–\(place(SilverSheen.travel.upperBound))")
+                .aresiumType(.note).monospacedDigit().foregroundStyle(AresiumColor.ink2)
+        }
+    }
+
+    private func place(_ value: Double) -> String { String(format: "%.3f", value) }
+}
+
+/// The band at the start of its travel, still and at its end, each on the made-up statement.
+private struct BandTravel: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach([("start", SilverSheen.travel.lowerBound), ("still", SilverSheen.still),
+                     ("end", SilverSheen.travel.upperBound)], id: \.0) { name, band in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: "\(name) \(String(format: "%.2f", band))").aresiumType(.note)
+                        .foregroundStyle(AresiumColor.ink2)
+                    SampleStatement(silver: AresiumColor.silver, band: band)
+                }
+            }
+        }
     }
 }
 

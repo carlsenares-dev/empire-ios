@@ -171,8 +171,9 @@ nonisolated struct SilverSheen: ShapeStyle {
 }
 
 extension View {
-    /// The statement's panel behind the view: radius 16, continuous corners, the silver sheen with its band at `band`.
-    func silverPanel(band: Double = SilverSheen.still, silver: AresiumSilver = AresiumColor.silver) -> some View {
-        background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(SilverSheen(band: band, silver: silver)))
+    /// The statement's panel behind the view: radius 16, continuous corners, the silver sheen with its band at `band`;
+    /// without one, where the light in the environment puts it (`SilverLight`: still, or following the iPhone's tilt).
+    func silverPanel(band: Double? = nil, silver: AresiumSilver = AresiumColor.silver) -> some View {
+        background(SilverPanelFill(band: band, silver: silver))
     }
 }

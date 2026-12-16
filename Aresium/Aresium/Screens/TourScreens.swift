@@ -140,13 +140,17 @@ struct TourScreen<Header: View>: View {
 }
 
 /// The tour's Settings: the person's Settings sections the tour points at, in the order the real Settings has them
-/// (`ContentView`'s sheet: Your data on this iPhone, Messages, Lock, Dashboard, then Help), so what the tour shows is
-/// where things are. Categories opens the picker on the made-up store; every other row is a picture of the tour's own
-/// state that only points and goes on (`TourModel.settingsRowTapped`): no setting changes, no lock is set, no message is
-/// planned and iOS is never asked, no form opens, nothing is sent. The rest of Settings belongs to the person's own app
-/// and is not part of the tour.
+/// (`ContentView`'s sheet: Your data on this iPhone, Messages, Lock, Dashboard or in the new look Display, then Help),
+/// so what the tour shows is where things are. Categories opens the picker on the made-up store; every other row is a
+/// picture of the tour's own state that only points and goes on (`TourModel.settingsRowTapped`): no setting changes, no
+/// lock is set, no message is planned and iOS is never asked, no form opens, nothing is sent. The rest of Settings
+/// belongs to the person's own app and is not part of the tour.
 private struct TourSettingsSheet: View {
     @Environment(\.showsSplitBar) private var showsSplitBar
+    /// The new look: Display in place of Dashboard, as the person's Settings has it.
+    @Environment(\.showsRedesign) private var redesign
+    /// The light on the silver card as the person chose it; only shown here, never changed.
+    @StoredSilverLight private var light
     let tour: TourModel
     let world: TourWorld
     @Environment(\.dismiss) private var dismiss
@@ -158,7 +162,7 @@ private struct TourSettingsSheet: View {
                     data
                     messages
                     lock
-                    dashboard
+                    if redesign { display } else { dashboard }
                     SettingsSection(String(localized: LocalizedStringResource("Help", table: "Shared",
                                                                               locale: .appLanguage))) {
                         Button { tour.settingsRowTapped(.contactRow) } label: {
@@ -270,6 +274,23 @@ private struct TourSettingsSheet: View {
                     DashboardSettingsRows(layout: tour.layout, chooseLayout: {}, graphMoves: .constant(tour.graphMoves),
                                           splitBar: .constant(showsSplitBar),
                                           sumsEverywhere: .constant(world.dashboard.sums.choices.everywhere))
+                        .allowsHitTesting(false)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(SettingsRowStyle())
+            .tourAnchor(.dashboardRows)
+        }
+    }
+
+    /// Settings → Display (`DisplaySettingsRows`, the person's Settings' rows) as a picture: Add up same names as the
+    /// tour's own choices have it, the light as the person chose it. One button over all: it only answers its step.
+    private var display: some View {
+        SettingsSection(String(localized: "Display")) {
+            Button { tour.settingsRowTapped(.dashboardRows) } label: {
+                VStack(spacing: 0) {
+                    DisplaySettingsRows(sumsEverywhere: .constant(world.dashboard.sums.choices.everywhere), light: light,
+                                        opensLight: false)
                         .allowsHitTesting(false)
                 }
                 .contentShape(Rectangle())

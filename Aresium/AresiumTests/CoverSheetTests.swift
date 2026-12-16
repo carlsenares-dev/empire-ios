@@ -866,6 +866,31 @@ struct CoverSheetTests {
         for each in DashboardTab.allCases { #expect(app.cover.places[each].path.isEmpty, "\(each)") }
     }
 
+    @Test func firstRunResetsTheTabsAndMonthBeforeTheNextImport() async throws {
+        let app = try await ShownApp(arguments: ["-redesignLook"], defaults: PhoneTest.defaults())
+        defer { app.close() }
+        try await app.wait("Month's initial root") { app.rests && app.control("Turn Wine on") != nil }
+        _ = try await pagesInEveryTab(in: app, showing: .history)
+        let imports = try await app.phone.export().imports
+        app.store.showCurrent(month: "2025-09")
+        #expect(app.store.currentMonth?.key == "2025-09")
+
+        for record in imports {
+            try await app.phone.deleteImport(record.id, plan: app.phone.deletionPlan(record.id))
+        }
+        await app.store.reloadAfterTransactionChange()
+        try await app.wait("First run") { app.rests && app.identifiers("lookAround").contains("lookAround") }
+        #expect(app.cover.tab == .month)
+        for tab in DashboardTab.allCases { #expect(app.cover.places[tab].path.isEmpty, "\(tab)") }
+
+        _ = try await app.phone.importFiles([PhoneTest.vrBank(ShownApp.payments)])
+        await app.store.reloadAfterImport()
+        #expect(app.cover.tab == .month)
+        for tab in DashboardTab.allCases { #expect(app.cover.places[tab].path.isEmpty, "\(tab)") }
+        #expect(app.store.currentMonth?.key == "2025-10")
+        try await app.wait("Month's root") { app.rests && app.control("Turn Wine on") != nil }
+    }
+
     /// The import's result stands once over every tab, above the tab bar: the same card, still typed into, as another tab
     /// is chosen.
     @Test func theImportResultStandsOnceOverEveryTab() async throws {

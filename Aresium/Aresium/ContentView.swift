@@ -33,14 +33,14 @@ struct ContentView: View {
 
     /// Light or dark as Settings → Appearance (or the iPhone) says; red mode shows over it.
     @Environment(\.appearanceScheme) private var appearanceScheme
+    /// The launch's choice of screens for Month, Settings and the first screen.
+    @Environment(\.showsRedesign) private var redesign
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var theme: ThemeState
     private let pausedIntroProgress: Double?
     private let messagesActive: Bool
     /// Where a tapped message's link waits for the screen (`route`); the tests send theirs this way too.
     private let taps: MessageTapRouter
-    /// The new look's Month screen at the dashboard's root (`AresiumLaunchLook`), in place of the start screen.
-    private let redesign: Bool
     /// The tour, while it runs in place of the dashboard (on a made-up store of its own, `TourModel`).
     @State private var tour: TourModel?
     @State private var showsGuide = false
@@ -137,7 +137,6 @@ struct ContentView: View {
         sample = arguments.contains("-sampleData") || phoneSample
         let debugLaunch = DebugLaunch.isTesting || sample
         #endif
-        redesign = AresiumLaunchLook.showsRedesign(arguments: arguments)
         let redKey = ThemeState.key(arguments: arguments)
         _rememberedRed = AppStorage(wrappedValue: false, redKey, store: defaults)
         // A sample's flag starts as `-sampleRed` says (`ThemeState.startSample`). Light or dark in screenshots:
@@ -278,9 +277,19 @@ struct ContentView: View {
                         header()
                         StoreStatusScreen(holder: holder, palette: palette)
                     }
+                case .firstScreen where redesign:
+                    FirstRunScreen(imports: imports, band: band(in: geometry), restoreProblem: phoneData.problem,
+                                   importChoices: phoneImportChoices, openGuide: { showsGuide = true },
+                                   lookAround: startTour, canRestore: phoneData.canRestore,
+                                   dataBusy: phoneData.isWorking, restore: { restoringExport = true },
+                                   openSettings: { cover.showsSettings = true })
                 case .firstScreen, .dashboard:
                     dashboard(in: geometry)
                 }
+            }
+            // Either first screen clears the previous tab, pages and chosen month before the next import.
+            .onChange(of: mainScreen == .firstScreen, initial: true) { _, first in
+                if first { cover.showStart(in: store) }
             }
             .foregroundStyle(palette.ink).background { Wall(palette: palette) }
             .holdsColorScheme(palette.red ? .dark : nil)      // red mode: dark status bar, sheets and keyboard
@@ -366,8 +375,12 @@ struct ContentView: View {
                         MessagesSettingsSection(messages: messages, lock: lock)
                     }
                     LockSettingsSection(lock: lock).makesWay()
-                    DashboardSettingsSection(layout: layout, chooseLayout: { openChooser(from: .settings) },
-                                             splitBar: splitBar, sums: holder.phone != nil ? store.sums : nil)
+                    if redesign {
+                        DisplaySettingsSection(sums: holder.phone != nil ? store.sums : nil)
+                    } else {
+                        DashboardSettingsSection(layout: layout, chooseLayout: { openChooser(from: .settings) },
+                                                 splitBar: splitBar, sums: holder.phone != nil ? store.sums : nil)
+                    }
                     AppIconSettingsSection()
                 } help: {
                     NavigationLink {
@@ -535,9 +548,6 @@ struct ContentView: View {
             }
         }
         .dashboardWindows(store: store, palette: palette, shown: $cover.place, every: cover.everyPlace)
-        // The first screen is Month's root: what its header and windows do acts there, and nothing of the data before stays
-        // in any tab (the last import deleted), over it or after the next import.
-        .onChange(of: mainScreen == .firstScreen, initial: true) { _, first in if first { cover.showStart(in: store) } }
     }
 
     /// The import's result and offers, and a restore's problem, at the bottom of the screen (above the tab bar on the tabs).

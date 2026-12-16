@@ -9,6 +9,7 @@ struct AresiumApp: App {
     @State private var lockWindow: LockWindow
     /// Aresium with the look it runs in (`AresiumLaunchLook`).
     private let identity = AresiumLaunchLook.identity()
+    private let showsRedesign = AresiumLaunchLook.showsRedesign()
 
     init() {
         AppFont.register()
@@ -21,11 +22,15 @@ struct AresiumApp: App {
     var body: some Scene {
         WindowGroup {
             AppRoot(identity: identity, widget: .aresium) {
-                #if DEBUG
-                if LookSampler.isOn { LookSampler() } else { ContentView(lockWindow: lockWindow) }
-                #else
-                ContentView(lockWindow: lockWindow)
-                #endif
+                Group {
+                    #if DEBUG
+                    if LookSampler.isOn { LookSampler() } else { ContentView(lockWindow: lockWindow) }
+                    #else
+                    ContentView(lockWindow: lockWindow)
+                    #endif
+                }
+                .followsSilverLight(lock: lockWindow.lock)  // the silver panels' light: still, or following the tilt
+                .environment(\.showsRedesign, showsRedesign)
             }
         }
     }

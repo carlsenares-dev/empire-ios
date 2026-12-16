@@ -24,7 +24,7 @@ final class ShownApp {
                            ("06.10.2025", "Fiktiver Verein", "Beitrag", -1_000)]
 
     /// - Parameter opened: else the store opens with `open()`, as after a cold start.
-    /// - Parameter arguments: the launch's arguments as `ContentView` reads them (the look, a sample's flag).
+    /// - Parameter arguments: the app's launch arguments (the look, a sample's flag).
     /// - Parameter payments: the bank file's made-up payments (day, name, text, cents).
     /// - Parameter defaults: where red mode's flag is kept: the test's own suite, never the app's.
     init(_ layout: DashboardLayout = .numbers, chosen: [String] = ["groceries", "salary"], opened: Bool = true,
@@ -41,7 +41,9 @@ final class ShownApp {
         Accessibility.turnOn
         window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
         window.rootViewController = UIHostingController(rootView: ContentView(lockWindow: LockWindow(lock: lock), arguments: arguments,
-                                                                              testing: (models, cover, taps), defaults: defaults))
+                                                                              testing: (models, cover, taps), defaults: defaults)
+            .environment(\.appLook, AresiumLaunchLook.identity(arguments: arguments).look)
+            .environment(\.showsRedesign, AresiumLaunchLook.showsRedesign(arguments: arguments)))
         window.layer.speed = 4                                                          // the motions, for a quick test
         window.makeKeyAndVisible()
         if opened { try await open() }
