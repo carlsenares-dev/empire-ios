@@ -159,10 +159,12 @@ struct DashboardPlace {
     }
 }
 
-/// A tab's root headed by the navigation bar in place of the app's header: its title, and the gear to Settings.
+/// A tab's root headed by the navigation bar in place of the app's header: its title, and the gear to Settings; in Look
+/// around "Done" before them, its way out.
 struct RootBar {
     let title: String
     let openSettings: () -> Void
+    var leave: (() -> Void)? = nil
 }
 
 /// One stack of the dashboard: its root and every page it pushes. The windows its pages ask for hang over the whole
@@ -210,6 +212,12 @@ struct DashboardStack<Top: View, Root: View>: View {
                 .navigationTitle(bar.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    if let leave = bar.leave {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button(action: leave) { Text("Done", tableName: "Shared") }
+                                .accessibilityIdentifier("endLookAround")
+                        }
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: bar.openSettings) {
                             Image(systemName: "gearshape").foregroundStyle(palette.ink)

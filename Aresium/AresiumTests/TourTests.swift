@@ -565,9 +565,12 @@ struct TourTests {
                 == "Was nach einem Import nicht sortiert ist, gehst du hier Name für Name durch. Einmal tippen sortiert alle Buchungen eines Namens.")
         #expect(TourStep.month.text(.english, in: .numbers) == "Tap a month: its numbers show above.")
         #expect(TourStep.cards.text(.german, in: .numbers) == "Tippe auf Ausgaben: der Monat nach Kategorien.")
+        // Settings' card points at Display: Add up same names and the light on the silver card, no layout any more.
         for layout in DashboardLayout.allCases {
-            #expect(TourStep.dashboardSettings.text(.english, in: layout).contains("hold an empty spot on the start screen"))
-            #expect(TourStep.dashboardSettings.text(.german, in: layout).contains("leere Stelle gedrückt"))
+            #expect(TourStep.dashboardSettings.text(.english, in: layout)
+                    == "Add up same names in every list here, and choose whether the light on the silver card moves when you tilt.")
+            #expect(TourStep.dashboardSettings.text(.german, in: layout)
+                    == "Hier summierst du gleiche Namen in jeder Liste und wählst, ob sich das Licht auf der Silberkarte beim Neigen bewegt.")
         }
     }
 

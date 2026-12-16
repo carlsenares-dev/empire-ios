@@ -25,16 +25,18 @@ struct MonthLookTests {
     /// The band, Settings → Appearance (Wine) and the window read the same flag: the identity's extra appearance is
     /// kept under this launch's key.
     @Test func settingsAndTheWindowReadTheLaunchsFlag() {
-        let real = AresiumLaunchLook.identity(arguments: ["-redesignLook"])
-        #expect(real.look.extraAppearance?.key == ThemeState.preferenceKey)
-        for sample in ["-sampleData", "-samplePhone", "-samplePhoneEmpty"] {
-            let identity = AresiumLaunchLook.identity(arguments: ["-redesignLook", sample])
-            #expect(identity.look.extraAppearance?.key == ThemeState.sampleKey)
-            #expect(identity.look.extraAppearance?.scheme == .dark)
-            AppLanguage.$scoped.withValue(.english) { #expect(identity.look.extraAppearance?.name() == "Wine") }
+        for launch in [[], ["-redesignLook"]] {
+            let real = AresiumLaunchLook.identity(arguments: launch)
+            #expect(real.look.extraAppearance?.key == ThemeState.preferenceKey)
+            for sample in ["-sampleData", "-samplePhone", "-samplePhoneEmpty"] {
+                let identity = AresiumLaunchLook.identity(arguments: launch + [sample])
+                #expect(identity.look.extraAppearance?.key == ThemeState.sampleKey)
+                #expect(identity.look.extraAppearance?.scheme == .dark)
+                AppLanguage.$scoped.withValue(.english) { #expect(identity.look.extraAppearance?.name() == "Wine") }
+            }
         }
-        // Today's look offers no Wine, in a sample or not.
-        #expect(AresiumLaunchLook.identity(arguments: ["-samplePhone"]).look.extraAppearance == nil)
+        // Today's look, still in the code, offers no Wine.
+        #expect(EmpireAppIdentity.aresium.look.extraAppearance == nil)
     }
 
     /// A sample starts as `-sampleRed` says, each launch, and never writes the real flag.
@@ -101,21 +103,25 @@ struct MonthLookTests {
 
     // MARK: the panel's labels
 
+    /// The band's whole travel, from end to end in 48 steps, the still place among them.
     private nonisolated static var bandPositions: [Double] {
         let travel = SilverSheen.travel
         let span = travel.upperBound - travel.lowerBound
-        return [travel.lowerBound] + (1..<8).map { travel.lowerBound + span * Double($0) / 8 } + [travel.upperBound]
+        return (0...48).map { travel.lowerBound + span * Double($0) / 48 } + [SilverSheen.still]
     }
 
-    /// The statement's labels read at every point of the silver, wherever the band lies: the gradient sampled along
-    /// its diagonal, between its stops as it is drawn.
+    /// The statement's labels read at every point of the silver in light, dark and Wine, wherever the band lies in its
+    /// travel: the gradient sampled along its diagonal, between its stops as it is drawn, and at each stop itself (the
+    /// band's brightest line among them).
     @Test(arguments: bandPositions)
     func theStatementsLabelsReadOnEveryPointOfTheSheen(band: Double) {
         let sheen = SilverSheen(band: band)
+        #expect(SilverSheen.travel.contains(band))
+        #expect(WindowLook.allCases == [.light, .dark, .extra], "light, dark and Wine")
         for look in WindowLook.allCases {
             var lowest = Double.infinity, lowestInk = Double.infinity
-            for step in 0...400 {
-                let point = sampled(sheen, at: Double(step) / 400, look)
+            for t in (0...400).map({ Double($0) / 400 }) + sheen.stops.map(\.location) {
+                let point = sampled(sheen, at: t, look)
                 lowest = min(lowest, contrast(components(AresiumColor.ink2OnSilver, look), point))
                 lowestInk = min(lowestInk, contrast(components(AresiumColor.ink, look), point))
             }
@@ -247,6 +253,45 @@ struct MonthLookTests {
         #expect(app.control(String(localized: "From result to accounts")) == nil)
     }
 
+    // MARK: links to the Month screen
+
+    /// Only a link that leads to Month's root (the newest month, a month's review) asks the Month screen for its top.
+    @Test func onlyLinksToMonthsRootAskForItsTop() {
+        let cover = DashboardCover(layout: LayoutChoice(.standard))
+        let store = DashboardStore(widgetPublisher: .temporary())
+        var asked = cover.monthRootLinks
+        for (link, top) in [(AresiumURL.start, true), (.review("2025-08"), true), (.category("Groceries"), false),
+                            (.importData, false)] {
+            cover.receive(link, in: store)
+            #expect(cover.follow(in: store) == link)
+            #expect(cover.monthRootLinks == asked + (top ? 1 : 0), "\(link)")
+            asked = cover.monthRootLinks
+        }
+    }
+
+    /// The Month screen scrolled down, then a link to the newest month or to a month's review: it shows its top, where
+    /// that month's figures are.
+    @Test(arguments: [AresiumURL.start, .review("2025-08")])
+    func aLinkShowsTheMonthScreenFromItsTop(link: AresiumURL) async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        try await app.wait("the Month screen") {
+            app.rests && app.control("Turn Wine on") != nil && !app.store.isLoading
+        }
+        let scroll = try await app.screenScroll()
+        // The top under the buttons, as high as they are now (the line "Loading dashboard…" comes and goes under them).
+        var top: CGFloat { -scroll.adjustedContentInset.top }
+        let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+        scroll.setContentOffset(CGPoint(x: 0, y: end), animated: false)              // at the band
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(scroll.contentOffset.y > top + 100, "scrolled down: \(scroll.contentOffset.y), top \(top)")
+        try await app.openLink(link)
+        try await app.wait("the link followed") { app.cover.link == nil && app.rests }
+        try? await app.wait("the top") { !app.store.isLoading && abs(scroll.contentOffset.y - top) < 2 }
+        #expect(abs(scroll.contentOffset.y - top) < 2, "at \(scroll.contentOffset.y), its top \(top)")
+        #expect(app.cover.tab == .month && app.cover.places.month.path.isEmpty)
+    }
+
     // MARK: the root
 
     /// The extra appearance's flag reaches the screens through `AppRoot` and the app switcher's cover takes it: on, the
@@ -271,11 +316,10 @@ struct MonthLookTests {
         #expect(Self.same(shown.cover?.view.backgroundColor, PrivacyCoverView.ground(look, extra: false)))
     }
 
-    /// Without the new look no app offers an extra appearance, so nothing reaches the screens or the cover: Aresium as
-    /// its release build starts, the Empire and Arestemis.
+    /// Without the new look no app offers an extra appearance, so nothing reaches the screens or the cover: the Empire,
+    /// Arestemis, and Aresium's identity in today's look.
     @Test func withoutTheNewLookNoAppShowsAnExtraAppearance() async throws {
-        let identities = EmpireAppIdentity.all + [AresiumLaunchLook.identity(arguments: [])]
-        for identity in identities {
+        for identity in EmpireAppIdentity.all {
             #expect(identity.look.extraAppearance == nil, "\(identity.name)")
             let shown = try Rooted(identity: identity, word: "Fictional-" + UUID().uuidString)
             defer { shown.close() }

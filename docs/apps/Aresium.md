@@ -2,13 +2,17 @@
 
 ## Start with a file
 
-Choose **Import data** and select an export from your bank. The bank guide under Help describes where to find the export command. Aresium reads supported CSV, CAMT XML, MT940 and spreadsheet layouts, including supported files inside ZIP archives. You can also send a file from Files or drop it into the app.
+With no data yet, Aresium opens on First run: **Import**, **How do I get my file?**, **Look around with sample data** and **Restore from an export**. Look around shows the app's tabs on made-up payments; nothing you do there reaches your data or settings, and **Done** brings you back. Settings → Help opens it again later.
+
+Choose **Import** → **Choose file** and select an export from your bank. The bank guide under Help describes where to find the export command. Aresium reads supported CSV, CAMT XML, MT940 and spreadsheet layouts, including supported files inside ZIP archives. You can also send a file from Files or drop it into the app.
 
 If the columns are unfamiliar, check the date, amount and name against the preview before you confirm. Aresium remembers that layout. Review the import result for skipped and duplicate payments. In Settings, the imports list shows what each file contributed. Check the removal preview before deleting an import, especially if several files cover the same period.
 
-## Read the dashboard
+## Read your months
 
-Hold the dashboard to choose a layout, or change it in Settings. **Numbers** starts with the month's result. **Categories** breaks the total into rows. **Graph** lets you read a day or month by moving along the chart. Switch between Current and Overview to inspect one month or compare months. The latest month can be incomplete. During the first days of a month, Current can open on the previous month.
+Aresium has three tabs. **Month** shows one month: tap its name to choose another month. The silver card states income, expenses and the result, and the links under it lead to the other month and to the month's accounts. Expenses and income follow by category, then what was not counted; **All payments** lists the month day by day. **History** compares months and **Search** finds a name across all of them. Each tab keeps its place while you look at another. The latest month can be incomplete. During the first days of a month, Month can open on the previous month.
+
+Settings → **Display** adds up same names in every list and chooses whether the light on the silver card stays still or moves a little as you tilt the iPhone. Appearance offers **Wine** besides light and dark; a tap on the name at the end of the Month screen turns it on or off.
 
 - Income less expenses gives the result. A refund appears on the incoming side. Savings and own transfers are separate from both totals.
 - The Accounts page shows how balances change. A missing balance means there is no reliable starting point. Add a known balance or import a statement that includes one.

@@ -34,24 +34,20 @@ extension AppLook {
 }
 
 extension EnvironmentValues {
-    /// Whether Aresium runs in its new look (`AresiumLaunchLook`): the screens rebuilt for it show in place of today's.
+    /// Whether Aresium runs in its new look (`AresiumLaunchLook`, set at the app's root): the screens rebuilt for it show
+    /// in place of today's. Outside the root (a view hosted on its own) today's, unless the host sets it.
     @Entry var showsRedesign = false
 }
 
-/// Which look Aresium runs in, chosen once at launch and nowhere else (never in a view): today's in every build. DEBUG:
-/// `-redesignLook` shows the new one, as does the look sampler (`-lookSampler`).
+/// Which look Aresium runs in, chosen once at launch and nowhere else (never in a view): the new one, in every build and
+/// without any launch argument. DEBUG `-redesignLook` and the look sampler (`-lookSampler`) still launch it as before.
+/// Today's screens stay in the code until they are removed, but nothing in the app shows them any more.
 enum AresiumLaunchLook {
+    /// Aresium in its look, with Wine's flag under this launch's key (a sample's own in a DEBUG sample).
     static func identity(arguments: [String] = LaunchArguments.current) -> EmpireAppIdentity {
-        showsRedesign(arguments: arguments)
-            ? .aresium.styled(AppLook.aresium.extraFlag(at: ThemeState.key(arguments: arguments))) : .aresium
+        .aresium.styled(AppLook.aresium.extraFlag(at: ThemeState.key(arguments: arguments)))
     }
 
-    /// Whether this launch shows the new look: never in a release build.
-    static func showsRedesign(arguments: [String] = LaunchArguments.current) -> Bool {
-        #if DEBUG
-        arguments.contains("-redesignLook") || arguments.contains("-lookSampler")
-        #else
-        false
-        #endif
-    }
+    /// Whether this launch shows the new look: always.
+    static func showsRedesign(arguments: [String] = LaunchArguments.current) -> Bool { true }
 }

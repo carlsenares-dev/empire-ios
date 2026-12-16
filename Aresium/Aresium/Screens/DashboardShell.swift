@@ -2,8 +2,10 @@ import SwiftUI
 
 /// The dashboard's three tabs: Month, History and Search (the system's search tab), each a stack of its own
 /// (`DashboardCover.places`) that keeps its pages while another tab shows; a tap on the tab shown goes back to its root, as
-/// the system does. Month's root is under the app's header; History's and Search's are under the navigation bar with the
-/// gear. Every pushed page has the app's header (`top`), in each tab.
+/// the system does. Month's root is under the app's header (in the new look the Month screen, with buttons of its own);
+/// History's and Search's are under the navigation bar with the gear. Every pushed page has the app's header (`top`), in
+/// each tab. In the new look the tab bar is in steel. Look around shows the same tabs on its own cover, with its way out
+/// (`leave`) on each root.
 struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View {
     @Bindable var cover: DashboardCover
     let store: DashboardStore
@@ -16,6 +18,8 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
     var chooseLayout: (() -> Void)? = nil
     let openGuide: () -> Void
     let openSettings: () -> Void
+    /// Look around's "Done" on History's and Search's roots (Month's root has its own); nil in the person's app.
+    var leave: (() -> Void)? = nil
     /// Month's header (nil) or a pushed page's.
     @ViewBuilder let top: (DashboardRoute?) -> Top
     @ViewBuilder let month: () -> Month
@@ -26,6 +30,8 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
     /// How far each tab's content keeps clear of the bottom, and the shell itself: between them is the tab bar.
     @State private var tabBottoms: [DashboardTab: CGFloat] = [:]
     @State private var ownBottom: CGFloat = 0
+    @Environment(\.showsRedesign) private var redesign
+    @Environment(\.windowLook) private var look
 
     var body: some View {
         TabView(selection: $cover.tab) {
@@ -33,17 +39,19 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
                 stack(.month, chooseLayout: chooseLayout, root: month)
             }
             Tab("History", systemImage: "chart.xyaxis.line", value: DashboardTab.history) {
-                stack(.history, bar: RootBar(title: String(localized: "History"), openSettings: openSettings),
+                stack(.history, bar: RootBar(title: String(localized: "History"), openSettings: openSettings, leave: leave),
                       root: history)
             }
             if showsSearch {
                 Tab("Search", systemImage: "magnifyingglass", value: DashboardTab.search, role: .search) {
-                    stack(.search, bar: RootBar(title: String(localized: "Search"), openSettings: openSettings)) {
+                    stack(.search, bar: RootBar(title: String(localized: "Search"), openSettings: openSettings,
+                                                leave: leave)) {
                         SearchScreen(store: store, palette: palette, band: band) { cover.open($0, in: .search) }
                     }
                 }
             }
         }
+        .tint(redesign ? AresiumColor.steel.color(look) : nil)        // the tab chosen, in steel
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { ownBottom = $0 }
         .overlay(alignment: .bottom) { bottom().padding(.bottom, tabBar) }
         .onChange(of: showsSearch, initial: true) { _, shows in

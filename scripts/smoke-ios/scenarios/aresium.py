@@ -1,4 +1,5 @@
-"""Check the tabs, a category change, the layouts and the lock using invented payments."""
+"""Check the Month screen (its menu, the statement, a category change), Display, First run with Look around, and the lock,
+using invented payments."""
 from decimal import Decimal
 import re
 
@@ -18,18 +19,16 @@ def cents(text, language):
 
 
 def run(r):
-    # The fresh simulator has no saved layout, so this is Numbers, which everybody starts with.
-    pick_month(r)
-    show_tab(r, 'History')
-    source = r.wait_for(SOURCE, literal=True, contains=True, type='Button')[0]
-    before_label = source['AXLabel']
-    before = cents(before_label, r.language)
-    r.screenshot('before')
-    amount = open_payment(r)
-    change_category(r, before_label, before, amount)
-    show_tab(r, 'Month')
-    r.expect(id='monthNumber')
-    switch_layout(r)
+    title = r.wait_for(id='monthMenu')[0]['AXLabel']
+    r.expect(id='statementResult')
+    r.screenshot('month')
+    pick_month(r, title)
+    expenses = r.wait_for(id='statementExpenses')[0]['AXLabel']
+    before = source_row(r)
+    amount = open_payment(r, before)
+    change_category(r, before, amount, expenses)
+    display(r)
+    first_run_and_look_around(r)
     check_lock_and_forget(r)
 
 
@@ -53,58 +52,47 @@ def show_tab(r, name):
     r.expect(name, type='RadioButton', value='1')
 
 
-def pick_month(r):
-    before = r.wait_for(id='monthNumber')[0]['AXLabel']
-    months = [e for e in r.visible() if (e.get('AXUniqueId') or '').startswith('month-')]
-    # In a month's first week that is the month before, not the newest row.
-    shown = [e for e in months if is_shown(e, before)]
-    r.require(len(shown) == 1 and len(months) > 1, f'The month above is one of several rows: {before!r}')
-    r.require(signed_result(before) == signed_result(shown[0]['AXLabel']),
-              f'The month above has its row\'s result: {before!r}, its row {shown[0]["AXLabel"]!r}')
-    picked = next(e for e in months if e is not shown[0])
-    r.tap(id=picked['AXUniqueId'])
-    r.expect(before, literal=True, present=False)
-    after = r.wait_for(id='monthNumber')[0]['AXLabel']
-    r.require(is_shown(picked, after) and signed_result(after) == signed_result(picked['AXLabel']),
-              f'The month picked stands above with its result: {after!r}, its row {picked["AXLabel"]!r}')
+def month_items(r, title):
+    """The month menu's months other than the one shown, as AXe lists the open menu: buttons named by a month and year."""
+    return [e['AXLabel'] for e in r.visible() if e.get('type') == 'Button' and not e.get('AXUniqueId')
+            and re.search(r'\b20\d\d\b', e.get('AXLabel') or '') and e['AXLabel'] != title]
+
+
+def pick_month(r, title):
+    """The title's menu: another month shows as the title, and the menu's Newest month brings the first one back. The
+    open menu marks the month shown with a checkmark (named "December so far" while it runs)."""
+    r.tap(id='monthMenu')
+    r.wait_for(id='checkmark', type='Button')
+    months = month_items(r, title)
+    r.require(bool(months), f'The month menu lists other months: {[e.get("AXLabel") for e in r.visible()]}')
+    picked = months[0]
+    r.tap(picked, literal=True, type='Button')
+    r.expect(title, literal=True, present=False)
+    menu = r.wait_for(id='monthMenu')[0]['AXLabel']
+    r.require(menu == picked, f'The month picked is the title: {menu!r}, picked {picked!r}')
+    r.expect(id='statementResult')
     r.screenshot('month-picked')
+    r.tap(id='monthMenu')
+    r.wait_for('Newest month', type='Button')
+    r.tap('Newest month', type='Button')
+    r.expect(picked, literal=True, present=False)
+    menu = r.wait_for(id='monthMenu')[0]['AXLabel']
+    r.require(menu == title, f'Newest month brings back {title!r}; shown {menu!r}')
 
 
-def switch_layout(r):
-    """Numbers to Categories through Settings and the chooser. It stays for the launches after this."""
-    r.tap(id='gearshape', type='Button')
-    r.wait_for('Done', type='Button', table='Shared')
-    r.scroll_to(id='layout')
-    r.tap(id='layout')
-    # What the cards say tells which is in the middle: AXe also lists what VoiceOver doesn't reach, so the button for the
-    # layout in use and the start screens in the cards are there all the time.
-    in_use = r.catalog.label('In use')
-    r.wait_for(id='layoutCards', value=in_use)
-    r.swipe(start=(300, 400), end=(100, 400))
-    r.expect(id='layoutCards', value=in_use, present=False)
-    r.screenshot('chooser-categories')
-    r.tap(id='useLayout')
-    r.expect(id='layoutCards', present=False)
-    r.expect(id='three-expenses')
-    r.expect(id='monthNumber', present=False)
-    r.expect('Done', type='Button', table='Shared', present=False)
-    r.screenshot('categories')
+def source_row(r):
+    """The Month screen's row of the category the payment moves from, and its amount."""
+    r.scroll_to(SOURCE, literal=True, contains=True, type='Button')
+    label = r.wait_for(SOURCE, literal=True, contains=True, type='Button')[0]['AXLabel']
+    return label
 
 
-def open_payment(r):
-    r.tap(SOURCE, literal=True, contains=True, type='Button')
-    r.wait_for('Monthly spend')
-    # Dates are formatted data, not UI catalog keys. Use the first observed month
-    # from this sample category; do not duplicate English/German month names.
-    months = [e['AXLabel'] for e in r.visible() if e.get('type') == 'Button'
-              and re.search(r'\b20\d\d\b', e.get('AXLabel') or '') and '€' in e['AXLabel']]
-    r.require(bool(months), 'Sample category shows a month row with a total')
-    month = months[0]
-    r.tap(month, literal=True, type='Button')
+def open_payment(r, row):
+    r.tap(row, literal=True, type='Button')
     r.wait_for(id='selectPayments')
     payments = [e['AXLabel'] for e in r.visible() if e.get('type') == 'Button'
                 and 'NIMBO Supermarkt GmbH' in (e.get('AXLabel') or '')]
-    r.require(bool(payments), 'Sample month shows a fictional NIMBO payment')
+    r.require(bool(payments), 'The month shows a fictional NIMBO payment')
     payment = payments[0]
     amount = cents(payment, r.language)
     r.tap(payment, literal=True, type='Button')
@@ -112,7 +100,9 @@ def open_payment(r):
     return amount
 
 
-def change_category(r, before_label, before, amount):
+def change_category(r, before_label, amount, expenses):
+    """The payment moves to the other category: the Month screen's row falls by it, the other's holds it, and the
+    month's expenses stay as they were."""
     r.tap(id='changeCategory')
     r.wait_for(id='saveCategory')
     r.tap(TARGET, literal=True, type='Button')
@@ -128,15 +118,60 @@ def change_category(r, before_label, before, amount):
     r.expect(id='changeCategory', present=False)
     r.tap(id='chevron.left', type='Button')
     r.expect(id='selectPayments', present=False)
-    r.tap(id='chevron.left', type='Button')
-    r.expect('Monthly spend', present=False)
     r.expect(before_label, literal=True, type='Button', present=False)
-    source = r.wait_for(SOURCE, literal=True, contains=True, type='Button')[0]
-    after = cents(source['AXLabel'], r.language)
-    # Overview totals round to euros; the two rounded endpoints can differ by €1.
+    after_label = source_row(r)
+    before, after = cents(before_label, r.language), cents(after_label, r.language)
+    # The Month screen's rows round to euros; the two rounded endpoints can differ by €1.
     r.require(before > after and abs((before - after) - amount) <= 100,
-              f'Source total falls by the payment: before={before}c, after={after}c, payment={amount}c (rounding ≤100c)')
-    r.screenshot('overview-after')
+              f'Source row falls by the payment: before={before}c, after={after}c, payment={amount}c (rounding ≤100c)')
+    r.scroll_to(TARGET, literal=True, contains=True, type='Button')
+    target = r.wait_for(TARGET, literal=True, contains=True, type='Button')[0]['AXLabel']
+    r.require(cents(target, r.language) + 100 >= amount, f'The payment is in {TARGET!r}: {target!r}, payment {amount}c')
+    r.scroll_to(id='statementExpenses')
+    total = r.wait_for(id='statementExpenses')[0]['AXLabel']
+    r.require(total == expenses, f'The month\'s expenses stay {expenses!r}; shown {total!r}')
+    r.screenshot('month-after')
+
+
+def display(r):
+    """Settings → Display → the light on the silver card: Moves, then Still again, each shown in Display's row. The gear
+    stays at the top of the Month screen however far it is scrolled."""
+    r.tap('Settings', type='Button')
+    r.wait_for('Done', type='Button', table='Shared')
+    r.scroll_to(id='silverLight')
+    for name in ('moves', 'still'):
+        shown = r.catalog.label(name.capitalize())
+        r.tap(id='silverLight')
+        r.wait_for(id=f'silverLight-{name}')
+        r.tap(id=f'silverLight-{name}')
+        r.expect(id=f'silverLight-{name}', child_id='checkmark')        # the mark moves to the row chosen
+        r.screenshot(f'light-{name}')
+        r.tap(id='BackButton', type='Button')                          # back to Settings (its gear is behind the sheet)
+        row = r.wait_for(id='silverLight')[0]
+        r.require(shown in f'{row.get("AXLabel")} {row.get("AXValue") or ""}', f'Display says {shown!r}: {row}')
+    r.screenshot('display')
+    r.tap('Done', type='Button', table='Shared')
+    r.expect('Done', type='Button', table='Shared', present=False)
+
+
+def first_run_and_look_around(r):
+    """An empty store: First run, and Look around with sample data in and out through each tab."""
+    r.relaunch(('-samplePhoneEmpty',))
+    r.wait_for(id='lookAround')
+    r.expect(id='firstRunImport')
+    r.screenshot('first-run')
+    r.tap(id='lookAround')
+    r.wait_for(id='monthMenu', timeout=90)                      # the made-up store's Month screen
+    r.expect(id='endLookAround')
+    r.screenshot('look-around')
+    # Search last: its field takes the keyboard, which covers the tab bar (Done stays at the top).
+    for name in ('History', 'Month', 'Search'):
+        show_tab(r, name)
+        r.wait_for(id='endLookAround')
+    r.tap(id='endLookAround')
+    r.wait_for(id='lookAround')
+    r.expect(id='monthMenu', present=False)
+    r.screenshot('look-around-ended')
 
 
 def digit_count(r, count):
@@ -176,24 +211,23 @@ def forget(r, name):
     r.tap('Forgot the code?', type='Button')
     r.wait_for('Delete Aresium data', type='Button')
     r.tap('Delete Aresium data', type='Button')
-    r.wait_for('No data yet')
-    r.expect('Start tour', type='Button')
+    r.wait_for(id='lookAround')
+    r.expect(id='firstRunImport')
     r.expect('Enter your code', present=False)
     r.expect('Add cash', present=False)
     r.expect('Skip', type='Button', present=False)
     r.expect(id='changeCategory', present=False)
     r.require(not any('€' in (node.get('AXLabel') or '') for node in r.accessibility_elements()),
-              'The empty start screen exposes no payment amounts')
+              'First run exposes no payment amounts')
     r.screenshot(f'forgot-{name}')
 
 
 def check_lock_and_forget(r):
     # Seed the sample's code. Backgrounding, entering the code and deleting run
     # through the real AppLock, keypad and ContentView on the simulator.
-    args = ARGS + ('-sampleOverview', '-sampleLock', 'code', '-sampleUnlocked')
+    args = ARGS + ('-sampleLock', 'code', '-sampleUnlocked')
     r.relaunch(args)
-    r.expect(id='three-expenses')
-    open_payment(r)
+    open_payment(r, source_row(r))
     lock(r)
     unlock(r)
     r.wait_for(id='changeCategory')
@@ -201,8 +235,7 @@ def check_lock_and_forget(r):
     forget(r, 'payment')
 
     r.relaunch(args)
-    show_tab(r, 'Month')
-    r.tap('Import', type='PopUpButton')
+    r.tap(id='importButton')
     r.wait_for('Add cash', type='Button')
     r.tap('Add cash', type='Button')
     r.wait_for('Add cash', type='Heading')

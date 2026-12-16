@@ -127,22 +127,25 @@ nonisolated struct SilverTiltFilter: Sendable {
 }
 
 /// One stretch of following, on the readings' own queue: the filter, and the place last handed to the main actor, so
-/// only a move large enough to be drawn goes there. Kept through a pause, made new after a stop.
+/// only a move large enough to be drawn goes there. Kept through a pause, made new after a stop. Each start of the
+/// sensor has its own number (`resume(start:)`): a reading of an earlier start, still on its way, is left out.
 nonisolated final class TiltRun: Sendable {
     private struct State: Sendable {
         var filter = SilverTiltFilter()
         var handed = SilverSheen.still
         /// Paused: readings still on their way are left out.
         var paused = false
+        /// The sensor's start whose readings count now.
+        var start = 0
     }
 
     private let state = Mutex(State())
 
-    /// Takes a reading; the band's new place when it moved at least `SilverSheen.smallestMove` from the last one handed
-    /// over, else nil.
-    func take(_ reading: TiltReading) -> Double? {
+    /// Takes a reading of the sensor's `start`; the band's new place when it moved at least `SilverSheen.smallestMove`
+    /// from the last one handed over, else nil (also while paused, and for a reading of an earlier start).
+    func take(_ reading: TiltReading, start: Int) -> Double? {
         state.withLock { state in
-            guard !state.paused else { return nil }
+            guard !state.paused, start == state.start else { return nil }
             let place = state.filter.take(reading)
             guard abs(place - state.handed) >= SilverSheen.smallestMove else { return nil }
             state.handed = place
@@ -154,10 +157,12 @@ nonisolated final class TiltRun: Sendable {
         state.withLock { $0.paused = true }
     }
 
-    /// After a pause: the band and the way the iPhone rests stay; the next reading starts a new step.
-    func resume() {
+    /// The sensor started again (`start`, its number), after a pause or for the first time: the band and the way the
+    /// iPhone rests stay; the next reading starts a new step, and only readings of this start count.
+    func resume(start: Int) {
         state.withLock { state in
             state.paused = false
+            state.start = start
             state.filter.resume()
         }
     }
@@ -218,10 +223,15 @@ final class DeviceTiltSensor: TiltSensor {
 /// app's one motion manager) is made the first time a panel can follow.
 final class SilverTilt {
     let light: SilverLight
+    /// Where the band is whenever it does not follow: the still place (DEBUG `-silverBand`: the place it holds).
+    let rest: Double
     private let makeSensor: () -> any TiltSensor
     private var made: (any TiltSensor)?
     /// The stretch of following now; kept through a pause.
     private var run: TiltRun?
+    /// How often the sensor was started: each start's readings and moves carry its number, so none from before a pause
+    /// or a stop lands after it.
+    private var starts = 0
     /// Whether readings run now.
     private(set) var follows = false
 
@@ -231,8 +241,10 @@ final class SilverTilt {
     /// The app's lock covers the screen (a window of its own: the app stays active under it).
     var locked = false { didSet { update() } }
 
-    init(sensor: @autoclosure @escaping () -> any TiltSensor, light: SilverLight = SilverLight()) {
+    init(sensor: @autoclosure @escaping () -> any TiltSensor, rest: Double = SilverSheen.still, light: SilverLight? = nil) {
         makeSensor = sensor
+        self.rest = SilverSheen.inTravel(rest)
+        let light = light ?? SilverLight(band: self.rest)
         self.light = light
         light.panelsChanged = { [weak self] in self?.update() }
     }
@@ -258,10 +270,11 @@ final class SilverTilt {
         if shouldFollow {
             guard !follows else { return }
             follows = true
+            starts += 1
             let run = run ?? TiltRun()
-            run.resume()
+            run.resume(start: starts)
             self.run = run
-            sensor.start(Self.readings(for: run, to: self))
+            sensor.start(Self.readings(for: run, start: starts, to: self))
             return
         }
         if follows {
@@ -273,21 +286,22 @@ final class SilverTilt {
             return
         }
         run = nil
-        light.move(to: SilverSheen.still)
+        light.move(to: rest)
     }
 
-    /// What the sensor calls with each reading, on its own queue: the run's filter there, the band's moves handed to the
-    /// main actor.
-    nonisolated private static func readings(for run: TiltRun, to tilt: SilverTilt) -> @Sendable (TiltReading) -> Void {
+    /// What the sensor calls with each reading of its start `start`, on its own queue: the run's filter there, the band's
+    /// moves handed to the main actor.
+    nonisolated private static func readings(for run: TiltRun, start: Int,
+                                             to tilt: SilverTilt) -> @Sendable (TiltReading) -> Void {
         { [weak tilt] reading in
-            guard let place = run.take(reading) else { return }
-            Task { @MainActor [weak tilt] in tilt?.show(place, of: run) }
+            guard let place = run.take(reading, start: start) else { return }
+            Task { @MainActor [weak tilt] in tilt?.show(place, of: run, start: start) }
         }
     }
 
-    /// A move of the band, unless the run it came from has stopped since.
-    private func show(_ place: Double, of run: TiltRun) {
-        guard follows, run === self.run else { return }
+    /// A move of the band, unless the run it came from has stopped or paused since (a move of an earlier start).
+    private func show(_ place: Double, of run: TiltRun, start: Int) {
+        guard follows, run === self.run, start == starts else { return }
         light.move(to: place)
     }
 
@@ -302,7 +316,7 @@ final class SilverTilt {
             case "end": SilverSheen.travel.upperBound
             default: Double(value) ?? SilverSheen.still
             }
-            return SilverTilt(sensor: NoTiltSensor(), light: SilverLight(band: place))
+            return SilverTilt(sensor: NoTiltSensor(), rest: place)
         }
         if LaunchArguments.current.contains("-silverSweep") { return SilverTilt(sensor: SweepTiltSensor()) }
         #endif

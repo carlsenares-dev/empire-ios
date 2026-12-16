@@ -2018,6 +2018,16 @@
         }
       }
     },
+    "Add up same names in every list here, and choose whether the light on the silver card moves when you tilt." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier summierst du gleiche Namen in jeder Liste und wählst, ob sich das Licht auf der Silberkarte beim Neigen bewegt."
+          }
+        }
+      }
+    },
     "Added here by tag; primary category %@" : {
       "localizations" : {
         "de" : {
@@ -3510,16 +3520,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wähl die Währung."
-          }
-        }
-      }
-    },
-    "Choose the layout here, or hold an empty spot on the start screen. You can also add up same names in every list." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle hier die Ansicht, oder halte auf der Startseite eine leere Stelle gedrückt. Hier summierst du auch gleiche Namen überall."
           }
         }
       }
@@ -8916,6 +8916,16 @@
         }
       }
     },
+    "The sample data could not be made." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Beispieldaten konnten nicht angelegt werden."
+          }
+        }
+      }
+    },
     "The scanner stopped. Try again." : {
       "localizations" : {
         "de" : {
@@ -10188,6 +10198,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit erfundenen Beispieldaten"
+          }
+        }
+      }
+    },
+    "With sample data, Settings shows only these rows, and they change nothing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Beispieldaten zeigen die Einstellungen nur diese Zeilen, und sie ändern nichts."
           }
         }
       }

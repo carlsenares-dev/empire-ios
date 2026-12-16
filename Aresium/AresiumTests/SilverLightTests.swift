@@ -197,19 +197,25 @@ struct SilverLightTests {
     }
 
     /// Only moves large enough to draw are handed over; paused, a run takes no readings, and after the pause the next
-    /// reading starts a new step.
+    /// reading starts a new step. Once the sensor has started again, a reading of its earlier start is left out.
     @Test func aRunHandsOverOnlyMovesThatShow() throws {
         let run = TiltRun()
-        #expect(run.take(TiltReading(x: 0, y: -0.6, time: 0)) == nil, "the first reading only rests")
-        let moved = try #require(run.take(TiltReading(x: 0.3, y: -0.8, time: 0.033)))
+        run.resume(start: 1)
+        #expect(run.take(TiltReading(x: 0, y: -0.6, time: 0), start: 1) == nil, "the first reading only rests")
+        let moved = try #require(run.take(TiltReading(x: 0.3, y: -0.8, time: 0.033), start: 1))
         #expect(moved > SilverSheen.still)
-        #expect(run.take(TiltReading(x: 0.3, y: -0.8, time: 0.0331)) == nil, "a tenth of a millisecond later: too small")
+        #expect(run.take(TiltReading(x: 0.3, y: -0.8, time: 0.0331), start: 1) == nil,
+                "a tenth of a millisecond later: too small")
         run.pause()
-        #expect(run.take(TiltReading(x: -0.9, y: 0, time: 1)) == nil && run.take(TiltReading(x: -0.9, y: 0, time: 1.03)) == nil,
+        #expect(run.take(TiltReading(x: -0.9, y: 0, time: 1), start: 1) == nil
+                && run.take(TiltReading(x: -0.9, y: 0, time: 1.03), start: 1) == nil,
                 "paused: a late reading is not taken")
-        run.resume()
-        #expect(run.take(TiltReading(x: 0.9, y: 0, time: 30)) == nil, "after a pause the first reading only sets the time")
-        let next = try #require(run.take(TiltReading(x: 0.9, y: 0, time: 30.033)))
+        run.resume(start: 2)
+        #expect(run.take(TiltReading(x: -0.9, y: 0, time: 1.06), start: 1) == nil,
+                "a reading of the start before the pause, on its way still, is not taken")
+        #expect(run.take(TiltReading(x: 0.9, y: 0, time: 30), start: 2) == nil,
+                "after a pause the first reading only sets the time")
+        let next = try #require(run.take(TiltReading(x: 0.9, y: 0, time: 30.033), start: 2))
         #expect(next > moved, "on from where it was, the late readings left out")
     }
 
@@ -320,6 +326,47 @@ struct SilverLightTests {
         sensor.send(x: 0.3, y: -0.8)
         try await landed()
         #expect(tilt.light.band == SilverSheen.still, "and it starts afresh")
+    }
+
+    /// A move handed to the main actor just before a brief pause, and a reading of the start before it that arrives
+    /// late, land after the pause on nothing: the band stays where the pause left it until the new start's readings.
+    @Test func nothingFromBeforeAPauseMovesTheBandAfterIt() async throws {
+        let sensor = TestSensor()
+        let tilt = followingTilt(sensor)
+        try await lean(sensor)
+        let earlier = try #require(sensor.take)
+        let band = tilt.light.band
+        sensor.send(x: -0.4, y: -0.4)                    // a move on its way to the main actor, not landed yet
+        tilt.phase = .inactive
+        tilt.phase = .active
+        #expect(sensor.running && sensor.starts == 2)
+        try await landed()
+        #expect(tilt.light.band == band, "the move from before the pause did not land: \(tilt.light.band), was \(band)")
+        earlier(TiltReading(x: -0.4, y: -0.4, time: sensor.clock + 0.01))
+        earlier(TiltReading(x: -0.4, y: -0.4, time: sensor.clock + 0.04))
+        try await landed()
+        #expect(tilt.light.band == band, "nor a late reading of the start before it")
+        sensor.send(x: -0.4, y: -0.4)
+        sensor.send(x: -0.4, y: -0.4)
+        sensor.send(x: -0.4, y: -0.4)
+        try await landed()
+        #expect(tilt.light.band != band, "the new start's readings move it")
+    }
+
+    /// DEBUG `-silverBand`: a band held at a place stays there whatever the conditions say, as no reading moves it.
+    @Test(arguments: [SilverSheen.travel.lowerBound, SilverSheen.travel.upperBound])
+    func aHeldBandStaysWhereItWasPut(place: Double) {
+        let tilt = SilverTilt(sensor: NoTiltSensor(), rest: place)
+        #expect(tilt.light.band == place)
+        tilt.setting = .moves
+        tilt.phase = .active
+        tilt.light.panelCameIntoView()
+        tilt.reduceMotion = true
+        tilt.locked = true
+        tilt.phase = .background
+        tilt.setting = .still
+        #expect(tilt.light.band == place && tilt.rest == place)
+        #expect(SilverTilt(sensor: NoTiltSensor()).rest == SilverSheen.still, "without one: the still place")
     }
 
     @Test func whileInactiveNothingElseIsKept() async throws {

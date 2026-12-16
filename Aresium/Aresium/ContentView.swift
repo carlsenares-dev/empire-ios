@@ -25,7 +25,9 @@ struct ContentView: View {
         get { cover.place }
         nonmutating set { cover.place = newValue }
     }
-    private var layout: DashboardLayout { cover.layout.layout }
+    /// The layout today's screens use: the standard one in the new look, which offers no other (no chooser, no Dashboard
+    /// section), whatever an earlier version saved.
+    private var layout: DashboardLayout { redesign ? .standard : cover.layout.layout }
     @AppStorage(GraphMotionSetting.key) private var graphMoves = GraphMotionSetting.movesByDefault
     @AppStorage(SplitBarSetting.key) private var savedSplitBar = SplitBarSetting.shownByDefault
     @State private var sampleSplitBar = SplitBarSetting.shownByDefault
@@ -263,11 +265,16 @@ struct ContentView: View {
             Group {
                 switch mainScreen {
                 case .tour:
-                    // The tour in place of the dashboard; the person's own stays as it was, untouched.
-                    if let tour {
+                    // The tour or Look around in place of the dashboard; the person's own stays as it was, untouched.
+                    if let tour, tour.guided {
                         TourScreen(tour: tour, palette: palette, band: tourBand(in: geometry)) { route, openSettings in
                             header(route, in: tour.world?.dashboard, imports: route == nil ? tourImport(tour) : nil,
                                    search: route == nil ? tourSearch(tour) : nil, openSettings: openSettings)
+                        }
+                        .transition(.opacity)
+                    } else if let tour {
+                        LookAroundScreen(tour: tour, palette: palette, band: tourBand(in: geometry)) { route in
+                            header(route, in: tour.world?.dashboard, openSettings: tour.openSettings)
                         }
                         .transition(.opacity)
                     }
@@ -280,7 +287,7 @@ struct ContentView: View {
                 case .firstScreen where redesign:
                     FirstRunScreen(imports: imports, band: band(in: geometry), restoreProblem: phoneData.problem,
                                    importChoices: phoneImportChoices, openGuide: { showsGuide = true },
-                                   lookAround: startTour, canRestore: phoneData.canRestore,
+                                   lookAround: startLookAround, canRestore: phoneData.canRestore,
                                    dataBusy: phoneData.isWorking, restore: { restoringExport = true },
                                    openSettings: { cover.showsSettings = true })
                 case .firstScreen, .dashboard:
@@ -327,8 +334,9 @@ struct ContentView: View {
             #if DEBUG
             .task { await startPhoneSample() }
             .task(id: store.dashboard == nil) {
-                // `-sampleIncome` without a page: the income side of the month shown, which only a page shows in Numbers.
-                guard sampleActive, layout.start == .numbers, cover.tab == .month, place.path.isEmpty,
+                // `-sampleIncome` without a page: the income side of the month shown, which only a page shows in Numbers
+                // (the Month screen shows both sides).
+                guard sampleActive, !redesign, layout.start == .numbers, cover.tab == .month, place.path.isEmpty,
                       let month = store.currentMonth, LaunchArguments.current.contains("-sampleIncome") else { return }
                 place.path = [DashboardRoute(monthPage: month.key, side: .income)]
             }
@@ -390,14 +398,25 @@ struct ContentView: View {
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()
-                    Button {
-                        cover.showsSettings = false
-                        startTour()
-                    } label: {
-                        SettingsRow(title: String(localized: "Tour of Aresium"),
-                                    subtitle: String(localized: "With made-up sample data"), trailing: .none)
+                    if redesign {
+                        Button {
+                            cover.showsSettings = false
+                            startLookAround()
+                        } label: {
+                            SettingsRow(title: String(localized: "Look around with sample data"), trailing: .none)
+                        }
+                        .buttonStyle(SettingsRowStyle())
+                        .accessibilityIdentifier("settingsLookAround")
+                    } else {
+                        Button {
+                            cover.showsSettings = false
+                            startTour()
+                        } label: {
+                            SettingsRow(title: String(localized: "Tour of Aresium"),
+                                        subtitle: String(localized: "With made-up sample data"), trailing: .none)
+                        }
+                        .buttonStyle(SettingsRowStyle())
                     }
-                    .buttonStyle(SettingsRowStyle())
                 }
             }
             .background {
@@ -665,11 +684,11 @@ struct ContentView: View {
         FileDrop.targetOn(screen: mainScreen, storeOpen: holder.phone != nil, locked: lock.isLocked)
     }
 
-    /// The new look's Month screen at the dashboard's root: its "N payments to check" is its own notice, so the
-    /// start screen's card above it does not show.
+    /// The new look's Month screen at the Month tab's root: its "N payments to check" is its own notice, so the
+    /// start screen's card above it does not show. A link to the newest month or to a month shows it from its top.
     private var monthRoot: some View {
         MonthRootScreen(store: store, paymentsToCheck: imports.paymentsToCheck,
-                        imports: dashboardImport, dropPoint: takesDrops, wine: theme.red,
+                        imports: dashboardImport, dropPoint: takesDrops, wine: theme.red, toTop: cover.monthRootLinks,
                         actions: MonthRootActions(open: { cover.open($0, in: .month) },
                                                   chooseCategories: { cover.places.month.choosesCategories = true },
                                                   reviewPayments: imports.reviewPayments,
@@ -696,6 +715,16 @@ struct ContentView: View {
         Task { await model.start() }
     }
 
+    /// Look around with sample data (First run, Settings → Help): the tabs over a made-up store of its own, in the slot
+    /// the tour uses, so everything that ends the tour or waits for it does the same for it.
+    private func startLookAround() {
+        guard tour == nil else { return }
+        cover.forgetLink()
+        let model = TourModel.lookAround()
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { tour = model }
+        Task { await model.start() }
+    }
+
     /// The band in the tour: the word ends its screens as everywhere, but red mode is not part of the tour.
     private func tourBand(in geometry: GeometryProxy) -> AresiumBand {
         AresiumBand(palette: palette, width: geometry.size.width, hidden: theme.isAnimating) { _ in }
@@ -703,8 +732,10 @@ struct ContentView: View {
 
     #if DEBUG
     /// Screenshots: `-tour <step>` starts the tour at that step (`TourStep`, 1–25; one its layout leaves out: at the next);
-    /// `-tourSettings` opens its Settings.
+    /// `-tourSettings` opens its Settings; `-lookAround` starts Look around.
     private func startDebugTour() async {
+        // `-lookAround`: Look around at launch.
+        if sampleActive, tour == nil, LaunchArguments.current.contains("-lookAround") { return startLookAround() }
         guard sampleActive, tour == nil, let value = LaunchArguments.value("-tour"),
               let step = Int(value).flatMap(TourStep.init(rawValue:)) else { return }
         let model = TourModel(layout: layout)
@@ -1122,20 +1153,21 @@ struct ContentView: View {
                             imports: imports,
                             dropPoint: dropPoint,
                             chooseLayout: chooseLayout,
-                            leaveRed: {
+                            leaveRed: tour != nil ? nil : {
             guard !theme.isAnimating, theme.red else { return }
             bandLanding = nil
             theme.send(.header, reduceMotion: reduceMotion)           // the X: back to light or dark
         }, openSettings: openSettings ?? { cover.showsSettings = true })
     }
 
-    /// Over the start screen while it shows the person's months and nothing else is going on there.
+    /// Over the start screen while it shows the person's months and nothing else is going on there; never in the new
+    /// look, which has one Month screen.
     private var offersChooser: Bool {
-        mainScreen == .dashboard && store.currentMonth != nil && !theme.isAnimating && !imports.isBusy
+        !redesign && mainScreen == .dashboard && store.currentMonth != nil && !theme.isAnimating && !imports.isBusy
     }
 
     private func openChooser(from origin: LayoutChooser.Origin) {
-        guard cover.chooser == nil,
+        guard !redesign, cover.chooser == nil,
               origin == .settings || (offersChooser && !windowOpen && cover.tab == .month && place.path.isEmpty) else { return }
         // The answer to the hold, at once: the cards take a moment to be drawn before the screen shrinks.
         if origin == .start { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
@@ -1180,10 +1212,12 @@ struct ContentView: View {
         guard store.offersSelection(on: route) else { return nil }
         return {
             withAnimation(SelectionMotion.animation(reduceMotion: reduceMotion)) {
-                if let tour {
+                if let tour, tour.guided {
                     var place = tour.place
                     place.selection = PaymentSelection(route: route)
                     tour.update(place)
+                } else if let tour {
+                    tour.tabs.place.selection = PaymentSelection(route: route)
                 } else {
                     place.selection = PaymentSelection(route: route)
                 }
@@ -1191,12 +1225,14 @@ struct ContentView: View {
         }
     }
 
-    /// The header's back button: the tour's dashboard or the person's, whichever shows.
+    /// The header's back button: the tour's dashboard, Look around's tab shown or the person's, whichever shows.
     private func back(_ route: DashboardRoute?) {
-        if let tour {
+        if let tour, tour.guided {
             var place = tour.place
             if !place.path.isEmpty { place.path.removeLast() }
             tour.update(place)
+        } else if let tour {
+            if !tour.tabs.place.path.isEmpty { tour.tabs.place.path.removeLast() }
         } else if !place.path.isEmpty {
             place.path.removeLast()
         }

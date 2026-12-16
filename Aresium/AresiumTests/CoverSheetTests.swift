@@ -177,10 +177,11 @@ struct CoverSheetTests {
     }
 
     /// Settings, with the chooser over them and the card of a layout just tapped: that layout is in use, and where the link leads
-    /// isn't replaced by its start screen. Without a link Settings close the same way, under the chooser.
+    /// isn't replaced by its start screen. Without a link Settings close the same way, under the chooser. (Today's chooser,
+    /// which only today's look shows.)
     @Test(arguments: [LayoutChooser.Origin.start, .settings], [links[0], links[2], nil])
     func theChooserGoesWithTheLayoutTakenInUse(origin: LayoutChooser.Origin, link: AresiumURL?) async throws {
-        let app = try await ShownApp()
+        let app = try await ShownApp(todaysLook: true)
         defer { app.close() }
         if origin == .settings {
             app.cover.showsSettings = true
@@ -422,7 +423,9 @@ struct CoverSheetTests {
         try await expectFollowed(link, in: app)
     }
 
-    @Test func theTourEmptiesTheSlot() async throws {
+    /// Look around started from Settings empties the slot: the link that waited behind Settings leads nowhere, during
+    /// Look around or after it.
+    @Test func lookAroundEmptiesTheSlot() async throws {
         let app = try await ShownApp()
         defer { app.close() }
         try await openGuide(in: app)
@@ -430,8 +433,8 @@ struct CoverSheetTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(app.cover.link != nil && app.cover.showsSettings)
         try await app.goBack()
-        try await app.tap("Tour of Aresium")
-        try await app.tap("End tour")
+        try await app.tap("Look around with sample data")
+        try await app.endLookAround()
         try await Task.sleep(for: .milliseconds(300))
         #expect(app.cover.link == nil && app.cover.place.path.isEmpty && app.windows.isEmpty)
     }
@@ -677,23 +680,19 @@ struct CoverSheetTests {
         #expect(app.cover.places[tab].day == nil)
     }
 
-    /// A link that comes while the tour runs ends the tour and leads into Month once; the other tabs are as the tour found
-    /// them.
-    @Test func aLinkEndsTheTourAndLeadsIntoMonth() async throws {
+    /// A link that comes while Look around runs, on a page of its own in another tab than the person's, ends Look around
+    /// and leads into Month once; the person's other tabs are as Look around found them.
+    @Test func aLinkEndsLookAroundAndLeadsIntoMonth() async throws {
         let app = try await ShownApp()
         defer { app.close() }
         let before = try await pagesInEveryTab(in: app, showing: .history)
-        app.cover.showsSettings = true
-        try await app.tap("Tour of Aresium")
-        let start = ContinuousClock.now
-        while !(app.rests && app.control("Next") != nil) {                              // the made-up store takes a moment
-            guard ContinuousClock.now - start < .seconds(30) else { throw ShownApp.TookTooLong(what: "the tour") }
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await app.startLookAround()
+        try await app.tapAllPayments()                                                  // a page of Look around's own
+        try await app.wait("its page") { app.rests && !app.identifiers("pageTitle").isEmpty }
         let link = AresiumURL.review("2025-08")
         try await app.openLink(link)
         try await expectFollowed(link, in: app, over: .history)
-        #expect(app.control("Next") == nil && app.control("End tour") == nil, "the tour has ended")
+        #expect(app.identifiers("endLookAround").isEmpty, "Look around has ended")
         #expect(app.cover.places.history.path == before.history.path && app.cover.places.search.path == before.search.path)
     }
 

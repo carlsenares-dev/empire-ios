@@ -15,7 +15,7 @@ extension EnvironmentValues {
 /// What the shared veil, ring and scrolling read: the control the step points at, and whether taps off it stop.
 extension TourModel: TourGuide {
     var spots: [AnyHashable] { target.map { [AnyHashable($0)] } ?? [] }
-    var holdsTheRest: Bool { step.holdsTheRest }
+    var holdsTheRest: Bool { guided && step.holdsTheRest }
 }
 
 extension View {
@@ -29,7 +29,7 @@ private struct TourCardInset: ViewModifier {
     @Environment(\.tour) private var tour
 
     func body(content: Content) -> some View {
-        if let tour, tour.phase == .running {
+        if let tour, tour.guided, tour.phase == .running {
             content.safeAreaInset(edge: .bottom, spacing: 0) { AresiumTourCard(tour: tour) }
         } else {
             content
@@ -144,13 +144,12 @@ struct TourScreen<Header: View>: View {
 /// so what the tour shows is where things are. Categories opens the picker on the made-up store; every other row is a
 /// picture of the tour's own state that only points and goes on (`TourModel.settingsRowTapped`): no setting changes, no
 /// lock is set, no message is planned and iOS is never asked, no form opens, nothing is sent. The rest of Settings
-/// belongs to the person's own app and is not part of the tour.
-private struct TourSettingsSheet: View {
+/// belongs to the person's own app and is not part of the tour. Look around opens the same sheet; there the rows point
+/// at nothing.
+struct TourSettingsSheet: View {
     @Environment(\.showsSplitBar) private var showsSplitBar
     /// The new look: Display in place of Dashboard, as the person's Settings has it.
     @Environment(\.showsRedesign) private var redesign
-    /// The light on the silver card as the person chose it; only shown here, never changed.
-    @StoredSilverLight private var light
     let tour: TourModel
     let world: TourWorld
     @Environment(\.dismiss) private var dismiss
@@ -173,7 +172,9 @@ private struct TourSettingsSheet: View {
                         .buttonStyle(SettingsRowStyle())
                         .tourAnchor(.contactRow)
                     }
-                    FormNote(text: String(localized: "In the tour, Settings shows only these rows, and they change nothing."))
+                    FormNote(text: tour.guided
+                             ? String(localized: "In the tour, Settings shows only these rows, and they change nothing.")
+                             : String(localized: "With sample data, Settings shows only these rows, and they change nothing."))
                         .padding(.top, 10)
                 }
                 .padding(.horizontal, 18).padding(.bottom, 34)
@@ -289,8 +290,7 @@ private struct TourSettingsSheet: View {
         SettingsSection(String(localized: "Display")) {
             Button { tour.settingsRowTapped(.dashboardRows) } label: {
                 VStack(spacing: 0) {
-                    DisplaySettingsRows(sumsEverywhere: .constant(world.dashboard.sums.choices.everywhere), light: light,
-                                        opensLight: false)
+                    TourDisplayRows(sumsEverywhere: world.dashboard.sums.choices.everywhere)
                         .allowsHitTesting(false)
                 }
                 .contentShape(Rectangle())
@@ -298,5 +298,16 @@ private struct TourSettingsSheet: View {
             .buttonStyle(SettingsRowStyle())
             .tourAnchor(.dashboardRows)
         }
+    }
+}
+
+/// The tour's picture of Display's rows, built only in the new look: the light as the person chose it, read and never
+/// changed.
+private struct TourDisplayRows: View {
+    let sumsEverywhere: Bool
+    @StoredSilverLight private var light
+
+    var body: some View {
+        DisplaySettingsRows(sumsEverywhere: .constant(sumsEverywhere), light: light, opensLight: false)
     }
 }
