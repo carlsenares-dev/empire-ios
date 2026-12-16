@@ -9,8 +9,9 @@ struct MonthRootActions {
     let reviewPayments: () -> Void
     let openImports: () -> Void
     let openSettings: () -> Void
-    /// The band at the end: Wine on, or off back to the appearance chosen before.
-    let band: () -> Void
+    /// The band at the end: Wine on, or off back to the appearance chosen before; nil: the band is only the word (Look
+    /// around changes no setting).
+    let band: (() -> Void)?
 }
 
 /// The Month screen: the month's name with the menu of months, the statement on the silver panel, the links and notes
@@ -25,46 +26,69 @@ struct MonthRootScreen: View {
     var dropPoint = false
     /// The window shows Wine (the band's words say what a tap does).
     let wine: Bool
+    /// Changes each time a link leads here (`DashboardCover.monthRootLinks`): the screen then shows its top.
+    var toTop = 0
     let actions: MonthRootActions
+    /// Look around's way out, "Done" at the top's start; nil in the person's own app.
+    var leave: (() -> Void)? = nil
     @Environment(\.windowLook) private var look
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let root = store.monthRoot(paymentsToCheck: paymentsToCheck)
-        VStack(spacing: 0) {
-            toolbar
-            LookStatus(store: store)
-            ScrollViewReader { proxy in
-                WordmarkScrollView {
-                    content(root, proxy: proxy)
-                        .padding(.horizontal, LookSpace.margin)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } band: { width in
-                    band(width: width)
-                }
-                .refreshable { await store.reload() }
-                .scrollBounceBehavior(.always)
-                #if DEBUG
-                .task(id: store.dashboard == nil) {
-                    guard store.dashboard != nil else { return }
-                    // Screenshots: `-scrollToEnd` (the band), `-scrollToSection expenses|income`.
-                    try? await Task.sleep(for: .milliseconds(300))
-                    if LaunchArguments.current.contains("-scrollToEnd") { proxy.scrollToWordmark() }
-                    if let section = LaunchArguments.value("-scrollToSection") { proxy.scrollTo(section, anchor: .top) }
-                }
-                #endif
+        ScrollViewReader { proxy in
+            WordmarkScrollView {
+                content(root, proxy: proxy)
+                    .padding(.horizontal, LookSpace.margin)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id(Self.top)
+            } band: { width in
+                band(width: width)
             }
+            .refreshable { await store.reload() }
+            .scrollBounceBehavior(.always)
+            // The buttons stay at the top; what scrolls goes under them on the ground, fading out above it.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    toolbar
+                    LookStatus(store: store)
+                }
+                .background(alignment: .top) { HeaderGround() }
+            }
+            .onChange(of: toTop) { proxy.scrollTo(Self.top, anchor: .top) }
+            #if DEBUG
+            .task(id: store.dashboard == nil) {
+                guard store.dashboard != nil else { return }
+                // Screenshots: `-scrollToEnd` (the band), `-scrollToSection expenses|income`.
+                try? await Task.sleep(for: .milliseconds(300))
+                if LaunchArguments.current.contains("-scrollToEnd") { proxy.scrollToWordmark() }
+                if let section = LaunchArguments.value("-scrollToSection") { proxy.scrollTo(section, anchor: .top) }
+            }
+            #endif
         }
         .foregroundStyle(AresiumColor.ink)
         .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
+        // A container of its own, so its buttons keep their names (on the whole screen the name would replace theirs).
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("monthRoot")
     }
 
+    /// The content's top, where a link shows the screen from.
+    private static let top = "monthRootTop"
+
     // MARK: - the parts, top to bottom
 
-    /// The root's own buttons: import and Settings, in steel at the top's end.
+    /// The root's own buttons: import and Settings, in steel at the top's end; in Look around "Done" at its start.
     private var toolbar: some View {
         HStack(spacing: 4) {
+            if let leave {
+                Button(action: leave) {
+                    Text("Done", tableName: "Shared").aresiumType(.bodyStrong)
+                        .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("endLookAround")
+            }
             Spacer(minLength: 0)
             if let imports { ImportTray(imports: imports) }
             Button(action: actions.openSettings) {
@@ -279,15 +303,17 @@ struct MonthRootScreen: View {
     }
 
     /// The band: "ARESIUM" across the width in ink; a tap turns Wine on, or off again.
-    private func band(width: CGFloat) -> some View {
-        Button(action: actions.band) {
-            WordmarkBand(word: "Aresium", width: width, fill: WordmarkBand.fill(ink: AresiumColor.ink.color(look)),
-                         face: .sfPro)
-                .contentShape(Rectangle())
+    @ViewBuilder private func band(width: CGFloat) -> some View {
+        let word = WordmarkBand(word: "Aresium", width: width, fill: WordmarkBand.fill(ink: AresiumColor.ink.color(look)),
+                                face: .sfPro)
+        if let action = actions.band {
+            Button(action: action) { word.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(wine ? "Turn Wine off" : "Turn Wine on"))
+                .accessibilityIdentifier("band")
+        } else {
+            word.accessibilityIdentifier("band")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(wine ? "Turn Wine off" : "Turn Wine on"))
-        .accessibilityIdentifier("band")
     }
 
     // MARK: - actions
@@ -316,6 +342,28 @@ struct MonthRootScreen: View {
 
     private func scroll(_ proxy: ScrollViewProxy, to id: String) {
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.35)) { proxy.scrollTo(id, anchor: .top) }
+    }
+}
+
+/// The ground under the Month screen's buttons: the page's own ground up to the screen's top edge, then a short fade
+/// to clear, so a row scrolled under the buttons goes out of sight softly, with no bar or line. A plain gradient: no
+/// mask, no shadow, no material.
+private struct HeaderGround: View {
+    @Environment(\.windowLook) private var look
+    /// How far below the buttons the fade reaches.
+    private static let fade: CGFloat = 16
+
+    var body: some View {
+        let ground = AresiumColor.ground.color(look)
+        VStack(spacing: 0) {
+            Rectangle().fill(ground)
+            LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.fade)
+        }
+        .padding(.bottom, -Self.fade)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

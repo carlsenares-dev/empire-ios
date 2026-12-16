@@ -16,7 +16,10 @@ final class ShownApp {
     let taps = MessageTapRouter()
     let window: UIWindow
     private let storage = PhoneTest.storage()
+    private(set) var routeOpenURL: ((URL) -> Void)?
+    private var currentTour: (() -> TourModel?)?
     var store: DashboardStore { models.holder.dashboard }
+    var tour: TourModel? { currentTour?() }
 
     static let payments = [("01.08.2025", "Fiktiv Werke GmbH", "Gehalt", 200_000),
                            ("05.09.2025", "NIMBO Supermarkt GmbH", "NIMBO", -6_000),
@@ -24,26 +27,32 @@ final class ShownApp {
                            ("06.10.2025", "Fiktiver Verein", "Beitrag", -1_000)]
 
     /// - Parameter opened: else the store opens with `open()`, as after a cold start.
-    /// - Parameter arguments: the app's launch arguments (the look, a sample's flag).
+    /// - Parameter arguments: the app's launch arguments (a sample's flag).
     /// - Parameter payments: the bank file's made-up payments (day, name, text, cents).
     /// - Parameter defaults: where red mode's flag is kept: the test's own suite, never the app's.
+    /// - Parameter todaysLook: today's screens (the layouts, the chooser, the start screen), which the app no longer
+    ///   shows, for the tests of those screens; else the look the app launches in.
     init(_ layout: DashboardLayout = .numbers, chosen: [String] = ["groceries", "salary"], opened: Bool = true,
          code: String? = nil, arguments: [String] = [], payments: [(String, String, String, Int)] = ShownApp.payments,
-         defaults: UserDefaults = .standard) async throws {
+         defaults: UserDefaults = .standard, todaysLook: Bool = false, lockClock: @escaping () -> Date = Date.init) async throws {
         phone = try await PhoneTest.backend(storage: storage, chosen: chosen)
-        _ = try await phone.importFiles([PhoneTest.vrBank(payments)])
+        if !payments.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(payments)]) }
         models = ContentView.StoreModels(dashboard: DashboardStore(widgetPublisher: .temporary(), clock: { ReceiptDay.date("2025-10-27") ?? .now }),
                                          outbox: .sample())
         cover = DashboardCover(layout: LayoutChoice(layout))
         lock = AppLock(storage: MemoryLockStorage(code.map { LockState(faceID: false, code: LockCodeHash.make($0, rounds: 1_000)) }),
                        marker: nil, authenticator: SampleAuthenticator(available: false, answer: .success), widget: nil,
-                       rounds: 1_000, now: { .now })
+                       rounds: 1_000, now: lockClock)
         Accessibility.turnOn
         window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
-        window.rootViewController = UIHostingController(rootView: ContentView(lockWindow: LockWindow(lock: lock), arguments: arguments,
-                                                                              testing: (models, cover, taps), defaults: defaults)
-            .environment(\.appLook, AresiumLaunchLook.identity(arguments: arguments).look)
-            .environment(\.showsRedesign, AresiumLaunchLook.showsRedesign(arguments: arguments)))
+        let content = ContentView(lockWindow: LockWindow(lock: lock), arguments: arguments,
+                                  testing: (models, cover, taps), defaults: defaults) { [weak self] route, tour in
+            self?.routeOpenURL = route
+            self?.currentTour = tour
+        }
+        window.rootViewController = UIHostingController(rootView: content
+            .environment(\.appLook, todaysLook ? EmpireAppIdentity.aresium.look : AresiumLaunchLook.identity(arguments: arguments).look)
+            .environment(\.showsRedesign, !todaysLook && AresiumLaunchLook.showsRedesign(arguments: arguments)))
         window.layer.speed = 4                                                          // the motions, for a quick test
         window.makeKeyAndVisible()
         if opened { try await open() }
@@ -55,6 +64,8 @@ final class ShownApp {
     }
 
     func close() {
+        routeOpenURL = nil
+        currentTour = nil
         window.rootViewController?.dismiss(animated: false)
         window.isHidden = true
         window.rootViewController = nil
@@ -106,6 +117,23 @@ final class ShownApp {
             if node.isAccessibilityElement, node.responds(to: identifier),
                let name = node.perform(identifier)?.takeUnretainedValue() as? String, prefixes.contains(where: name.hasPrefix) {
                 found.append(name)
+            }
+            ((node.accessibilityElements as? [NSObject]) ?? (node as? UIView)?.subviews ?? []).forEach(collect)
+        }
+        if let topView { collect(topView) }
+        return found
+    }
+
+    /// The control with that identifier on the window on top.
+    func control(id: String) -> NSObject? {
+        var found: NSObject?
+        let identifier = NSSelectorFromString("accessibilityIdentifier")
+        func collect(_ node: NSObject) {
+            guard found == nil else { return }
+            if node.isAccessibilityElement, node.responds(to: identifier),
+               node.perform(identifier)?.takeUnretainedValue() as? String == id {
+                found = node
+                return
             }
             ((node.accessibilityElements as? [NSObject]) ?? (node as? UIView)?.subviews ?? []).forEach(collect)
         }
@@ -185,12 +213,63 @@ final class ShownApp {
         try await wait("the app to take \(link)") { self.taps.openedURL == nil }
     }
 
+    /// Look around from Settings → Help or First run, until it shows its made-up store (which takes a moment to fill).
+    func startLookAround(fromFirstRun: Bool = false) async throws {
+        if !fromFirstRun { cover.showsSettings = true }
+        try await tap("Look around with sample data")
+        do {
+            try await wait("Look around", seconds: 30) { lookAroundShows }
+        } catch is TookTooLong {
+            throw TookTooLong(what: "Look around: rests \(rests), windows \(windows.count), "
+                                  + "\(identifiers("endLookAround", "monthMenu"))")
+        }
+    }
+
+    /// Look around on the screen with its made-up store: its "Done" and the Month screen's month menu (which only a
+    /// filled store has), no window over it.
+    var lookAroundShows: Bool {
+        rests && windows.isEmpty && !identifiers("endLookAround").isEmpty && !identifiers("monthMenu").isEmpty
+    }
+
+    /// The screen's own scroll view: the widest one shown that scrolls past its height.
+    func screenScroll() async throws -> UIScrollView {
+        func all(_ view: UIView) -> [UIScrollView] {
+            [view as? UIScrollView].compactMap(\.self) + view.subviews.flatMap(all)
+        }
+        var found: UIScrollView?
+        try await wait("the screen's scroll view") {
+            found = topView.flatMap(all)?.first { scroll in
+                scroll.window != nil && !scroll.isHidden && scroll.bounds.width > 300
+                    && scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
+                        > scroll.bounds.height + 100
+            }
+            return found != nil
+        }
+        return try #require(found)
+    }
+
+    /// The Month screen scrolled to its end, then its "All payments" (below the month's rows) tapped.
+    func tapAllPayments() async throws {
+        try await wait("the Month screen") { rests && !identifiers("monthMenu").isEmpty }
+        let scroll = try await screenScroll()
+        let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+        scroll.setContentOffset(CGPoint(x: 0, y: max(end, -scroll.adjustedContentInset.top)), animated: false)
+        try await tap("All payments")
+    }
+
+    /// Look around's "Done", once nothing is over it (Settings, which also has one, closes as Look around starts).
+    func endLookAround() async throws {
+        try await wait("Look around's Done") { rests && windows.isEmpty && control(id: "endLookAround") != nil }
+        _ = control(id: "endLookAround")?.accessibilityActivate()
+        try await wait("Look around to end") { rests && identifiers("endLookAround").isEmpty }
+    }
+
     struct TookTooLong: Error { let what: String }
 
-    func wait(_ what: String, _ condition: () -> Bool) async throws {
+    func wait(_ what: String, seconds: Int = 10, _ condition: () -> Bool) async throws {
         let start = ContinuousClock.now
         while !condition() {
-            guard ContinuousClock.now - start < .seconds(10) else { throw TookTooLong(what: what) }
+            guard ContinuousClock.now - start < .seconds(seconds) else { throw TookTooLong(what: what) }
             try await Task.sleep(for: .milliseconds(4))
         }
     }

@@ -23,6 +23,9 @@ final class DashboardCover {
     private(set) var chooser: LayoutChooser?
     /// The slot: where something from outside leads, not followed yet.
     private(set) var link: AresiumURL?
+    /// How many links followed led to Month's root (`start`, a month's `review`): the Month screen shows its top for each,
+    /// so the month led to shows its figures.
+    private(set) var monthRootLinks = 0
     @ObservationIgnored let windows = AppWindows()
 
     init(layout: LayoutChoice) { self.layout = layout }
@@ -44,6 +47,10 @@ final class DashboardCover {
             var destination = places[tab]
             destination.follow(link, in: store)
             places[tab] = destination
+        }
+        switch link {
+        case .start, .review: monthRootLinks += 1
+        case .category, .importData: break
         }
         return link
     }

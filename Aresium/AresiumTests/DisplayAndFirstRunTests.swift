@@ -120,8 +120,9 @@ private class HostedScreen {
     }
 }
 
-/// The app's whole screen (`ContentView`) in today's look or the new one, on a store of its own (empty, or with made-up
-/// payments, or keeping only a bank's file layout) and defaults of its own.
+/// The app's whole screen (`ContentView`) in the look it launches in or, for the tests of today's screens until they are
+/// removed, today's (`todaysLook`), on a store of its own (empty, or with made-up payments, or keeping only a bank's file
+/// layout) and defaults of its own.
 @MainActor
 private final class LookedApp: HostedScreen {
     let phone: PhoneBackend
@@ -132,7 +133,7 @@ private final class LookedApp: HostedScreen {
     private let storage: PhoneStorage
     var store: DashboardStore { models.holder.dashboard }
 
-    init(arguments: [String] = [], payments: Bool, layout: Bool = false) async throws {
+    init(arguments: [String] = [], payments: Bool, layout: Bool = false, todaysLook: Bool = false) async throws {
         let storage = PhoneTest.storage(), defaults = PhoneTest.defaults()
         self.storage = storage
         self.defaults = defaults
@@ -156,8 +157,9 @@ private final class LookedApp: HostedScreen {
                            rounds: 1_000, now: { .now })
         try super.init(ContentView(lockWindow: LockWindow(lock: lock), arguments: arguments,
                                    testing: (models, cover, taps), defaults: defaults)
-            .environment(\.appLook, AresiumLaunchLook.identity(arguments: arguments).look)
-            .environment(\.showsRedesign, AresiumLaunchLook.showsRedesign(arguments: arguments))
+            .environment(\.appLook, todaysLook ? EmpireAppIdentity.aresium.look
+                                               : AresiumLaunchLook.identity(arguments: arguments).look)
+            .environment(\.showsRedesign, !todaysLook && AresiumLaunchLook.showsRedesign(arguments: arguments))
             .defaultAppStorage(defaults))
         await models.holder.showFixed(phone, storage: storage)
         try await wait("the store") { self.store.dashboard != nil && self.rests }
@@ -174,16 +176,18 @@ private enum LookedAutomation {
     }()
 }
 
-/// Settings → Display in the new look (Add up same names and the light on the silver card, in place of today's
-/// Dashboard section and its layout, graph and split bar rows), today's section without it; and First run in the new
-/// look with its four actions.
+/// Settings → Display (Add up same names and the light on the silver card, in place of today's Dashboard section and its
+/// layout, graph and split bar rows), today's section in today's look; First run with its four actions, and Look around
+/// from it; the tour's Settings in both looks.
 @MainActor
 @Suite(.serialized)
 struct DisplayAndFirstRunTests {
     // MARK: Settings → Display
 
-    @Test func theNewLookShowsDisplayInPlaceOfDashboard() async throws {
-        let app = try await LookedApp(arguments: ["-redesignLook"], payments: true)
+    /// Without any launch argument, as a release build starts, and with the argument that chose the new look before.
+    @Test(arguments: [[], ["-redesignLook"]])
+    func theNewLookShowsDisplayInPlaceOfDashboard(arguments: [String]) async throws {
+        let app = try await LookedApp(arguments: arguments, payments: true)
         defer { app.close() }
         app.cover.showsSettings = true
         try await app.wait("Settings") { app.windows.count == 1 && app.rests && app.identified("silverLight") != nil }
@@ -196,7 +200,7 @@ struct DisplayAndFirstRunTests {
     }
 
     @Test func todaysLookKeepsTheDashboardSection() async throws {
-        let app = try await LookedApp(payments: true)
+        let app = try await LookedApp(payments: true, todaysLook: true)
         defer { app.close() }
         app.cover.showsSettings = true
         try await app.wait("Settings") { app.windows.count == 1 && app.rests && app.identified("layout") != nil }
@@ -240,7 +244,7 @@ struct DisplayAndFirstRunTests {
     // MARK: First run
 
     @Test(arguments: [
-        ["-redesignLook"], ["-lookSampler"],
+        [], ["-sampleData"], ["-redesignLook"], ["-lookSampler"],
         ["-redesignLook", "-sampleData"], ["-lookSampler", "-sampleData"],
     ])
     func firstRunShowsInTheNewLookWithoutData(arguments: [String]) async throws {
@@ -262,7 +266,7 @@ struct DisplayAndFirstRunTests {
     }
 
     @Test func todaysLookKeepsTodaysFirstScreen() async throws {
-        let app = try await LookedApp(payments: false)
+        let app = try await LookedApp(payments: false, todaysLook: true)
         defer { app.close() }
         try await app.wait("the first screen") { app.rests && app.control("Start tour") != nil }
         #expect(app.identified("lookAround") == nil)
@@ -325,18 +329,21 @@ struct DisplayAndFirstRunTests {
         }
     }
 
-    /// Look around starts the tour on its own made-up store; the person's store and light get nothing, and ending it
-    /// brings First run back.
-    @Test func lookAroundStartsTheToursMadeUpStore() async throws {
-        let app = try await LookedApp(arguments: ["-redesignLook"], payments: false)
+    /// Look around shows the tabs on the tour's made-up store, without the tour's cards; the person's store and light get
+    /// nothing, and its "Done" brings First run back.
+    @Test func lookAroundShowsTheTabsOnTheToursMadeUpStore() async throws {
+        let app = try await LookedApp(payments: false)
         defer { app.close() }
         app.defaults.set(SilverLightSetting.moves.rawValue, forKey: SilverLightSetting.key)
         try await app.tap(id: "lookAround")
-        // The step's card, shown only on the made-up dashboard once its store is filled ("Next"; the screens while it is
-        // made, or could not be, have only End tour).
-        try await app.wait("the tour's dashboard", seconds: 30) { app.rests && app.control("Next") != nil }
+        // The Month screen on the made-up store once it is filled (while it is made, or could not be, only "Done").
+        try await app.wait("Look around's Month screen", seconds: 30) {
+            app.rests && app.identified("monthMenu") != nil && app.identified("endLookAround") != nil
+        }
         #expect(app.identified("lookAround") == nil)
-        try await app.tap("End tour")
+        #expect(app.control("Next") == nil && app.control("End tour") == nil, "no tour cards")
+        #expect(app.control("Turn Wine on") == nil, "the band changes nothing here")
+        try await app.tap(id: "endLookAround")
         try await app.wait("First run again", seconds: 15) { app.rests && app.identified("lookAround") != nil }
         try await app.phone.refresh()
         #expect(app.phone.summary.payments == 0, "the made-up data never reaches the person's store")
@@ -345,34 +352,45 @@ struct DisplayAndFirstRunTests {
 
     // MARK: the tour's Settings
 
-    /// The tour's Settings has the section the person's Settings has in that look: Display in the new one (the light as
-    /// the person chose it), Dashboard in today's. Its rows only point: tapping Display writes no light.
-    @Test(arguments: [
-        [], ["-redesignLook"], ["-lookSampler"],
-        ["-redesignLook", "-sampleData"], ["-lookSampler", "-sampleData"],
-    ])
-    func theToursSettingsFollowsTheLook(arguments: [String]) async throws {
-        let redesign = !arguments.isEmpty
+    /// A tour on a made-up store in a folder of the test's own, and the tour's screen hosted in the look the arguments
+    /// launch (nil: today's), on defaults of the test's own.
+    private func hostedTour(_ arguments: [String]?, defaults: UserDefaults,
+                            at step: TourStep = .welcome) async throws -> (TourModel, HostedScreen, () -> Void) {
         let parent = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appending(path: "build/test-tours/\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: parent) }
         let now = try #require(Calendar.current.date(from: DateComponents(year: 2025, month: 10, day: 27, hour: 12)))
         let tour = TourModel(layout: .numbers, graphMoves: false) {
             try await TourWorld.make(in: parent, now: now, makeEngine: { try PhoneTest.engine() })
         }
-        defer { tour.end() }
-        let defaults = PhoneTest.defaults()
         let palette = Palette(theme: .light)
         let screen = try HostedScreen(TourScreen(tour: tour, palette: palette,
                                                  band: AresiumBand(palette: palette, width: 402, hidden: false) { _ in }) {
             _, _ in EmptyView()
         }
-        .environment(\.appLook, AresiumLaunchLook.identity(arguments: arguments).look)
-        .environment(\.showsRedesign, AresiumLaunchLook.showsRedesign(arguments: arguments))
+        .environment(\.appLook, arguments.map { AresiumLaunchLook.identity(arguments: $0).look }
+                                ?? EmpireAppIdentity.aresium.look)
+        .environment(\.showsRedesign, arguments.map { AresiumLaunchLook.showsRedesign(arguments: $0) } ?? false)
         .defaultAppStorage(defaults))
-        defer { screen.close() }
-        await tour.start()
+        await tour.start(at: step)
+        return (tour, screen, {
+            tour.end()
+            screen.close()
+            try? FileManager.default.removeItem(at: parent)
+        })
+    }
+
+    /// The tour's Settings has the section the person's Settings has in that look: Display in the new one (the light as
+    /// the person chose it), Dashboard in today's (nil). Its rows only point: tapping Display writes no light.
+    @Test(arguments: [
+        nil, [], ["-sampleData"], ["-redesignLook"], ["-lookSampler"],
+        ["-redesignLook", "-sampleData"], ["-lookSampler", "-sampleData"],
+    ] as [[String]?])
+    func theToursSettingsFollowsTheLook(arguments: [String]?) async throws {
+        let redesign = arguments != nil
+        let defaults = PhoneTest.defaults()
+        let (tour, screen, close) = try await hostedTour(arguments, defaults: defaults)
+        defer { close() }
         #expect(tour.phase == .running)
         tour.openSettings()
         let section = redesign ? "DISPLAY" : "DASHBOARD"
@@ -390,5 +408,25 @@ struct DisplayAndFirstRunTests {
             #expect(light == nil && screen.control("DISPLAY") == nil)
         }
         #expect(defaults.object(forKey: SilverLightSetting.key) == nil, "the tour never writes the person's light")
+    }
+
+    /// At the step that points at Display, with the person's light on Moves: the row shows Moves, a tap on it only moves
+    /// the tour on (to Contact & support), and the person's light stays Moves.
+    @Test func theToursDisplayRowsOnlyPoint() async throws {
+        let defaults = PhoneTest.defaults()
+        defaults.set(SilverLightSetting.moves.rawValue, forKey: SilverLightSetting.key)
+        let (tour, screen, close) = try await hostedTour([], defaults: defaults, at: .dashboardSettings)
+        defer { close() }
+        #expect(tour.phase == .running && tour.step == .dashboardSettings)
+        tour.openSettings()
+        try await screen.wait("the tour's Settings") {
+            screen.windows.count == 1 && screen.rests && screen.control("Light on the silver card") != nil
+        }
+        let row = try #require(screen.control("Light on the silver card"))
+        #expect(row.accessibilityLabel?.contains("Moves") == true, "\(row.accessibilityLabel ?? "")")
+        _ = row.accessibilityActivate()
+        try await screen.wait("the next step") { tour.step == .contact }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(defaults.string(forKey: SilverLightSetting.key) == "moves", "the person's light as it was")
     }
 }

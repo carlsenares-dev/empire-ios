@@ -565,9 +565,12 @@ struct TourTests {
                 == "Was nach einem Import nicht sortiert ist, gehst du hier Name für Name durch. Einmal tippen sortiert alle Buchungen eines Namens.")
         #expect(TourStep.month.text(.english, in: .numbers) == "Tap a month: its numbers show above.")
         #expect(TourStep.cards.text(.german, in: .numbers) == "Tippe auf Ausgaben: der Monat nach Kategorien.")
+        // Settings' card points at Display: Add up same names and the light on the silver card, no layout any more.
         for layout in DashboardLayout.allCases {
-            #expect(TourStep.dashboardSettings.text(.english, in: layout).contains("hold an empty spot on the start screen"))
-            #expect(TourStep.dashboardSettings.text(.german, in: layout).contains("leere Stelle gedrückt"))
+            #expect(TourStep.dashboardSettings.text(.english, in: layout)
+                    == "Add up same names in every list here, and choose whether the light on the silver card moves when you tilt.")
+            #expect(TourStep.dashboardSettings.text(.german, in: layout)
+                    == "Hier summierst du gleiche Namen in jeder Liste und wählst, ob sich das Licht auf der Silberkarte beim Neigen bewegt.")
         }
     }
 
@@ -664,6 +667,27 @@ struct TourTests {
         TourWorld.removeLeftovers(in: parent)
         #expect(!FileManager.default.fileExists(atPath: left.path))
         #expect(FileManager.default.fileExists(atPath: other.path))
+    }
+
+    @Test func leftoverCleanupKeepsToursBeingBuiltAndUsed() async throws {
+        let parent = Self.parent()
+        let files = FileManager.default
+        let stale = parent.appending(path: TourWorld.folderPrefix + "left")
+        try files.createDirectory(at: stale, withIntermediateDirectories: true)
+        let world = try await TourWorld.make(in: parent, now: Self.now) {
+            let building = try #require(Self.tourFolders(in: parent).first {
+                $0.lastPathComponent != stale.lastPathComponent
+            })
+            TourWorld.removeLeftovers(in: parent)
+            #expect(!files.fileExists(atPath: stale.path))
+            // Stop before importing if cleanup deleted the open database.
+            try #require(files.fileExists(atPath: building.path))
+            return try PhoneTest.engine()
+        }
+        defer { world.delete() }
+        #expect(world.phone.summary.payments > 100)
+        TourWorld.removeLeftovers(in: parent)
+        #expect(files.fileExists(atPath: world.root.path))
     }
 
     /// The tour opens on "this month": on the 1st its payments are all there, dated the 1st.

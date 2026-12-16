@@ -76,8 +76,9 @@ struct ScreenHeader: View {
     var dropPoint = false
     /// The start screen: VoiceOver's way to the chooser of the layouts, on the title (a hold on an empty spot otherwise).
     var chooseLayout: (() -> Void)? = nil
-    /// Red mode's X, the way out of it (red is entered through the band).
-    let leaveRed: () -> Void
+    /// Red mode's X, the way out of it (red is entered through the band); nil: none (the tour and Look around change no
+    /// setting).
+    let leaveRed: (() -> Void)?
     let openSettings: () -> Void
     var body: some View {
         HeaderLayout(spacing: 10) {
@@ -105,7 +106,7 @@ struct ScreenHeader: View {
             .multilineTextAlignment(.center)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)       // between the buttons, which keep their size
             HStack(spacing: HeaderButtonLook.spacing) {
-                if palette.red {
+                if palette.red, let leaveRed {
                     IconButton(symbol: "xmark", label: String(localized: "Exit Aresium mode"), palette: palette,
                                action: leaveRed)
                 }

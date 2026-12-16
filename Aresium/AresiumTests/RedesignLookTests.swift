@@ -4,24 +4,26 @@ import UIKit
 @testable import Aresium
 
 /// The new look's foundations: Aresium's tokens, its identity's look fields, Wine as the appearance only it offers
-/// (on red mode's flag), and the switch that keeps today's look by default.
+/// (on red mode's flag), and the launch decision that shows the new look in every launch.
 struct RedesignLookTests {
-    // MARK: the switch stays off
+    // MARK: the new look in every launch
 
-    @Test func aresiumRunsInTodaysLookWithoutTheLaunchArgument() {
-        let identity = AresiumLaunchLook.identity(arguments: [])
-        #expect(identity == .aresium)
-        #expect(identity.look == .empire)
-        #expect(AresiumLaunchLook.identity(arguments: ["-sampleData", "-sampleRed"]).look == .empire)
+    /// Without any launch argument, as a release build starts, and with the arguments that chose it before (still
+    /// accepted), Aresium shows the new look, and Aresium's own identity besides.
+    @Test(arguments: [[], ["-sampleData"], ["-samplePhone"], ["-sampleData", "-sampleRed"], ["-redesignLook"],
+                      ["-lookSampler"]])
+    func aresiumRunsInTheNewLookInEveryLaunch(arguments: [String]) {
+        #expect(AresiumLaunchLook.showsRedesign(arguments: arguments))
+        let identity = AresiumLaunchLook.identity(arguments: arguments)
+        #expect(identity.look.text == AppLook.aresium.text && identity.look.colors == AppLook.aresium.colors)
+        #expect(identity.look.extraAppearance?.key == ThemeState.key(arguments: arguments))
+        #expect(identity.service == "aresium" && identity.name == "Aresium")
+        #expect(identity.legalSite == EmpireAppIdentity.aresium.legalSite)
     }
 
-    @Test func theLaunchArgumentChoosesTheRedesignsLook() {
-        for argument in ["-redesignLook", "-lookSampler"] {
-            let identity = AresiumLaunchLook.identity(arguments: [argument])
-            #expect(identity.look == .aresium)
-            #expect(identity.service == "aresium" && identity.name == "Aresium")
-            #expect(identity.legalSite == EmpireAppIdentity.aresium.legalSite)
-        }
+    @Test func withoutASampleTheIdentityIsTheNewLooksOwn() {
+        #expect(AresiumLaunchLook.identity(arguments: []).look == .aresium)
+        #expect(AresiumLaunchLook.identity(arguments: ["-redesignLook"]).look == .aresium)
     }
 
     // MARK: Aresium's look fields

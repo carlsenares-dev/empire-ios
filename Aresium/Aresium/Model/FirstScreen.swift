@@ -4,9 +4,9 @@ import Foundation
 nonisolated enum MainScreen: Equatable, Sendable {
     /// The phone's store is opening, or did not open (`StoreStatusScreen`).
     case opening
-    /// The tour on its made-up store (`TourScreen`).
+    /// The tour or Look around on its made-up store (`TourScreen`, `LookAroundScreen`).
     case tour
-    /// Empty store: "No data yet" (`PhoneFirstScreen`).
+    /// Empty store: First run (`FirstRunScreen`; in today's look "No data yet", `PhoneFirstScreen`).
     case firstScreen
     /// The dashboard: the store with data, or the bundled sample.
     case dashboard

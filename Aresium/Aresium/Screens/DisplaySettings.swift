@@ -106,9 +106,11 @@ struct SilverLightChoices: View {
                 Text(verbatim: option.name).lookFont(15, weight: .medium).foregroundStyle(look.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 12)
-                Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(look.accent(Palette.appAccent) ?? look.ink)
-                    .opacity(selected ? 1 : 0)
+                // Only the chosen row has the mark (one made invisible stays in the accessibility tree as "Selected").
+                if selected {
+                    Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(look.accent(Palette.appAccent) ?? look.ink)
+                }
             }
             .frame(minHeight: 50).padding(.horizontal, 16)
             .contentShape(Rectangle())

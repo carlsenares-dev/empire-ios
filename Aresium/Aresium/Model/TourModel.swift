@@ -53,7 +53,7 @@ nonisolated enum TourStep: Int, CaseIterable, Sendable {
         case .messages: language.string("Reminders to import and a review of each month, made on this iPhone.")
         case .lock: language.string("Protect Aresium with Face ID or a code of your own.")
         case .dashboardSettings:
-            language.string("Choose the layout here, or hold an empty spot on the start screen. You can also add up same names in every list.")
+            language.string("Add up same names in every list here, and choose whether the light on the silver card moves when you tilt.")
         case .contact: language.string("Questions, ideas, problems? Write to us here.")
         case .importFiles: language.string("Files from your bank, receipts and cash come in here.")
         case .quickSort:
@@ -92,13 +92,14 @@ nonisolated enum TourTarget: Hashable, Sendable {
     case sumIcon
     case selectIcon
     case quickSortCard
-    /// The tour's Settings: Your data on this iPhone (Categories and Own names), Messages, the Lock section, the
-    /// Dashboard's switches and Contact & support.
+    /// The tour's Settings: Your data on this iPhone (Categories and Own names), Messages, the Lock section, Display's
+    /// rows and Contact & support.
     case dataRows, messagesRow, lockRow, dashboardRows, contactRow
 }
 
 /// The tour's state, one model that tests drive step by step: the step, where its dashboard is (`DashboardPlace`), which
-/// of its sheets are open, and the made-up world under it.
+/// of its sheets are open, and the made-up world under it. Look around (`lookAround`) is a tour without cards or steps:
+/// the app's tabs over the same made-up world, with a tab and stacks of its own (`tabs`).
 @MainActor @Observable
 final class TourModel {
     enum Phase: Equatable {
@@ -113,6 +114,11 @@ final class TourModel {
 
     private(set) var phase = Phase.preparing
     private(set) var step = TourStep.welcome
+    /// The guided tour: its steps and their cards over one stack (`place`). Look around has neither.
+    let guided: Bool
+    /// Look around's tabs: the tab shown and each tab's stack, in memory and never the app's (its links, windows and
+    /// layout are its own too). Emptied when it ends.
+    let tabs = DashboardCover(layout: LayoutChoice(.standard))
     /// The layout of the tour's dashboard: the one in use when it starts, which its screens and its steps follow.
     let layout: DashboardLayout
     /// "Graph moves away when scrolling" (`GraphMotionSetting`), as it was when the tour started.
@@ -131,12 +137,18 @@ final class TourModel {
     @ObservationIgnored private let makeWorld: () async throws -> TourWorld
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "tour")
 
-    init(layout: DashboardLayout, graphMoves: Bool = GraphMotionSetting.moves(),
+    init(layout: DashboardLayout, graphMoves: Bool = GraphMotionSetting.moves(), guided: Bool = true,
          makeWorld: @escaping () async throws -> TourWorld = { try await TourWorld.make() }) {
         self.layout = layout
         self.graphMoves = graphMoves
-        self.steps = TourStep.steps(in: layout)
+        self.guided = guided
+        self.steps = guided ? TourStep.steps(in: layout) : []
         self.makeWorld = makeWorld
+    }
+
+    /// Look around with sample data: the tabs over the made-up world, without cards; its screens in the standard layout.
+    static func lookAround(makeWorld: @escaping () async throws -> TourWorld = { try await TourWorld.make() }) -> TourModel {
+        TourModel(layout: .standard, graphMoves: GraphMotionSetting.movesByDefault, guided: false, makeWorld: makeWorld)
     }
 
     /// How many steps this tour shows, and the current one's place among them (the card's "Tour · 3 of 18").
@@ -180,9 +192,10 @@ final class TourModel {
     func end() {
         guard phase != .ended else { return }
         phase = .ended
-        // Its sheets close with it.
+        // Its sheets close with it, and Look around's tabs keep nothing of it.
         place.payment = nil
         closeSheets()
+        tabs.closeAll()
         world?.delete()
         world = nil
     }
@@ -518,6 +531,8 @@ final class TourWorld {
     /// The folder's name starts with this; a folder left by a tour that never ended (the app was closed) is removed at
     /// the next launch (`removeLeftovers`).
     static let folderPrefix = "aresium-tour-"
+    /// Roots are registered before opening their stores so cleanup also spares tours still being built.
+    private static var liveRoots: Set<URL> = []
 
     let root: URL
     let phone: PhoneBackend
@@ -538,10 +553,13 @@ final class TourWorld {
         self.paybackTrip = paybackTrip
     }
 
+    isolated deinit { Self.liveRoots.remove(root) }
+
     /// Makes and fills the store in a new folder inside `parent` (the app's temporary folder; tests give their own).
     static func make(in parent: URL = FileManager.default.temporaryDirectory, now: Date = .now,
                      makeEngine: () async throws -> AresiumEngine = { try await AresiumEngine.bundledForPhone() }) async throws -> TourWorld {
         let root = parent.appending(path: folderPrefix + UUID().uuidString, directoryHint: .isDirectory)
+        liveRoots.insert(root)
         do {
             let storage = PhoneStorage(root: root)
             let ledger = try await Task.detached { try storage.open() }.value
@@ -567,6 +585,7 @@ final class TourWorld {
                              firstCategory: first, paybackTrip: trip)
         } catch {
             try? FileManager.default.removeItem(at: root)
+            liveRoots.remove(root)
             throw error
         }
     }
@@ -574,14 +593,17 @@ final class TourWorld {
     /// Deletes the made-up store's folder (only ever a tour's own).
     func delete() {
         guard root.lastPathComponent.hasPrefix(Self.folderPrefix) else { return }
+        defer { Self.liveRoots.remove(root) }
         do { try FileManager.default.removeItem(at: root) }
         catch { Self.log.error("the tour's folder was not deleted: \(String(describing: error), privacy: .public)") }
     }
 
-    /// Removes tours' folders left in `parent` (a tour the app was closed in); call at launch, before any tour runs.
+    /// Removes tour folders left by earlier launches, sparing stores this process is opening or using.
     static func removeLeftovers(in parent: URL = FileManager.default.temporaryDirectory) {
         let folders = (try? FileManager.default.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil)) ?? []
-        for folder in folders where folder.lastPathComponent.hasPrefix(folderPrefix) {
+        let livePaths = Set(liveRoots.map { $0.resolvingSymlinksInPath().standardizedFileURL.path })
+        for folder in folders where folder.lastPathComponent.hasPrefix(folderPrefix)
+            && !livePaths.contains(folder.resolvingSymlinksInPath().standardizedFileURL.path) {
             try? FileManager.default.removeItem(at: folder)
         }
     }
