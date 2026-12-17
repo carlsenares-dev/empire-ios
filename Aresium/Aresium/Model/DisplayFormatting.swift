@@ -1,23 +1,38 @@
 import Foundation
 
 enum ChartAxis {
+    /// The places (`ChartPoint.index`) whose labels show under a chart `width` wide: every one while none touches its
+    /// neighbour, else every second, fifth, … one, and the last. `kept` (the chosen month) is always among them; the
+    /// labels it would touch give way, the last too. A label's room is measured where it lies on screen, by its index: a
+    /// gap between two places takes its room too.
     static func ticks(_ points: [ChartPoint], width: CGFloat = .infinity, gap: CGFloat = 5,
-                      label: (String) -> CGFloat = { _ in 0 }) -> [Int] {
+                      label: (String) -> CGFloat = { _ in 0 }, keeping kept: Int? = nil) -> [Int] {
         let last = points.count - 1
         guard last > 0 else { return points.map(\.index) }
+        let span = CGFloat(points[last].index - points[0].index)
+        func position(_ a: Int) -> CGFloat {
+            span > 0 ? CGFloat(points[a].index - points[0].index) / span : CGFloat(a) / CGFloat(last)
+        }
+        func touch(_ a: Int, _ b: Int) -> Bool {
+            let room = width * abs(position(b) - position(a))
+            return room < (label(points[a].label) + label(points[b].label)) / 2 + gap
+        }
+        var shown = [last]
         let step = points.count <= 12 ? 1 : 5
         for every in stride(from: step, through: last, by: step) {
             var offsets = Array(stride(from: 0, to: last, by: every))
-            func touch(_ a: Int, _ b: Int) -> Bool {
-                let room = width * CGFloat(b - a) / CGFloat(last)
-                return room < (label(points[a].label) + label(points[b].label)) / 2 + gap
-            }
             // The last point's label stays; the one before it goes if it is too near, as 26 beside 30.
             if offsets.count > 1, let before = offsets.last, touch(before, last) { offsets.removeLast() }
             offsets.append(last)
-            if !zip(offsets, offsets.dropFirst()).contains(where: touch) { return offsets.map { points[$0].index } }
+            if !zip(offsets, offsets.dropFirst()).contains(where: touch) {
+                shown = offsets
+                break
+            }
         }
-        return [points[last].index]
+        if let kept, let keptAt = points.firstIndex(where: { $0.index == kept }), !shown.contains(keptAt) {
+            shown = (shown.filter { !touch($0, keptAt) } + [keptAt]).sorted()
+        }
+        return shown.map { points[$0].index }
     }
 
     static func values(_ values: [Double]) -> (domain: ClosedRange<Double>, ticks: [Double]) {

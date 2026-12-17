@@ -221,14 +221,14 @@ final class ShownApp {
             try await wait("Look around", seconds: 30) { lookAroundShows }
         } catch is TookTooLong {
             throw TookTooLong(what: "Look around: rests \(rests), windows \(windows.count), "
-                                  + "\(identifiers("endLookAround", "monthMenu"))")
+                                  + "\(identifiers("endLookAround", "month-"))")
         }
     }
 
-    /// Look around on the screen with its made-up store: its "Done" and the Month screen's month menu (which only a
-    /// filled store has), no window over it.
+    /// Look around on the screen with its made-up store: its "Done" and the Month screen's months (which only a filled
+    /// store lists), no window over it.
     var lookAroundShows: Bool {
-        rests && windows.isEmpty && !identifiers("endLookAround").isEmpty && !identifiers("monthMenu").isEmpty
+        rests && windows.isEmpty && !identifiers("endLookAround").isEmpty && !identifiers("month-").isEmpty
     }
 
     /// The screen's own scroll view: the widest one shown that scrolls past its height.
@@ -248,12 +248,12 @@ final class ShownApp {
         return try #require(found)
     }
 
-    /// The Month screen scrolled to its end, then its "All payments" (below the month's rows) tapped.
+    /// From the Month screen, its Expenses card, then that page's "All payments" (below the month's rows) tapped. In
+    /// Look around too, whose tabs keep places of their own: the page is known by its link, not by a path.
     func tapAllPayments() async throws {
-        try await wait("the Month screen") { rests && !identifiers("monthMenu").isEmpty }
-        let scroll = try await screenScroll()
-        let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
-        scroll.setContentOffset(CGPoint(x: 0, y: max(end, -scroll.adjustedContentInset.top)), animated: false)
+        try await wait("the Month screen") { rests && control(id: "expensesCard") != nil }
+        _ = control(id: "expensesCard")?.accessibilityActivate()
+        try await wait("the month's expenses") { rests && control(id: "allPayments") != nil && control(id: "pageTitle") != nil }
         try await tap("All payments")
     }
 
@@ -265,6 +265,17 @@ final class ShownApp {
     }
 
     struct TookTooLong: Error { let what: String }
+
+    /// Runs `step` until `condition` holds, for at most `seconds`: a loop that waits for the app ends with the state it
+    /// waited on (`what`, read when time is up) instead of outlasting the test run.
+    func until(_ what: @autoclosure () -> String, seconds: Int = 20, _ condition: () -> Bool,
+               step: () async throws -> Void) async throws {
+        let start = ContinuousClock.now
+        while !condition() {
+            guard ContinuousClock.now - start < .seconds(seconds) else { throw TookTooLong(what: what()) }
+            try await step()
+        }
+    }
 
     func wait(_ what: String, seconds: Int = 10, _ condition: () -> Bool) async throws {
         let start = ContinuousClock.now

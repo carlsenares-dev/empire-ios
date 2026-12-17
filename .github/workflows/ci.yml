@@ -24,12 +24,19 @@ jobs:
         run: python3 scripts/strings.py check
 
   unit:
+    name: unit (${{ matrix.app }}${{ matrix.shard && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        app: [Aresium, Empire, Arestemis]
+        # Aresium's bundle runs in three parts, each on its own machine (scripts/test-unit.sh --shard).
+        include:
+          - { app: Aresium, shard: 1, shards: 3 }
+          - { app: Aresium, shard: 2, shards: 3 }
+          - { app: Aresium, shard: 3, shards: 3 }
+          - { app: Empire }
+          - { app: Arestemis }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,8 +46,10 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_27.1.app
           xcodebuild -version
           xcrun simctl list runtimes
+      # The step stops before the job's limit, so a test that hangs still leaves its log and results below.
       - name: Unit tests
-        run: bash scripts/test-unit.sh --ci ${{ matrix.app }}
+        timeout-minutes: 50
+        run: bash scripts/test-unit.sh --ci ${{ matrix.shard && format('--shard={0}/{1} ', matrix.shard, matrix.shards) || '' }}${{ matrix.app }}
       # A failed run keeps its result bundle and the app's crash reports, so a crash can be read afterwards.
       - name: Collect crash reports
         if: failure()
@@ -52,9 +61,10 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-results-${{ matrix.app }}
+          name: test-results-${{ matrix.app }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
           path: |
             build/test-unit/*.xcresult
+            build/test-unit/*.log
             build/test-unit/crashes
           retention-days: 7
           if-no-files-found: ignore

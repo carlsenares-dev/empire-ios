@@ -219,6 +219,13 @@ struct ContentView: View {
                 place.path = [DashboardRoute(monthPage: month, side: .expenses)]
             }
             if let month = LaunchArguments.value("-openAccounts") { place.path = [.accounts(month: month)] }
+            // `-openMonthSide <YYYY-MM>`: that month's page on the side (`-sampleIncome`: Income); `-openCategory <name>`:
+            // the category's page on that side, on `-sampleMonth <YYYY-MM>` where given, after the month's page if any.
+            if let month = LaunchArguments.value("-openMonthSide") { place.path = [.monthCategories(month: month, side: side)] }
+            if let name = LaunchArguments.value("-openCategory") {
+                let page = DashboardRoute.categoryPage(name, side: side, month: LaunchArguments.value("-sampleMonth"), id: nil)
+                place.path = (LaunchArguments.value("-openMonthSide") == nil ? [] : place.path) + [page]
+            }
             if let day = LaunchArguments.value("-openDay") {
                 let side: DashboardSide = LaunchArguments.value("-daySide") == "income" ? .income : .expenses
                 place.day = DayRoute(date: day, side: side)
@@ -385,7 +392,7 @@ struct ContentView: View {
             .fileDrops(enabled: takesDrops, palette: palette, dropped: receiveDropped)
             .sheet(isPresented: $cover.showsSettings, onDismiss: importPickedInGuide) {
                 SettingsScreen(app: SettingsApp(name: "Aresium", accent: Palette.appAccent,
-                                                licences: [.shopList(), .localPlaces()] + BundledLicence.enginePackages()),
+                                                licences: [.marcellus(), .shopList(), .localPlaces()] + BundledLicence.enginePackages()),
                                identity: .aresium, sample: sampleActive) {
                     if holder.phone != nil { PhoneSettingsSection(holder: holder, data: phoneData, palette: palette) }
                     if holder.phone != nil, let messages = store.messages {
@@ -427,6 +434,7 @@ struct ContentView: View {
                         .buttonStyle(SettingsRowStyle())
                     }
                 }
+                .offersWineOnlyWhileShown()
             }
             .background {
                 LayoutChooserWindow(content: cover.chooser.map { layoutChooser($0, in: geometry) }, locked: lock.isLocked)
@@ -703,6 +711,7 @@ struct ContentView: View {
                                                   reviewPayments: imports.reviewPayments,
                                                   openImports: openImports,
                                                   openSettings: { cover.showsSettings = true },
+                                                  openHistory: { cover.tab = .history },
                                                   band: {
             // Wine on or off at once: the window, its sheets and the cover follow red mode's flag.
             guard !theme.isAnimating else { return }
@@ -719,7 +728,7 @@ struct ContentView: View {
     private func startTour() {
         guard tour == nil else { return }
         cover.forgetLink()
-        let model = TourModel(layout: layout)
+        let model = TourModel(layout: layout, newLook: redesign)
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { tour = model }
         Task { await model.start() }
     }
@@ -747,7 +756,7 @@ struct ContentView: View {
         if sampleActive, tour == nil, LaunchArguments.current.contains("-lookAround") { return startLookAround() }
         guard sampleActive, tour == nil, let value = LaunchArguments.value("-tour"),
               let step = Int(value).flatMap(TourStep.init(rawValue:)) else { return }
-        let model = TourModel(layout: layout)
+        let model = TourModel(layout: layout, newLook: redesign)
         tour = model
         await model.start(at: step)
         if LaunchArguments.current.contains("-tourSettings") { model.openSettings() }

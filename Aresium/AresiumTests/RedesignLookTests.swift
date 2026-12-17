@@ -72,9 +72,9 @@ struct RedesignLookTests {
             #expect(shown.windowLook(showing: .light) == (wine ? .extra : saved == .dark ? .dark : .light))
             let cover = PrivacyCoverView.ground(.aresium, extra: shown.extra)
             if wine {
-                #expect(cover.map { hex($0, .dark) } == 0x4A0E1E)
+                #expect(cover.map { hex($0, .dark) } == 0x34060F)
             } else {
-                #expect(cover.map { hex($0, .light) } == 0xFFFFFF)
+                #expect(cover.map { hex($0, .light) } == 0xF4F5F8)
                 #expect(cover.map { hex($0, .dark) } == 0x000000)
             }
             // Today's look: the flag (red mode) changes neither the window's look nor the cover's.
@@ -110,44 +110,28 @@ struct RedesignLookTests {
 
     @Test func coloursAreTheTokenValuesInEachLook() {
         let expected: [(LookColor, [UInt32])] = [
-            (AresiumColor.ground, [0xFFFFFF, 0x000000, 0x4A0E1E]), (AresiumColor.ink, [0x0B0B0C, 0xF4F4F5, 0xFFFFFF]),
+            (AresiumColor.ground, [0xF4F5F8, 0x000000, 0x34060F]), (AresiumColor.ink, [0x0A0C12, 0xF2F2F7, 0xFFF5F5]),
             (AresiumColor.ink2, [0x686868, 0x979798, 0xBAA3AA]), (AresiumColor.ink3, [0xACACAC, 0x535353, 0x88606B]),
-            (AresiumColor.fill, [0xEEEEEE, 0x1D1D1D, 0x5C2634]), (AresiumColor.line, [0xDDDDDD, 0x2C2C2C, 0x673542]),
-            (AresiumColor.steel, [0x5B636E, 0xC5CAD1, 0xD4D8DE]),
+            (AresiumColor.fill, [0xFFFFFF, 0x1D1D1D, 0x4A1220]), (AresiumColor.line, [0xE1E4E9, 0x2C2C2C, 0x5A2633]),
+            (AresiumColor.steel, [0x5B636E, 0xC5CAD1, 0xD4D8DE]), (AresiumColor.top, [0xF4F5F8, 0x000000, 0x3F0815]),
+            (AresiumColor.muted, [0x858C97, 0x7D8592, 0xFFD6DA]), (AresiumColor.dim, [0xA9AFB8, 0x5A616C, 0xFFD6DA]),
+            (AresiumColor.card.top, [0xFFFFFF, 0x1E2025, 0x45101C]),
+            (AresiumColor.card.bottom, [0xFFFFFF, 0x0C0D10, 0x2A050D]),
         ]
         for (token, values) in expected {
             #expect([hex(token, .light), hex(token, .dark), hex(token, .extra)] == values)
         }
     }
 
-    /// Steel reads as text on every ground; ink reads on every part of the silver panel.
+    /// Steel and the second ink read as text on every ground; ink on every panel.
     @Test func steelAndInkRead() {
         for look in WindowLook.allCases {
             #expect(contrast(AresiumColor.steel, AresiumColor.ground, look) >= 4.5)
             #expect(contrast(AresiumColor.ink2, AresiumColor.ground, look) >= 4.5)
-            let silver = AresiumColor.silver
-            for stop in [silver.start, silver.shade, silver.band, silver.glow, silver.end] {
-                #expect(contrast(AresiumColor.ink, stop, look) >= 7, "the figure and the amounts on the panel")
-                #expect(contrast(AresiumColor.ink2OnSilver, stop, look) >= 4.5, "the labels on the panel")
-            }
+            #expect(contrast(AresiumColor.ink, AresiumColor.fill, look) >= 7)
+            #expect(contrast(AresiumColor.ink, AresiumColor.card.top, look) >= 7)
         }
-    }
-
-    /// The silver's light band is the brightest stop in light, and in dark and Wine lighter than both sides.
-    @Test func theSilversBandIsItsLight() {
-        let silver = AresiumColor.silver
-        for look in WindowLook.allCases {
-            let band = luminance(silver.band, look)
-            for side in [silver.start, silver.shade, silver.glow, silver.end] { #expect(band > luminance(side, look)) }
-        }
-    }
-
-    @Test func theBandStaysOnThePanel() {
-        #expect(SilverSheen().place == SilverSheen.still)
-        #expect(SilverSheen(band: 0.3).place == 0.3)
-        #expect(SilverSheen(band: -1).place - SilverSheen.reach > 0)
-        #expect(SilverSheen(band: 2).place + SilverSheen.reach < 1)
-        #expect(SilverSheen(band: .nan).place == SilverSheen.still)
+        #expect(contrast(AresiumColor.muted, AresiumColor.ground, .dark) >= 4.5, "the other months in dark")
     }
 
     @Test func typeStyles() {

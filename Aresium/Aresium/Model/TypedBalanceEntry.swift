@@ -71,37 +71,78 @@ nonisolated enum TypedBalanceAmount {
 final class TypedBalanceModel: Identifiable {
     enum Work: Equatable { case save, remove }
 
+    /// What the sheet was opened for. An account keeps one typed balance, so typing one for another day replaces it.
+    enum Purpose: Equatable {
+        /// The saved typed balance (Edit, the pens): the sheet opens on its day and amount.
+        case edit
+        /// A balance for `day` (`YYYY-MM-DD`, never after today; nil: today), as "Enter balance" and "Add balance" ask.
+        /// The sheet opens on that day with an empty amount; a saved balance of another day is replaced only once the
+        /// person confirms it (`replaces`, `save(replacing:)`).
+        case enter(day: String?)
+    }
+
     let id = UUID()
     let accountID: String
     /// The account's name, as the page shows it.
     let name: String
+    let purpose: Purpose
     /// The typed balance saved for the account (nil: none, so no Remove).
     private(set) var existing: TypedBalance?
     private(set) var loaded = false
+    /// The saved typed balance could not be read (`problem` says why). What a save would replace is then unknown, so
+    /// the sheet keeps no saved balance and offers neither Save nor Remove until a read succeeds, as it opens again.
+    private(set) var unread = false
     var amountText = ""
     var date: Date
     private(set) var working: Work?
     private(set) var problem: String?
     @ObservationIgnored private let store: DashboardStore
     @ObservationIgnored private let now: () -> Date
+    /// Reads the account's saved typed balance.
+    @ObservationIgnored private let read: @MainActor (String) async throws -> TypedBalance?
     private let language: AppLanguage
     /// The ledger revision the page showed as the sheet opened (or after a refusal): the one a write must match.
     @ObservationIgnored private var token: LedgerRevision?
     /// The values once loaded, to tell what the person changed.
     @ObservationIgnored private var start: Values?
+    /// `load()` ran: the sheet keeps what it loaded and what was typed since.
+    @ObservationIgnored private var loadStarted = false
+    /// The day the date starts on unless the sheet edits the saved typed balance: the day entered for (`Purpose.enter`,
+    /// a month's end chosen on a page), else today.
+    @ObservationIgnored private let opening: Date
 
-    init(accountID: String, name: String, store: DashboardStore, now: @escaping () -> Date = { .now },
-         language: AppLanguage = .current) {
+    /// `read`: how the saved typed balance is read; nil reads it from the store's ledger.
+    init(accountID: String, name: String, store: DashboardStore, purpose: Purpose,
+         now: @escaping () -> Date = { .now }, language: AppLanguage = .current,
+         read: (@MainActor (String) async throws -> TypedBalance?)? = nil) {
         self.accountID = accountID
         self.name = name
+        self.purpose = purpose
         self.store = store
         self.now = now
+        self.read = read ?? { [store] id in try await store.phone?.ledger.account(id)?.typedBalance }
         self.language = language
-        date = now()
+        let today = now()
+        var opening = today
+        if case let .enter(day?) = purpose, let date = ReceiptDay.date(day) { opening = min(date, today) }
+        self.opening = opening
+        date = opening
     }
 
     var cents: Int? { TypedBalanceAmount.cents(amountText) }
     var day: String { ReceiptDay.day(date) }
+
+    /// The saved typed balance a balance entered for another day replaces (`Purpose.enter`): Save asks first, and only
+    /// `save(replacing:)` with it writes. nil while the sheet edits the saved balance, enters one on its own day, or the
+    /// account has none.
+    var replaces: TypedBalance? {
+        guard case .enter = purpose, let existing, existing.day != ReceiptDay.day(opening) else { return nil }
+        return existing
+    }
+
+    /// The sheet changes the saved typed balance (its title says so, it offers Remove); false while it types a new one,
+    /// also one that replaces the saved balance of another day.
+    var editsSaved: Bool { existing != nil && replaces == nil }
     /// The last day the date picker offers: today.
     var latestDate: Date { max(now(), date) }
 
@@ -111,7 +152,7 @@ final class TypedBalanceModel: Identifiable {
         return cents == nil ? language.string("Type the balance as a number.") : nil
     }
 
-    var canSave: Bool { loaded && token != nil && missing == nil && working == nil && hasChanges }
+    var canSave: Bool { loaded && !unread && token != nil && missing == nil && working == nil && hasChanges }
 
     /// The amount and the day take edits: once loaded, and not while a save or a remove runs (what is written is what
     /// the fields held at the tap; an edit meanwhile would vanish as the sheet closes).
@@ -131,18 +172,21 @@ final class TypedBalanceModel: Identifiable {
         return Values(cents: cents, amount: cents == nil ? amountText : "", day: day)
     }
 
-    /// The revision shown now and the account's saved typed balance, which fills the fields.
+    /// The revision shown now and the account's saved typed balance, which fills the fields. Once per sheet.
     func load() async {
-        token = store.currentLedgerRevision
-        await readExisting()
-        fill(from: existing)
+        guard !loadStarted else { return }
+        loadStarted = true
+        await readSaved()
+        fill()
         start = values
         loaded = true
     }
 
-    /// Keeps the balance; false when it was not saved (`problem` says why).
-    func save() async -> Bool {
-        guard canSave, let cents else { return false }
+    /// Keeps the balance; false when it was not saved (`problem` says why). `replacing`: the saved balance the person
+    /// agreed to replace, which must be `replaces` (nil when nothing is replaced): a balance of another day is never
+    /// overwritten unasked, nor after a refusal showed another one than the person was asked about.
+    func save(replacing: TypedBalance? = nil) async -> Bool {
+        guard canSave, replacing == replaces, let cents else { return false }
         let balance = TypedBalance(day: day, cents: cents)
         guard (try? balance.validate(today: store.phone?.today() ?? ReceiptDay.day(now()))) != nil else {
             problem = language.string("Pick a day up to today.")
@@ -153,7 +197,7 @@ final class TypedBalanceModel: Identifiable {
 
     /// Removes the account's typed balance; false when it was not removed.
     func remove() async -> Bool {
-        guard loaded, existing != nil, working == nil else { return false }
+        guard loaded, !unread, editsSaved, working == nil else { return false }
         return await write(nil, .remove)
     }
 
@@ -187,27 +231,45 @@ final class TypedBalanceModel: Identifiable {
 
     private func reloadAfterRefusal() async {
         let untouched = !hasChanges
-        token = store.currentLedgerRevision
-        await readExisting()
+        await readSaved()
         if untouched {
-            fill(from: existing)
+            fill()
             start = values
         }
     }
 
-    private func readExisting() async {
-        do { existing = try await store.phone?.ledger.account(accountID)?.typedBalance }
-        catch { problem = error.ledgerFailureMessage }
+    /// Reads the saved typed balance at the ledger's revision now. The revision and the balance change together once
+    /// the read is done, so a write never pairs a newer revision with a balance read before it: where the ledger moves
+    /// during the read, the write is refused and reads again.
+    private func readSaved() async {
+        let revision = store.currentLedgerRevision
+        do {
+            let saved = try await read(accountID)
+            (token, existing, unread) = (revision, saved, false)
+        } catch {
+            (token, existing, unread) = (revision, nil, true)
+            problem = error.ledgerFailureMessage
+        }
     }
 
-    private func fill(from balance: TypedBalance?) {
-        guard let balance else {
+    /// The fields as the sheet opens: the saved balance where it edits that one, else an empty amount on the opening day.
+    private func fill() {
+        guard editsSaved, let existing else {
             amountText = ""
-            date = now()
+            date = opening
             return
         }
-        amountText = TypedBalanceAmount.field(balance.cents, language: language)
-        date = ReceiptDay.date(balance.day) ?? now()
+        amountText = TypedBalanceAmount.field(existing.cents, language: language)
+        date = ReceiptDay.date(existing.day) ?? now()
+    }
+
+    /// The question before a balance replaces the saved one of another day: "Replace the balance of 1 October 2025
+    /// (€50.00)?".
+    static func replaceQuestion(_ balance: TypedBalance, language: AppLanguage = .current) -> String {
+        let date = ReceiptDay.date(balance.day)
+            .map { $0.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: language.locale)) } ?? balance.day
+        let amount = AccountsPage.preciseBalance(balance.cents, language: language)
+        return language.string("Replace the balance of \(date) (\(amount))?")
     }
 
     #if DEBUG

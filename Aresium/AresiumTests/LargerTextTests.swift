@@ -35,6 +35,21 @@ struct LargerTextTests {
         #expect(LongestWord.width(in: [], face: .spaceGrotesk, size: 13, at: .large) == 0)
     }
 
+    /// Labels are measured where they lie on screen (by their index): a gap between two months takes its room, so two
+    /// labels close on screen never both show; the chosen month's label always shows, its neighbours giving way.
+    @Test func labelsAreMeasuredWhereTheyLieAndTheChosenOneStays() {
+        let gapped = [0, 1, 2, 9, 10, 11].map { ChartPoint(index: $0, label: "Mmm", value: 0) }
+        // 10 pt a month; two labels 18 pt wide need 23 pt between their middles.
+        #expect(ChartAxis.ticks(gapped, width: 110, label: { _ in 18 }) == [0, 11])
+        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].enumerated()
+            .map { ChartPoint(index: $0.offset, label: $0.element, value: 0) }
+        let wide: (String) -> CGFloat = { CGFloat($0.count) * 20 }
+        #expect(ChartAxis.ticks(months, width: 280, label: wide) == [0, 3, 6, 11])
+        #expect(ChartAxis.ticks(months, width: 280, label: wide, keeping: 4) == [0, 4, 11], "3 and 6 make room for 4")
+        #expect(ChartAxis.ticks(months, width: 280, label: wide, keeping: 6) == [0, 3, 6, 11], "shown already")
+        #expect(ChartAxis.ticks(months, width: 280, label: wide, keeping: nil) == [0, 3, 6, 11])
+    }
+
     /// The graph's labels: as before while they fit, then every second one and so on, the last always there.
     @Test func fewerLabelsWhereTheyWouldTouch() {
         func points(_ labels: [String]) -> [ChartPoint] {

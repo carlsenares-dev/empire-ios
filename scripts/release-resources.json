@@ -125,6 +125,13 @@
                 "de.lproj/InfoPlist.strings"
               ],
               "reason": "The shared dashboard table and localized iOS permission descriptions."
+            },
+            {
+              "paths": [
+                "Marcellus-Regular.ttf",
+                "OFL-Marcellus.txt"
+              ],
+              "reason": "AresiumFont.register loads the wordmark face; BundledLicence.marcellus shows its licence."
             }
           ]
         },

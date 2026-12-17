@@ -1,28 +1,31 @@
 import SwiftUI
 
-/// What the Month screen does that only its place knows: where its rows lead and its notices' actions, passed in by
-/// the screen that shows it.
+/// What the Month screen does that only its place knows: where its cards and links lead and its notices' actions,
+/// passed in by the screen that shows it.
 struct MonthRootActions {
-    /// A row's page or a link's, pushed on the dashboard's stack.
+    /// A card's page or a link's, pushed on the dashboard's stack.
     let open: (DashboardRoute) -> Void
     let chooseCategories: () -> Void
     let reviewPayments: () -> Void
     let openImports: () -> Void
     let openSettings: () -> Void
+    /// "Overview ›" beside Months: the History tab; nil: no link (the guided tour, which has no tabs).
+    let openHistory: (() -> Void)?
     /// The band at the end: Wine on, or off back to the appearance chosen before; nil: the band is only the word (Look
     /// around changes no setting).
     let band: (() -> Void)?
 }
 
-/// The Month screen: the month's name with the menu of months, the statement on the silver panel, the links and notes
-/// under it, the notices, Expenses and Income, what was not counted, All payments, and the band at the very end.
-/// Every figure comes from `DashboardStore.monthRoot`.
+/// The Month screen: the gear, the name and the import at the top; the month's result as the big chrome number with
+/// the month's name under it; the cards for Income and Expenses; the notices; the months to choose from, the chosen one
+/// on a clear glass capsule, and All months; the band at the very end. Every figure comes from
+/// `DashboardStore.monthRoot`.
 struct MonthRootScreen: View {
     let store: DashboardStore
     let paymentsToCheck: Int
     /// The import button's menu; nil while there is none (the bundled sample has its own action).
     let imports: ScreenHeader.Import?
-    /// VoiceOver's drop point for files is the title's.
+    /// VoiceOver's drop point for files is the name's at the top.
     var dropPoint = false
     /// The window shows Wine (the band's words say what a tap does).
     let wine: Bool
@@ -31,27 +34,28 @@ struct MonthRootScreen: View {
     let actions: MonthRootActions
     /// Look around's way out, "Done" at the top's start; nil in the person's own app.
     var leave: (() -> Void)? = nil
-    @Environment(\.windowLook) private var look
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var chosenMonth
 
     var body: some View {
         let root = store.monthRoot(paymentsToCheck: paymentsToCheck)
         ScrollViewReader { proxy in
             WordmarkScrollView {
-                content(root, proxy: proxy)
-                    .padding(.horizontal, LookSpace.margin)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                content(root)
+                    .frame(maxWidth: .infinity)
                     .id(Self.top)
             } band: { width in
                 band(width: width)
             }
             .refreshable { await store.reload() }
             .scrollBounceBehavior(.always)
-            // The buttons stay at the top; what scrolls goes under them on the ground, fading out above it.
+            // Before the header: its buttons are no control the tour scrolls to, and places are measured under it.
+            .tourScrollsToTarget()
+            // The buttons stay at the top; what scrolls goes under them on the wall, fading out above it.
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
-                    toolbar
-                    LookStatus(store: store)
+                    MonthHeader(imports: imports, dropPoint: dropPoint, openSettings: actions.openSettings, leave: leave)
+                    LookStatus(store: store).padding(.horizontal, LookSpace.margin)
                 }
                 .background(alignment: .top) { HeaderGround() }
             }
@@ -59,7 +63,7 @@ struct MonthRootScreen: View {
             #if DEBUG
             .task(id: store.dashboard == nil) {
                 guard store.dashboard != nil else { return }
-                // Screenshots: `-scrollToEnd` (the band), `-scrollToSection expenses|income`.
+                // Screenshots: `-scrollToEnd` (the band), `-scrollToSection months`.
                 try? await Task.sleep(for: .milliseconds(300))
                 if LaunchArguments.current.contains("-scrollToEnd") { proxy.scrollToWordmark() }
                 if let section = LaunchArguments.value("-scrollToSection") { proxy.scrollTo(section, anchor: .top) }
@@ -67,7 +71,7 @@ struct MonthRootScreen: View {
             #endif
         }
         .foregroundStyle(AresiumColor.ink)
-        .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
+        .background { AresiumWall() }
         // A container of its own, so its buttons keep their names (on the whole screen the name would replace theirs).
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("monthRoot")
@@ -78,254 +82,116 @@ struct MonthRootScreen: View {
 
     // MARK: - the parts, top to bottom
 
-    /// The root's own buttons: import and Settings, in steel at the top's end; in Look around "Done" at its start.
-    private var toolbar: some View {
-        HStack(spacing: 4) {
-            if let leave {
-                Button(action: leave) {
-                    Text("Done", tableName: "Shared").aresiumType(.bodyStrong)
-                        .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("endLookAround")
-            }
-            Spacer(minLength: 0)
-            if let imports { ImportTray(imports: imports) }
-            Button(action: actions.openSettings) {
-                Image(systemName: "gearshape").font(.system(size: 19, weight: .medium))
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Settings"))
-        }
-        .foregroundStyle(AresiumColor.steel)
-        .padding(.horizontal, LookSpace.margin - 12)
-    }
-
-    @ViewBuilder private func content(_ root: MonthRoot, proxy: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if !root.title.isEmpty { title(root) }
-            if let message = root.emptyMessage {
-                LookText(message, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 16)
-            }
-            if let caption = root.caption {
-                LookText(caption, .note, ink: AresiumColor.ink2).padding(.top, 16)
-                    .accessibilityIdentifier("monthCaption")
-            }
+    @ViewBuilder private func content(_ root: MonthRoot) -> some View {
+        VStack(spacing: 0) {
             if let statement = root.statement {
-                MonthStatement(figures: statement, running: root.running,
-                               openIncome: { scroll(proxy, to: "income") },
-                               openExpenses: { scroll(proxy, to: "expenses") })
-                    .padding(.top, root.caption == nil ? 20 : 8)
+                MonthHero(figures: statement, title: root.title, reduceMotion: reduceMotion)
+                    .padding(.top, 30)
+            } else if !root.title.isEmpty {
+                VStack(spacing: 8) {
+                    LookText(root.title, .title).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let message = root.emptyMessage {
+                        LookText(message, ink: AresiumColor.ink2).multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.top, 30).padding(.horizontal, LookSpace.margin)
             }
-            links(root).padding(.top, 8)
-            ForEach(root.paybackNotes) { note in
-                LookText(note.text, .note, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 4)
-                    .accessibilityIdentifier("paybackNote-\(note.side.rawValue)")
+            if let key = root.key, !root.cards.isEmpty {
+                MonthCards(cards: root.cards) { side in actions.open(.monthCategories(month: key, side: side)) }
+                    .padding(.top, 30).padding(.horizontal, 20)
             }
             if !root.notices.isEmpty {
-                VStack(spacing: 12) {
+                VStack(spacing: 0) {
                     ForEach(root.notices) { notice in
-                        LookNotice(title: notice.title(), line: notice.line(), action: notice.action()) {
-                            act(on: notice)
-                        }
-                        .accessibilityIdentifier(notice.id)
+                        NoticeRow(notice: notice) { act(on: notice) }
                     }
                 }
-                .padding(.top, 24)
+                .padding(.top, 20).padding(.horizontal, 20)
             }
-            if root.key != nil {
-                expenses(root.expenses).id("expenses").padding(.top, LookSpace.section)
-                income(root.income).id("income").padding(.top, LookSpace.section)
-                notCounted(root)
-                if root.showsAllPayments, let key = root.key {
-                    LookLink(title: MonthRootWording.allPayments()) { actions.open(.allPayments(month: key)) }
-                        .accessibilityIdentifier("allPayments")
-                        .padding(.top, 24)
-                }
+            if !root.months.isEmpty {
+                months(root).id("months").padding(.top, 34)
             }
         }
     }
 
-    /// The month's name in the Title style; with more than one month, the menu of them, newest first.
-    @ViewBuilder private func title(_ root: MonthRoot) -> some View {
-        let words = LookText(root.title, .title).fixedSize(horizontal: false, vertical: true)
-            .modifier(FileDropPoint(on: dropPoint))
-        if root.menu.isEmpty {
-            words.accessibilityAddTraits(.isHeader)
-        } else {
-            Menu {
-                if root.newest != nil {
-                    Button { show { store.showNewestMonth() } } label: {
-                        Label(MonthRootWording.newestMonth(), systemImage: "arrow.up.to.line")
-                    }
-                    .accessibilityIdentifier("newestMonth")
-                    Divider()
-                }
-                ForEach(root.menu) { month in
-                    Button { show { store.showCurrent(month: month.key) } } label: {
-                        if month.key == root.key {
-                            Label(month.title, systemImage: "checkmark")
-                        } else {
-                            Text(verbatim: month.title)
-                        }
-                    }
-                }
-            } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    words
-                    MenuMark()
-                }
-                .contentShape(Rectangle())
-                .frame(minHeight: 44, alignment: .leading)
-            }
-            .buttonStyle(.plain)
-            .menuOrder(.fixed)
-            .accessibilityLabel(Text(verbatim: root.title))
-            .accessibilityHint(Text("Choose a month"))
+    private var monthsHeading: some View {
+        Text("Months").font(.system(.title2, weight: .bold)).tracking(-0.2)
+            .foregroundStyle(AresiumColor.ink)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("monthMenu")
-        }
     }
 
-    /// Under the statement: the other month, the accounts; side by side while they fit. Where the engine's accounts
-    /// check failed, "Accounts unavailable" in place of the link, as the Numbers screen says.
-    @ViewBuilder private func links(_ root: MonthRoot) -> some View {
-        let other = root.otherMonth.map { month in
-            LookLink(title: month.title, fills: false) { show { store.showCurrent(month: month.key) } }
-                .accessibilityIdentifier("otherMonth")
+    private func overviewLink(_ openHistory: @escaping () -> Void) -> some View {
+        Button(action: openHistory) {
+            QuietLink(title: String(localized: "Overview"), ink: AresiumColor.link)
         }
-        let accounts = root.key != nil && root.accounts != .none
-        if other != nil || accounts {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 32) {
-                    other.fixedSize()
-                    if accounts { accountsLink(root).fixedSize() }
-                    Spacer(minLength: 0)
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    other
-                    if accounts { accountsLink(root) }
-                }
-            }
-        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("overviewLink")
     }
 
-    @ViewBuilder private func accountsLink(_ root: MonthRoot) -> some View {
-        if let key = root.key {
-            switch root.accounts {
-            case .month:
-                LookLink(title: String(localized: "Accounts"), fills: false) { actions.open(.monthAccounts(month: key)) }
-                    .accessibilityIdentifier("accountsLink")
-            case .unavailable:
-                LookText(String(localized: "Accounts unavailable"), ink: AresiumColor.ink2)
-                    .frame(minHeight: 44, alignment: .leading)
-                    .accessibilityIdentifier("accountsUnavailable")
-            case .none:
-                EmptyView()
-            }
-        }
-    }
-
-    @ViewBuilder private func expenses(_ section: MonthRoot.Section) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let empty = section.empty {
-                // No category with money: the line, then Cash where there is cash, as today's list has it.
-                LookSectionHead(String(localized: "Expenses")).padding(.bottom, 8)
-                LookText(empty, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
-                if !section.rows.isEmpty {
-                    LookTable(rows: section.rows.map(tableRow)) { open($0, in: section) }.padding(.top, 8)
-                }
-            } else {
-                LookTable(rows: section.rows.map(tableRow), title: String(localized: "Expenses"),
-                          shareHead: MonthRootWording.share(), amountHead: MonthRootWording.amount()) { open($0, in: section) }
-            }
-            if let note = section.note {
-                LookText(note, .note, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 8)
-                    .accessibilityIdentifier("overlapNote")
-            }
-        }
-    }
-
-    @ViewBuilder private func income(_ section: MonthRoot.Section) -> some View {
-        if let empty = section.empty {
-            VStack(alignment: .leading, spacing: 8) {
-                LookSectionHead(String(localized: "Income"))
-                LookText(empty, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
-            }
-        } else {
-            LookTable(rows: section.rows.map(tableRow), title: String(localized: "Income")) { open($0, in: section) }
-        }
-    }
-
-    @ViewBuilder private func notCounted(_ root: MonthRoot) -> some View {
-        if let key = root.key, !root.notCounted.isEmpty || root.foreignCurrency != nil {
-            LookTable(rows: notCountedRows(root), title: String(localized: "Not counted")) { row in
-                switch row.id {
-                case .foreignCurrency:
-                    actions.open(store.foreignCurrencyRoute(month: key, side: .expenses))
-                case let .list(name):
-                    if let shown = root.notCounted.first(where: { $0.category.name == name }) {
-                        actions.open(store.notCountedRoute(shown, month: key, side: .expenses))
+    /// "Months" with "Overview ›" (where it leads somewhere), the list, and "All months ›" where more can be chosen.
+    private func months(_ root: MonthRoot) -> some View {
+        VStack(spacing: 0) {
+            Group {
+                if let openHistory = actions.openHistory {
+                    // Side by side where both fit on one line, else the link under the heading (never a word broken).
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            monthsHeading
+                            Spacer(minLength: 0)
+                            overviewLink(openHistory)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            monthsHeading
+                            overviewLink(openHistory)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                } else {
+                    monthsHeading.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
             }
-            .padding(.top, LookSpace.section)
+            .padding(.horizontal, 36).padding(.bottom, 8)
+            MonthList(months: root.months, chosen: root.chosen, namespace: chosenMonth) { key in
+                withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
+                    store.showCurrent(month: key)
+                }
+            }
+            .padding(.top, 6).padding(.horizontal, 20)
+            if root.hasMoreMonths {
+                Button { actions.open(.allMonths) } label: {
+                    HStack(spacing: 12) {
+                        Text("All months").font(.system(.body)).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(AresiumColor.more)
+                    .padding(.horizontal, 36).frame(minHeight: 50)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("allMonths")
+            }
         }
     }
 
-    /// A row of Not counted: a list of savings or own transfers by its category's name, or foreign currency, which no
-    /// category's name can stand for.
-    private enum NotCountedID: Hashable {
-        case list(String)
-        case foreignCurrency
-    }
-
-    /// Not counted's rows: savings and own transfers in ink 2 (they count in no total), then foreign currency with
-    /// each currency's sum in its own currency.
-    private func notCountedRows(_ root: MonthRoot) -> [LookTableRow<NotCountedID>] {
-        var rows = root.notCounted.map { row in
-            LookTableRow(id: NotCountedID.list(row.category.name), symbol: CategorySymbol.name(for: row.category.icon),
-                         name: row.category.shownName, detail: row.caption(), amount: Money.total(row.amount),
-                         amountInk: AresiumColor.ink2, identifier: "notCounted-\(row.meaning)")
-        }
-        if let foreign = root.foreignCurrency {
-            let tile = ForeignCurrencyRow.tile()
-            rows.append(LookTableRow(id: NotCountedID.foreignCurrency, symbol: CategorySymbol.name(for: tile.icon),
-                                     name: ForeignCurrencyRow.title(), detail: ForeignCurrencyRow.caption(),
-                                     amount: foreign.sums.map { $0.text() }.joined(separator: "\n"),
-                                     amountInk: AresiumColor.ink2, identifier: "notCounted-foreignCurrency"))
-        }
-        return rows
-    }
-
-    /// The band: "ARESIUM" across the width in ink; a tap turns Wine on, or off again.
+    /// The band: "ARESIUM" across the width in the chrome; a tap turns Wine on, or off again.
     @ViewBuilder private func band(width: CGFloat) -> some View {
-        let word = WordmarkBand(word: "Aresium", width: width, fill: WordmarkBand.fill(ink: AresiumColor.ink.color(look)),
-                                face: .sfPro)
+        let word = ChromeBand(width: width)
         if let action = actions.band {
             Button(action: action) { word.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(wine ? "Turn Wine off" : "Turn Wine on"))
                 .accessibilityIdentifier("band")
         } else {
-            word.accessibilityIdentifier("band")
+            word.accessibilityLabel(Text(verbatim: "Aresium")).accessibilityIdentifier("band")
         }
     }
 
     // MARK: - actions
-
-    private func tableRow(_ row: MonthRoot.Row) -> LookTableRow<MonthRoot.Row.ID> {
-        LookTableRow(id: row.id, symbol: row.symbol, name: row.name, detail: row.detail, share: row.share,
-                     amount: row.amount, identifier: row.identifier)
-    }
-
-    private func open(_ row: LookTableRow<MonthRoot.Row.ID>, in section: MonthRoot.Section) {
-        if let shown = section.rows.first(where: { $0.id == row.id }) { actions.open(shown.route) }
-    }
 
     private func act(on notice: MonthRoot.Notice) {
         switch notice {
@@ -334,27 +200,68 @@ struct MonthRootScreen: View {
         case .everyImportLeftOut: actions.openImports()
         }
     }
+}
 
-    /// Another month in place, its numbers changing at once (a fade with Reduce Motion).
-    private func show(_ change: () -> Void) {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.35)) { change() }
-    }
+// MARK: - The top
 
-    private func scroll(_ proxy: ScrollViewProxy, to id: String) {
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.35)) { proxy.scrollTo(id, anchor: .top) }
+/// The gear (Settings) at the start, "ARESIUM" in the middle, the import at the end, each button on the system's glass;
+/// in Look around "Done" before the gear, a plain word.
+private struct MonthHeader: View {
+    let imports: ScreenHeader.Import?
+    let dropPoint: Bool
+    let openSettings: () -> Void
+    let leave: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                if let leave {
+                    Button(action: leave) {
+                        Text("Done", tableName: "Shared").font(.system(size: 17, weight: .semibold))
+                            .padding(.horizontal, 4).frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    .accessibilityIdentifier("endLookAround")
+                }
+                Button(action: openSettings) {
+                    Image(systemName: "gearshape").font(.system(size: 19, weight: .medium))
+                        .frame(width: 44, height: 44)
+                        .glassEffect(.regular.interactive(), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Settings"))
+                .tourAnchor(.settings)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(verbatim: "ARESIUM").font(AresiumFont.wordmark(19)).tracking(3.8)
+                .padding(.leading, 3.8)                         // the tracking after the last letter, before the first too
+                .chromeText(\.word)
+                .fixedSize()
+                .accessibilityLabel(Text(verbatim: "Aresium"))
+                .accessibilityAddTraits(.isHeader)
+                .modifier(FileDropPoint(on: dropPoint))
+            Group {
+                if let imports { ImportTray(imports: imports) }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .foregroundStyle(AresiumColor.ink)
+        .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 8)
     }
 }
 
-/// The ground under the Month screen's buttons: the page's own ground up to the screen's top edge, then a short fade
-/// to clear, so a row scrolled under the buttons goes out of sight softly, with no bar or line. A plain gradient: no
-/// mask, no shadow, no material.
-private struct HeaderGround: View {
+/// The wall under the Month screen's buttons: the top's colour up to the screen's top edge, then a short fade to clear,
+/// so what scrolls under the buttons goes out of sight softly, with no bar or line. A plain gradient: no mask, no
+/// shadow, no material. The chrome pages' header stands on it too (`ChromePage`).
+struct HeaderGround: View {
     @Environment(\.windowLook) private var look
     /// How far below the buttons the fade reaches.
     private static let fade: CGFloat = 16
 
     var body: some View {
-        let ground = AresiumColor.ground.color(look)
+        let ground = AresiumColor.top.color(look)
         VStack(spacing: 0) {
             Rectangle().fill(ground)
             LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom)
@@ -367,19 +274,8 @@ private struct HeaderGround: View {
     }
 }
 
-/// The menu's mark beside the title: a chevron in ink 3, a mark only.
-private struct MenuMark: View {
-    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 17
-
-    var body: some View {
-        Image(systemName: "chevron.down").font(.system(size: min(size, 34), weight: .bold))
-            .foregroundStyle(AresiumColor.ink3)
-            .accessibilityHidden(true)
-    }
-}
-
-/// The import button: the tray, its menu (Choose file, Scan receipt, …); a spinner while an import runs. The bundled
-/// sample has no menu, only the action that says it cannot import.
+/// The import button on glass: the arrow down, its menu (Choose file, Scan receipt, …); a spinner while an import runs. The
+/// bundled sample has no menu, only the action that says it cannot import.
 private struct ImportTray: View {
     let imports: ScreenHeader.Import
 
@@ -397,114 +293,299 @@ private struct ImportTray: View {
         }
         .disabled(imports.store.isBusy)
         .accessibilityIdentifier("importButton")
+        .tourAnchor(.importButton)
     }
 
     private var icon: some View {
         Group {
-            if imports.store.isBusy { ProgressView().tint(AresiumColor.steel) }
-            else { Image(systemName: "tray.and.arrow.down").font(.system(size: 19, weight: .medium)) }
+            if imports.store.isBusy { ProgressView().tint(AresiumColor.ink) }
+            else { Image(systemName: "arrow.down.to.line").font(.system(size: 19, weight: .medium)) }
         }
         .frame(width: 44, height: 44)
+        .glassEffect(.regular.interactive(), in: Circle())
+        .contentShape(Circle())
+    }
+}
+
+// MARK: - The result
+
+/// The month's result as the big chrome number: its sign, its digits and the currency, each in the chrome; the month's
+/// name under it. A long amount at a large text size steps down to smaller sizes rather than leaving the screen.
+private struct MonthHero: View {
+    let figures: StatementFigures
+    let title: String
+    let reduceMotion: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                ForEach([1.0, 0.8, 0.62, 0.48], id: \.self) { step in
+                    ChromeFigure(hero: MonthRoot.Hero(figures.result), size: 72 * min(scale, 1.3) * step,
+                                 reduceMotion: reduceMotion)
+                }
+            }
+            .padding(.horizontal, 20)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Result"))
+            .accessibilityValue(Text(verbatim: figures.result))
+            .accessibilityIdentifier("heroResult")
+            Text(verbatim: title).font(.system(.body, weight: .medium)).foregroundStyle(AresiumColor.label)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 20)
+                .accessibilityIdentifier("heroMonth")
+        }
+    }
+}
+
+// MARK: - The cards
+
+/// Income and Expenses side by side (stacked where they do not fit), each opening the month's categories on its side.
+private struct MonthCards: View {
+    let cards: [MonthRoot.Card]
+    let open: (DashboardSide) -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { row(fills: true) }
+            VStack(spacing: 12) { row(fills: false) }
+        }
+    }
+
+    @ViewBuilder private func row(fills: Bool) -> some View {
+        ForEach(cards) { card in
+            Button { open(card.side) } label: { MonthCard(card: card) }
+                .buttonStyle(MonthCardStyle())
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(card.identifier)
+                .tourAnchor(card.side == .expenses ? .expensesCard : nil)
+        }
+    }
+}
+
+/// A card: its side's name with a chevron, its total in the small chrome. At the largest text sizes the name stops
+/// growing first, so the total always reads larger than it.
+private struct MonthCard: View {
+    let card: MonthRoot.Card
+    @ScaledMetric(relativeTo: .largeTitle) private var valueSize: CGFloat = 27
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(verbatim: card.title).font(.system(.subheadline, weight: .semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    .foregroundStyle(AresiumColor.card.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(AresiumColor.chevron)
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: card.amount).font(.system(size: min(valueSize, 27 * 1.9), weight: .semibold))
+                .monospacedDigit()
+                .tracking(-0.3)
+                .contentTransition(reduceMotion ? .opacity : .numericText())
+                .chromeText(\.small)
+                .fixedSize()
+        }
+        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 17)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { CardSurface() }
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+/// The card's depth: a dark fill from the top with a faint sheen from the top left, a hairline edge, the light along
+/// its top and the dark along its bottom inside it, and its shadow (the fill's own, drawn only outside it). Light mode:
+/// white with a soft shadow.
+private struct CardSurface: View {
+    @Environment(\.windowLook) private var look
+
+    var body: some View {
+        let card = AresiumColor.card
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        ZStack {
+            shape.fill(LinearGradient(colors: [card.top.color(look), card.bottom.color(look)], startPoint: .top,
+                                      endPoint: .bottom)
+                .shadow(.drop(color: card.shadow.color(look), radius: 11, y: 10)))
+            shape.fill(LinearGradient(stops: [.init(color: card.sheen.color(look), location: 0),
+                                              .init(color: card.sheen.color(look).opacity(0.2), location: 0.38),
+                                              .init(color: card.sheen.color(look).opacity(0), location: 0.6)],
+                                      startPoint: UnitPoint(x: 0, y: 0.2), endPoint: UnitPoint(x: 1, y: 0.8)))
+            shape.strokeBorder(LinearGradient(stops: [.init(color: card.topEdge.color(look), location: 0),
+                                                      .init(color: .clear, location: 0.08),
+                                                      .init(color: .clear, location: 0.92),
+                                                      .init(color: card.bottomEdge.color(look), location: 1)],
+                                              startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            shape.strokeBorder(card.edge, lineWidth: 0.5)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A card while it is pressed: a touch darker, a touch smaller (with Reduce Motion only darker).
+private struct MonthCardStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+// MARK: - The notices
+
+/// A notice as a quiet row: its title, its line, its action with a chevron; the whole row is the button.
+struct NoticeRow: View {
+    let notice: MonthRoot.Notice
+    let act: () -> Void
+
+    var body: some View {
+        Button(action: act) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: notice.title()).font(.system(.body, weight: .semibold)).foregroundStyle(AresiumColor.ink)
+                Text(verbatim: notice.line()).font(.system(.subheadline)).foregroundStyle(AresiumColor.label)
+                QuietLink(title: notice.action(), ink: AresiumColor.link).padding(.top, 2)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4).padding(.vertical, 10)                // with the press style's own 12
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LookPressStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(notice.id)
+    }
+}
+
+/// Words that lead on, quietly: the words and a small chevron in a link's colour.
+struct QuietLink: View {
+    let title: String
+    let ink: LookColor
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(verbatim: title).font(.system(.callout))
+            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+        }
+        .foregroundStyle(ink)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
 }
 
-/// The statement on the silver panel: Income and Expenses (a tap shows their section), the rule that means "sum", the
-/// result as the one large figure. While the month runs: no rule, and the result as a row like the others. At the
-/// accessibility sizes the labels go above their amounts.
-struct MonthStatement: View {
-    let figures: StatementFigures
-    let running: Bool
-    let openIncome: () -> Void
-    let openExpenses: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
+// MARK: - The months
+
+/// Months to choose from, one row each: the name, the result; the chosen one in the small chrome on a clear glass
+/// capsule, the running month quieter than the others. The capsule moves to the month tapped (with Reduce Motion it
+/// fades out there and in at the month tapped).
+struct MonthList: View {
+    let months: [MonthRoot.ListMonth]
+    let chosen: String?
+    let namespace: Namespace.ID
+    /// The list's test name: the Month screen's own, All months' per year.
+    var identifier = "monthList"
+    let choose: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button(action: openIncome) { line(String(localized: "Income"), figures.income) }
-                .buttonStyle(LookPressStyle(pressed: Self.pressed))
-                .accessibilityIdentifier("statementIncome")
-            Button(action: openExpenses) { line(String(localized: "Expenses"), figures.expenses) }
-                .buttonStyle(LookPressStyle(pressed: Self.pressed))
-                .accessibilityIdentifier("statementExpenses")
-            if running {
-                line(String(localized: "Result"), figures.result)
-                    .accessibilityIdentifier("statementResult")
-            } else {
-                Rectangle().fill(AresiumColor.ink).frame(height: 1.5).padding(.vertical, 6).accessibilityHidden(true)
-                result.accessibilityIdentifier("statementResult")
+        VStack(spacing: 0) {
+            ForEach(months) { month in
+                MonthListRow(month: month, chosen: month.key == chosen, namespace: namespace) { choose(month.key) }
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 12)
-        .silverPanel()
-    }
-
-    /// The pressed row on the panel: a veil of ink, which shows on every part of the sheen.
-    private static let pressed = AnyShapeStyle(AresiumColor.ink.opacity(0.08))
-
-    private func line(_ label: String, _ amount: String) -> some View {
-        Group {
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 2) {
-                    LookText(label, ink: AresiumColor.ink2OnSilver)
-                    LookText(amount, .bodyStrong)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 8)
-            } else {
-                HStack(alignment: .firstTextBaseline) {
-                    LookText(label, ink: AresiumColor.ink2OnSilver)
-                    Spacer(minLength: 12)
-                    LookText(amount, .bodyStrong).contentTransition(.numericText())
-                }
-                .frame(minHeight: 44)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// "Result" and the figure on one line while they fit; the figure under its label when they don't; in the Title
-    /// style where even the figure alone is wider than the panel (a long amount at a large text size). The words never
-    /// shrink to fit.
-    private var result: some View {
-        let label = LookText(String(localized: "Result"), .bodyStrong)
-        let figure = LookText(figures.result, .figure).contentTransition(.numericText()).fixedSize()
-        return ViewThatFits(in: .horizontal) {
-            if !typeSize.isAccessibilitySize {
-                HStack(alignment: .firstTextBaseline) {
-                    label
-                    Spacer(minLength: 12)
-                    figure
-                }
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                label
-                figure
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .leading, spacing: 0) {
-                label
-                LookText(figures.result, .title).fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.top, 4)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier)
     }
 }
 
-/// The Month screen's words that have no other home (pure, so tests pin them).
-enum MonthRootWording {
-    /// The link to the month's payments by day.
-    static func allPayments(language: AppLanguage = .current) -> String {
-        language.string(LocalizedStringResource("All payments of the month", defaultValue: "All payments"))
+private struct MonthListRow: View {
+    let month: MonthRoot.ListMonth
+    let chosen: Bool
+    let namespace: Namespace.ID
+    let choose: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: choose) {
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 2) {
+                        name
+                        if let result = month.result { value(result) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 10)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        name
+                        Spacer(minLength: 12)
+                        if let result = month.result { value(result) }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 50)
+            .background {
+                if chosen { capsule }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .tourAnchor(.month(month.key))
+        // The button stays the element (its label in place of the row's texts), so VoiceOver's activation chooses it.
+        .accessibilityLabel(Text(verbatim: month.spoken))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityIdentifier("month-\(month.key)")
     }
 
-    static func newestMonth(language: AppLanguage = .current) -> String { language.string("Newest month") }
+    private var ink: LookColor { month.running ? AresiumColor.dim : AresiumColor.muted }
 
-    /// The share column's head.
-    static func share(language: AppLanguage = .current) -> String { language.string("Share") }
+    /// The chosen month's clear glass capsule: it moves from the month chosen before, or with Reduce Motion fades in.
+    @ViewBuilder private var capsule: some View {
+        let glass = ClearGlass(shape: Capsule()).padding(.vertical, 2)
+        if reduceMotion {
+            glass.transition(.opacity)
+        } else {
+            glass.matchedGeometryEffect(id: "chosenMonth", in: namespace)
+        }
+    }
 
-    /// The amount column's head.
-    static func amount(language: AppLanguage = .current) -> String { language.string("Amount") }
+    @ViewBuilder private var name: some View {
+        let text = Text(verbatim: month.name).font(.system(.body, weight: chosen ? .semibold : .regular))
+            .fixedSize(horizontal: false, vertical: true)
+        if chosen { text.chromeText(\.small) } else { text.foregroundStyle(ink) }
+    }
+
+    @ViewBuilder private func value(_ result: String) -> some View {
+        let text = Text(verbatim: result).font(.system(.body, weight: chosen ? .semibold : .medium)).monospacedDigit()
+            .fixedSize()
+        if chosen { text.chromeText(\.small) } else { text.foregroundStyle(ink) }
+    }
+}
+
+// MARK: - The band
+
+/// "ARESIUM" across the width in Marcellus, in the band's chrome that fades into the wall.
+private struct ChromeBand: View {
+    let width: CGFloat
+
+    var body: some View {
+        let inner = max(0, width - 32)
+        let size = min(220, max(48, inner / 7 * 1.25))
+        HStack(spacing: 0) {
+            ForEach(Array("ARESIUM".enumerated()), id: \.offset) { index, letter in
+                if index > 0 { Spacer(minLength: 0) }
+                Text(verbatim: String(letter)).font(AresiumFont.wordmark(size)).chromeText(\.name)
+            }
+        }
+        .frame(width: inner)
+        .opacity(0.92)
+        .padding(.top, 64 - WordmarkEnd.above)
+        .frame(width: width)
+        .accessibilityElement(children: .ignore)
+    }
 }

@@ -75,10 +75,12 @@ struct CoverSheetTests {
         case .category:
             try await app.hold("NIMBO Supermarkt GmbH", then: "Change category")
             let isPicked = { app.control("Eating out")?.accessibilityTraits.contains(.selected) == true }
-            repeat {                                                                    // until the payment has loaded, a pick goes
+            try await app.tap("Eating out")
+            try await Task.sleep(for: .milliseconds(300))
+            try await app.until("Eating out picked", isPicked) {                       // until the payment has loaded, a pick goes
                 try await app.tap("Eating out")
                 try await Task.sleep(for: .milliseconds(300))
-            } while !isPicked()
+            }
             return isPicked
         case .bank:
             try await openGuide(in: app)
@@ -168,7 +170,9 @@ struct CoverSheetTests {
         try await app.wait("the window") { app.windows.count == 1 && app.rests }
         let dashboard = Dashboard(app)
         app.receive(link)
-        while !app.windows.isEmpty, app.windows.first?.isBeingPresented == false, !(app.windows.first is UIDocumentPickerViewController) {
+        try await app.until("the window on its way out (\(app.windows.count) open)", {
+            app.windows.isEmpty || app.windows.first?.isBeingPresented == true || app.windows.first is UIDocumentPickerViewController
+        }) {
             if app.cover.link != nil { #expect(app.cover.place.path == dashboard.path, "not before it has gone") }
             try await Task.sleep(for: .milliseconds(5))
         }
@@ -216,7 +220,8 @@ struct CoverSheetTests {
         if late { try await app.wait("the page on its way out") { app.cover.place.day == nil && app.cover.place.payment == nil } }
         app.receive(.category("Groceries"))
         var pages: Set<String> = []
-        while app.cover.link != nil || !app.rests {
+        try await app.until("the link followed at rest (link waits: \(app.cover.link != nil), at rest: \(app.rests))",
+                            { app.cover.link == nil && app.rests }) {
             pages.formUnion(app.cover.place.path.compactMap(\.name?.title))
             try await Task.sleep(for: .milliseconds(4))
         }
@@ -266,7 +271,7 @@ struct CoverSheetTests {
         if overDay { app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses) }
         try await app.tap("NIMBO Supermarkt GmbH")
         try await app.tap("All from NIMBO Supermarkt GmbH")
-        while app.cover.windows.areOpen { await Task.yield() }
+        try await app.until("the windows closed", { !app.cover.windows.areOpen }) { await Task.yield() }
         #expect(app.cover.place.path.last?.name?.title == "NIMBO Supermarkt GmbH")
     }
 
@@ -297,13 +302,13 @@ struct CoverSheetTests {
         case .question: app.cover.place.choosesCategories = true
         case .filePicker:
             app.receive(.importData)
-            while app.cover.link != nil { await Task.yield() }
+            try await app.until("the link taken", { app.cover.link == nil }) { await Task.yield() }
         }
         try await Task.sleep(for: .milliseconds(50))
         app.cover.place.quickSort = QuickSortFlow(store: app.store)
         try await app.wait("what came") { !app.windows.isEmpty && app.rests }
         var came = 0
-        while !app.windows.isEmpty {
+        try await app.until("every window closed (\(app.windows.count) open)", { app.windows.isEmpty }) {
             came += 1
             if let picker = app.windows.first as? UIDocumentPickerViewController { picker.delegate?.documentPickerWasCancelled?(picker) }
             app.window.rootViewController?.dismiss(animated: true)
@@ -602,6 +607,7 @@ struct CoverSheetTests {
         switch tab {
         case .month: "· payments"
         case .history: "Expenses and income"
+        case .accounts: "Friday"
         case .search: "All payments"
         }
     }
@@ -613,6 +619,7 @@ struct CoverSheetTests {
         app.cover.places.month.path = [DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09", categoryID: "groceries")]
         app.cover.places.history.path = [DashboardRoute(monthPage: "2025-09", side: .expenses)]
         app.cover.places.search.path = [try name(in: app)]
+        app.cover.places.accounts.path = [.dayPage("2025-09-05")]
         app.cover.tab = tab
         try await app.wait("\(tab)'s page") { app.rests && (!seen || app.control(page(tab)) != nil) }
         return app.cover.places
@@ -623,7 +630,7 @@ struct CoverSheetTests {
         let app = try await ShownApp()
         defer { app.close() }
         let places = try await pagesInEveryTab(in: app, showing: .month)
-        for tab in [DashboardTab.history, .search, .month, .search, .history, .month] {
+        for tab in [DashboardTab.history, .search, .accounts, .month, .search, .history, .accounts, .month] {
             app.cover.tab = tab
             try await app.wait("\(tab)'s page") { app.rests && app.control(page(tab)) != nil }
             for each in DashboardTab.allCases { #expect(app.cover.places[each].path == places[each].path) }

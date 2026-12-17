@@ -213,6 +213,16 @@
         }
       }
     },
+    "%@ more than came in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ mehr ausgegeben"
+          }
+        }
+      }
+    },
     "%@ more: cash back or a tip?" : {
       "localizations" : {
         "de" : {
@@ -239,6 +249,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ nicht verknüpft."
+          }
+        }
+      }
+    },
+    "%@ of your income spent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ deiner Einnahmen ausgegeben"
           }
         }
       }
@@ -387,6 +407,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ aus den regelmäßigen Einnahmen genommen."
+          }
+        }
+      }
+    },
+    "%@ to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bis %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ to %2$@"
           }
         }
       }
@@ -1192,6 +1228,22 @@
         }
       }
     },
+    "%lld payments of the month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Zahlungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld payments"
+          }
+        }
+      }
+    },
     "%lld payments sorted" : {
       "localizations" : {
         "de" : {
@@ -1592,6 +1644,22 @@
         }
       }
     },
+    "1 payment of the month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Zahlung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "1 payment"
+          }
+        }
+      }
+    },
     "1 payment stays in the numbers: another import has it too." : {
       "localizations" : {
         "de" : {
@@ -1852,6 +1920,26 @@
         }
       }
     },
+    "Accent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akzent"
+          }
+        }
+      }
+    },
+    "Accent on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akzent für"
+          }
+        }
+      }
+    },
     "Account" : {
       "localizations" : {
         "de" : {
@@ -2064,6 +2152,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle von %@"
+          }
+        }
+      }
+    },
+    "All months" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Monate"
           }
         }
       }
@@ -2654,6 +2752,16 @@
         }
       }
     },
+    "An account keeps one typed balance." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Konto hat nur einen eingegebenen Kontostand."
+          }
+        }
+      }
+    },
     "An export can only be restored while Aresium has no data on this iPhone." : {
       "localizations" : {
         "de" : {
@@ -3164,6 +3272,16 @@
         }
       }
     },
+    "Blue" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blau"
+          }
+        }
+      }
+    },
     "Booking date" : {
       "localizations" : {
         "de" : {
@@ -3334,6 +3452,16 @@
         }
       }
     },
+    "Category icons" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kategorie-Symbole"
+          }
+        }
+      }
+    },
     "Change" : {
       "localizations" : {
         "de" : {
@@ -3454,16 +3582,6 @@
         }
       }
     },
-    "Choose a month" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Monat wählen"
-          }
-        }
-      }
-    },
     "Choose card or cash." : {
       "localizations" : {
         "de" : {
@@ -3514,6 +3632,16 @@
         }
       }
     },
+    "Choose the accent and the chrome here, and add up same names in every list." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier wählst du Akzent und Chrom und summierst gleiche Namen in jeder Liste."
+          }
+        }
+      }
+    },
     "Choose the currency." : {
       "localizations" : {
         "de" : {
@@ -3530,6 +3658,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wähl deine Kategorien"
+          }
+        }
+      }
+    },
+    "Chrome" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrom"
           }
         }
       }
@@ -3561,6 +3699,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zu"
+          }
+        }
+      }
+    },
+    "Colour" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farbig"
           }
         }
       }
@@ -4115,6 +4263,16 @@
         }
       }
     },
+    "End of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende %@"
+          }
+        }
+      }
+    },
     "End tour" : {
       "localizations" : {
         "de" : {
@@ -4161,6 +4319,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gib einen neuen Code ein"
+          }
+        }
+      }
+    },
+    "Enter balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontostand eingeben"
           }
         }
       }
@@ -4275,6 +4443,16 @@
         }
       }
     },
+    "Everything" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles"
+          }
+        }
+      }
+    },
     "Everything is sorted." : {
       "localizations" : {
         "de" : {
@@ -4335,22 +4513,12 @@
         }
       }
     },
-    "Expenses exclude %@ paid back" : {
+    "Expenses per month" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ausgaben ohne %@ Rückzahlungen"
-          }
-        }
-      }
-    },
-    "Expenses include %@ paid back" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausgaben mit %@ Rückzahlungen"
+            "value" : "Ausgaben pro Monat"
           }
         }
       }
@@ -4767,6 +4935,16 @@
         }
       }
     },
+    "Gold" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gold"
+          }
+        }
+      }
+    },
     "Good to know" : {
       "localizations" : {
         "de" : {
@@ -4793,6 +4971,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diagramm weicht beim Scrollen aus"
+          }
+        }
+      }
+    },
+    "Green" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grün"
           }
         }
       }
@@ -4933,6 +5121,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wie oft"
+          }
+        }
+      }
+    },
+    "How strongly the numbers and the name shine." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie stark die Zahlen und der Name glänzen."
           }
         }
       }
@@ -5117,6 +5315,16 @@
         }
       }
     },
+    "In steel like the rest, or each in its category's colour." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Stahl wie der Rest oder jedes in der Farbe seiner Kategorie."
+          }
+        }
+      }
+    },
     "In the app" : {
       "localizations" : {
         "de" : {
@@ -5197,22 +5405,12 @@
         }
       }
     },
-    "Income excludes %@ paid back" : {
+    "Income per month" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Einnahmen ohne %@ Rückzahlungen"
-          }
-        }
-      }
-    },
-    "Income includes %@ paid back" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einnahmen mit %@ Rückzahlungen"
+            "value" : "Einnahmen pro Monat"
           }
         }
       }
@@ -5573,16 +5771,6 @@
         }
       }
     },
-    "Light on the silver card" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Licht auf der Silberkarte"
-          }
-        }
-      }
-    },
     "Link" : {
       "localizations" : {
         "de" : {
@@ -5853,27 +6041,6 @@
         }
       }
     },
-    "Moves" : {
-      "comment" : "The light on the silver card follows the tilt",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bewegt sich"
-          }
-        }
-      }
-    },
-    "Moves when you tilt" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bewegt sich beim Neigen"
-          }
-        }
-      }
-    },
     "Name" : {
       "localizations" : {
         "de" : {
@@ -6044,16 +6211,6 @@
         }
       }
     },
-    "Newest month" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neuester Monat"
-          }
-        }
-      }
-    },
     "Next" : {
       "localizations" : {
         "de" : {
@@ -6080,6 +6237,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine Konten für diesen Monat."
+          }
+        }
+      }
+    },
+    "No balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Kontostand"
           }
         }
       }
@@ -6170,6 +6337,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch keine Importe."
+          }
+        }
+      }
+    },
+    "No income in the month, under the bar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Einnahmen in diesem Monat"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No income this month"
           }
         }
       }
@@ -6600,6 +6783,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch nichts zu zeigen."
+          }
+        }
+      }
+    },
+    "Number and name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahl und Name"
           }
         }
       }
@@ -7524,12 +7717,12 @@
         }
       }
     },
-    "Reduce Motion is on, so the light stays still." : {
+    "Red" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„Bewegung reduzieren“ ist an, daher bleibt das Licht ruhig."
+            "value" : "Rot"
           }
         }
       }
@@ -7704,6 +7897,32 @@
         }
       }
     },
+    "Replace" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersetzen"
+          }
+        }
+      }
+    },
+    "Replace the balance of %@ (%@)?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den Kontostand vom %@ (%@) ersetzen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Replace the balance of %1$@ (%2$@)?"
+          }
+        }
+      }
+    },
     "Restore from an export" : {
       "localizations" : {
         "de" : {
@@ -7840,6 +8059,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nur Rückblick"
+          }
+        }
+      }
+    },
+    "Rose gold" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roségold"
           }
         }
       }
@@ -8184,6 +8413,16 @@
         }
       }
     },
+    "Silver" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Silber"
+          }
+        }
+      }
+    },
     "Skip" : {
       "localizations" : {
         "de" : {
@@ -8354,12 +8593,22 @@
         }
       }
     },
-    "Still" : {
+    "Steel" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ruhig"
+            "value" : "Stahl"
+          }
+        }
+      }
+    },
+    "Strong" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kräftig"
           }
         }
       }
@@ -8370,6 +8619,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Studium & Arbeit"
+          }
+        }
+      }
+    },
+    "Subtle" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dezent"
           }
         }
       }
@@ -8542,6 +8801,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tippe auf Ausgaben: der Monat nach Kategorien."
+          }
+        }
+      }
+    },
+    "Tap a category: its months, and the link to each month's payments." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf eine Kategorie: ihre Monate und der Weg zu den Buchungen jedes Monats."
           }
         }
       }
@@ -8796,16 +9065,6 @@
         }
       }
     },
-    "The light on the month's silver card stays still, or moves a little as you tilt the iPhone." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Licht auf der Silberkarte des Monats bleibt ruhig oder bewegt sich ein wenig, wenn du das iPhone neigst."
-          }
-        }
-      }
-    },
     "The linked payment is outside the numbers." : {
       "localizations" : {
         "de" : {
@@ -8822,6 +9081,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Monat in drei Zahlen, darunter die Monate"
+          }
+        }
+      }
+    },
+    "The name Aresium" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Name Aresium"
           }
         }
       }
@@ -9412,6 +9681,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "An"
+          }
+        }
+      }
+    },
+    "Today" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heute"
+          }
+        }
+      }
+    },
+    "Today on your accounts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heute auf deinen Konten"
           }
         }
       }
@@ -10182,6 +10471,16 @@
         }
       }
     },
+    "With Number and name, only the big numbers and the name Aresium take the accent; everything else stays silver." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit „Zahl und Name“ tragen nur die großen Zahlen und der Name Aresium den Akzent; alles andere bleibt silbern."
+          }
+        }
+      }
+    },
     "With it, Aresium opens with Face ID or this code, not with the iPhone's code." : {
       "localizations" : {
         "de" : {
@@ -10298,6 +10597,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Falscher Code"
+          }
+        }
+      }
+    },
+    "Year" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahr"
           }
         }
       }
@@ -10562,6 +10871,16 @@
         }
       }
     },
+    "excluding %@ paid back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ohne %@ Rückzahlungen"
+          }
+        }
+      }
+    },
     "half" : {
       "localizations" : {
         "de" : {
@@ -10588,6 +10907,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ganz"
+          }
+        }
+      }
+    },
+    "including %@ paid back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mit %@ Rückzahlungen"
           }
         }
       }

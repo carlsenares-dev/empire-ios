@@ -29,6 +29,7 @@ struct DashboardTabsTests {
         cover.places.month.day = DayRoute(date: "2025-09-05", side: .expenses)
         cover.places.history.open(store.route(category: "Groceries", side: .expenses, scope: .overview))
         cover.places.search.open(DashboardRoute(name: nimbo))
+        cover.places.accounts.open(.allPayments(month: "2025-09"))
         cover.tab = tab
         return cover
     }
@@ -51,8 +52,8 @@ struct DashboardTabsTests {
             cover.receive(link, in: store)
             #expect(cover.follow(in: store) == link && cover.follow(in: store) == nil, "once")
             #expect(cover.tab == (link.tab ?? tab))
-            #expect(cover.places.history.path == before.history.path && cover.places.search.path == before.search.path,
-                    "the other tabs keep their pages")
+            #expect(cover.places.history.path == before.history.path && cover.places.search.path == before.search.path
+                        && cover.places.accounts.path == before.accounts.path, "the other tabs keep their pages")
             return cover
         }
 
@@ -106,6 +107,41 @@ struct DashboardTabsTests {
         #expect(cover.places.month.path == before.month.path && cover.places.month.day == before.month.day)
         cover.tab = .search
         #expect(cover.place.path == [DashboardRoute(name: nimbo)])
+    }
+
+    /// A tap on another tab of the bar shows it with the page it was left on, every tab keeping its own; a tap on the
+    /// tab shown takes only that tab back to its root, as the system's bar does.
+    @Test func theBarSwitchesTabsAndATapOnTheShownOneGoesToItsRoot() {
+        let cover = DashboardCover(layout: LayoutChoice(.numbers))
+        let monthPage = DashboardRoute(monthPage: "2025-09", side: .expenses)
+        cover.places.month.open(monthPage)
+        cover.places.history.open(.fixedCosts(.income))
+        cover.places.accounts.open(.allPayments(month: "2025-09"))
+
+        cover.choose(.history)
+        #expect(cover.tab == .history && cover.place.path == [.fixedCosts(.income)])
+        cover.choose(.accounts)
+        #expect(cover.tab == .accounts && cover.place.path == [.allPayments(month: "2025-09")])
+        cover.choose(.month)
+        #expect(cover.tab == .month && cover.place.path == [monthPage], "each tab keeps its place")
+
+        cover.choose(.month)
+        #expect(cover.tab == .month && cover.places.month.path.isEmpty, "the tab shown goes back to its root")
+        #expect(cover.places.history.path == [.fixedCosts(.income)]
+                    && cover.places.accounts.path == [.allPayments(month: "2025-09")], "the others keep theirs")
+        cover.choose(.search)
+        #expect(cover.tab == .search)
+    }
+
+    /// The bar holds Month, History and Accounts in that order, Search beside it, each with its name in both
+    /// languages; only Month's symbol is filled when chosen.
+    @Test func theBarNamesItsTabs() {
+        #expect(DashboardTab.onBar == [.month, .history, .accounts])
+        #expect(DashboardTab.onBar.map { $0.title(language: .english) } == ["Month", "History", "Accounts"])
+        #expect(DashboardTab.onBar.map { $0.title(language: .german) } == ["Monat", "Verlauf", "Konten"])
+        #expect(DashboardTab.search.title(language: .english) == "Search"
+                    && DashboardTab.search.title(language: .german) == "Suche")
+        #expect(DashboardTab.allCases.filter(\.fillsWhenChosen) == [.month])
     }
 
     /// NIMBO's name with the key the dashboard gives it (`nimbo` stands for a name's pages only).
@@ -229,6 +265,10 @@ struct DashboardTabsTests {
         cover.showLaunched(month, arguments: ["-tab", "history"])
         #expect(cover.tab == .history && cover.places.history.path == [.accounts(month: "2025-09")])
         #expect(DashboardTab(launch: ["-tab", "search"]) == .search)
+        cover = DashboardCover(layout: LayoutChoice(layout))
+        cover.showLaunched(DashboardPlace(), arguments: ["-tab", "accounts"])
+        #expect(cover.tab == .accounts && cover.places.accounts.current && cover.places.accounts.path.isEmpty)
+        #expect(DashboardTab.allCases == [.month, .history, .accounts, .search])
         for arguments in [[], ["-tab"], ["-tab", "overview"]] { #expect(DashboardTab(launch: arguments) == nil) }
     }
 }

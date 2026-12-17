@@ -158,6 +158,20 @@ struct DashboardLayoutTests {
         #expect(place.path.isEmpty)
     }
 
+    /// The same category's link again leads to the same page, but as a new arrival: the stack gives its page a new
+    /// identity, so it opens on the link's month and not on a month chosen there before.
+    @Test func aLinkToThePageOpenAlreadyIsANewArrival() async throws {
+        let store = try await store()
+        var place = DashboardPlace()
+        place.follow(.category("Groceries"), in: store)
+        let path = place.path, links = place.links
+        #expect(path.map(\.month) == ["2025-10"])
+        place.follow(.category("Groceries"), in: store)
+        #expect(place.path == path && place.links == links + 1)
+        place.follow(.importData, in: store)
+        #expect(place.path == path && place.links == links + 1, "Import opens over the page, which stays")
+    }
+
     /// Back from a page returns to the screen it was opened from, one by one.
     @Test func backReturnsToWhereAPageWasOpenedFrom() async throws {
         let store = try await store()

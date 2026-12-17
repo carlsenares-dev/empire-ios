@@ -19,12 +19,21 @@ struct DashboardRoute: Hashable {
     var monthScreenPage: MonthScreenPage? = nil
 }
 
-/// The Month screen's own pages: its month's payments by day, one day's page, its month's accounts.
+/// The Month screen's own pages: its month's categories on one side, one category over the months, its month's payments
+/// by day, one day's page, its month's accounts, and every month to choose from.
 enum MonthScreenPage: Hashable {
+    /// The route's month on the route's side: its categories, what was not counted, All payments.
+    case categories
+    /// The route's category on the route's side over the months, opening on the route's month (`categoryPage`).
+    case category
     case allPayments
     /// `YYYY-MM-DD`
     case day(String)
     case accounts
+    /// Every month by year; a tap chooses it for the Month screen and goes back.
+    case allMonths
+    /// One account (its id in the projection) over the months, opening on the route's month (the Accounts tab's rows).
+    case account(String)
 }
 
 extension DashboardRoute {
@@ -57,6 +66,39 @@ extension DashboardRoute {
     static func monthAccounts(month: String) -> DashboardRoute {
         DashboardRoute(category: "", side: .expenses, month: month, monthScreenPage: .accounts)
     }
+
+    /// A month's categories on one side, as the Month screen's cards open them.
+    static func monthCategories(month: String, side: DashboardSide) -> DashboardRoute {
+        DashboardRoute(category: "", side: side, month: month, monthScreenPage: .categories)
+    }
+
+    /// Every month, as the Month screen's "All months" opens them.
+    static let allMonths = DashboardRoute(category: "", side: .expenses, monthScreenPage: .allMonths)
+
+    /// The month a page shows and nothing else: a Month screen's page of one month (its categories, its payments by day,
+    /// one of its days, its accounts), and every other page of a month (a month's page, a category's payments in a
+    /// month, Not counted's, foreign currency's, cash's, a name's month). nil for a page that shows more than one month or
+    /// chooses its own (a category's or an account's page, every month, the Accounts page of the older layouts, which
+    /// falls back to another month by itself).
+    var singleMonth: String? {
+        switch monthScreenPage {
+        case .categories, .allPayments, .accounts: month
+        case let .day(date): String(date.prefix(7))
+        case .category, .allMonths, .account: nil
+        case nil: accountsMonth == nil ? (monthPage ?? month) : nil
+        }
+    }
+
+    /// An account's page (its id in the projection), opening on `month` (nil: today's).
+    static func account(_ id: String, month: String? = nil) -> DashboardRoute {
+        DashboardRoute(category: "", side: .expenses, month: month, monthScreenPage: .account(id))
+    }
+
+    /// A category's page: the category by its name on the dashboard (and its stable id where the phone's list has one),
+    /// opening on `month`.
+    static func categoryPage(_ name: String, side: DashboardSide, month: String?, id: String?) -> DashboardRoute {
+        DashboardRoute(category: name, side: side, month: month, categoryID: id, monthScreenPage: .category)
+    }
 }
 
 struct DashboardPlace {
@@ -65,6 +107,8 @@ struct DashboardPlace {
     }
     var current = true
     var side = DashboardSide.expenses
+    /// The year History shows; nil: the newest.
+    var year: Int?
     /// The payment whose detail is open.
     var payment: Transaction?
     var day: DayRoute?
@@ -73,6 +117,9 @@ struct DashboardPlace {
     /// An account's balance being typed (the Accounts page's "Type balance").
     var typedBalance: TypedBalanceModel?
     var choosesCategories = false
+    /// How many links have led into this place (`follow(_:in:)`): the pages take it as their identity, so a page a link
+    /// opens starts as the link opens it, also where the same page was open already with a month chosen on it.
+    private(set) var links = 0
 
     /// Selecting belongs to the list on top: it follows that list (a category renamed meanwhile) and ends when another
     /// page is on top.
@@ -137,6 +184,7 @@ struct DashboardPlace {
     mutating func follow(_ link: AresiumURL, in store: DashboardStore) {
         current = true
         side = .expenses
+        if link != .importData { links &+= 1 }
         switch link {
         case .start:
             store.showNewestMonth()
@@ -157,14 +205,41 @@ struct DashboardPlace {
     mutating func back() {
         if !path.isEmpty { path.removeLast() }
     }
+
+    /// Months gone from the dashboard (`OfferedMonths`): the first page of a single one of them goes with every page over
+    /// it, so no page names a month whose figures are no more.
+    mutating func closeMonths(gone months: Set<String>) {
+        guard let index = path.firstIndex(where: { $0.singleMonth.map(months.contains) ?? false }) else { return }
+        path.removeSubrange(index...)
+    }
+}
+
+/// The months the dashboard offered to choose (`Dashboard.selectableMonths`) as it was last built, to tell which are
+/// gone when it is built again (their imports removed). `Dashboard.months` cannot: it keeps every month from the first
+/// to the last, also one whose only import was removed between two others. Only months offered before count as gone,
+/// so a page of a month that was never offered (an empty month between two others) stays on any reload.
+struct OfferedMonths {
+    private(set) var keys: Set<String> = []
+
+    /// The months offered before that `dashboard` no longer offers; it is then what was offered. A missing dashboard
+    /// (between two loads) changes nothing.
+    mutating func gone(after dashboard: Dashboard?) -> Set<String> {
+        guard let dashboard else { return [] }
+        let now = Set(dashboard.selectableMonths.map(\.key))
+        defer { keys = now }
+        return keys.subtracting(now)
+    }
 }
 
 /// A tab's root headed by the navigation bar in place of the app's header: its title, and the gear to Settings; in Look
 /// around "Done" before them, its way out.
 struct RootBar {
     let title: String
-    let openSettings: () -> Void
+    /// The gear; nil: none (the new look's History and Accounts, whose Settings are on the Month screen).
+    var openSettings: (() -> Void)? = nil
     var leave: (() -> Void)? = nil
+    /// The title large at the start, as a tab's root in the new look.
+    var large = false
 }
 
 /// One stack of the dashboard: its root and every page it pushes. The windows its pages ask for hang over the whole
@@ -193,14 +268,19 @@ struct DashboardStack<Top: View, Root: View>: View {
         NavigationStack(path: $place.path) {
             rootPage
                 .navigationDestination(for: DashboardRoute.self) { route in
-                    if let screenPage = route.monthScreenPage {
-                        // Before every page that reads `month`: a Month screen's page never falls through to a list.
-                        monthScreenPage(screenPage, of: route)
-                            .toolbar(.hidden, for: .navigationBar)
-                            .backSwipe(shortcuts)
-                    } else {
-                        page(route)
+                    Group {
+                        if let screenPage = route.monthScreenPage {
+                            // Before every page that reads `month`: a Month screen's page never falls through to a list.
+                            monthScreenPage(screenPage, of: route)
+                                .toolbar(.hidden, for: .navigationBar)
+                                .backSwipe(shortcuts)
+                                .tourSpotlight()
+                        } else {
+                            page(route)
+                        }
                     }
+                    // A link that leads here again opens its page anew (`DashboardPlace.links`).
+                    .id(place.links)
                 }
         }
     }
@@ -210,19 +290,22 @@ struct DashboardStack<Top: View, Root: View>: View {
             root()
                 .background { Wall(palette: palette) }
                 .navigationTitle(bar.title)
-                .navigationBarTitleDisplayMode(.inline)
+                .navigationBarTitleDisplayMode(bar.large ? .large : .inline)
                 .toolbar {
                     if let leave = bar.leave {
                         ToolbarItem(placement: .topBarLeading) {
                             Button(action: leave) { Text("Done", tableName: "Shared") }
                                 .accessibilityIdentifier("endLookAround")
                         }
+                        .sharedBackgroundVisibility(.hidden)            // a plain word, as the Month screen's Done
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(action: bar.openSettings) {
-                            Image(systemName: "gearshape").foregroundStyle(palette.ink)
+                    if let openSettings = bar.openSettings {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(action: openSettings) {
+                                Image(systemName: "gearshape").foregroundStyle(palette.ink)
+                            }
+                            .accessibilityLabel(String(localized: "Settings"))
                         }
-                        .accessibilityLabel(String(localized: "Settings"))
                     }
                 }
         } else {
@@ -247,8 +330,7 @@ struct DashboardStack<Top: View, Root: View>: View {
                 FixedCostsScreen(side: route.side, store: store, palette: palette, band: band,
                                  shortcuts: rows, pick: open)
             } else if let month = route.accountsMonth {
-                AccountsMonthScreen(store: store, month: month, palette: palette, band: band,
-                                    typeBalance: typeBalance)
+                AccountsMonthScreen(store: store, month: month, palette: palette, band: band, typeBalance: typeBalance)
             } else if let month = route.monthPage {
                 pages(.month(month), opensOn: route.side)
             } else if route.overview {
@@ -280,12 +362,18 @@ struct DashboardStack<Top: View, Root: View>: View {
         .tourSpotlight()
     }
 
-    /// The Month screen's pages, in its look: its month's payments by day, a day's page, its month's accounts. Each
-    /// opens the place's payment sheet only while it is the page on top.
+    /// The Month screen's pages, in its look: its month's categories on a side, its month's payments by day, a day's
+    /// page, its month's accounts, every month. Each opens the place's payment sheet only while it is the page on top.
     @ViewBuilder private func monthScreenPage(_ page: MonthScreenPage, of route: DashboardRoute) -> some View {
         let payment = Binding<Transaction?>(get: { place.path.last == route ? place.payment : nil },
                                             set: { place.payment = $0 })
         switch page {
+        case .categories:
+            MonthSideScreen(month: route.month ?? "", side: route.side, store: store, open: open, back: back)
+        case .category:
+            CategoryPageScreen(route: route, store: store, open: open, back: back)
+        case .allMonths:
+            AllMonthsScreen(store: store, back: back)
         case .allPayments:
             AllPaymentsScreen(month: route.month ?? "", store: store, palette: palette, shortcuts: rows, payment: payment,
                               open: open, back: back)
@@ -294,14 +382,17 @@ struct DashboardStack<Top: View, Root: View>: View {
                           back: back)
         case .accounts:
             MonthAccountsScreen(month: route.month ?? "", store: store, typeBalance: typeBalance, back: back)
+        case let .account(id):
+            AccountPageScreen(id: id, month: route.month, store: store, typeBalance: typeBalance, back: back)
         }
     }
 
-    /// "Type balance" or the pen on an account of the Accounts page: its sheet, named as the page names the account.
-    private func typeBalance(_ accountID: String) {
+    /// "Enter balance", "Add balance", Edit or the pen on an account: its sheet for that purpose, named as the pages name
+    /// the account.
+    private func typeBalance(_ accountID: String, _ purpose: TypedBalanceModel.Purpose) {
         guard cover?.link == nil else { return }
         let name = store.dashboard?.accountNames[accountID] ?? String(localized: "Account")
-        place.typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store)
+        place.typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store, purpose: purpose)
     }
 
     /// A month's page or Overview's.
@@ -347,6 +438,8 @@ private struct DashboardWindows: ViewModifier {
     /// Names moved (`DashboardStore.nameMoves`) that the pages follow once no window is open: one opened on a name's page
     /// shows the new name under it (`NameMonthScreen.shownRoute`), and the page under a window stays the one it came from.
     @State private var moves: [NameMoves] = []
+    /// The months the dashboard offered at its last build, whose pages close once one is gone.
+    @State private var offered = OfferedMonths()
     @Environment(\.dashboardCover) private var cover
 
     func body(content: Content) -> some View {
@@ -357,6 +450,11 @@ private struct DashboardWindows: ViewModifier {
                     let list = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen)
                     every.change { $0.followCategories(list) }
                 }
+            }
+            // Also as the dashboard first shows, so the months offered then count.
+            .onChange(of: store.revision, initial: true) {
+                let gone = offered.gone(after: store.dashboard)
+                if !gone.isEmpty { every.change { $0.closeMonths(gone: gone) } }
             }
             .onChange(of: store.nameMoves) { _, moved in moves.append(moved) }
             .task(id: moves.isEmpty) {

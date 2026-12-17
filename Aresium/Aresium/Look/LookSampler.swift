@@ -3,14 +3,11 @@ import SwiftUI
 import UIKit
 
 /// DEBUG `-lookSampler`: the redesign's look on one page, for screenshots before any screen uses it. Every
-/// type style at the text size set and at the largest one, every colour token with its value, the silver panel with
-/// a made-up statement, steel links and the light's two settings (the real setting, so the panel shows what it does),
-/// the band at both ends of its travel, and shared pieces in the new look (a Settings section with a switch, form
+/// type style at the text size set and at the largest one, every colour token with its value, the chrome's text parts
+/// in every finish at the chosen level, and shared pieces in the new look (a Settings section with a switch, form
 /// buttons, the undo bar, a tour card). Light and dark with `-appearance light|dark`, Wine with `-aresium.red YES`.
-/// `-samplerPart type|largest|colours|panel|travel|pieces` shows one part (`type`: at the text size set; `largest`: at
-/// the largest); `-samplerPart wine` the three pairs of steel and silver Wine's were picked from, on the Wine ground
-/// whatever the appearance (`-samplerCandidate 0|1|2`: one of them, with a chosen row in its steel). Where there is no
-/// device motion, `-silverSweep` sways the light by itself and `-silverBand start|end|<place>` holds it (`SilverTilt`).
+/// `-samplerPart type|largest|colours|chrome|pieces` shows one part (`type`: at the text size set; `largest`: at the
+/// largest).
 struct LookSampler: View {
     static var isOn: Bool { LaunchArguments.current.contains("-lookSampler") }
 
@@ -20,20 +17,11 @@ struct LookSampler: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
-                if part == "wine" {
-                    WineCandidates(only: LaunchArguments.value("-samplerCandidate").flatMap(Int.init))
-                } else {
-                    if shows("type") { TypeStyles() }
-                    if shows("largest") { TypeStyles().dynamicTypeSize(.accessibility5) }
-                    if shows("colours") { ColourTokens() }
-                    if shows("panel") {
-                        SampleStatement(silver: AresiumColor.silver)
-                        SampleLinks(steel: AresiumColor.steel)
-                        LightChoice()
-                    }
-                    if shows("travel") { BandTravel() }
-                    if shows("pieces") { pieces }
-                }
+                if shows("type") { TypeStyles() }
+                if shows("largest") { TypeStyles().dynamicTypeSize(.accessibility5) }
+                if shows("colours") { ColourTokens() }
+                if shows("chrome") { ChromeFinishes() }
+                if shows("pieces") { pieces }
             }
             .padding(.horizontal, 24).padding(.vertical, 20)
         }
@@ -115,11 +103,11 @@ private struct ColourTokens: View {
     @Environment(\.colorScheme) private var scheme
 
     private var tokens: [(String, LookColor)] {
-        let silver = AresiumColor.silver
-        return [("ground", AresiumColor.ground), ("ink", AresiumColor.ink), ("ink 2", AresiumColor.ink2),
-                ("ink 3", AresiumColor.ink3), ("fill", AresiumColor.fill), ("line", AresiumColor.line),
-                ("steel", AresiumColor.steel), ("silver start", silver.start), ("silver shade", silver.shade),
-                ("silver band", silver.band), ("silver glow", silver.glow), ("silver end", silver.end)]
+        [("ground", AresiumColor.ground), ("top", AresiumColor.top), ("ink", AresiumColor.ink),
+         ("ink 2", AresiumColor.ink2), ("ink 3", AresiumColor.ink3), ("muted", AresiumColor.muted),
+         ("dim", AresiumColor.dim), ("label", AresiumColor.label), ("link", AresiumColor.link),
+         ("more", AresiumColor.more), ("fill", AresiumColor.fill), ("line", AresiumColor.line),
+         ("steel", AresiumColor.steel), ("card top", AresiumColor.card.top), ("card bottom", AresiumColor.card.bottom)]
     }
 
     var body: some View {
@@ -149,143 +137,31 @@ private struct ColourTokens: View {
     }
 }
 
-/// A made-up month's statement on the silver panel: income, expenses, the rule that means "sum", and the result as the
-/// one large figure.
-private struct SampleStatement: View {
-    let silver: AresiumSilver
-    /// A fixed place for the band; nil: where the app's light puts it.
-    var band: Double? = nil
+/// The chrome's text parts in every finish, at the level and scope chosen, on the wall shown.
+private struct ChromeFinishes: View {
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            line(String(localized: "Income"), SampleMoney.euros(260_000, plus: true))
-            line(String(localized: "Expenses"), SampleMoney.euros(-170_300))
-            Rectangle().fill(AresiumColor.ink).frame(height: 1.5).padding(.vertical, 6)
-            // Side by side while both fit on one line, else the figure below its word (larger text sizes).
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Result").aresiumType(.bodyStrong).fixedSize()
-                    Spacer(minLength: 12)
-                    Text(verbatim: SampleMoney.euros(89_700, plus: true)).aresiumType(.figure).fixedSize()
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Result").aresiumType(.bodyStrong)
-                    Text(verbatim: SampleMoney.euros(89_700, plus: true)).aresiumType(.figure)
-                        .lineLimit(1).minimumScaleFactor(0.5)
-                }
-            }
-            .padding(.top, 4)
-        }
-        .padding(.horizontal, 20).padding(.vertical, 12)
-        .silverPanel(band: band, silver: silver)
-    }
-
-    private func line(_ label: String, _ amount: String) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: label).aresiumType(.body).foregroundStyle(AresiumColor.ink2).fixedSize()
-                Spacer(minLength: 12)
-                Text(verbatim: amount).aresiumType(.bodyStrong).fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: label).aresiumType(.body).foregroundStyle(AresiumColor.ink2)
-                Text(verbatim: amount).aresiumType(.bodyStrong).lineLimit(1).minimumScaleFactor(0.5)
-            }
-        }
-        .frame(minHeight: 44)
-    }
-}
-
-/// Two links in steel, as under the statement.
-private struct SampleLinks: View {
-    let steel: LookColor
-
-    var body: some View {
-        let month = Text(verbatim: String(localized: "\(SampleMoney.monthName) so far") + " ›")
-        let accounts = Text(verbatim: String(localized: "Accounts") + " ›")
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 28) { month.fixedSize(); accounts.fixedSize() }
-            VStack(alignment: .leading, spacing: 8) { month; accounts }
-        }
-        .aresiumType(.body)
-        .foregroundStyle(steel)
-    }
-}
-
-/// Settings → Display's light on the silver card, on the real setting, and where the app's light puts the band now.
-private struct LightChoice: View {
-    @StoredSilverLight private var light
-    @Environment(\.silverLight) private var silverLight
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Light on the silver card").aresiumType(.note).foregroundStyle(AresiumColor.ink2)
-            SilverLightChoices(chosen: $light)
-            Text(verbatim: "band \(place(silverLight?.band ?? SilverSheen.still)) · travel "
-                 + "\(place(SilverSheen.travel.lowerBound))–\(place(SilverSheen.travel.upperBound))")
-                .aresiumType(.note).monospacedDigit().foregroundStyle(AresiumColor.ink2)
-        }
-    }
-
-    private func place(_ value: Double) -> String { String(format: "%.3f", value) }
-}
-
-/// The band at the start of its travel, still and at its end, each on the made-up statement.
-private struct BandTravel: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ForEach([("start", SilverSheen.travel.lowerBound), ("still", SilverSheen.still),
-                     ("end", SilverSheen.travel.upperBound)], id: \.0) { name, band in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: "\(name) \(String(format: "%.2f", band))").aresiumType(.note)
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(ChromeFinish.allCases, id: \.self) { finish in
+                let style = ChromeStyle(theme: chrome.theme, level: chrome.level, finish: finish, scope: chrome.scope)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: "\(finish.rawValue) · \(chrome.level.rawValue)").aresiumType(.note)
                         .foregroundStyle(AresiumColor.ink2)
-                    SampleStatement(silver: AresiumColor.silver, band: band)
+                    HStack(alignment: .firstTextBaseline, spacing: 14) {
+                        Text(verbatim: SampleMoney.euros(89_700, plus: true))
+                            .font(.system(size: 52, weight: .semibold)).chromeText(fill: style.big)
+                        Text(verbatim: SampleMoney.euros(260_000)).font(.system(size: 24, weight: .semibold))
+                            .chromeText(fill: style.small)
+                        Text(verbatim: "ARESIUM").font(AresiumFont.wordmark(19)).tracking(3.8)
+                            .chromeText(fill: style.word)
+                    }
                 }
             }
         }
     }
 }
 
-/// Wine's three candidate pairs of steel and silver, each on the Wine ground with the statement and the links.
-private struct WineCandidates: View {
-    /// One candidate by its place in the list; nil: all three.
-    let only: Int?
-
-    var body: some View {
-        let all = AresiumColor.wineCandidates
-        let shown = only.map { all.indices.contains($0) ? [all[$0]] : [] } ?? all
-        VStack(alignment: .leading, spacing: 22) {
-            ForEach(shown, id: \.name) { candidate in
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(verbatim: candidate.name).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
-                    SampleStatement(silver: candidate.silver)
-                    SampleLinks(steel: candidate.steel)
-                    if only != nil { chosen(candidate.steel) }
-                }
-            }
-        }
-        .padding(16)
-        .background(AresiumColor.ground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .foregroundStyle(AresiumColor.ink)
-        .environment(\.showsExtraAppearance, true)
-    }
-}
-
-extension WineCandidates {
-    /// What is chosen, in the candidate's steel: a row of Settings → Appearance with its checkmark.
-    private func chosen(_ steel: LookColor) -> some View {
-        HStack {
-            Text("Wine").aresiumType(.body)
-            Spacer(minLength: 12)
-            Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(steel)
-        }
-        .padding(.horizontal, 16).frame(minHeight: 50)
-        .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .padding(.top, 8)
-    }
-}
-
-/// The made-up statement's figures, in the app's language.
 private enum SampleMoney {
     static var monthName: String {
         let formatter = DateFormatter()

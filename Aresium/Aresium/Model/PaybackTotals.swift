@@ -36,19 +36,37 @@ nonisolated struct PaybackTotals: Sendable {
         let values = category.map { categories[side]?[$0] ?? [:] } ?? months[side] ?? [:]
         return Double(month.map { values[$0] ?? 0 } ?? values.values.reduce(0, +)) / 100
     }
+
+    /// The same over the months `keys` (each counted once, however often it is listed).
+    func linked(side: DashboardSide, months keys: [String], category: String? = nil) -> Double {
+        let values = category.map { categories[side]?[$0] ?? [:] } ?? months[side] ?? [:]
+        return Double(Set(keys).reduce(0) { $0 + (values[$1] ?? 0) }) / 100
+    }
 }
 
 extension DashboardStore {
     /// The note beside a scope's total, or a category's. Shown when a link affects the total.
     func paybackNote(side: DashboardSide, scope: DashboardScope, category: String? = nil) -> PaybackNote? {
-        guard phone != nil, let dashboard else { return nil }
-        if builtPaybackTotals?.revision != revision {
-            builtPaybackTotals = (revision, PaybackTotals(dashboard: dashboard))
-        }
-        guard let totals = builtPaybackTotals?.totals else { return nil }
+        guard let totals = paybackTotals() else { return nil }
         let month = scope.isMonth ? monthKey(scope) : nil
         if scope.isMonth && month == nil { return nil }
         let linked = totals.linked(side: side, month: month, category: category)
         return linked > 0 ? PaybackNote(linked: linked, subtracted: totals.subtracted) : nil
+    }
+
+    /// The note beside a total over the months `keys` (History's year).
+    func paybackNote(side: DashboardSide, months keys: [String]) -> PaybackNote? {
+        guard let totals = paybackTotals() else { return nil }
+        let linked = totals.linked(side: side, months: keys)
+        return linked > 0 ? PaybackNote(linked: linked, subtracted: totals.subtracted) : nil
+    }
+
+    /// The links of the dashboard shown, built once per revision; nil without the phone's store or a dashboard.
+    private func paybackTotals() -> PaybackTotals? {
+        guard phone != nil, let dashboard else { return nil }
+        if builtPaybackTotals?.revision != revision {
+            builtPaybackTotals = (revision, PaybackTotals(dashboard: dashboard))
+        }
+        return builtPaybackTotals?.totals
     }
 }

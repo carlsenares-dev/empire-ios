@@ -52,6 +52,9 @@ nonisolated struct AccountsPage {
     struct Accounts: Equatable {
         /// "Accounts on 31 October", "Accounts on 30 November, 1 of 3 known".
         let heading: String
+        /// The day the balances are of (`YYYY-MM-DD`: the month's end, today for the running month), where "Add balance"
+        /// opens the typed-balance sheet; nil when the projection gives no day.
+        let day: String?
         let rows: [Row]
     }
 
@@ -64,14 +67,14 @@ nonisolated struct AccountsPage {
     let accounts: AccountsProjection
     /// The months, oldest first (`YYYY-MM`).
     let keys: [String]
-    private let names: [String: String]
+    let names: [String: String]
     /// The accounts that have a typed balance (`Dashboard.typedBalanceAccounts`).
-    private let typedBalances: Set<String>
-    private let dashboardMonths: [String: Month]
+    let typedBalances: Set<String>
+    let dashboardMonths: [String: Month]
     /// The two categories' names as the person's categories show them (the engine's catalog).
     private let savings: String
     private let ownTransfers: String
-    private let language: AppLanguage
+    let language: AppLanguage
 
     /// nil: the accounts are unavailable (no projection, an engine failure such as `reconciliationMismatch`, or no month);
     /// the page then shows that state and never a part of the card.
@@ -126,35 +129,62 @@ nonisolated struct AccountsPage {
     /// the engine's `absolutePoints` and `changePoints`. A month left out of the numbers or without a known total has no
     /// point, and the line parts there (each `segment` is its own line); so does an unknown total the engine reports
     /// between two month ends (a break's first or last day).
-    var chart: [ChartPoint] {
+    var chart: [ChartPoint] { series(chartMode) }
+
+    /// The accounts' total at each month's end, as `chart` draws it in its total mode, whatever today's total is (a
+    /// month without a known total is a gap); the running month's point is today's balance, drawn as the others.
+    var totalSeries: [ChartPoint] { series(.total, marksRunning: false) }
+
+    private func series(_ mode: ChartMode, marksRunning: Bool = true) -> [ChartPoint] {
         var points: [ChartPoint] = []
         var segment = 0
         var previousEnd: String?
         for (index, key) in keys.enumerated() {
             guard let month = accounts.months[key] else { continue }
-            if chartMode == .total, let previousEnd, accounts.absolutePoints.contains(where: {
+            if mode == .total, let previousEnd, accounts.absolutePoints.contains(where: {
                 $0.asOf > previousEnd && $0.asOf < month.asOf && $0.totalCents == nil
             }) {
                 segment += 1
             }
             previousEnd = month.asOf
-            guard let cents = pointCents(key) else {
+            guard let cents = pointCents(key, mode: mode) else {
                 segment += 1
                 continue
             }
             points.append(ChartPoint(index: index, label: shortTitle(key), value: Double(cents) / 100, title: title(key),
-                                     running: key == runningKey, segment: segment))
+                                     running: marksRunning && key == runningKey, segment: segment))
         }
         return points
     }
 
     /// A month's point on the graph: the engine's total or change at the month's end; nil for a month left out of the
     /// numbers, an unknown total, or no point at that day.
-    private func pointCents(_ key: String) -> Int? {
+    private func pointCents(_ key: String, mode: ChartMode? = nil) -> Int? {
         guard let month = accounts.months[key], dashboardMonths[key]?.isLeftOut != true else { return nil }
-        switch chartMode {
+        switch mode ?? chartMode {
         case .total: return accounts.absolutePoints.first { $0.asOf == month.asOf }?.totalCents
         case .change: return accounts.changePoints.first { $0.asOf == month.asOf }?.changeSinceStartCents
+        }
+    }
+
+    // MARK: - one account
+
+    /// The account's row of a month (its balance at the month's end, the month's change, where the balance comes from);
+    /// nil when the month or the account is not in the projection.
+    func row(_ id: String, in key: String) -> AccountsProjection.BalanceRow? {
+        accounts.months[key]?.rows.first { $0.accountId == id }
+    }
+
+    /// One account's balance at each month's end (`months[key].rows`), a point per month of the projection; a month
+    /// without a balance for it (unknown, or the account not there yet) or left out of the numbers is a gap, and the
+    /// line parts there. The running month's point is today's balance, drawn as the others.
+    func accountSeries(_ id: String) -> [ChartPoint] {
+        ChartBalances.points(keys.map { key -> Double? in
+            guard dashboardMonths[key]?.isLeftOut != true, let cents = row(id, in: key)?.balanceCents else { return nil }
+            return Double(cents) / 100
+        }) { index, value, segment in
+            ChartPoint(index: index, label: shortTitle(keys[index]), value: value, title: title(keys[index]),
+                       segment: segment)
         }
     }
 
@@ -262,7 +292,7 @@ nonisolated struct AccountsPage {
                        change: Self.preciseSigned(row.changeCents, language: language),
                        spokenChange: language.string("\(change) in \(monthName)"), moved: row.changeCents != 0)
         }
-        return Accounts(heading: heading, rows: rows)
+        return Accounts(heading: heading, day: LedgerExport.isDay(month.asOf) ? month.asOf : nil, rows: rows)
     }
 
     private func sourceLine(_ source: Source) -> String? {
@@ -341,7 +371,7 @@ nonisolated struct AccountsPage {
     }
 
     /// "November"; with its year where it isn't today's.
-    private func monthName(_ key: String) -> String {
+    func monthName(_ key: String) -> String {
         guard key.prefix(4) != runningKey.prefix(4) else { return CurrentMonthWording.monthName(key, language: language) }
         return Self.format(key, language: language) { $0.month(.wide).year() } ?? key
     }

@@ -354,6 +354,111 @@ struct TourTests {
         #expect(Self.personsDefaults() == before, "the person's layout and the rest untouched")
     }
 
+    /// The new look's tour runs on the Month screen, its month's page and a category's page, as the person's Month tab
+    /// does: never on the old start screen or the old month's page, and without the steps of History's and Search's
+    /// tabs, which its one stack does not have.
+    @Test func inTheNewLookTheStepsRunOnTheMonthScreenAndItsPages() async throws {
+        let before = Self.personsDefaults()
+        let tour = TourModel(layout: .standard, newLook: true, graphMoves: true) { [parent = Self.parent()] in
+            try await TourWorld.make(in: parent, now: Self.now, makeEngine: { try PhoneTest.engine() })
+        }
+        await tour.start()
+        let world = try #require(tour.world)
+        let dashboard = world.dashboard
+        #expect(tour.steps == [.welcome, .month, .cards, .category, .payment, .rename, .switchCategory, .payback, .select,
+                               .addUp, .sumIcon, .allFrom, .categories, .messages, .lock, .dashboardSettings, .contact,
+                               .importFiles, .quickSort, .done])
+        tour.next()
+
+        #expect(tour.step == .month && tour.target == .month("2025-09") && tour.holdsTheScreen, "the newest month that is over")
+        #expect(dashboard.monthRoot().months.contains { $0.key == "2025-09" }, "a row of the Month screen's months")
+        dashboard.showCurrent(month: "2025-09")                                  // its row
+        #expect(tour.step == .cards && tour.target == .expensesCard && tour.place.path.isEmpty)
+
+        var place = tour.place
+        place.open(.monthCategories(month: "2025-09", side: .expenses))           // the card
+        tour.update(place)
+        let groceries = try #require(world.firstCategory)
+        #expect(tour.step == .category && tour.target == .category(groceries) && tour.holdsTheScreen)
+        #expect(tour.place.path == [.monthCategories(month: "2025-09", side: .expenses)], "the month's page")
+        #expect(tour.text == "Tap a category: its months, and the link to each month's payments.")
+        place = tour.place
+        let categoryPage = dashboard.categoryRoute(groceries, side: .expenses, month: "2025-09")
+        place.open(categoryPage)                                                  // the row
+        tour.update(place)
+        // The category's page: the step stays, its ring on the link to the month's payments.
+        #expect(tour.step == .category && tour.place.path.count == 2 && tour.place.path.last == categoryPage)
+        #expect(tour.target == .paymentsLink && tour.holdsTheScreen)
+        let link = try #require(dashboard.categoryPage(groceries, side: .expenses, month: "2025-09")?.paymentsRoute)
+        // Back from the category's page: the row again.
+        place = tour.place
+        place.back()
+        tour.update(place)
+        #expect(tour.step == .category && tour.target == .category(groceries))
+        place = tour.place
+        place.open(categoryPage)
+        tour.update(place)
+        place = tour.place
+        place.open(link)                                                          // the link
+        tour.update(place)
+        #expect(tour.step == .payment)
+        // Its payments as the category's page links to them, over that page.
+        #expect(tour.place.path.count == 3 && tour.place.path.map(\.monthScreenPage) == [.categories, .category, nil])
+        let list = try #require(tour.place.path.last)
+        #expect(list.isCategoryList && list.category == groceries && list.month == "2025-09")
+        let first = try #require(dashboard.transactions(category: groceries, month: "2025-09", side: .expenses).first)
+        #expect(tour.target == .payment(first.transaction.id))
+
+        // Back on the category's page when Settings' first step comes: back to the Month screen, whose gear it rings.
+        while tour.step != .allFrom { tour.next() }
+        place = tour.place
+        place.path = Array(place.path.prefix(2))
+        tour.update(place)
+        tour.next()
+        #expect(tour.step == .categories && tour.place.path.isEmpty && tour.target == .settings)
+        while tour.step != .dashboardSettings { tour.next() }
+        #expect(tour.text == "Choose the accent and the chrome here, and add up same names in every list.")
+        tour.end()
+        #expect(Self.personsDefaults() == before)
+    }
+
+    /// The new look's tour started at a step (DEBUG `-tour`): the category step on the month's page; the quick sort's on
+    /// Not sorted's payments, which its row opens there without a category's page.
+    @Test func inTheNewLookAStepPreparesTheNewPages() async throws {
+        let model = { (parent: URL) in
+            TourModel(layout: .standard, newLook: true, graphMoves: true) {
+                try await TourWorld.make(in: parent, now: Self.now, makeEngine: { try PhoneTest.engine() })
+            }
+        }
+        let category = model(Self.parent())
+        await category.start(at: .category)
+        let month = try #require(category.world?.dashboard.currentMonth?.key)
+        #expect(category.step == .category && category.place.path == [.monthCategories(month: month, side: .expenses)])
+        // Next on the category's page: its month's payments, as its link opens them.
+        let world = try #require(category.world)
+        let groceries = try #require(world.firstCategory)
+        var place = category.place
+        place.open(world.dashboard.categoryRoute(groceries, side: .expenses, month: month))
+        category.update(place)
+        #expect(category.step == .category && category.target == .paymentsLink)
+        category.next()
+        #expect(category.step == .payment && category.place.path.count == 3)
+        #expect(category.place.path.last?.isCategoryList == true && category.place.path.last?.month == month)
+        category.end()
+
+        let graph = model(Self.parent())
+        await graph.start(at: .graph)
+        #expect(graph.step == .cards, "History's steps are not the new look's tour")
+        graph.end()
+
+        let quickSort = model(Self.parent())
+        await quickSort.start(at: .quickSort)
+        #expect(quickSort.place.path.first == .monthCategories(month: month, side: .expenses))
+        #expect(quickSort.place.path.count == 2 && quickSort.place.path.last?.category == CategoryName.uncategorised)
+        #expect(quickSort.place.path.last?.isCategoryList == true)
+        quickSort.end()
+    }
+
     /// In Categories the three numbers take the dots' place, and their tap does what the swipe does.
     @Test func inCategoriesTheIncomeStepPointsAtTheThreeNumbers() async throws {
         let tour = Self.model(in: Self.parent(), layout: .categories)
@@ -565,6 +670,15 @@ struct TourTests {
                 == "Was nach einem Import nicht sortiert ist, gehst du hier Name für Name durch. Einmal tippen sortiert alle Buchungen eines Namens.")
         #expect(TourStep.month.text(.english, in: .numbers) == "Tap a month: its numbers show above.")
         #expect(TourStep.cards.text(.german, in: .numbers) == "Tippe auf Ausgaben: der Monat nach Kategorien.")
+        // The new look's own cards: the category's page, and Display's chrome.
+        for step in TourStep.steps(in: .standard, newLook: true) {
+            let english = step.text(.english, in: .standard, newLook: true)
+            let german = step.text(.german, in: .standard, newLook: true)
+            #expect(!german.isEmpty && german != english, "\(step) has its German")
+            #expect(!english.contains("silver") && !german.contains("Silber"), "no silver card in the new look")
+        }
+        #expect(TourStep.category.text(.german, in: .standard, newLook: true)
+                == "Tippe auf eine Kategorie: ihre Monate und der Weg zu den Buchungen jedes Monats.")
         // Settings' card points at Display: Add up same names and the light on the silver card, no layout any more.
         for layout in DashboardLayout.allCases {
             #expect(TourStep.dashboardSettings.text(.english, in: layout)

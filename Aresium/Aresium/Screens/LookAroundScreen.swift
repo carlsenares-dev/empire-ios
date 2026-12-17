@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Look around with sample data (`TourModel.lookAround`): the app's three tabs over the tour's made-up world, without
+/// Look around with sample data (`TourModel.lookAround`): the app's tabs over the tour's made-up world, without
 /// cards. Everything it shows and changes is its own: the made-up store and its widget numbers (in the tour's folder,
 /// deleted when it ends), its tab and each tab's stack (`TourModel.tabs`, never the app's cover or places), the windows
 /// its pages open, its Settings (the tour's sheet, which changes nothing) and the bank guide (nothing picked, nothing
@@ -58,7 +58,7 @@ struct LookAroundScreen<Header: View>: View {
     }
 }
 
-/// The tabs themselves, on Look around's own cover (`tabs`): the Month screen, today's History and Search, today's pages,
+/// The tabs themselves, on Look around's own cover (`tabs`): the Month screen, History, Accounts and Search, the pages,
 /// and the windows they open, all on the made-up store. The pages find their cover in the environment, so what they
 /// ask for and what makes way is Look around's, never the app's.
 private struct LookAroundShell<Header: View>: View {
@@ -81,7 +81,8 @@ private struct LookAroundShell<Header: View>: View {
                             actions: MonthRootActions(open: { tabs.open($0, in: .month) },
                                                       chooseCategories: openCategories,
                                                       reviewPayments: {}, openImports: {},
-                                                      openSettings: tour.openSettings, band: nil),
+                                                      openSettings: tour.openSettings,
+                                                      openHistory: { tabs.tab = .history }, band: nil),
                             leave: tour.end)
         } history: {
             StartScreen(store: world.dashboard, palette: palette, current: .constant(false),
