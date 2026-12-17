@@ -29,8 +29,7 @@ struct LookText: View {
 
 /// A row you tap: no chevron; while it is pressed, a fill behind it that reaches a little past the margins.
 struct LookPressStyle: ButtonStyle {
-    /// The pressed fill: the panel colour on the ground; on the silver panel a veil of ink, which shows on every part
-    /// of the sheen.
+    /// The pressed fill: the panel colour on the ground.
     var pressed = AnyShapeStyle(AresiumColor.fill)
 
     func makeBody(configuration: Configuration) -> some View {
@@ -49,16 +48,27 @@ struct LookPressStyle: ButtonStyle {
 /// the text up to twice that.
 struct LookSymbol: View {
     let name: String
+    /// The category's stored colour, drawn when Display says Colour; nil (Cash): always steel.
+    var color: String? = nil
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 19
     @ScaledMetric(relativeTo: .body) private var box: CGFloat = 28
+    @Environment(\.categoryIcons) private var style
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
+        let side = min(box, 56)
         Image(systemName: name)
             .symbolVariant(.fill)
             .font(.system(size: min(size, 38), weight: .semibold))
-            .foregroundStyle(AresiumColor.ink)
-            .frame(width: min(box, 56), height: min(box, 56))
+            .foregroundStyle(fill(side))
+            .frame(width: side, height: side)
             .accessibilityHidden(true)
+    }
+
+    /// Steel: the chrome's glyph; Colour: the category's hue.
+    private func fill(_ side: CGFloat) -> AnyShapeStyle {
+        if style == .colour, let color { return AnyShapeStyle(CategoryHue.of(color).color) }
+        return chrome.glyph.style(in: CGSize(width: side, height: side))
     }
 }
 
@@ -108,6 +118,8 @@ struct LookLink: View {
 struct LookTableRow<ID: Hashable>: Identifiable {
     let id: ID
     var symbol: String? = nil
+    /// The symbol's category colour as stored (`LookSymbol`).
+    var color: String? = nil
     let name: String
     var detail: String? = nil
     var share: String? = nil
@@ -200,7 +212,7 @@ struct LookTable<ID: Hashable>: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         if let symbol = row.symbol {
-                            LookSymbol(name: symbol)
+                            LookSymbol(name: symbol, color: row.color)
                                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + drop }
                         }
                         VStack(alignment: .leading, spacing: 2) {
@@ -227,7 +239,7 @@ struct LookTable<ID: Hashable>: View {
 
     private func stacked(_ row: LookTableRow<ID>) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            if let symbol = row.symbol { LookSymbol(name: symbol) }
+            if let symbol = row.symbol { LookSymbol(name: symbol, color: row.color) }
             VStack(alignment: .leading, spacing: 4) {
                 LookText(row.name).fixedSize(horizontal: false, vertical: true)
                 if let detail = row.detail {
@@ -366,6 +378,6 @@ struct LookPage<Content: View>: View {
                 .padding(.bottom, LookSpace.section)
             }
         }
-        .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
+        .background { AresiumWall() }
     }
 }

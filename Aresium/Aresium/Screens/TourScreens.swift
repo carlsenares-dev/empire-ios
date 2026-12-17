@@ -285,7 +285,7 @@ struct TourSettingsSheet: View {
     }
 
     /// Settings → Display (`DisplaySettingsRows`, the person's Settings' rows) as a picture: Add up same names as the
-    /// tour's own choices have it, the light as the person chose it. One button over all: it only answers its step.
+    /// tour's own choices have it, the chrome as the person chose it. One button over all: it only answers its step.
     private var display: some View {
         SettingsSection(String(localized: "Display")) {
             Button { tour.settingsRowTapped(.dashboardRows) } label: {
@@ -301,13 +301,18 @@ struct TourSettingsSheet: View {
     }
 }
 
-/// The tour's picture of Display's rows, built only in the new look: the light as the person chose it, read and never
-/// changed.
+/// The tour's picture of Display's rows, built only in the new look: the chrome choices as the person made them, read
+/// and never changed.
 private struct TourDisplayRows: View {
     let sumsEverywhere: Bool
-    @StoredSilverLight private var light
+    @AppStorage(ChromeChoice.finishKey) private var finish: String?
+    @AppStorage(ChromeChoice.scopeKey) private var scope: String?
+    @AppStorage(ChromeChoice.levelKey) private var level: String?
+    @AppStorage(ChromeChoice.iconsKey) private var icons: String?
 
     var body: some View {
-        DisplaySettingsRows(sumsEverywhere: .constant(sumsEverywhere), light: light, opensLight: false)
+        DisplaySettingsRows(choices: DisplayChoices(finish: ChromeChoice.finish(finish), scope: ChromeChoice.scope(scope),
+                                                    level: ChromeChoice.level(level), icons: ChromeChoice.icons(icons)),
+                            sumsEverywhere: .constant(sumsEverywhere), opens: false)
     }
 }

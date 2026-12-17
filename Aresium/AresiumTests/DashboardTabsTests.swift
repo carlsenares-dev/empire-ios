@@ -29,6 +29,7 @@ struct DashboardTabsTests {
         cover.places.month.day = DayRoute(date: "2025-09-05", side: .expenses)
         cover.places.history.open(store.route(category: "Groceries", side: .expenses, scope: .overview))
         cover.places.search.open(DashboardRoute(name: nimbo))
+        cover.places.accounts.open(.allPayments(month: "2025-09"))
         cover.tab = tab
         return cover
     }
@@ -51,8 +52,8 @@ struct DashboardTabsTests {
             cover.receive(link, in: store)
             #expect(cover.follow(in: store) == link && cover.follow(in: store) == nil, "once")
             #expect(cover.tab == (link.tab ?? tab))
-            #expect(cover.places.history.path == before.history.path && cover.places.search.path == before.search.path,
-                    "the other tabs keep their pages")
+            #expect(cover.places.history.path == before.history.path && cover.places.search.path == before.search.path
+                        && cover.places.accounts.path == before.accounts.path, "the other tabs keep their pages")
             return cover
         }
 
@@ -229,6 +230,10 @@ struct DashboardTabsTests {
         cover.showLaunched(month, arguments: ["-tab", "history"])
         #expect(cover.tab == .history && cover.places.history.path == [.accounts(month: "2025-09")])
         #expect(DashboardTab(launch: ["-tab", "search"]) == .search)
+        cover = DashboardCover(layout: LayoutChoice(layout))
+        cover.showLaunched(DashboardPlace(), arguments: ["-tab", "accounts"])
+        #expect(cover.tab == .accounts && cover.places.accounts.current && cover.places.accounts.path.isEmpty)
+        #expect(DashboardTab.allCases == [.month, .history, .accounts, .search])
         for arguments in [[], ["-tab"], ["-tab", "overview"]] { #expect(DashboardTab(launch: arguments) == nil) }
     }
 }

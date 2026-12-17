@@ -38,6 +38,12 @@ nonisolated enum Cents {
         return euros == 0 ? amount : (euros < 0 ? "−" : "+") + amount
     }
 
+    /// The amount's size without a sign, in whole euros (`Money.total`) or with cents (`Money.precise`).
+    static func unsigned(_ cents: Int, withCents: Bool, language: AppLanguage = .current) -> String {
+        let size = Double(cents.magnitude) / 100
+        return withCents ? Money.precise(size, language: language) : Money.total(size, language: language)
+    }
+
     /// "+" above zero, a real minus (−) below, no sign at zero as shown; in whole euros (`Money.total`) or with cents
     /// (`Money.precise`).
     static func signed(_ cents: Int, withCents: Bool, language: AppLanguage = .current) -> String {
@@ -58,6 +64,9 @@ nonisolated struct StatementFigures: Equatable {
     let expenses: String
     /// "+" above zero, a real minus below.
     let result: String
+    /// Income and expenses without a sign (the Month screen's cards), with cents where all three show them.
+    let incomeAmount: String
+    let expensesAmount: String
     /// Whole euros would not add up, so all three show cents.
     let withCents: Bool
     /// The running month: its numbers can still change.
@@ -70,6 +79,8 @@ nonisolated struct StatementFigures: Equatable {
         self.income = Cents.signed(income, withCents: withCents, language: language)
         self.expenses = Cents.signed(-expenses, withCents: withCents, language: language)
         self.result = Cents.signed(result, withCents: withCents, language: language)
+        incomeAmount = Cents.unsigned(income, withCents: withCents, language: language)
+        expensesAmount = Cents.unsigned(expenses, withCents: withCents, language: language)
         soFar = month.soFar
     }
 }

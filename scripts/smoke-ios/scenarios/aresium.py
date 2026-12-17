@@ -1,5 +1,5 @@
-"""Check the Month screen (its menu, the statement, a category change), Display, First run with Look around, and the lock,
-using invented payments."""
+"""Check the Month screen (its month list, All months, its expenses' categories with a category change), Display, First
+run with Look around, and the lock, using invented payments."""
 from decimal import Decimal
 import re
 
@@ -21,11 +21,13 @@ def cents(text, language):
 
 
 def run(r):
-    title = r.wait_for(id='monthMenu')[0]['AXLabel']
-    r.expect(id='statementResult')
+    r.wait_for(id='monthList')
+    r.expect(id='heroResult')
     r.screenshot('month')
-    pick_month(r, title)
-    expenses = r.wait_for(id='statementExpenses')[0]['AXLabel']
+    pick_month(r)
+    all_months(r)
+    expenses = r.wait_for(id='expensesCard')[0]['AXLabel']
+    open_expenses(r)
     before = source_row(r)
     amount = open_payment(r, before)
     change_category(r, before, amount, expenses)
@@ -34,56 +36,83 @@ def run(r):
     check_lock_and_forget(r)
 
 
-def signed_result(label):
-    """The whole euros a month's row and the number above end with, as spoken: "October, result plus €1,000" and
-    "Oktober 2025, Summe, plus 1.000 €" are both 1000, with minus −1000; "€0" has no sign."""
-    sign, amount = re.search(r'(plus|minus)?\s*€?([\d.,]+)\s*€?$', label).groups()
-    return int(re.sub(r'[.,]', '', amount)) * (-1 if sign == 'minus' else 1)
-
-
 def is_shown(row, above):
-    """Whether the number above is this row's month: it is headed "October 2025", or as the row while the month runs."""
+    """Whether the number above is this row's month: the line under it reads "October 2025", or as the row while the
+    month runs ("December so far")."""
     name, year = row['AXLabel'].split(', ')[0], row['AXUniqueId'].removeprefix('month-')[:4]
     return above.split(', ')[0] in (name, f'{name} {year}')
 
 
 def show_tab(r, name):
-    """A tap on the tab bar's tab of that name (Month, History or Search); AXe lists the tabs as radio buttons, the one
-    shown with the value 1."""
+    """A tap on the tab bar's tab of that name (Month, History, Accounts or Search); AXe lists the tabs as radio
+    buttons, the one shown with the value 1."""
     r.tap(name, type='RadioButton')
     r.expect(name, type='RadioButton', value='1')
 
 
-def month_items(r, title):
-    """The month menu's months other than the one shown, as AXe lists the open menu: buttons named by a month and year."""
-    return [e['AXLabel'] for e in r.visible() if e.get('type') == 'Button' and not e.get('AXUniqueId')
-            and re.search(r'\b20\d\d\b', e.get('AXLabel') or '') and e['AXLabel'] != title]
+def month_rows(r):
+    """The Month screen's month rows in view, newest first: buttons with the ids "month-2025-10" …, each read as
+    "October 2025, result plus €1,000"."""
+    return [e for e in r.visible() if (e.get('AXUniqueId') or '').startswith('month-')]
 
 
-def pick_month(r, title):
-    """The title's menu: another month shows as the title, and the menu's Newest month brings the first one back. The
-    open menu marks the month shown with a checkmark."""
-    r.tap(id='monthMenu')
-    r.wait_for(id='checkmark', type='Button')
-    months = month_items(r, title)
-    r.require(bool(months), f'The month menu lists other months: {[e.get("AXLabel") for e in r.visible()]}')
-    picked = months[0]
-    r.tap(picked, literal=True, type='Button')
-    r.expect(title, literal=True, present=False)
-    menu = r.wait_for(id='monthMenu')[0]['AXLabel']
-    r.require(menu == picked, f'The month picked is the title: {menu!r}, picked {picked!r}')
-    r.expect(id='statementResult')
+def pick_month(r):
+    """A tap on another month in the list: the line under the number shows that month ("September 2025", which only
+    that line shows: the list names it without its year); the newest month chosen again brings the first back."""
+    first = r.wait_for(id='heroMonth')[0]['AXLabel']
+    rows = month_rows(r)
+    r.require(len(rows) >= 2, f'The Month screen lists more than one month: {[e.get("AXLabel") for e in rows]}')
+    newest, other = rows[0], rows[1]
+    r.require(is_shown(newest, first), f'The newest month is shown first: {first!r}, list {newest["AXLabel"]!r}')
+    title = f'{other["AXLabel"].split(", ")[0]} {other["AXUniqueId"].removeprefix("month-")[:4]}'
+    r.scroll_to(id=other['AXUniqueId'], bottom=760)
+    r.tap(id=other['AXUniqueId'])
+    r.expect(title, literal=True)
+    shown = r.wait_for(id='heroMonth')[0]['AXLabel']
+    r.require(is_shown(other, shown), f'The month chosen is shown: {shown!r}, chosen {other["AXLabel"]!r}')
+    r.expect(id='heroResult')
     r.screenshot('month-picked')
-    r.tap(id='monthMenu')
-    r.wait_for('Newest month', type='Button')
-    r.tap('Newest month', type='Button')
-    r.expect(picked, literal=True, present=False)
-    menu = r.wait_for(id='monthMenu')[0]['AXLabel']
-    r.require(menu == title, f'Newest month brings back {title!r}; shown {menu!r}')
+    r.tap(id=newest['AXUniqueId'])
+    r.expect(title, literal=True, present=False)
+    shown = r.wait_for(id='heroMonth')[0]['AXLabel']
+    r.require(shown == first, f'The newest month is shown again: {shown!r}, first {first!r}')
+
+
+def all_months(r):
+    """All months lists every month by year; the oldest chosen there shows on the Month screen above the list."""
+    r.scroll_to(id='allMonths', bottom=760)
+    r.tap(id='allMonths')
+    r.wait_for('All months', type='Heading')
+    r.screenshot('all-months')
+    r.scroll_to(id=oldest_on_page(r), bottom=760)
+    oldest = oldest_on_page(r)
+    label = next(e for e in month_rows(r) if e['AXUniqueId'] == oldest)
+    r.tap(id=oldest)
+    r.expect('All months', type='Heading', present=False)
+    shown = r.wait_for(id='heroMonth')[0]['AXLabel']
+    r.require(is_shown(label, shown), f'The month chosen in All months is shown: {shown!r}, chosen {label["AXLabel"]!r}')
+    r.require(month_rows(r)[0]['AXUniqueId'] == oldest, f'It heads the list: {[e["AXUniqueId"] for e in month_rows(r)]}')
+    newest = month_rows(r)[1]
+    r.tap(id=newest['AXUniqueId'])
+    r.expect(id=oldest, present=False)
+
+
+def oldest_on_page(r):
+    """The lowest month row All months shows at the moment, after the screen has settled."""
+    r.still()
+    rows = month_rows(r)
+    r.require(bool(rows), 'All months lists months')
+    return max(rows, key=lambda e: e['frame']['y'])['AXUniqueId']
+
+
+def open_expenses(r):
+    """The Expenses card opens the month's expense categories."""
+    r.tap(id='expensesCard')
+    r.wait_for('Expenses', type='Heading')
 
 
 def source_row(r):
-    """The Month screen's row of the category the payment moves from, and its amount."""
+    """The expenses page's row of the category the payment moves from, and its amount."""
     r.scroll_to(SOURCE, literal=True, contains=True, type='Button')
     label = r.wait_for(SOURCE, literal=True, contains=True, type='Button')[0]['AXLabel']
     return label
@@ -103,8 +132,8 @@ def open_payment(r, row):
 
 
 def change_category(r, before_label, amount, expenses):
-    """The payment moves to the other category: the Month screen's row falls by it, the other's holds it, and the
-    month's expenses stay as they were."""
+    """The payment moves to the other category: the expenses page's row falls by it, the other's holds it, and the
+    Month screen's expenses stay as they were."""
     r.tap(id='changeCategory')
     r.wait_for(id='saveCategory')
     r.tap(TARGET, literal=True, type='Button')
@@ -123,33 +152,38 @@ def change_category(r, before_label, amount, expenses):
     r.expect(before_label, literal=True, type='Button', present=False)
     after_label = source_row(r)
     before, after = cents(before_label, r.language), cents(after_label, r.language)
-    # The Month screen's rows round to euros; the two rounded endpoints can differ by €1.
+    # The page's rows round to euros; the two rounded endpoints can differ by €1.
     r.require(before > after and abs((before - after) - amount) <= 100,
               f'Source row falls by the payment: before={before}c, after={after}c, payment={amount}c (rounding ≤100c)')
     r.scroll_to(TARGET, literal=True, contains=True, type='Button')
     target = r.wait_for(TARGET, literal=True, contains=True, type='Button')[0]['AXLabel']
     r.require(cents(target, r.language) + 100 >= amount, f'The payment is in {TARGET!r}: {target!r}, payment {amount}c')
-    r.scroll_to(id='statementExpenses')
-    total = r.wait_for(id='statementExpenses')[0]['AXLabel']
+    r.tap(id='chevron.left', type='Button')
+    total = r.wait_for(id='expensesCard')[0]['AXLabel']
     r.require(total == expenses, f'The month\'s expenses stay {expenses!r}; shown {total!r}')
     r.screenshot('month-after')
 
 
 def display(r):
-    """Settings → Display → the light on the silver card: Moves, then Still again, each shown in Display's row. The gear
-    stays at the top of the Month screen however far it is scrolled."""
+    """Settings → Display: the gold swatch makes Gold the accent, and Chrome's Subtle shows in Display's row; then back
+    to Silver and Strong. The gear stays at the top of the Month screen however far it is scrolled."""
     r.tap('Settings', type='Button')
     r.wait_for('Done', type='Button', table='Shared')
-    r.scroll_to(id='silverLight')
-    for name in ('moves', 'still'):
-        shown = r.catalog.label(name.capitalize())
-        r.tap(id='silverLight')
-        r.wait_for(id=f'silverLight-{name}')
-        r.tap(id=f'silverLight-{name}')
-        r.expect(id=f'silverLight-{name}', child_id='checkmark')        # the mark moves to the row chosen
-        r.screenshot(f'light-{name}')
+    r.scroll_to(id='accentPicker')
+    for finish in ('gold', 'silver'):
+        name = r.catalog.label('Gold' if finish == 'gold' else 'Silver')
+        r.tap(id=f'accent-{finish}')
+        r.expect(id='accentChosen', value=name)
+        if finish == 'gold':
+            r.screenshot('accent-gold')
+    for level in ('subtle', 'strong'):
+        shown = r.catalog.label(level.capitalize())
+        r.tap(id='chromeLevel')
+        r.wait_for(id=f'chromeLevel-{level}')
+        r.tap(id=f'chromeLevel-{level}')
+        r.expect(id=f'chromeLevel-{level}', child_id='checkmark')        # the mark moves to the row chosen
         r.tap(id='BackButton', type='Button')                          # back to Settings (its gear is behind the sheet)
-        row = r.wait_for(id='silverLight')[0]
+        row = r.wait_for(id='chromeLevel')[0]
         r.require(shown in f'{row.get("AXLabel")} {row.get("AXValue") or ""}', f'Display says {shown!r}: {row}')
     r.screenshot('display')
     r.tap('Done', type='Button', table='Shared')
@@ -163,16 +197,16 @@ def first_run_and_look_around(r):
     r.expect(id='firstRunImport')
     r.screenshot('first-run')
     r.tap(id='lookAround')
-    r.wait_for(id='monthMenu', timeout=90)                      # the made-up store's Month screen
+    r.wait_for(id='monthList', timeout=90)                      # the made-up store's Month screen
     r.expect(id='endLookAround')
     r.screenshot('look-around')
     # Search last: its field takes the keyboard, which covers the tab bar (Done stays at the top).
-    for name in ('History', 'Month', 'Search'):
+    for name in ('History', 'Accounts', 'Month', 'Search'):
         show_tab(r, name)
         r.wait_for(id='endLookAround')
     r.tap(id='endLookAround')
     r.wait_for(id='lookAround')
-    r.expect(id='monthMenu', present=False)
+    r.expect(id='monthList', present=False)
     r.screenshot('look-around-ended')
 
 
@@ -229,6 +263,7 @@ def check_lock_and_forget(r):
     # through the real AppLock, keypad and ContentView on the simulator.
     args = ARGS + ('-sampleLock', 'code', '-sampleUnlocked')
     r.relaunch(args)
+    open_expenses(r)
     open_payment(r, source_row(r))
     lock(r)
     unlock(r)

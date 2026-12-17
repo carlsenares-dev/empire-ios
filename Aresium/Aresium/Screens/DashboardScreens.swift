@@ -19,12 +19,17 @@ struct DashboardRoute: Hashable {
     var monthScreenPage: MonthScreenPage? = nil
 }
 
-/// The Month screen's own pages: its month's payments by day, one day's page, its month's accounts.
+/// The Month screen's own pages: its month's categories on one side, its month's payments by day, one day's page, its
+/// month's accounts, and every month to choose from.
 enum MonthScreenPage: Hashable {
+    /// The route's month on the route's side: its categories, what was not counted, All payments.
+    case categories
     case allPayments
     /// `YYYY-MM-DD`
     case day(String)
     case accounts
+    /// Every month by year; a tap chooses it for the Month screen and goes back.
+    case allMonths
 }
 
 extension DashboardRoute {
@@ -57,6 +62,14 @@ extension DashboardRoute {
     static func monthAccounts(month: String) -> DashboardRoute {
         DashboardRoute(category: "", side: .expenses, month: month, monthScreenPage: .accounts)
     }
+
+    /// A month's categories on one side, as the Month screen's cards open them.
+    static func monthCategories(month: String, side: DashboardSide) -> DashboardRoute {
+        DashboardRoute(category: "", side: side, month: month, monthScreenPage: .categories)
+    }
+
+    /// Every month, as the Month screen's "All months" opens them.
+    static let allMonths = DashboardRoute(category: "", side: .expenses, monthScreenPage: .allMonths)
 }
 
 struct DashboardPlace {
@@ -280,12 +293,16 @@ struct DashboardStack<Top: View, Root: View>: View {
         .tourSpotlight()
     }
 
-    /// The Month screen's pages, in its look: its month's payments by day, a day's page, its month's accounts. Each
-    /// opens the place's payment sheet only while it is the page on top.
+    /// The Month screen's pages, in its look: its month's categories on a side, its month's payments by day, a day's
+    /// page, its month's accounts, every month. Each opens the place's payment sheet only while it is the page on top.
     @ViewBuilder private func monthScreenPage(_ page: MonthScreenPage, of route: DashboardRoute) -> some View {
         let payment = Binding<Transaction?>(get: { place.path.last == route ? place.payment : nil },
                                             set: { place.payment = $0 })
         switch page {
+        case .categories:
+            MonthCategoriesScreen(month: route.month ?? "", side: route.side, store: store, open: open, back: back)
+        case .allMonths:
+            AllMonthsScreen(store: store, back: back)
         case .allPayments:
             AllPaymentsScreen(month: route.month ?? "", store: store, palette: palette, shortcuts: rows, payment: payment,
                               open: open, back: back)

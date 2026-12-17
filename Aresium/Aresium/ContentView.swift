@@ -385,7 +385,7 @@ struct ContentView: View {
             .fileDrops(enabled: takesDrops, palette: palette, dropped: receiveDropped)
             .sheet(isPresented: $cover.showsSettings, onDismiss: importPickedInGuide) {
                 SettingsScreen(app: SettingsApp(name: "Aresium", accent: Palette.appAccent,
-                                                licences: [.shopList(), .localPlaces()] + BundledLicence.enginePackages()),
+                                                licences: [.marcellus(), .shopList(), .localPlaces()] + BundledLicence.enginePackages()),
                                identity: .aresium, sample: sampleActive) {
                     if holder.phone != nil { PhoneSettingsSection(holder: holder, data: phoneData, palette: palette) }
                     if holder.phone != nil, let messages = store.messages {
@@ -427,6 +427,7 @@ struct ContentView: View {
                         .buttonStyle(SettingsRowStyle())
                     }
                 }
+                .offersWineOnlyWhileShown()
             }
             .background {
                 LayoutChooserWindow(content: cover.chooser.map { layoutChooser($0, in: geometry) }, locked: lock.isLocked)
@@ -703,6 +704,7 @@ struct ContentView: View {
                                                   reviewPayments: imports.reviewPayments,
                                                   openImports: openImports,
                                                   openSettings: { cover.showsSettings = true },
+                                                  openHistory: { cover.tab = .history },
                                                   band: {
             // Wine on or off at once: the window, its sheets and the cover follow red mode's flag.
             guard !theme.isAnimating else { return }

@@ -602,6 +602,7 @@ struct CoverSheetTests {
         switch tab {
         case .month: "· payments"
         case .history: "Expenses and income"
+        case .accounts: "Friday"
         case .search: "All payments"
         }
     }
@@ -613,6 +614,7 @@ struct CoverSheetTests {
         app.cover.places.month.path = [DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09", categoryID: "groceries")]
         app.cover.places.history.path = [DashboardRoute(monthPage: "2025-09", side: .expenses)]
         app.cover.places.search.path = [try name(in: app)]
+        app.cover.places.accounts.path = [.dayPage("2025-09-05")]
         app.cover.tab = tab
         try await app.wait("\(tab)'s page") { app.rests && (!seen || app.control(page(tab)) != nil) }
         return app.cover.places
@@ -623,7 +625,7 @@ struct CoverSheetTests {
         let app = try await ShownApp()
         defer { app.close() }
         let places = try await pagesInEveryTab(in: app, showing: .month)
-        for tab in [DashboardTab.history, .search, .month, .search, .history, .month] {
+        for tab in [DashboardTab.history, .search, .accounts, .month, .search, .history, .accounts, .month] {
             app.cover.tab = tab
             try await app.wait("\(tab)'s page") { app.rests && app.control(page(tab)) != nil }
             for each in DashboardTab.allCases { #expect(app.cover.places[each].path == places[each].path) }

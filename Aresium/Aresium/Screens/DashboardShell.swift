@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// The dashboard's three tabs: Month, History and Search (the system's search tab), each a stack of its own
-/// (`DashboardCover.places`) that keeps its pages while another tab shows; a tap on the tab shown goes back to its root, as
-/// the system does. Month's root is under the app's header (in the new look the Month screen, with buttons of its own);
-/// History's and Search's are under the navigation bar with the gear. Every pushed page has the app's header (`top`), in
-/// each tab. In the new look the tab bar is in steel. Look around shows the same tabs on its own cover, with its way out
-/// (`leave`) on each root.
+/// The dashboard's tabs: Month, History, Accounts and Search (the system's search tab), each a stack of its own
+/// (`DashboardCover.places`) that keeps its pages while another tab shows; a tap on the tab shown goes back to its root,
+/// as the system does. Month's root is under the app's header (in the new look the Month screen, with buttons of its
+/// own); History's, Accounts' and Search's are under the navigation bar with the gear. Every pushed page has the app's
+/// header (`top`), in each tab. In the new look the chosen tab takes the chrome's colour. Look around shows the same
+/// tabs on its own cover, with its way out (`leave`) on each root.
 struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View {
     @Bindable var cover: DashboardCover
     let store: DashboardStore
@@ -31,16 +31,24 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
     @State private var tabBottoms: [DashboardTab: CGFloat] = [:]
     @State private var ownBottom: CGFloat = 0
     @Environment(\.showsRedesign) private var redesign
-    @Environment(\.windowLook) private var look
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
         TabView(selection: $cover.tab) {
             Tab("Month", systemImage: "calendar", value: DashboardTab.month) {
                 stack(.month, chooseLayout: chooseLayout, root: month)
             }
-            Tab("History", systemImage: "chart.xyaxis.line", value: DashboardTab.history) {
+            Tab("History", systemImage: redesign ? "chart.bar.xaxis" : "chart.xyaxis.line", value: DashboardTab.history) {
                 stack(.history, bar: RootBar(title: String(localized: "History"), openSettings: openSettings, leave: leave),
                       root: history)
+            }
+            if redesign {
+                Tab("Accounts", systemImage: "creditcard", value: DashboardTab.accounts) {
+                    stack(.accounts, bar: RootBar(title: String(localized: "Accounts"), openSettings: openSettings,
+                                                  leave: leave)) {
+                        AccountsTabScreen(store: store, typeBalance: typeBalance)
+                    }
+                }
             }
             if showsSearch {
                 Tab("Search", systemImage: "magnifyingglass", value: DashboardTab.search, role: .search) {
@@ -51,12 +59,22 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
                 }
             }
         }
-        .tint(redesign ? AresiumColor.steel.color(look) : nil)        // the tab chosen, in steel
+        .tint(redesign ? chrome.tabTint : nil)                         // the tab chosen, in the chrome's colour
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { ownBottom = $0 }
         .overlay(alignment: .bottom) { bottom().padding(.bottom, tabBar) }
         .onChange(of: showsSearch, initial: true) { _, shows in
             if !shows, cover.tab == .search { cover.tab = .month }         // no tab of that name to show
         }
+        .onChange(of: redesign, initial: true) { _, shows in
+            if !shows, cover.tab == .accounts { cover.tab = .month }        // only the new look has the tab
+        }
+    }
+
+    /// "Type balance" or the pen on an account of the Accounts tab: its sheet, named as the tab names the account.
+    private func typeBalance(_ accountID: String) {
+        guard cover.link == nil else { return }
+        let name = store.dashboard?.accountNames[accountID] ?? String(localized: "Account")
+        cover.places.accounts.typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store)
     }
 
     private func stack<Root: View>(_ tab: DashboardTab, bar: RootBar? = nil, chooseLayout: (() -> Void)? = nil,
@@ -74,6 +92,7 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
         switch tab {
         case .month: $cover.places.month
         case .history: $cover.places.history
+        case .accounts: $cover.places.accounts
         case .search: $cover.places.search
         }
     }

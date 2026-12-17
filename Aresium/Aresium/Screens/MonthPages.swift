@@ -150,7 +150,7 @@ private struct LookPaymentLabel: View {
         Group {
             if typeSize.isAccessibilitySize {
                 HStack(alignment: .top, spacing: 12) {
-                    LookSymbol(name: CategorySymbol.name(for: row.category.icon))
+                    LookSymbol(name: CategorySymbol.name(for: row.category.icon), color: row.category.color)
                     VStack(alignment: .leading, spacing: 4) {
                         words(transaction)
                         LookText(PaybackWording.rowAmount(transaction), .bodyStrong, ink: amountInk(transaction))
@@ -160,7 +160,7 @@ private struct LookPaymentLabel: View {
                 .padding(.vertical, 12)
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    LookSymbol(name: CategorySymbol.name(for: row.category.icon))
+                    LookSymbol(name: CategorySymbol.name(for: row.category.icon), color: row.category.color)
                         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + drop }
                     words(transaction).frame(maxWidth: .infinity, alignment: .leading)
                     LookText(PaybackWording.rowAmount(transaction), .bodyStrong, ink: amountInk(transaction)).fixedSize()
@@ -210,30 +210,68 @@ struct MonthAccountsScreen: View {
     let back: () -> Void
 
     var body: some View {
-        let page = store.accountsPage()
-        LookPage(title: String(localized: "Accounts"), subtitle: subtitle, store: store, back: back) {
-            if let page {
-                if page.accounts.months[month] != nil {
-                    content(page)
-                } else {
-                    LookText(String(localized: "No accounts for this month."), ink: AresiumColor.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("noAccountsForMonth")
-                }
-            } else if store.dashboard != nil {
-                LookText(String(localized: "Accounts unavailable"), ink: AresiumColor.ink2)
-                    .accessibilityIdentifier("accountsUnavailable")
-            }
+        LookPage(title: String(localized: "Accounts"), subtitle: MonthAccounts.subtitle(month, store: store), store: store,
+                 back: back) {
+            MonthAccounts(month: month, store: store, typeBalance: typeBalance)
         }
         .refreshable { await store.reload() }
         .accessibilityIdentifier("monthAccounts")
     }
+}
 
-    private var subtitle: String {
+/// The Accounts tab: the accounts of the month the Month screen shows, as its Accounts page lists them, under the
+/// navigation bar.
+struct AccountsTabScreen: View {
+    let store: DashboardStore
+    let typeBalance: (String) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if let month = store.currentMonth?.key {
+                    LookText(MonthAccounts.subtitle(month, store: store), .note, ink: AresiumColor.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 16)
+                    MonthAccounts(month: month, store: store, typeBalance: typeBalance)
+                }
+                LookStatus(store: store)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, LookSpace.margin).padding(.top, 12).padding(.bottom, LookSpace.section)
+        }
+        .refreshable { await store.reload() }
+        .background { AresiumWall() }
+    }
+}
+
+/// A month's accounts: how each changed in the month and its balance at the month's end, the way from the result to
+/// the accounts, and what is not included; or why there are none.
+struct MonthAccounts: View {
+    let month: String
+    let store: DashboardStore
+    let typeBalance: (String) -> Void
+
+    /// Under the title: the month's name, "December so far" while it runs, "… · Left out" when left out.
+    static func subtitle(_ month: String, store: DashboardStore) -> String {
         guard let shown = store.dashboard?.months.first(where: { $0.key == month }), shown.partial || shown.isLeftOut else {
             return MonthRoot.title(month)
         }
         return CurrentMonthWording.other(shown)
+    }
+
+    var body: some View {
+        if let page = store.accountsPage() {
+            if page.accounts.months[month] != nil {
+                content(page)
+            } else {
+                LookText(String(localized: "No accounts for this month."), ink: AresiumColor.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("noAccountsForMonth")
+            }
+        } else if store.dashboard != nil {
+            LookText(String(localized: "Accounts unavailable"), ink: AresiumColor.ink2)
+                .accessibilityIdentifier("accountsUnavailable")
+        }
     }
 
     @ViewBuilder private func content(_ page: AccountsPage) -> some View {

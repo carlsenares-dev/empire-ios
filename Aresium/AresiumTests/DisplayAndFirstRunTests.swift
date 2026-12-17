@@ -176,9 +176,9 @@ private enum LookedAutomation {
     }()
 }
 
-/// Settings → Display (Add up same names and the light on the silver card, in place of today's Dashboard section and its
-/// layout, graph and split bar rows), today's section in today's look; First run with its four actions, and Look around
-/// from it; the tour's Settings in both looks.
+/// Settings → Display (the accent, what it colours, the chrome's level, the category icons and Add up same names, in
+/// place of today's Dashboard section and its layout, graph and split bar rows), today's section in today's look; First
+/// run with its four actions, and Look around from it; the tour's Settings in both looks.
 @MainActor
 @Suite(.serialized)
 struct DisplayAndFirstRunTests {
@@ -190,13 +190,22 @@ struct DisplayAndFirstRunTests {
         let app = try await LookedApp(arguments: arguments, payments: true)
         defer { app.close() }
         app.cover.showsSettings = true
-        try await app.wait("Settings") { app.windows.count == 1 && app.rests && app.identified("silverLight") != nil }
+        try await app.wait("Settings") { app.windows.count == 1 && app.rests && app.identified("accent-silver") != nil }
         #expect(app.identified("sumEverywhere") != nil, "Add up same names, moved here")
         #expect(app.control("DISPLAY") != nil)
-        for gone in ["layout", "graphMoves", "splitBar"] { #expect(app.identified(gone) == nil, "\(gone)") }
+        for gone in ["layout", "graphMoves", "splitBar", "silverLight"] { #expect(app.identified(gone) == nil, "\(gone)") }
         #expect(app.control("DASHBOARD") == nil)
-        let light = try #require(app.identified("silverLight")?.accessibilityLabel)
-        #expect(light.contains("Light on the silver card") && light.contains("Still"), "still by default: \(light)")
+        // Six swatches, Silver chosen; each choice's row says its default.
+        for finish in ChromeFinish.allCases {
+            let swatch = try #require(app.identified("accent-\(finish.rawValue)"), "\(finish)")
+            #expect(swatch.accessibilityTraits.contains(.selected) == (finish == .silver), "\(finish)")
+        }
+        #expect(app.identified("accent-gold")?.accessibilityLabel == "Gold")
+        for (id, words) in [("accentScope", ["Accent on", "Everything"]), ("chromeLevel", ["Chrome", "Strong"]),
+                            ("categoryIconStyle", ["Category icons", "Steel"])] {
+            let label = try #require(app.identified(id)?.accessibilityLabel, "\(id)")
+            #expect(words.allSatisfy(label.contains), "\(label)")
+        }
     }
 
     @Test func todaysLookKeepsTheDashboardSection() async throws {
@@ -206,38 +215,45 @@ struct DisplayAndFirstRunTests {
         try await app.wait("Settings") { app.windows.count == 1 && app.rests && app.identified("layout") != nil }
         #expect(app.identified("sumEverywhere") != nil && app.identified("splitBar") != nil)
         #expect(app.control("DASHBOARD") != nil)
-        #expect(app.identified("silverLight") == nil && app.control("DISPLAY") == nil)
+        #expect(app.identified("accent-silver") == nil && app.control("DISPLAY") == nil)
     }
 
-    /// The light's page: a checkmark on the chosen row, each choice stored as it is tapped, the row in Display saying it.
-    @Test func theLightsPageStoresEachChoice() async throws {
+    /// A swatch stores its finish and takes the mark; each choice's page has a checkmark on the chosen row, stores each
+    /// choice as it is tapped, and the row in Display says it.
+    @Test func theDisplayChoicesStoreEachChoice() async throws {
         let app = try await LookedApp(arguments: ["-redesignLook"], payments: true)
         defer { app.close() }
-        #expect(app.defaults.string(forKey: SilverLightSetting.key) == nil)
-        app.cover.showsSettings = true
-        try await app.tap(id: "silverLight")
-        try await app.wait("the light's page") { app.rests && app.identified("silverLight-moves") != nil }
-        #expect(app.identified("silverLight-still")?.accessibilityTraits.contains(.selected) == true)
-        #expect(app.identified("silverLight-moves")?.accessibilityTraits.contains(.selected) == false)
-
-        try await app.tap(id: "silverLight-moves")
-        try await app.wait("moves stored") { app.defaults.string(forKey: SilverLightSetting.key) == "moves" }
-        try await app.wait("moves chosen") {
-            app.identified("silverLight-moves")?.accessibilityTraits.contains(.selected) == true
+        for key in [ChromeChoice.finishKey, ChromeChoice.scopeKey, ChromeChoice.levelKey, ChromeChoice.iconsKey] {
+            #expect(app.defaults.object(forKey: key) == nil, "\(key)")
         }
-        #expect(app.identified("silverLight-still")?.accessibilityTraits.contains(.selected) == false)
-
-        try await app.tap(id: "silverLight-still")
-        try await app.wait("still stored") { app.defaults.string(forKey: SilverLightSetting.key) == "still" }
-        try await app.tap(id: "silverLight-moves")
-        try await app.wait("moves again") { app.defaults.string(forKey: SilverLightSetting.key) == "moves" }
-        // Back on Settings, the row says the choice.
+        app.cover.showsSettings = true
+        try await app.tap(id: "accent-gold")
+        try await app.wait("gold stored") { app.defaults.string(forKey: ChromeChoice.finishKey) == "gold" }
+        try await app.wait("gold marked") {
+            app.identified("accent-gold")?.accessibilityTraits.contains(.selected) == true
+                && app.identified("accent-silver")?.accessibilityTraits.contains(.selected) == false
+        }
         func stack(_ controller: UIViewController) -> UINavigationController? {
             controller as? UINavigationController ?? controller.children.lazy.compactMap(stack).first
         }
-        _ = app.windows.last.flatMap(stack)?.popViewController(animated: true)
-        try await app.wait("Display's row") {
-            app.rests && app.identified("silverLight")?.accessibilityLabel?.hasSuffix("Moves") == true
+        for (row, first, other, stored, name) in [
+            ("accentScope", "everything", "numberAndName", ChromeChoice.scopeKey, "Number and name"),
+            ("chromeLevel", "strong", "subtle", ChromeChoice.levelKey, "Subtle"),
+            ("categoryIconStyle", "steel", "colour", ChromeChoice.iconsKey, "Colour"),
+        ] {
+            try await app.tap(id: row)
+            try await app.wait("\(row)'s page") { app.rests && app.identified("\(row)-\(other)") != nil }
+            #expect(app.identified("\(row)-\(first)")?.accessibilityTraits.contains(.selected) == true, "the default")
+            #expect(app.identified("\(row)-\(other)")?.accessibilityTraits.contains(.selected) == false)
+            try await app.tap(id: "\(row)-\(other)")
+            try await app.wait("\(other) stored") { app.defaults.string(forKey: stored) == other }
+            try await app.wait("\(other) chosen") {
+                app.identified("\(row)-\(other)")?.accessibilityTraits.contains(.selected) == true
+            }
+            _ = app.windows.last.flatMap(stack)?.popViewController(animated: true)
+            try await app.wait("Display's \(row)") {
+                app.rests && app.identified(row)?.accessibilityLabel?.hasSuffix(name) == true
+            }
         }
     }
 
@@ -329,16 +345,16 @@ struct DisplayAndFirstRunTests {
         }
     }
 
-    /// Look around shows the tabs on the tour's made-up store, without the tour's cards; the person's store and light get
-    /// nothing, and its "Done" brings First run back.
+    /// Look around shows the tabs on the tour's made-up store, without the tour's cards; the person's store and Display
+    /// choices get nothing, and its "Done" brings First run back.
     @Test func lookAroundShowsTheTabsOnTheToursMadeUpStore() async throws {
         let app = try await LookedApp(payments: false)
         defer { app.close() }
-        app.defaults.set(SilverLightSetting.moves.rawValue, forKey: SilverLightSetting.key)
+        app.defaults.set(ChromeFinish.gold.rawValue, forKey: ChromeChoice.finishKey)
         try await app.tap(id: "lookAround")
         // The Month screen on the made-up store once it is filled (while it is made, or could not be, only "Done").
         try await app.wait("Look around's Month screen", seconds: 30) {
-            app.rests && app.identified("monthMenu") != nil && app.identified("endLookAround") != nil
+            app.rests && app.identified("heroResult") != nil && app.identified("endLookAround") != nil
         }
         #expect(app.identified("lookAround") == nil)
         #expect(app.control("Next") == nil && app.control("End tour") == nil, "no tour cards")
@@ -347,7 +363,7 @@ struct DisplayAndFirstRunTests {
         try await app.wait("First run again", seconds: 15) { app.rests && app.identified("lookAround") != nil }
         try await app.phone.refresh()
         #expect(app.phone.summary.payments == 0, "the made-up data never reaches the person's store")
-        #expect(app.defaults.string(forKey: SilverLightSetting.key) == "moves", "nor the light's setting")
+        #expect(app.defaults.string(forKey: ChromeChoice.finishKey) == "gold", "nor the Display choices")
     }
 
     // MARK: the tour's Settings
@@ -380,8 +396,8 @@ struct DisplayAndFirstRunTests {
         })
     }
 
-    /// The tour's Settings has the section the person's Settings has in that look: Display in the new one (the light as
-    /// the person chose it), Dashboard in today's (nil). Its rows only point: tapping Display writes no light.
+    /// The tour's Settings has the section the person's Settings has in that look: Display in the new one (the choices as
+    /// the person made them), Dashboard in today's (nil). Its rows only point: tapping Display writes no choice.
     @Test(arguments: [
         nil, [], ["-sampleData"], ["-redesignLook"], ["-lookSampler"],
         ["-redesignLook", "-sampleData"], ["-lookSampler", "-sampleData"],
@@ -397,36 +413,38 @@ struct DisplayAndFirstRunTests {
         try await screen.wait("the tour's Settings") {
             screen.windows.count == 1 && screen.rests && screen.control(section) != nil
         }
-        let light = screen.control("Light on the silver card")
+        let chrome = screen.control("Category icons")
         if redesign {
-            let row = try #require(light)
-            #expect(row.accessibilityLabel?.contains("Still") == true, "\(row.accessibilityLabel ?? "")")
+            let row = try #require(chrome)
+            #expect(row.accessibilityLabel?.contains("Strong") == true, "\(row.accessibilityLabel ?? "")")
             #expect(screen.control("DASHBOARD") == nil)
             _ = row.accessibilityActivate()
             try await Task.sleep(for: .milliseconds(300))
         } else {
-            #expect(light == nil && screen.control("DISPLAY") == nil)
+            #expect(chrome == nil && screen.control("DISPLAY") == nil)
         }
-        #expect(defaults.object(forKey: SilverLightSetting.key) == nil, "the tour never writes the person's light")
+        for key in [ChromeChoice.finishKey, ChromeChoice.scopeKey, ChromeChoice.levelKey, ChromeChoice.iconsKey] {
+            #expect(defaults.object(forKey: key) == nil, "the tour never writes the person's \(key)")
+        }
     }
 
-    /// At the step that points at Display, with the person's light on Moves: the row shows Moves, a tap on it only moves
-    /// the tour on (to Contact & support), and the person's light stays Moves.
+    /// At the step that points at Display, with the person's chrome on Subtle: the rows show Subtle, a tap on them only
+    /// moves the tour on (to Contact & support), and the person's choice stays Subtle.
     @Test func theToursDisplayRowsOnlyPoint() async throws {
         let defaults = PhoneTest.defaults()
-        defaults.set(SilverLightSetting.moves.rawValue, forKey: SilverLightSetting.key)
+        defaults.set(ChromeLevel.subtle.rawValue, forKey: ChromeChoice.levelKey)
         let (tour, screen, close) = try await hostedTour([], defaults: defaults, at: .dashboardSettings)
         defer { close() }
         #expect(tour.phase == .running && tour.step == .dashboardSettings)
         tour.openSettings()
         try await screen.wait("the tour's Settings") {
-            screen.windows.count == 1 && screen.rests && screen.control("Light on the silver card") != nil
+            screen.windows.count == 1 && screen.rests && screen.control("Category icons") != nil
         }
-        let row = try #require(screen.control("Light on the silver card"))
-        #expect(row.accessibilityLabel?.contains("Moves") == true, "\(row.accessibilityLabel ?? "")")
+        let row = try #require(screen.control("Category icons"))
+        #expect(row.accessibilityLabel?.contains("Subtle") == true, "\(row.accessibilityLabel ?? "")")
         _ = row.accessibilityActivate()
         try await screen.wait("the next step") { tour.step == .contact }
         try await Task.sleep(for: .milliseconds(300))
-        #expect(defaults.string(forKey: SilverLightSetting.key) == "moves", "the person's light as it was")
+        #expect(defaults.string(forKey: ChromeChoice.levelKey) == "subtle", "the person's choice as it was")
     }
 }

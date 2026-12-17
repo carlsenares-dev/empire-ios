@@ -132,8 +132,9 @@ final class DashboardCover {
 
 #if DEBUG
 extension DashboardCover {
-    /// The place the launch arguments ask for, in the tab that shows it: `-tab month|history|search`, else Search for its
-    /// page, History for what lies over Overview (`-sampleOverview`, `-openMonthPage`, `-openFixedCosts`), else Month.
+    /// The place the launch arguments ask for, in the tab that shows it: `-tab month|history|accounts|search`, else
+    /// Search for its page, History for what lies over Overview (`-sampleOverview`, `-openMonthPage`,
+    /// `-openFixedCosts`), else Month.
     func showLaunched(_ place: DashboardPlace, arguments: [String]) {
         var place = place
         var tab: DashboardTab = place.current ? .month : .history

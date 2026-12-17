@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The dashboard's tabs, each a stack of its own (`DashboardPlaces`).
 nonisolated enum DashboardTab: String, CaseIterable, Hashable, Sendable {
-    case month, history, search
+    case month, history, accounts, search
 }
 
 extension AresiumURL {
@@ -21,6 +21,7 @@ extension AresiumURL {
 struct DashboardPlaces {
     var month = DashboardPlace()
     var history = DashboardPlace(current: false)
+    var accounts = DashboardPlace()
     var search = DashboardPlace()
 
     subscript(tab: DashboardTab) -> DashboardPlace {
@@ -28,6 +29,7 @@ struct DashboardPlaces {
             switch tab {
             case .month: month
             case .history: history
+            case .accounts: accounts
             case .search: search
             }
         }
@@ -35,6 +37,7 @@ struct DashboardPlaces {
             switch tab {
             case .month: month = newValue
             case .history: history = newValue
+            case .accounts: accounts = newValue
             case .search: search = newValue
             }
         }
@@ -44,6 +47,7 @@ struct DashboardPlaces {
     mutating func changeEach(_ change: (inout DashboardPlace) -> Void) {
         change(&month)
         change(&history)
+        change(&accounts)
         change(&search)
     }
 
@@ -51,7 +55,7 @@ struct DashboardPlaces {
     func any(_ test: (DashboardPlace) -> Bool) -> Bool { DashboardTab.allCases.contains { test(self[$0]) } }
 }
 
-/// Every place of one dashboard, changed at once: the tabs' three (`DashboardCover.everyPlace`), or the tour's one.
+/// Every place of one dashboard, changed at once: the tabs' four (`DashboardCover.everyPlace`), or the tour's one.
 struct EveryPlace {
     let change: ((inout DashboardPlace) -> Void) -> Void
 
@@ -63,7 +67,7 @@ struct EveryPlace {
 
 #if DEBUG
 extension DashboardTab {
-    /// `-tab month|history|search`: the tab shown at launch.
+    /// `-tab month|history|accounts|search`: the tab shown at launch.
     init?(launch arguments: [String]) {
         guard let index = arguments.firstIndex(of: "-tab"), arguments.indices.contains(index + 1),
               let tab = DashboardTab(rawValue: arguments[index + 1]) else { return nil }

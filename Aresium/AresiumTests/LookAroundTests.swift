@@ -25,10 +25,11 @@ struct LookAroundTests {
     }
 
     /// The person's settings and choices Look around must never write, as the app's own defaults hold them: the tour's
-    /// list, the light on the silver card and Wine's flags.
+    /// list, Display's chrome choices and Wine's flags.
     private static let personsKeys = [PaymentSums.key, DashboardLayout.key, GraphMotionSetting.key, SplitBarSetting.key,
                                       PhoneBackend.ownNamesKey, AresiumMessages.preferencesKey, AresiumMessages.historyKey,
-                                      AresiumMessages.progressKey, SilverLightSetting.key, ThemeState.preferenceKey,
+                                      AresiumMessages.progressKey, ChromeChoice.finishKey, ChromeChoice.scopeKey,
+                                      ChromeChoice.levelKey, ChromeChoice.iconsKey, ThemeState.preferenceKey,
                                       ThemeState.sampleKey]
 
     private static func personsDefaults() -> [String: Data] {
@@ -192,6 +193,8 @@ struct LookAroundTests {
         try await app.tapAllPayments()                                                  // a page of its own
         try await app.wait("its page") { app.rests && !app.identifiers("pageTitle").isEmpty }
         #expect(app.cover.places.month.path == before.paths[0], "not on the person's stack")
+        try await app.tap("Back")
+        try await app.wait("its expenses") { app.rests && app.control(id: "allPayments") != nil }
         try await app.tap("Back")
         try await app.wait("its Month screen") { app.lookAroundShows }
         try await app.tap("Import bank files")                                          // no import here

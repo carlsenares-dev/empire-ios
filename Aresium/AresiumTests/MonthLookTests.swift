@@ -4,9 +4,9 @@ import UIKit
 @testable import Aresium
 
 /// The new look's rules the Month screen rests on: one red-mode flag per launch (a sample's own), light and dark from
-/// the colour scheme with Wine the only look of its own, the pressed row, the panel's labels, Wine over a held scheme,
-/// the band that turns Wine on and back off, the pages the Month screen opens, and the root that carries Wine to the
-/// screens and the switcher's cover.
+/// the colour scheme with Wine the only look of its own, the pressed row, Wine over a held scheme, the band that turns
+/// Wine on and back off (and Settings offering Wine only while it shows), choosing a month, the pages the Month screen
+/// opens, and the root that carries Wine to the screens and the switcher's cover.
 @MainActor
 @Suite(.serialized)
 struct MonthLookTests {
@@ -98,46 +98,7 @@ struct MonthLookTests {
             #expect(contrast(AresiumColor.ink, AresiumColor.press, look) >= 7, "words still read while pressed")
         }
         #expect([hex(AresiumColor.press, .light), hex(AresiumColor.press, .dark), hex(AresiumColor.press, .extra)]
-                == [0xE0E0E0, 0x2F2F2F, 0x6F3645])
-    }
-
-    // MARK: the panel's labels
-
-    /// The band's whole travel, from end to end in 48 steps, the still place among them.
-    private nonisolated static var bandPositions: [Double] {
-        let travel = SilverSheen.travel
-        let span = travel.upperBound - travel.lowerBound
-        return (0...48).map { travel.lowerBound + span * Double($0) / 48 } + [SilverSheen.still]
-    }
-
-    /// The statement's labels read at every point of the silver in light, dark and Wine, wherever the band lies in its
-    /// travel: the gradient sampled along its diagonal, between its stops as it is drawn, and at each stop itself (the
-    /// band's brightest line among them).
-    @Test(arguments: bandPositions)
-    func theStatementsLabelsReadOnEveryPointOfTheSheen(band: Double) {
-        let sheen = SilverSheen(band: band)
-        #expect(SilverSheen.travel.contains(band))
-        #expect(WindowLook.allCases == [.light, .dark, .extra], "light, dark and Wine")
-        for look in WindowLook.allCases {
-            var lowest = Double.infinity, lowestInk = Double.infinity
-            for t in (0...400).map({ Double($0) / 400 }) + sheen.stops.map(\.location) {
-                let point = sampled(sheen, at: t, look)
-                lowest = min(lowest, contrast(components(AresiumColor.ink2OnSilver, look), point))
-                lowestInk = min(lowestInk, contrast(components(AresiumColor.ink, look), point))
-            }
-            #expect(lowest >= 4.5, "labels in \(look): \(lowest)")
-            #expect(lowestInk >= 7, "figures in \(look): \(lowestInk)")
-        }
-        #expect([hex(AresiumColor.ink2OnSilver, .light), hex(AresiumColor.ink2OnSilver, .dark),
-                 hex(AresiumColor.ink2OnSilver, .extra)] == [0x5D5D5D, 0xA7A7A8, 0xC6B2B8])
-    }
-
-    @Test func theSheensStopsRunFromStartToEnd() {
-        let stops = SilverSheen().stops
-        #expect(stops.map(\.location) == stops.map(\.location).sorted())
-        #expect(stops.first?.location == 0 && stops.last?.location == 1)
-        #expect(stops.map(\.color) == [AresiumColor.silver.start, AresiumColor.silver.shade, AresiumColor.silver.band,
-                                       AresiumColor.silver.glow, AresiumColor.silver.end])
+                == [0xE6E8ED, 0x2F2F2F, 0x5C1E2D])
     }
 
     // MARK: the band
@@ -165,19 +126,98 @@ struct MonthLookTests {
         #expect(UserDefaults.standard.object(forKey: ThemeState.preferenceKey) as? Bool == real, "the app's defaults untouched")
     }
 
-    /// The Month screen's links push its pages on the Month tab's place, and their arrow back returns to it.
-    @Test func theMonthScreenOpensAllPaymentsAndADayAndComesBack() async throws {
+    /// Settings → Appearance lists Wine only while the window shows it (the band turns it on), checked then, so it can be
+    /// left there too; the flag itself is untouched by the offer.
+    @Test func settingsOffersWineOnlyWhileItShows() {
+        let look = AppLook.aresium
+        #expect(look.offeringExtra(whileShown: true).extraAppearance?.key == ThemeState.preferenceKey)
+        let off = look.offeringExtra(whileShown: false)
+        #expect(off.extraAppearance == nil && off.colors == look.colors && off.accent == look.accent)
+        #expect(AppearanceSetting(saved: .dark, extraOn: true, offered: off.extraAppearance).options.count == 3)
+        let on = AppearanceSetting(saved: .dark, extraOn: true, offered: look.offeringExtra(whileShown: true).extraAppearance)
+        #expect(on.options.count == 4 && on.chosen == .extra)
+        var left = on
+        left.choose(.standard(.light))
+        #expect(!left.extraOn && left.saved == .light, "a standard choice leaves Wine")
+    }
+
+    // MARK: choosing a month
+
+    /// A month in the list chosen: the big number, its name and the cards follow; "Overview" leads to the History tab;
+    /// All months chooses an older month and comes back with it above the list.
+    @Test func theListChoosesTheMonthAndOverviewLeadsToHistory() async throws {
+        // Nine months of made-up payments: more than the list's six.
+        let app = try await ShownApp(arguments: ["-redesignLook"], payments: (1...9).flatMap { month -> [(String, String, String, Int)] in
+            let date = String(format: "05.%02d.2025", month)
+            return [(date, "Fiktiv Werke GmbH", "Gehalt", 200_000 + month * 1_000),
+                    (date, "NIMBO Supermarkt GmbH", "NIMBO", -7_000 - month * 500)]
+        })
+        defer { app.close() }
+        try await app.wait("the Month screen") { app.rests && !app.identifiers("month-").isEmpty }
+        let months = app.store.listMonths().map(\.key)
+        #expect(months.count > 6, "the made-up data has more months than the list")
+        let shown = app.store.monthRoot().months.map(\.key)
+        #expect(shown == Array(months.prefix(6)) && app.identifiers("month-") == shown.map { "month-\($0)" })
+        let other = shown[2]
+        _ = app.control(id: "month-\(other)")?.accessibilityActivate()
+        try await app.wait("the month chosen") { app.store.currentMonth?.key == other && app.rests }
+        let statement = try #require(app.store.statement(.month(other)))
+        try await app.wait("the number follows") { app.control(id: "heroResult")?.accessibilityValue == statement.result }
+        #expect(app.control(id: "month-\(other)")?.accessibilityTraits.contains(.selected) == true)
+        #expect(app.control(id: "incomeCard")?.accessibilityLabel?.contains(statement.incomeAmount) == true)
+
+        _ = app.control(id: "overviewLink")?.accessibilityActivate()
+        try await app.wait("the History tab") { app.cover.tab == .history && app.rests }
+        app.cover.tab = .month
+        try await app.wait("the Month screen again") { app.rests && app.control(id: "allMonths") != nil }
+
+        _ = app.control(id: "allMonths")?.accessibilityActivate()
+        try await app.wait("All months") { app.cover.places.month.path == [.allMonths] && app.rests }
+        let oldest = try #require(months.last)
+        try await app.wait("the oldest month's row") { app.rests && app.control(id: "month-\(oldest)") != nil }
+        #expect(try #require(app.control(id: "month-\(oldest)")).accessibilityActivate())
+        do {
+            try await app.wait("back with the oldest month") {
+                app.cover.places.month.path.isEmpty && app.store.currentMonth?.key == oldest && app.rests
+            }
+        } catch {
+            Issue.record("path \(app.cover.places.month.path), chosen \(String(describing: app.store.currentMonth?.key))")
+            throw error
+        }
+        try await app.wait("the oldest month above the list's six") {
+            app.rests && app.identifiers("month-").first == "month-\(oldest)"
+        }
+        #expect(app.identifiers("month-").count == 7)
+    }
+
+    /// The Month screen's cards and links push its pages on the Month tab's place, each card on its side, and their
+    /// arrow back returns to it.
+    @Test func theMonthScreenOpensItsCardsAllPaymentsAndADayAndComesBack() async throws {
         let app = try await ShownApp(arguments: ["-redesignLook"])
         defer { app.close() }
         try await app.wait("the Month screen") { app.control("Turn Wine on") != nil }
         let month = try #require(app.store.monthKey(.current))
+        #expect(try #require(app.control(id: "incomeCard")).accessibilityActivate())
+        try await app.wait("Income's page") { app.cover.places.month.path == [.monthCategories(month: month, side: .income)] }
+        try await app.tap("Back")
+        try await app.wait("back on the Month screen") { app.cover.places.month.path.isEmpty && app.rests }
+        let expenses = DashboardRoute.monthCategories(month: month, side: .expenses)
+        try await app.wait("the Expenses card") { app.rests && app.control(id: "expensesCard") != nil }
+        #expect(try #require(app.control(id: "expensesCard")).accessibilityActivate())
+        try await app.wait("Expenses' page \(app.cover.places.month.path)") {
+            app.cover.places.month.path == [expenses] && app.rests
+        }
         try await app.tap("All payments")
-        try await app.wait("All payments' page") { app.cover.places.month.path == [.allPayments(month: month)] }
+        try await app.wait("All payments' page") {
+            app.cover.places.month.path == [expenses, .allPayments(month: month)]
+        }
         let day = try #require(app.store.monthPayments(month).days.first)
         try await app.tap(DayPageWording.title(day.date))
         try await app.wait("the day's page") { app.cover.places.month.path.last == .dayPage(day.date) }
         try await app.tap("Back")
-        try await app.wait("back on All payments") { app.cover.places.month.path == [.allPayments(month: month)] }
+        try await app.wait("back on All payments") { app.cover.places.month.path.last == .allPayments(month: month) }
+        try await app.tap("Back")
+        try await app.wait("back on Expenses") { app.cover.places.month.path == [expenses] }
         try await app.tap("Back")
         try await app.wait("back on the Month screen") { app.cover.places.month.path.isEmpty }
     }
@@ -191,8 +231,7 @@ struct MonthLookTests {
             ("06.10.2025", "Fiktiv Verein", "Beitrag", -1_000),
         ])
         defer { app.close() }
-        try await app.wait("the Month screen") { app.control("Turn Wine on") != nil }
-        try await app.tap("All payments")
+        try await app.tapAllPayments()
         try await app.wait("All payments' rows") { app.rests && app.identifiers("payment-").count == 3 }
         // The page's days with the rows under each, in the order they show.
         var days: [(date: String, rows: [String])] = []
@@ -228,6 +267,8 @@ struct MonthLookTests {
             (.allPayments(month: month), MonthRootWording.allPayments(), "day-2025-10-06"),
             (.dayPage("2025-10-05"), MonthPagesWording.weekday("2025-10-05"), "payment-expenses-"),
             (.monthAccounts(month: month), String(localized: "Accounts"), "account-"),
+            (.monthCategories(month: month, side: .expenses), String(localized: "Expenses"), "row-"),
+            (.allMonths, String(localized: "All months"), "month-"),
         ]
         for page in pages {
             app.cover.places.month.open(page.route)
@@ -344,16 +385,6 @@ struct MonthLookTests {
         a.resolvedColor(with: traits).getRed(&ar, green: &ag, blue: &ab, alpha: &aa)
         b.resolvedColor(with: traits).getRed(&br, green: &bg, blue: &bb, alpha: &ba)
         return [ar - br, ag - bg, ab - bb, aa - ba].allSatisfy { abs($0) < 0.002 }
-    }
-
-    private func sampled(_ sheen: SilverSheen, at t: Double, _ look: WindowLook) -> (Double, Double, Double) {
-        let stops = sheen.stops
-        guard let after = stops.firstIndex(where: { $0.location >= t }) else { return components(stops.last!.color, look) }
-        guard after > 0 else { return components(stops[0].color, look) }
-        let (a, b) = (stops[after - 1], stops[after])
-        let f = b.location > a.location ? (t - a.location) / (b.location - a.location) : 0
-        let (ca, cb) = (components(a.color, look), components(b.color, look))
-        return (ca.0 + (cb.0 - ca.0) * f, ca.1 + (cb.1 - ca.1) * f, ca.2 + (cb.2 - ca.2) * f)
     }
 
     private func components(_ token: LookColor, _ look: WindowLook) -> (Double, Double, Double) {

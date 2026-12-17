@@ -13,6 +13,7 @@ struct AresiumApp: App {
 
     init() {
         AppFont.register()
+        AresiumFont.register()
         #if DEBUG
         ThemeState.startSample()
         #endif
@@ -29,7 +30,7 @@ struct AresiumApp: App {
                     ContentView(lockWindow: lockWindow)
                     #endif
                 }
-                .followsSilverLight(lock: lockWindow.lock)  // the silver panels' light: still, or following the tilt
+                .followsChromeChoices()                     // the chrome for the window's look and the person's choices
                 .environment(\.showsRedesign, showsRedesign)
             }
         }

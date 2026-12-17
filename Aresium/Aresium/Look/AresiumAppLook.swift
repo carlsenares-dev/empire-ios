@@ -31,6 +31,29 @@ extension AppLook {
         look.extraAppearance = extraAppearance.map { ExtraAppearance(key: key, scheme: $0.scheme, name: $0.name) }
         return look
     }
+
+    /// The look as Settings offers it: Wine is the band's to turn on, so Appearance lists it only while the window shows
+    /// it (checked, so it can be left there too); otherwise like the iPhone, light and dark. Its flag stays as it is.
+    func offeringExtra(whileShown shown: Bool) -> AppLook {
+        guard !shown else { return self }
+        var look = self
+        look.extraAppearance = nil
+        return look
+    }
+}
+
+extension View {
+    /// Settings with Wine on Appearance only while the window shows it (`AppLook.offeringExtra(whileShown:)`).
+    func offersWineOnlyWhileShown() -> some View { modifier(OffersWineOnlyWhileShown()) }
+}
+
+private struct OffersWineOnlyWhileShown: ViewModifier {
+    @Environment(\.appLook) private var look
+    @Environment(\.showsExtraAppearance) private var shown
+
+    func body(content: Content) -> some View {
+        content.environment(\.appLook, look.offeringExtra(whileShown: shown))
+    }
 }
 
 extension EnvironmentValues {
