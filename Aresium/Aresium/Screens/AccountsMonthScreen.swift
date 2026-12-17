@@ -10,7 +10,7 @@ struct AccountsMonthScreen: View {
     let month: String
     let palette: Palette
     let band: AresiumBand
-    var typeBalance: (String) -> Void = { _ in }
+    var typeBalance: (_ accountID: String, _ purpose: TypedBalanceModel.Purpose) -> Void = { _, _ in }
     /// The month picked on the page (a tap on the graph, VoiceOver's adjustable action); nil: the one it opened on.
     @State private var picked: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -36,11 +36,9 @@ struct AccountsMonthScreen: View {
             Self.debugOpenedSheet = true                    // once per launch
             for _ in 0..<80 where store.accountsPage() == nil { try? await Task.sleep(for: .milliseconds(100)) }
             try? await Task.sleep(for: .milliseconds(600))
-            guard let page = store.accountsPage(),
-                  let row = page.accountsAt(page.opening(picked ?? month))?.rows.first(where: {
-                      $0.name.localizedCaseInsensitiveContains(text)
-                  }) else { return }
-            typeBalance(row.id)
+            guard let page = store.accountsPage(), let accounts = page.accountsAt(page.opening(picked ?? month)),
+                  let row = accounts.rows.first(where: { $0.name.localizedCaseInsensitiveContains(text) }) else { return }
+            typeBalance(row.id, row.balance == nil ? .enter(day: accounts.day) : .edit)
         }
         #endif
     }
@@ -159,7 +157,7 @@ private struct CardLine: View {
 private struct AccountRows: View {
     let accounts: AccountsPage.Accounts
     let palette: Palette
-    let typeBalance: (String) -> Void
+    let typeBalance: (_ accountID: String, _ purpose: TypedBalanceModel.Purpose) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.tight) {
@@ -170,7 +168,9 @@ private struct AccountRows: View {
             VStack(spacing: 0) {
                 ForEach(Array(accounts.rows.enumerated()), id: \.element.id) { offset, row in
                     if offset > 0 { CardDivider(palette: palette) }
-                    AccountRow(row: row, palette: palette, typeBalance: { typeBalance(row.id) })
+                    // "Add balance": the month's end; the pen: the saved balance.
+                    AccountRow(row: row, palette: palette, enter: { typeBalance(row.id, .enter(day: accounts.day)) },
+                               edit: { typeBalance(row.id, .edit) })
                 }
             }
             .insetCard(palette)
@@ -181,7 +181,8 @@ private struct AccountRows: View {
 private struct AccountRow: View {
     let row: AccountsPage.Row
     let palette: Palette
-    let typeBalance: () -> Void
+    let enter: () -> Void
+    let edit: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -197,7 +198,7 @@ private struct AccountRow: View {
                     Text(verbatim: balance).font(TypeScale.rowAmount).foregroundStyle(palette.ink)
                         .fixedSize()
                 } else {
-                    Button(action: typeBalance) {
+                    Button(action: enter) {
                         Label { Text("Add balance") } icon: { Image(systemName: "plus") }
                             .labelStyle(.titleAndIcon)
                             .font(TypeScale.secondaryStrong).foregroundStyle(palette.accent)
@@ -225,7 +226,7 @@ private struct AccountRow: View {
 
     @ViewBuilder private var source: some View {
         if row.editsTypedBalance {
-            Button(action: typeBalance) {
+            Button(action: edit) {
                 // The pen ends the words' last line, as they wrap at the larger sizes.
                 Group {
                     if let line = row.sourceLine {

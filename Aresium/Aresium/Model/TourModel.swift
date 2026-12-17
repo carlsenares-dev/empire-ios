@@ -97,6 +97,8 @@ nonisolated enum TourTarget: Hashable, Sendable {
     case averageLine
     /// A category's row on the pages of categories, by the name the dashboard shows.
     case category(String)
+    /// A category's page's link to its month's payments (the new look).
+    case paymentsLink
     /// A payment's row in a month's list, by its id.
     case payment(String)
     case summed(String)
@@ -238,7 +240,8 @@ final class TourModel {
         case .income: done = new.side == .income && old.side != .income
         case .overview: done = scope(of: new) == .overview && scope(of: old) != .overview
         case .cards: done = new.path.count > old.path.count && new.path.last.map(Self.isMonthsCategories) == true
-        case .category: done = new.path.count > old.path.count && new.path.last?.month != nil
+        // A category's payments in a month: the row opens them, or (the new look) the category's page, whose link does.
+        case .category: done = new.path.count > old.path.count && new.path.last?.isCategoryList == true
         case .payment: done = new.payment != nil && old.payment == nil
         case .allFrom: done = new.path.count > old.path.count && new.path.last?.isNamePage == true
         case .quickSort: done = old.quickSort != nil && new.quickSort == nil
@@ -319,7 +322,8 @@ final class TourModel {
         // The magnifying glass on the start screen; on the search's page and the names it opens, nothing: free to try.
         case .search: return place.path.isEmpty ? .search : nil
         case .cards: return place.path.isEmpty ? .expensesCard : nil
-        case .category: return firstCategory.map { .category($0) }
+        // The row; on the category's page it opens (the new look), its link to the month's payments.
+        case .category: return categoryPageLinks ? .paymentsLink : firstCategory.map { .category($0) }
         case .payment: return firstPayment.map { .payment($0.id) }
         case .rename: return place.payment != nil ? .paymentName : firstPayment.map { .payment($0.id) }
         case .switchCategory: return place.payment != nil ? .change : firstPayment.map { .payment($0.id) }
@@ -389,6 +393,14 @@ final class TourModel {
         if let preferred = world?.firstCategory, rows.contains(where: { $0.category.name == preferred }) { return preferred }
         if newLook { return rows.first { $0.category.name != CategoryName.uncategorised }?.category.name }
         return rows.first?.category.name
+    }
+
+    /// A category's page is on top and links to its month's payments (`CategoryPage.paymentsRoute`).
+    private var categoryPageLinks: Bool {
+        guard let dashboard = world?.dashboard, let page = place.path.last, page.monthScreenPage == .category else {
+            return false
+        }
+        return dashboard.categoryPage(page.category, side: page.side, month: page.month)?.paymentsRoute != nil
     }
 
     /// The category's month list on top of the tour's dashboard, as its rows show (names added up as chosen), if one is.

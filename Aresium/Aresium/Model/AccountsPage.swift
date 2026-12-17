@@ -52,6 +52,9 @@ nonisolated struct AccountsPage {
     struct Accounts: Equatable {
         /// "Accounts on 31 October", "Accounts on 30 November, 1 of 3 known".
         let heading: String
+        /// The day the balances are of (`YYYY-MM-DD`: the month's end, today for the running month), where "Add balance"
+        /// opens the typed-balance sheet; nil when the projection gives no day.
+        let day: String?
         let rows: [Row]
     }
 
@@ -289,7 +292,7 @@ nonisolated struct AccountsPage {
                        change: Self.preciseSigned(row.changeCents, language: language),
                        spokenChange: language.string("\(change) in \(monthName)"), moved: row.changeCents != 0)
         }
-        return Accounts(heading: heading, rows: rows)
+        return Accounts(heading: heading, day: LedgerExport.isDay(month.asOf) ? month.asOf : nil, rows: rows)
     }
 
     private func sourceLine(_ source: Source) -> String? {

@@ -9,7 +9,7 @@ import SwiftUI
 struct AccountsScreen: View {
     let store: DashboardStore
     let open: (DashboardRoute) -> Void
-    let typeBalance: (String) -> Void
+    let typeBalance: (_ accountID: String, _ purpose: TypedBalanceModel.Purpose) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -65,8 +65,9 @@ struct AccountsScreen: View {
         }
         VStack(spacing: 0) {
             ForEach(Array(tab.rows.enumerated()), id: \.element.id) { index, row in
+                // Today's balance, entered: the sheet on today.
                 AccountRow(row: row, lined: index > 0, open: { open(.account(row.id)) },
-                           typeBalance: { typeBalance(row.id) })
+                           typeBalance: { typeBalance(row.id, .enter(day: nil)) })
             }
         }
         .padding(.horizontal, 20).padding(.top, 14)
@@ -149,8 +150,8 @@ private struct AccountRow: View {
 struct AccountPageScreen: View {
     let id: String
     let store: DashboardStore
-    /// The typed-balance sheet for an account, its date on the given day while the account has no typed balance.
-    let typeBalance: (_ accountID: String, _ day: String?) -> Void
+    /// The typed-balance sheet for an account: to edit the saved balance, or to enter one for a day.
+    let typeBalance: (_ accountID: String, _ purpose: TypedBalanceModel.Purpose) -> Void
     let back: () -> Void
     /// The month the page shows; nil: today's (`accountPage`).
     @State private var month: String?
@@ -158,7 +159,8 @@ struct AccountPageScreen: View {
     @Namespace private var chosenMonth
 
     init(id: String, month: String?, store: DashboardStore,
-         typeBalance: @escaping (_ accountID: String, _ day: String?) -> Void, back: @escaping () -> Void) {
+         typeBalance: @escaping (_ accountID: String, _ purpose: TypedBalanceModel.Purpose) -> Void,
+         back: @escaping () -> Void) {
         self.id = id
         self.store = store
         self.typeBalance = typeBalance
@@ -183,10 +185,10 @@ struct AccountPageScreen: View {
         }
     }
 
-    /// Edit, for an account with a typed balance: today's sheet, where the balance is changed or removed.
+    /// Edit, for an account with a typed balance: the sheet on the saved balance, where it is changed or removed.
     private func edit(_ page: BankAccountPage) -> ChromePageAction? {
         guard page.editsTypedBalance else { return nil }
-        return ChromePageAction(title: String(localized: "Edit"), identifier: "editBalance") { typeBalance(id, nil) }
+        return ChromePageAction(title: String(localized: "Edit"), identifier: "editBalance") { typeBalance(id, .edit) }
     }
 
     private func content(_ page: BankAccountPage) -> some View {
@@ -194,7 +196,7 @@ struct AccountPageScreen: View {
             AccountFigure(page: page, reduceMotion: reduceMotion).padding(.top, 16)
             if page.offersBalanceEntry {
                 // The chosen month's balance, typed: the sheet's date on the month's end.
-                Button { typeBalance(id, page.balanceDay) } label: {
+                Button { typeBalance(id, .enter(day: page.balanceDay)) } label: {
                     QuietLink(title: String(localized: "Enter balance"), ink: AresiumColor.link)
                 }
                 .buttonStyle(.plain)

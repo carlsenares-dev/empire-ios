@@ -383,11 +383,27 @@ struct TourTests {
         #expect(tour.place.path == [.monthCategories(month: "2025-09", side: .expenses)], "the month's page")
         #expect(tour.text == "Tap a category: its months, and the link to each month's payments.")
         place = tour.place
-        place.open(dashboard.categoryRoute(groceries, side: .expenses, month: "2025-09"))     // the row
+        let categoryPage = dashboard.categoryRoute(groceries, side: .expenses, month: "2025-09")
+        place.open(categoryPage)                                                  // the row
+        tour.update(place)
+        // The category's page: the step stays, its ring on the link to the month's payments.
+        #expect(tour.step == .category && tour.place.path.count == 2 && tour.place.path.last == categoryPage)
+        #expect(tour.target == .paymentsLink && tour.holdsTheScreen)
+        let link = try #require(dashboard.categoryPage(groceries, side: .expenses, month: "2025-09")?.paymentsRoute)
+        // Back from the category's page: the row again.
+        place = tour.place
+        place.back()
+        tour.update(place)
+        #expect(tour.step == .category && tour.target == .category(groceries))
+        place = tour.place
+        place.open(categoryPage)
+        tour.update(place)
+        place = tour.place
+        place.open(link)                                                          // the link
         tour.update(place)
         #expect(tour.step == .payment)
         // Its payments as the category's page links to them, over that page.
-        #expect(tour.place.path.map(\.monthScreenPage) == [.categories, .category, nil])
+        #expect(tour.place.path.count == 3 && tour.place.path.map(\.monthScreenPage) == [.categories, .category, nil])
         let list = try #require(tour.place.path.last)
         #expect(list.isCategoryList && list.category == groceries && list.month == "2025-09")
         let first = try #require(dashboard.transactions(category: groceries, month: "2025-09", side: .expenses).first)
@@ -418,6 +434,16 @@ struct TourTests {
         await category.start(at: .category)
         let month = try #require(category.world?.dashboard.currentMonth?.key)
         #expect(category.step == .category && category.place.path == [.monthCategories(month: month, side: .expenses)])
+        // Next on the category's page: its month's payments, as its link opens them.
+        let world = try #require(category.world)
+        let groceries = try #require(world.firstCategory)
+        var place = category.place
+        place.open(world.dashboard.categoryRoute(groceries, side: .expenses, month: month))
+        category.update(place)
+        #expect(category.step == .category && category.target == .paymentsLink)
+        category.next()
+        #expect(category.step == .payment && category.place.path.count == 3)
+        #expect(category.place.path.last?.isCategoryList == true && category.place.path.last?.month == month)
         category.end()
 
         let graph = model(Self.parent())

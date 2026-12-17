@@ -99,11 +99,12 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
         }
     }
 
-    /// "Type balance" or the pen on an account of the Accounts tab: its sheet, named as the tab names the account.
-    private func typeBalance(_ accountID: String) {
+    /// "Enter balance" on an account of the Accounts tab: its sheet for that purpose, named as the tab names the account.
+    private func typeBalance(_ accountID: String, _ purpose: TypedBalanceModel.Purpose) {
         guard cover.link == nil else { return }
         let name = store.dashboard?.accountNames[accountID] ?? String(localized: "Account")
-        cover.places.accounts.typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store)
+        cover.places.accounts.typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store,
+                                                               purpose: purpose)
     }
 
     private func stack<Root: View>(_ tab: DashboardTab, bar: RootBar? = nil, chooseLayout: (() -> Void)? = nil,

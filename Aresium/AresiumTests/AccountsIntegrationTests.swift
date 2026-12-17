@@ -614,7 +614,8 @@ struct AccountsIntegrationTests {
         #expect(shown.editsTypedBalance)
 
         // The pen opens the sheet on that typed balance.
-        let sheet = TypedBalanceModel(accountID: shown.id, name: shown.name, store: store, language: .english)
+        let sheet = TypedBalanceModel(accountID: shown.id, name: shown.name, store: store, purpose: .edit,
+                                      language: .english)
         await sheet.load()
         #expect(sheet.existing == typed && sheet.amountText == "92.66" && sheet.day == "2025-10-02")
         #expect(await sheet.remove())

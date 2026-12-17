@@ -210,7 +210,7 @@ private struct LookPaymentLabel: View {
 struct MonthAccountsScreen: View {
     let month: String
     let store: DashboardStore
-    let typeBalance: (String) -> Void
+    let typeBalance: (_ accountID: String, _ purpose: TypedBalanceModel.Purpose) -> Void
     let back: () -> Void
 
     var body: some View {
@@ -228,7 +228,7 @@ struct MonthAccountsScreen: View {
 struct MonthAccounts: View {
     let month: String
     let store: DashboardStore
-    let typeBalance: (String) -> Void
+    let typeBalance: (_ accountID: String, _ purpose: TypedBalanceModel.Purpose) -> Void
 
     /// Under the title: the month's name, "December so far" while it runs, "… · Left out" when left out.
     static func subtitle(_ month: String, store: DashboardStore) -> String {
@@ -261,7 +261,10 @@ struct MonthAccounts: View {
                     LookText(accounts.heading, .note, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 4)
                     ForEach(accounts.rows) { row in
-                        AccountLine(row: row) { typeBalance(row.id) }
+                        // "Add balance": the month's end; "Edit your typed balance": the saved balance.
+                        AccountLine(row: row) {
+                            typeBalance(row.id, row.balance == nil ? .enter(day: accounts.day) : .edit)
+                        }
                     }
                 }
             }

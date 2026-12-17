@@ -288,28 +288,127 @@ struct MonthRootTests {
         _ = try await phone.importFiles(attempts: [september, october])
         let store = DashboardStore(phone: phone)
         await store.reload()
-        #expect(Set(try #require(store.dashboard).months.map(\.key)).isSuperset(of: ["2025-09", "2025-10"]))
+        var offered = OfferedMonths()
+        #expect(offered.gone(after: store.dashboard).isEmpty, "the first build only counts what it offers")
+        #expect(offered.keys.isSuperset(of: ["2025-09", "2025-10"]))
         try await phone.deleteImport(september.id, plan: try await phone.deletionPlan(september.id))
         await store.reloadAfterImport()
         let months = Set(try #require(store.dashboard).months.map(\.key))
         #expect(!months.contains("2025-09") && months.contains("2025-10"))
+        let gone = offered.gone(after: store.dashboard)
+        #expect(gone == ["2025-09"])
 
         var kept = DashboardPlace()
         kept.path = [.monthCategories(month: "2025-10", side: .expenses), .allPayments(month: "2025-10"),
                      .dayPage("2025-10-03")]
-        kept.closeMonths(keeping: months)
+        kept.closeMonths(gone: gone)
         #expect(kept.path.count == 3, "its month is still there")
-        var gone = DashboardPlace()
+        var closed = DashboardPlace()
         let category = store.categoryRoute("Groceries", side: .expenses, month: "2025-09")
-        gone.path = [category, .account("vr", month: "2025-09"), .monthCategories(month: "2025-09", side: .income),
-                     .allPayments(month: "2025-10"), .dayPage("2025-09-03")]
-        gone.closeMonths(keeping: months)
-        #expect(gone.path == [category, .account("vr", month: "2025-09")],
+        closed.path = [category, .account("vr", month: "2025-09"), .monthCategories(month: "2025-09", side: .income),
+                       .allPayments(month: "2025-10"), .dayPage("2025-09-03")]
+        closed.closeMonths(gone: gone)
+        #expect(closed.path == [category, .account("vr", month: "2025-09")],
                 "the category's and the account's pages choose a month they have; the month's page goes with all over it")
         var days = DashboardPlace()
         days.path = [.allMonths, .dayPage("2025-09-03")]
-        days.closeMonths(keeping: months)
+        days.closeMonths(gone: gone)
         #expect(days.path == [.allMonths])
+        // A category's page keeps its place; its month's payments go.
+        var list = DashboardPlace()
+        list.path = [category, store.route(category: "Groceries", side: .expenses, scope: .month("2025-09"))]
+        list.closeMonths(gone: gone)
+        #expect(list.path == [category])
+    }
+
+    /// The only import of a month between two others removed: the month stays in `Dashboard.months` (which runs from
+    /// the first month to the last), but it is no longer offered, so its pages close.
+    @Test func aRemovedMonthBetweenTwoOthersClosesItsPages() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let attempts = [("03.07.2025", "july.csv"), ("03.08.2025", "august.csv"), ("03.09.2025", "september.csv")]
+            .map { day, name in
+                ImportAttempt(file: PhoneTest.vrBank([(day, "Fictional market", "Groceries", -2000)], name: name))
+            }
+        _ = try await phone.importFiles(attempts: attempts)
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        var offered = OfferedMonths()
+        _ = offered.gone(after: store.dashboard)
+        #expect(offered.keys.isSuperset(of: ["2025-07", "2025-08", "2025-09"]))
+        try await phone.deleteImport(attempts[1].id, plan: try await phone.deletionPlan(attempts[1].id))
+        await store.reloadAfterImport()
+        #expect(try #require(store.dashboard).months.contains { $0.key == "2025-08" }, "still between the other two")
+        let gone = offered.gone(after: store.dashboard)
+        #expect(gone == ["2025-08"])
+
+        var place = DashboardPlace()
+        place.path = [.monthCategories(month: "2025-08", side: .expenses),
+                      store.route(category: "Groceries", side: .expenses, scope: .month("2025-08"))]
+        place.closeMonths(gone: gone)
+        #expect(place.path.isEmpty)
+        var other = DashboardPlace()
+        other.path = [.monthCategories(month: "2025-09", side: .expenses)]
+        other.closeMonths(gone: gone)
+        #expect(other.path.count == 1)
+    }
+
+    /// A page of a month that was never offered (an empty month between two others) stays on a reload that removes no
+    /// month; and a missing dashboard between two loads closes nothing.
+    @Test func onlyAMonthOfferedBeforeIsGone() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles(attempts: [
+            ImportAttempt(file: PhoneTest.vrBank([("03.07.2025", "Fictional market", "Groceries", -2000)],
+                                                 name: "july.csv")),
+            ImportAttempt(file: PhoneTest.vrBank([("03.09.2025", "Fictional market", "Groceries", -2000)],
+                                                 name: "september.csv"))])
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        let dashboard = try #require(store.dashboard)
+        #expect(dashboard.months.contains { $0.key == "2025-08" })
+        var offered = OfferedMonths()
+        _ = offered.gone(after: dashboard)
+        #expect(!offered.keys.contains("2025-08"), "a month without payments is not offered")
+
+        _ = try await phone.importFiles([PhoneTest.vrBank([("04.09.2025", "Fictional kiosk", "Snacks", -300)],
+                                                          name: "more.csv")])
+        await store.reloadAfterImport()
+        let gone = offered.gone(after: store.dashboard)
+        #expect(gone.isEmpty)
+        var gap = DashboardPlace()
+        gap.path = [DashboardRoute(name: PaymentNameRoute(key: "fictional market", title: "Fictional market"),
+                                   month: "2025-08")]
+        gap.closeMonths(gone: gone)
+        #expect(gap.path.count == 1, "never offered, so not gone")
+
+        let before = offered.keys
+        #expect(offered.gone(after: nil).isEmpty && offered.keys == before, "between two loads: nothing changes")
+    }
+
+    /// Every page of one month names it (`DashboardRoute.singleMonth`); a page over the months, or one that chooses its
+    /// own, names none.
+    @Test func everyPageOfOneMonthNamesItsMonth() throws {
+        let month = "2025-10"
+        let name = PaymentNameRoute(key: "fictional market", title: "Fictional market")
+        var notCounted = DashboardRoute(category: "Groceries", side: .expenses, month: month)
+        notCounted.notCounted = true
+        var foreign = DashboardRoute(category: "", side: .expenses, month: month)
+        foreign.foreignCurrency = true
+        let single: [DashboardRoute] = [
+            DashboardRoute(category: "Groceries", side: .expenses, month: month),           // a category's payments
+            notCounted, foreign,
+            DashboardRoute(category: "", side: .expenses, month: month, cash: true),         // cash in the month
+            DashboardRoute(name: name, month: month),
+            DashboardRoute(monthPage: month, side: .expenses),
+            .monthCategories(month: month, side: .income), .allPayments(month: month), .monthAccounts(month: month),
+            .dayPage("2025-10-03")]
+        #expect(single.map(\.singleMonth) == Array(repeating: month, count: single.count))
+        let none: [DashboardRoute] = [
+            .accounts(month: month), .account("vr", month: month),
+            .categoryPage("Groceries", side: .expenses, month: month, id: nil), .allMonths,
+            DashboardRoute(category: "Groceries", side: .expenses),                         // the category over the months
+            DashboardRoute(category: "", side: .expenses, cash: true), DashboardRoute(name: name),
+            .overview(), .search, DashboardRoute(category: "", side: .expenses, fixedCosts: true)]
+        #expect(none.allSatisfy { $0.singleMonth == nil })
     }
 
     @Test func categoriesNotChosenAndPaymentsToCheck() async throws {

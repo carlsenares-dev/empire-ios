@@ -11,6 +11,7 @@ struct AccountsPageTests {
 
         let accounts = try #require(page.accountsAt("2025-11"))
         #expect(accounts.heading == "Accounts on 30 November, 1 of 3 known")
+        #expect(accounts.day == "2025-11-30", "where Add balance opens the sheet")
         let unknown = try #require(accounts.rows.first { $0.id == "tr" })
         #expect(unknown.balance == nil)
         #expect(unknown.source == .unknown && unknown.sourceLine == "Balance unknown")
@@ -479,10 +480,15 @@ extension AccountsPageTests {
         // A month the account was not there yet: nothing to enter either.
         #expect(page.account("nw", month: "2025-10")?.offersBalanceEntry == false)
         // An older month without a balance while today's is known: offered there, the sheet on that month's end.
-        let older = try #require(Self.page(Self.unknownInNovember()))
-        let unknown = try #require(older.account("vr", month: "2025-11"))
-        #expect(unknown.balance == nil && unknown.offersBalanceEntry && unknown.balanceDay == "2025-11-30")
+        let older = try #require(Self.page(Self.unknownBeforeToday()))
+        let unknown = try #require(older.account("vr", month: "2025-10"))
+        #expect(unknown.balance == nil && unknown.offersBalanceEntry && unknown.balanceDay == "2025-10-31")
+        #expect(older.account("vr", month: "2025-11")?.offersBalanceEntry == true,
+                "a month without payments of its own after the account's first ones")
         #expect(older.account("vr", month: nil)?.offersBalanceEntry == false)
+        // A month listed before the account's first payments: the engine gives it no balance, so none is offered.
+        let before = try #require(older.account("vr", month: "2025-09"))
+        #expect(before.balance == nil && !before.offersBalanceEntry)
     }
 
     @Test @MainActor func anAccountsPageInGerman() throws {
@@ -510,14 +516,21 @@ extension AccountsPageTests {
     }
 
     /// One bank account in November and today (2 December): November's balance unknown, today's known.
-    private static func unknownInNovember() -> [String: Any] {
+    /// One account whose first payments are in October: September lists it without payments, October and November
+    /// (without payments of its own) without a balance, today's balance is from the file.
+    private static func unknownBeforeToday() -> [String: Any] {
+        let september = month("2025-09-30", known: 0, count: 1, total: nil, rows: [
+            row("vr", balance: nil, change: 0, source: nil)])
+        let october = month("2025-10-31", known: 0, count: 1, total: nil, rows: [
+            row("vr", balance: nil, change: -2_000, source: nil)])
         let november = month("2025-11-30", known: 0, count: 1, total: nil, rows: [
             row("vr", balance: nil, change: 0, source: nil)])
         let today = [row("vr", balance: 500_000, change: 10_300, source: "bank", day: "2025-12-02")]
         let december = month("2025-12-02", known: 1, count: 1, total: 500_000, rows: today)
         return projection(latest: point("2025-12-02", total: 500_000, known: 1, count: 1, rows: today),
-                          months: ["2025-11": november, "2025-12": december],
-                          absolute: [("2025-11-30", nil), ("2025-12-02", 500_000)])
+                          months: ["2025-09": september, "2025-10": october, "2025-11": november, "2025-12": december],
+                          absolute: [("2025-09-30", nil), ("2025-10-31", nil), ("2025-11-30", nil),
+                                     ("2025-12-02", 500_000)])
     }
 
     @Test @MainActor func aBalanceGraphKeepsEveryMonthUnderItsLine() throws {

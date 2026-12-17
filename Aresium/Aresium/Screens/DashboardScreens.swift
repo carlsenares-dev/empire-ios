@@ -75,13 +75,17 @@ extension DashboardRoute {
     /// Every month, as the Month screen's "All months" opens them.
     static let allMonths = DashboardRoute(category: "", side: .expenses, monthScreenPage: .allMonths)
 
-    /// The month a Month screen's page shows and nothing else (a month's categories, its payments by day, one of its
-    /// days, its accounts); nil for every other page, which shows more than one month or chooses its own.
+    /// The month a page shows and nothing else: a Month screen's page of one month (its categories, its payments by day,
+    /// one of its days, its accounts), and every other page of a month (a month's page, a category's payments in a
+    /// month, Not counted's, foreign currency's, cash's, a name's month). nil for a page that shows more than one month or
+    /// chooses its own (a category's or an account's page, every month, the Accounts page of the older layouts, which
+    /// falls back to another month by itself).
     var singleMonth: String? {
         switch monthScreenPage {
         case .categories, .allPayments, .accounts: month
         case let .day(date): String(date.prefix(7))
-        case .category, .allMonths, .account, nil: nil
+        case .category, .allMonths, .account: nil
+        case nil: accountsMonth == nil ? (monthPage ?? month) : nil
         }
     }
 
@@ -202,11 +206,28 @@ struct DashboardPlace {
         if !path.isEmpty { path.removeLast() }
     }
 
-    /// The dashboard built again with only `months` (`Dashboard.months`): the first page of a single month that is gone
-    /// (its import removed) goes with every page over it, so no page names a month whose figures are no more.
-    mutating func closeMonths(keeping months: Set<String>) {
-        guard let index = path.firstIndex(where: { $0.singleMonth.map { !months.contains($0) } ?? false }) else { return }
+    /// Months gone from the dashboard (`OfferedMonths`): the first page of a single one of them goes with every page over
+    /// it, so no page names a month whose figures are no more.
+    mutating func closeMonths(gone months: Set<String>) {
+        guard let index = path.firstIndex(where: { $0.singleMonth.map(months.contains) ?? false }) else { return }
         path.removeSubrange(index...)
+    }
+}
+
+/// The months the dashboard offered to choose (`Dashboard.selectableMonths`) as it was last built, to tell which are
+/// gone when it is built again (their imports removed). `Dashboard.months` cannot: it keeps every month from the first
+/// to the last, also one whose only import was removed between two others. Only months offered before count as gone,
+/// so a page of a month that was never offered (an empty month between two others) stays on any reload.
+struct OfferedMonths {
+    private(set) var keys: Set<String> = []
+
+    /// The months offered before that `dashboard` no longer offers; it is then what was offered. A missing dashboard
+    /// (between two loads) changes nothing.
+    mutating func gone(after dashboard: Dashboard?) -> Set<String> {
+        guard let dashboard else { return [] }
+        let now = Set(dashboard.selectableMonths.map(\.key))
+        defer { keys = now }
+        return keys.subtracting(now)
     }
 }
 
@@ -309,8 +330,7 @@ struct DashboardStack<Top: View, Root: View>: View {
                 FixedCostsScreen(side: route.side, store: store, palette: palette, band: band,
                                  shortcuts: rows, pick: open)
             } else if let month = route.accountsMonth {
-                AccountsMonthScreen(store: store, month: month, palette: palette, band: band,
-                                    typeBalance: { typeBalance($0) })
+                AccountsMonthScreen(store: store, month: month, palette: palette, band: band, typeBalance: typeBalance)
             } else if let month = route.monthPage {
                 pages(.month(month), opensOn: route.side)
             } else if route.overview {
@@ -361,18 +381,18 @@ struct DashboardStack<Top: View, Root: View>: View {
             DayPageScreen(date: date, store: store, palette: palette, shortcuts: rows, payment: payment, open: open,
                           back: back)
         case .accounts:
-            MonthAccountsScreen(month: route.month ?? "", store: store, typeBalance: { typeBalance($0) }, back: back)
+            MonthAccountsScreen(month: route.month ?? "", store: store, typeBalance: typeBalance, back: back)
         case let .account(id):
             AccountPageScreen(id: id, month: route.month, store: store, typeBalance: typeBalance, back: back)
         }
     }
 
-    /// "Type balance" or the pen on an account of the Accounts page: its sheet, named as the page names the account,
-    /// its date on `day` while the account has no typed balance (an account page's chosen month).
-    private func typeBalance(_ accountID: String, day: String? = nil) {
+    /// "Enter balance", "Add balance", Edit or the pen on an account: its sheet for that purpose, named as the pages name
+    /// the account.
+    private func typeBalance(_ accountID: String, _ purpose: TypedBalanceModel.Purpose) {
         guard cover?.link == nil else { return }
         let name = store.dashboard?.accountNames[accountID] ?? String(localized: "Account")
-        place.typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store, day: day)
+        place.typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store, purpose: purpose)
     }
 
     /// A month's page or Overview's.
@@ -418,6 +438,8 @@ private struct DashboardWindows: ViewModifier {
     /// Names moved (`DashboardStore.nameMoves`) that the pages follow once no window is open: one opened on a name's page
     /// shows the new name under it (`NameMonthScreen.shownRoute`), and the page under a window stays the one it came from.
     @State private var moves: [NameMoves] = []
+    /// The months the dashboard offered at its last build, whose pages close once one is gone.
+    @State private var offered = OfferedMonths()
     @Environment(\.dashboardCover) private var cover
 
     func body(content: Content) -> some View {
@@ -428,10 +450,11 @@ private struct DashboardWindows: ViewModifier {
                     let list = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen)
                     every.change { $0.followCategories(list) }
                 }
-                if let dashboard = store.dashboard {
-                    let months = Set(dashboard.months.map(\.key))
-                    every.change { $0.closeMonths(keeping: months) }
-                }
+            }
+            // Also as the dashboard first shows, so the months offered then count.
+            .onChange(of: store.revision, initial: true) {
+                let gone = offered.gone(after: store.dashboard)
+                if !gone.isEmpty { every.change { $0.closeMonths(gone: gone) } }
             }
             .onChange(of: store.nameMoves) { _, moved in moves.append(moved) }
             .task(id: moves.isEmpty) {

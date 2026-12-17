@@ -46,7 +46,8 @@ struct BankAccountPage: Equatable {
     /// The account has a typed balance: the page offers to edit it.
     let editsTypedBalance: Bool
     /// The month lists the account without a balance (the running month: whenever it has none): the page offers to enter
-    /// one for it.
+    /// one for it. An earlier month only once the account has payments by then: before its first one the engine gives no
+    /// month a balance, so one typed there would never show on it.
     let offersBalanceEntry: Bool
     /// The day the month's balance is of (the month's end; today for the running month), where the typed-balance sheet
     /// opens from the page; nil when the projection has no day for the month.
@@ -110,13 +111,20 @@ struct BankAccountPage: Equatable {
             change: row.map { language.string("\(Self.signed($0.changeCents, language: language)) in \(monthName(key))") },
             source: source,
             editsTypedBalance: typedBalances.contains(id) || row?.source == "typed",
-            offersBalanceEntry: row.map { $0.balanceCents == nil } ?? (key == runningKey),
+            offersBalanceEntry: row.map { $0.balanceCents == nil && (key == runningKey || hasPayments(id, by: key)) }
+                ?? (key == runningKey),
             balanceDay: accounts.months[key].map(\.asOf).flatMap { LedgerExport.isDay($0) ? $0 : nil }, keys: keys,
             graph: MonthGraph(points: series, chosen: keys.firstIndex(of: key), axis: axis), months: months)
     }
 
     /// The account's name as the bank's file gives it, else "Account".
     func name(of id: String) -> String { names[id] ?? language.string("Account") }
+
+    /// The account changed in `key` or a month before it: it had payments by that month's end. The projection has no
+    /// day of an account's first payment; a month whose payments add up to exactly 0 counts as none.
+    private func hasPayments(_ id: String, by key: String) -> Bool {
+        keys.contains { $0 <= key && (row(id, in: $0)?.changeCents ?? 0) != 0 }
+    }
 
     /// A month in the account's list: "Today" for the running month, "… · Left out", else its name, with its year where
     /// it is another than the newest month's.

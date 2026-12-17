@@ -45,8 +45,7 @@ struct TypedBalanceTests {
 
     @Test func saveTypesABalanceTodayAndTheSheetOpensOnItAgain() async throws {
         let (store, accountID) = try await Self.store()
-        let model = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
-                                      language: .english)
+        let model = Self.sheet(store, accountID, .enter(day: nil))
         await model.load()
         #expect(model.existing == nil && model.day == "2025-10-30" && !model.canSave)
         #expect(model.missing == "Type the balance.")
@@ -61,46 +60,102 @@ struct TypedBalanceTests {
         #expect(latest.totalCents == 10_767 && latest.rows.first?.source == "typed")
         #expect(latest.rows.first?.sourceDay == "2025-10-30")
 
-        let again = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
-                                      language: .english)
+        let again = Self.sheet(store, accountID, .edit)
         await again.load()
-        #expect(again.existing == TypedBalance(day: "2025-10-30", cents: 10_767))
+        #expect(again.existing == TypedBalance(day: "2025-10-30", cents: 10_767) && again.editsSaved)
         #expect(again.amountText == "107.67" && !again.hasChanges && !again.canSave)
         again.amountText = "107,67"            // the same amount, written the other way: no change
         #expect(!again.hasChanges)
         again.date = try #require(ReceiptDay.date("2025-10-29"))
         #expect(again.canSave)
-        #expect(await again.save())
+        #expect(await again.save(), "an edit moves the saved balance to its new day without asking")
         #expect(store.dashboard?.accounts?.latest.rows.first?.sourceDay == "2025-10-29")
     }
 
-    @Test func theSheetOpensOnTheDayItIsGivenUntilABalanceIsSaved() async throws {
+    @Test func theSheetOpensOnTheDayItIsEnteredFor() async throws {
         let (store, accountID) = try await Self.store()
         // A day after today never: the sheet opens on today.
-        let later = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, day: "2025-11-30",
-                                      now: Self.today, language: .english)
+        let later = Self.sheet(store, accountID, .enter(day: "2025-11-30"))
         await later.load()
         #expect(later.day == "2025-10-30")
         // An earlier month's end: the sheet opens on it, nothing changed yet, and it saves there.
-        let model = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, day: "2025-10-01",
-                                      now: Self.today, language: .english)
+        let model = Self.sheet(store, accountID, .enter(day: "2025-10-01"))
         await model.load()
-        #expect(model.existing == nil && model.day == "2025-10-01" && !model.hasChanges)
+        #expect(model.existing == nil && model.replaces == nil && model.day == "2025-10-01" && !model.hasChanges)
         model.amountText = "50"
         #expect(await model.save())
         #expect(store.dashboard?.accounts?.latest.rows.first?.sourceDay == "2025-10-01")
-        // With a saved balance, the sheet opens on the saved one's day, whatever day it is given.
-        let again = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, day: "2025-10-15",
-                                      now: Self.today, language: .english)
-        await again.load()
-        #expect(again.existing?.day == "2025-10-01" && again.day == "2025-10-01" && !again.hasChanges)
+    }
+
+    @Test func editOpensOnTheSavedBalanceAndEnteringOnItsDayDoesToo() async throws {
+        let (store, accountID) = try await Self.store()
+        let saved = TypedBalance(day: "2025-10-01", cents: 5_000)
+        try await Self.save(saved, store: store, accountID: accountID)
+        for purpose in [TypedBalanceModel.Purpose.edit, .enter(day: "2025-10-01")] {
+            let sheet = Self.sheet(store, accountID, purpose)
+            await sheet.load()
+            #expect(sheet.existing == saved && sheet.replaces == nil && sheet.editsSaved, "\(purpose)")
+            #expect(sheet.amountText == "50.00" && sheet.day == "2025-10-01" && !sheet.hasChanges, "\(purpose)")
+        }
+        let sheet = Self.sheet(store, accountID, .enter(day: "2025-10-01"))
+        await sheet.load()
+        sheet.amountText = "60"
+        #expect(await sheet.save(), "its own day: an edit, nothing to ask")
+        #expect(try await store.phone?.ledger.account(accountID)?.typedBalance == TypedBalance(day: "2025-10-01", cents: 6_000))
+    }
+
+    @Test func enteringForAnotherDayAsksBeforeItReplacesTheSavedBalance() async throws {
+        let (store, accountID) = try await Self.store()
+        let saved = TypedBalance(day: "2025-10-01", cents: 5_000)
+        try await Self.save(saved, store: store, accountID: accountID)
+        let sheet = Self.sheet(store, accountID, .enter(day: "2025-10-15"))
+        await sheet.load()
+        #expect(sheet.existing == saved && sheet.replaces == saved && !sheet.editsSaved)
+        #expect(sheet.amountText.isEmpty && sheet.day == "2025-10-15" && !sheet.hasChanges)
+        sheet.amountText = "62"
+        #expect(sheet.canSave)
+        #expect(await sheet.save() == false, "never replaced unasked")
+        #expect(await sheet.save(replacing: TypedBalance(day: "2025-10-01", cents: 4_000)) == false,
+                "only the balance the person was asked about")
+        #expect(await sheet.remove() == false, "Remove belongs to the saved balance's own sheet")
+        #expect(try await store.phone?.ledger.account(accountID)?.typedBalance == saved)
+        #expect(await sheet.save(replacing: saved))
+        #expect(try await store.phone?.ledger.account(accountID)?.typedBalance == TypedBalance(day: "2025-10-15", cents: 6_200))
+    }
+
+    @Test func aRefusalThatShowsAnotherSavedBalanceNeedsANewAnswer() async throws {
+        let (store, accountID) = try await Self.store()
+        let first = TypedBalance(day: "2025-10-01", cents: 5_000)
+        try await Self.save(first, store: store, accountID: accountID)
+        let sheet = Self.sheet(store, accountID, .enter(day: "2025-10-15"))
+        await sheet.load()
+        #expect(sheet.replaces == first)
+        // Another balance is saved while the sheet is open: the ledger moves on.
+        let other = TypedBalance(day: "2025-10-05", cents: 7_000)
+        try await Self.save(other, store: store, accountID: accountID)
+        sheet.amountText = "62"
+        #expect(await sheet.save(replacing: first) == false)
+        #expect(sheet.problem == "Your data changed meanwhile, so nothing was saved. Check the balance and save again.")
+        #expect(sheet.existing == other && sheet.replaces == other)
+        #expect(sheet.amountText == "62" && sheet.day == "2025-10-15", "what was typed stays")
+        #expect(await sheet.save(replacing: first) == false, "the answer about the earlier balance no longer counts")
+        #expect(try await store.phone?.ledger.account(accountID)?.typedBalance == other)
+        #expect(await sheet.save(replacing: other))
+        #expect(try await store.phone?.ledger.account(accountID)?.typedBalance == TypedBalance(day: "2025-10-15", cents: 6_200))
+    }
+
+    @Test func theReplaceQuestionNamesTheSavedBalance() {
+        let saved = TypedBalance(day: "2025-10-01", cents: -4_110)
+        #expect(TypedBalanceModel.replaceQuestion(saved, language: .english)
+                == "Replace the balance of 1 October 2025 (−€41.10)?")
+        #expect(TypedBalanceModel.replaceQuestion(saved, language: .german)
+                == "Den Kontostand vom 1. Oktober 2025 (−41,10\u{a0}€) ersetzen?")
     }
 
     @Test func aStaleRevisionIsRefusedNotOverwrittenAndTheSecondSaveGoesThrough() async throws {
         let (store, accountID) = try await Self.store()
         let phone = try #require(store.phone)
-        let model = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
-                                      language: .english)
+        let model = Self.sheet(store, accountID, .enter(day: nil))
         await model.load()
         // Another file arrives while the sheet is open: the ledger moves on.
         _ = try await phone.importFiles([PhoneTest.vrBank([("02.10.2025", "Fiktiv Laden", "Einkauf", -500)])])
@@ -115,8 +170,7 @@ struct TypedBalanceTests {
 
     @Test func theFieldsTakeNoEditsWhileASaveOrARemoveRuns() async throws {
         let (store, accountID) = try await Self.store()
-        let model = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
-                                      language: .english)
+        let model = Self.sheet(store, accountID, .enter(day: nil))
         #expect(!model.editable)
         await model.load()
         #expect(model.editable)
@@ -135,8 +189,7 @@ struct TypedBalanceTests {
         #expect(await saving.value)
         #expect(model.working == nil && model.editable)
 
-        let saved = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
-                                      language: .english)
+        let saved = Self.sheet(store, accountID, .edit)
         await saved.load()
         let removingHold = holdTheNextLoad()
         let removing = Task { await saved.remove() }
@@ -149,8 +202,7 @@ struct TypedBalanceTests {
 
     @Test func removeOnlyForASavedBalanceAndNoDayAfterToday() async throws {
         let (store, accountID) = try await Self.store()
-        let model = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
-                                      language: .english)
+        let model = Self.sheet(store, accountID, .enter(day: nil))
         await model.load()
         #expect(await model.remove() == false)
 
@@ -162,8 +214,7 @@ struct TypedBalanceTests {
         model.date = try #require(ReceiptDay.date("2025-10-30"))
         #expect(await model.save())
 
-        let saved = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, now: Self.today,
-                                      language: .english)
+        let saved = Self.sheet(store, accountID, .edit)
         await saved.load()
         #expect(saved.existing != nil)
         #expect(await saved.remove())
@@ -175,6 +226,17 @@ struct TypedBalanceTests {
 
     /// The phone's today (`PhoneCountingTests.backend`), at noon.
     private static func today() -> Date { ReceiptDay.date("2025-10-30") ?? .now }
+
+    private static func sheet(_ store: DashboardStore, _ accountID: String,
+                              _ purpose: TypedBalanceModel.Purpose) -> TypedBalanceModel {
+        TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, purpose: purpose, now: today,
+                          language: .english)
+    }
+
+    /// A typed balance saved as another sheet would.
+    private static func save(_ balance: TypedBalance, store: DashboardStore, accountID: String) async throws {
+        try await store.setTypedBalance(balance, accountID: accountID, matching: try #require(store.currentLedgerRevision))
+    }
 
     /// A store over one made-up statement without balances: its account's balance is unknown until one is typed.
     private static func store() async throws -> (DashboardStore, String) {

@@ -2,9 +2,9 @@ import Foundation
 
 enum ChartAxis {
     /// The places (`ChartPoint.index`) whose labels show under a chart `width` wide: every one while none touches its
-    /// neighbour, else every second, fifth, … one, the last always. `kept` (the chosen month) is always among them; the
-    /// labels it would touch give way. A label's room is measured where it lies on screen, by its index: a gap between
-    /// two places takes its room too.
+    /// neighbour, else every second, fifth, … one, and the last. `kept` (the chosen month) is always among them; the
+    /// labels it would touch give way, the last too. A label's room is measured where it lies on screen, by its index: a
+    /// gap between two places takes its room too.
     static func ticks(_ points: [ChartPoint], width: CGFloat = .infinity, gap: CGFloat = 5,
                       label: (String) -> CGFloat = { _ in 0 }, keeping kept: Int? = nil) -> [Int] {
         let last = points.count - 1

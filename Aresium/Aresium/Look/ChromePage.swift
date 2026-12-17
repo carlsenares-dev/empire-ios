@@ -28,6 +28,8 @@ struct ChromePage<Content: View>: View {
         }
         .refreshable { await store.reload() }
         .scrollBounceBehavior(.always)
+        // Before the header: its buttons are no control the tour scrolls to, and places are measured under it.
+        .tourScrollsToTarget()
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 header

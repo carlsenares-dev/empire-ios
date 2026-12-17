@@ -4,11 +4,13 @@ import SwiftUI
 /// plain rows on the wall with a hairline under each (no boxes), the day as plain text that opens a calendar under it,
 /// the note on a balance in the red, why it cannot be saved yet, and Remove for a balance typed before. Cancel and Save
 /// are plain words in the header, without the toolbar's glass, as the pages' back chevron; Save is dimmed while there
-/// is nothing to save.
+/// is nothing to save, and asks first where the balance replaces the one saved for another day.
 struct TypedBalanceSheet: View {
     @Bindable var model: TypedBalanceModel
     @FocusState private var typing: Bool
     @State private var confirmsRemove = false
+    /// The saved balance Save asks about replacing (`TypedBalanceModel.replaces`) while the question shows.
+    @State private var asksReplace: TypedBalance?
     /// The calendar is open under the day.
     @State private var picksDay = false
     @Environment(\.dismiss) private var dismiss
@@ -30,7 +32,7 @@ struct TypedBalanceSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 10)
                     status.padding(.top, 14)
-                    if model.existing != nil { remove.padding(.top, 24) }
+                    if model.editsSaved { remove.padding(.top, 24) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).padding(.bottom, 24)
@@ -58,6 +60,18 @@ struct TypedBalanceSheet: View {
             } message: {
                 Text("The account’s balance then comes from its files alone, or stays unknown.")
             }
+            // Replace is the question's ordinary answer: a plain button in the sheet's ink.
+            .alert(Text(verbatim: asksReplace.map { TypedBalanceModel.replaceQuestion($0) } ?? ""),
+                   isPresented: Binding(get: { asksReplace != nil }, set: { if !$0 { asksReplace = nil } }),
+                   presenting: asksReplace) { replaced in
+                Button {
+                    Task { if await model.save(replacing: replaced) { dismiss() } }
+                } label: { Text("Replace") }
+                .accessibilityIdentifier("replaceTypedBalance")
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("An account keeps one typed balance.")
+            }
         }
         .tint(AresiumColor.ink)
         .presentationBackground { AresiumWall() }
@@ -77,7 +91,7 @@ struct TypedBalanceSheet: View {
     /// in German).
     private var title: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(model.existing == nil ? "Type balance" : "Edit balance")
+            Text(model.editsSaved ? "Edit balance" : "Type balance")
                 .font(.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.muted)
             Text(verbatim: model.name).font(.system(.title2, weight: .semibold)).foregroundStyle(AresiumColor.ink)
         }
@@ -174,10 +188,15 @@ struct TypedBalanceSheet: View {
     }
 
     /// Save, the header's plain word: semibold in ink, dimmed while there is nothing to save, a spinner while it saves.
+    /// Where the balance replaces the one saved for another day, it asks first.
     private var save: some View {
         Button {
             typing = false
-            Task { if await model.save() { dismiss() } }
+            if let replaced = model.replaces {
+                asksReplace = replaced
+            } else {
+                Task { if await model.save() { dismiss() } }
+            }
         } label: {
             if model.working == .save {
                 ProgressView().tint(AresiumColor.ink)

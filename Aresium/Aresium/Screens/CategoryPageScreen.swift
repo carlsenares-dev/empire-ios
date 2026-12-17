@@ -94,6 +94,7 @@ struct CategoryPageScreen: View {
             .accessibilityLabel(Text(verbatim: CategoryPage.paymentsLink(page.payments)))
             .accessibilityAddTraits([.isButton, .isLink])
             .accessibilityIdentifier("paymentsLink")
+            .tourAnchor(.paymentsLink)
         }
         let average = page.average.map { average in
             Text(verbatim: average).foregroundStyle(AresiumColor.muted).accessibilityIdentifier("categoryAverage")
