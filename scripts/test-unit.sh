@@ -11,9 +11,9 @@ all=0 timing=0 keep=0 ci=0 sharded=0 shard=0 shards=0
 for argument in "$@"; do
     case "$argument" in
         --all) all=1 ;;
-        --shard=*)
+        --shard=*/*)
             sharded=1 shard=${argument#--shard=}; shards=${shard#*/}; shard=${shard%%/*}
-            [[ "$shard" =~ ^[1-9][0-9]*$ && "$shards" =~ ^[1-9][0-9]*$ ]] || { usage >&2; exit 2; } ;;
+            [[ "$shard" =~ ^[1-9][0-9]?$ && "$shards" =~ ^[1-9][0-9]?$ ]] || { usage >&2; exit 2; } ;;
         --timing) timing=1 ;;
         --keep-simulator) keep=1 ;;
         --ci) ci=1 ;;
