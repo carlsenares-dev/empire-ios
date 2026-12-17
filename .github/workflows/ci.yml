@@ -39,7 +39,9 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_27.1.app
           xcodebuild -version
           xcrun simctl list runtimes
+      # The step stops before the job's limit, so a test that hangs still leaves its log and results below.
       - name: Unit tests
+        timeout-minutes: 50
         run: bash scripts/test-unit.sh --ci ${{ matrix.app }}
       # A failed run keeps its result bundle and the app's crash reports, so a crash can be read afterwards.
       - name: Collect crash reports
@@ -55,6 +57,7 @@ jobs:
           name: test-results-${{ matrix.app }}
           path: |
             build/test-unit/*.xcresult
+            build/test-unit/*.log
             build/test-unit/crashes
           retention-days: 7
           if-no-files-found: ignore
