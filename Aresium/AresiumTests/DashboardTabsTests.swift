@@ -109,6 +109,41 @@ struct DashboardTabsTests {
         #expect(cover.place.path == [DashboardRoute(name: nimbo)])
     }
 
+    /// A tap on another tab of the bar shows it with the page it was left on, every tab keeping its own; a tap on the
+    /// tab shown takes only that tab back to its root, as the system's bar does.
+    @Test func theBarSwitchesTabsAndATapOnTheShownOneGoesToItsRoot() {
+        let cover = DashboardCover(layout: LayoutChoice(.numbers))
+        let monthPage = DashboardRoute(monthPage: "2025-09", side: .expenses)
+        cover.places.month.open(monthPage)
+        cover.places.history.open(.fixedCosts(.income))
+        cover.places.accounts.open(.allPayments(month: "2025-09"))
+
+        cover.choose(.history)
+        #expect(cover.tab == .history && cover.place.path == [.fixedCosts(.income)])
+        cover.choose(.accounts)
+        #expect(cover.tab == .accounts && cover.place.path == [.allPayments(month: "2025-09")])
+        cover.choose(.month)
+        #expect(cover.tab == .month && cover.place.path == [monthPage], "each tab keeps its place")
+
+        cover.choose(.month)
+        #expect(cover.tab == .month && cover.places.month.path.isEmpty, "the tab shown goes back to its root")
+        #expect(cover.places.history.path == [.fixedCosts(.income)]
+                    && cover.places.accounts.path == [.allPayments(month: "2025-09")], "the others keep theirs")
+        cover.choose(.search)
+        #expect(cover.tab == .search)
+    }
+
+    /// The bar holds Month, History and Accounts in that order, Search beside it, each with its name in both
+    /// languages; only Month's symbol is filled when chosen.
+    @Test func theBarNamesItsTabs() {
+        #expect(DashboardTab.onBar == [.month, .history, .accounts])
+        #expect(DashboardTab.onBar.map { $0.title(language: .english) } == ["Month", "History", "Accounts"])
+        #expect(DashboardTab.onBar.map { $0.title(language: .german) } == ["Monat", "Verlauf", "Konten"])
+        #expect(DashboardTab.search.title(language: .english) == "Search"
+                    && DashboardTab.search.title(language: .german) == "Suche")
+        #expect(DashboardTab.allCases.filter(\.fillsWhenChosen) == [.month])
+    }
+
     /// NIMBO's name with the key the dashboard gives it (`nimbo` stands for a name's pages only).
     private func nimboName(in store: DashboardStore) throws -> PaymentNameRoute {
         let key = try #require(store.dashboard?.transactions.first { $0.place == nimbo.title }?.nameKey)

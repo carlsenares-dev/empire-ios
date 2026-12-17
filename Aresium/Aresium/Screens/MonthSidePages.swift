@@ -28,7 +28,8 @@ struct MonthSideScreen: View {
         let page = store.monthCategories(month: month, side: side)
         ChromePage(title: page.title, store: store, back: back) {
             VStack(spacing: 0) {
-                SideTabs(tabs: page.tabs, chosen: side, namespace: tabLine, reduceMotion: reduceMotion) { chosen in
+                SideTabs(tabs: page.tabs.map(SideTabs.Tab.init), chosen: side, namespace: tabLine,
+                         reduceMotion: reduceMotion) { chosen in
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { side = chosen }
                 }
                 .padding(.horizontal, 20)
@@ -111,14 +112,33 @@ struct MonthSideScreen: View {
     }
 }
 
-/// Income | Expenses as two centred columns, each its name over its total; the chosen one's name in ink and its total
-/// in the small chrome, the other's in grey. A hairline under both, and the chrome's tab line under the chosen one,
-/// which moves to the other when it is chosen (a fade with Reduce Motion). Under each other at the accessibility sizes.
-private struct SideTabs: View {
-    let tabs: [MonthRoot.Card]
+/// Income | Expenses as two centred columns, each its name over its total where it has one (a month's page; History's
+/// has names only); the chosen one's name in ink and its total in the small chrome, the other's in grey. A hairline
+/// under both, and the chrome's tab line under the chosen one, which moves to the other when it is chosen (a fade with
+/// Reduce Motion). Under each other at the accessibility sizes.
+struct SideTabs: View {
+    /// One column: its side, its name and its total.
+    struct Tab: Identifiable {
+        let side: DashboardSide
+        let title: String
+        var amount: String? = nil
+        var id: DashboardSide { side }
+
+        init(side: DashboardSide, title: String, amount: String? = nil) {
+            self.side = side
+            self.title = title
+            self.amount = amount
+        }
+
+        init(_ card: MonthRoot.Card) { self.init(side: card.side, title: card.title, amount: card.amount) }
+    }
+
+    let tabs: [Tab]
     let chosen: DashboardSide
     let namespace: Namespace.ID
     let reduceMotion: Bool
+    /// The start of each column's identifier: "side" gives "side-income" and "side-expenses".
+    var identifier = "side"
     let choose: (DashboardSide) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .title2) private var valueSize: CGFloat = 25
@@ -141,15 +161,17 @@ private struct SideTabs: View {
         }
     }
 
-    private func column(_ tab: MonthRoot.Card) -> some View {
+    private func column(_ tab: Tab) -> some View {
         let isChosen = tab.side == chosen
         return Button { choose(tab.side) } label: {
             VStack(spacing: 6) {
-                Text(verbatim: tab.title).font(.system(.footnote, weight: isChosen ? .semibold : .medium))
+                // A name alone is the column's only word, so it is as large as a row's.
+                Text(verbatim: tab.title)
+                    .font(.system(tab.amount == nil ? .body : .footnote, weight: isChosen ? .semibold : .medium))
                     .foregroundStyle(isChosen ? AresiumColor.ink : AresiumColor.side)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                amount(tab.amount, chosen: isChosen)
+                if let total = tab.amount { amount(total, chosen: isChosen) }
             }
             .padding(.bottom, 14)
             .frame(maxWidth: .infinity, minHeight: 44)
@@ -163,9 +185,9 @@ private struct SideTabs: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: tab.title))
-        .accessibilityValue(Text(verbatim: tab.amount))
+        .accessibilityValue(Text(verbatim: tab.amount ?? ""))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier(tab.side == .income ? "side-income" : "side-expenses")
+        .accessibilityIdentifier("\(identifier)-\(tab.side.rawValue)")
     }
 
     @ViewBuilder private func amount(_ amount: String, chosen: Bool) -> some View {

@@ -3,6 +3,32 @@ import SwiftUI
 /// The dashboard's tabs, each a stack of its own (`DashboardPlaces`).
 nonisolated enum DashboardTab: String, CaseIterable, Hashable, Sendable {
     case month, history, accounts, search
+
+    /// The tabs on the new look's tab bar, in order; Search stands beside it.
+    static let onBar: [DashboardTab] = [.month, .history, .accounts]
+
+    /// The tab's name, on the bar and for VoiceOver.
+    func title(language: AppLanguage = .current) -> String {
+        switch self {
+        case .month: language.string("Month")
+        case .history: language.string("History")
+        case .accounts: language.string("Accounts")
+        case .search: language.string("Search")
+        }
+    }
+
+    /// The tab's symbol on the new look's bar.
+    var symbol: String {
+        switch self {
+        case .month: "calendar"
+        case .history: "chart.bar.xaxis"
+        case .accounts: "creditcard"
+        case .search: "magnifyingglass"
+        }
+    }
+
+    /// Whether the chosen tab's symbol is drawn filled: only Month's calendar, the others keep their lines.
+    var fillsWhenChosen: Bool { self == .month }
 }
 
 extension AresiumURL {

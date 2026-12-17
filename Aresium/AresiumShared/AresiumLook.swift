@@ -119,9 +119,6 @@ nonisolated enum AresiumColor {
     /// The hairline under the two sides of a month's page.
     static let sideTrack = LookColor(light: Color(hex: 0x0F1628, opacity: 0.14), dark: Color(hex: 0xFFFFFF, opacity: 0.18),
                                      extra: Color(hex: 0xFFD2D8, opacity: 0.2))
-    /// The hairline round History's Expenses | Income.
-    static let segmentEdge = LookColor(light: Color(hex: 0x0F1628, opacity: 0.1), dark: Color(hex: 0xFFFFFF, opacity: 0.12),
-                                       extra: Color(hex: 0xFFD2D8, opacity: 0.16))
     /// The hairline between the rows of a plain list (the accounts).
     static let rowLine = LookColor(light: Color(hex: 0x0F1628, opacity: 0.08), dark: Color(hex: 0xFFFFFF, opacity: 0.09),
                                    extra: Color(hex: 0xFFD2D8, opacity: 0.12))

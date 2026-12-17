@@ -142,6 +142,46 @@ struct ChromeStyleTests {
         #expect(ChromeStyle(theme: .light).icon.stops[1].color.hex == 0x4B535E)
     }
 
+    /// The clear glass is almost no fill with a light rim: dark and Wine share it, light mode has a whiter one with a
+    /// shadow on the wall, and no finish or level changes it.
+    @Test func theClearGlassFollowsTheThemeOnly() {
+        let dark = ChromeStyle(theme: .dark).glass
+        #expect(dark.fill.stops.map(\.color) == [ChromeColor(red: 240, green: 245, blue: 255, opacity: 0.035),
+                                                 ChromeColor(red: 240, green: 245, blue: 255, opacity: 0.008)])
+        #expect(dark.topLine.opacity == 0.30 && dark.bottomLine.opacity == 0.07 && dark.glow.opacity == 0.04)
+        #expect(dark.rim.axis == .angle(160) && dark.rim.stops.map(\.color.opacity) == [0.62, 0.13, 0.04, 0.34])
+        #expect(dark.rim.stops.map(\.location) == [0, 0.26, 0.6, 1] && dark.shadows.isEmpty)
+        #expect(ChromeStyle(theme: .wine).glass == dark)
+        #expect(ChromeStyle(theme: .dark, level: .subtle, finish: .gold).glass == dark, "not tinted")
+
+        let light = ChromeStyle(theme: .light).glass
+        #expect(light.fill.stops.map(\.color.opacity) == [0.9, 0.7] && light.topLine == color(0xFFFFFF))
+        #expect(light.bottomLine.opacity == 0 && light.glow.opacity == 0)
+        #expect(light.shadows.map(\.blur) == [2, 18] && light.shadows.map(\.y) == [1, 6])
+        #expect(ChromeStyle(theme: .light, finish: .red).glass == light)
+
+    }
+
+    /// The tab bar has each wall's own see-through fill, edge and fade into the ground, and no finish changes it.
+    @Test func theTabBarFollowsTheThemeOnly() {
+        let dark = ChromeStyle(theme: .dark).tabBar
+        #expect(dark.fill == ChromeColor(red: 38, green: 38, blue: 42, opacity: 0.52))
+        #expect(dark.edge.opacity == 0.16 && dark.topLine.opacity == 0.10 && dark.shadow.blur == 24 && dark.shadow.y == 8)
+        #expect(dark.item == ChromeColor(red: 255, green: 255, blue: 255, opacity: 0.78))
+        #expect(dark.fade.stops.map(\.color.opacity) == [0, 0.8, 0.92] && dark.fadeHeight == 150 && dark.fadeAbove == 60)
+        #expect(ChromeStyle(theme: .dark, level: .subtle, finish: .blue).tabBar == dark, "not tinted")
+
+        let light = ChromeStyle(theme: .light).tabBar
+        #expect(light.fill == ChromeColor(red: 255, green: 255, blue: 255, opacity: 0.66))
+        #expect(light.item == ChromeColor(red: 10, green: 12, blue: 18, opacity: 0.6))
+        #expect(light.fade.stops.last == ChromeStop(color: color(0xF4F5F8), location: 0.72))
+
+        let wine = ChromeStyle(theme: .wine).tabBar
+        #expect(wine.fill == ChromeColor(red: 78, green: 12, blue: 28, opacity: 0.55))
+        #expect(wine.item == ChromeColor(red: 255, green: 236, blue: 238, opacity: 0.72))
+        #expect(wine.fade.stops.last == ChromeStop(color: color(0x34060F), location: 0.72))
+    }
+
     // MARK: the stored choices
 
     @Test func storedChoicesReadLeniently() {

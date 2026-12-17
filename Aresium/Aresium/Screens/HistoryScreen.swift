@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// History, the second tab's root under its large title: Expenses | Income, the chosen one on clear glass; the year's
+/// History, the second tab's root under its large title: Expenses | Income as a month's page has them; the year's
 /// period, its total and its average month (with the way to the fixed payments), the note on money paid back; the
 /// chrome graph of the year's months, where a tap opens that month's page on the side; the categories notice; the year's
 /// categories (or income sources) as a month's page lists them, each with its share of the year and the way to its
@@ -23,7 +23,8 @@ struct HistoryScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 LookStatus(store: store).padding(.horizontal, LookSpace.margin - 4)
-                HistorySides(chosen: place.side, namespace: chosenSide) { side in
+                SideTabs(tabs: Self.sides, chosen: place.side, namespace: chosenSide, reduceMotion: reduceMotion,
+                         identifier: "historySide") { side in
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { place.side = side }
                 }
                 .padding(.horizontal, 20).padding(.top, 10)
@@ -73,6 +74,11 @@ struct HistoryScreen: View {
         #endif
     }
 
+    /// Expenses | Income, as a month's page switches between its sides (without totals: the year's is under them).
+    private static var sides: [SideTabs.Tab] {
+        [.init(side: .expenses, title: DashboardSide.expenses.title), .init(side: .income, title: DashboardSide.income.title)]
+    }
+
     private func chooseYear(_ year: Int) {
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { place.year = year }
     }
@@ -95,66 +101,6 @@ struct HistoryScreen: View {
                     .padding(.top, 8)
                     .accessibilityIdentifier("overlapNote")
             }
-        }
-    }
-}
-
-/// Expenses | Income as one control: two halves in a hairline capsule, the chosen one on a clear glass capsule that
-/// moves to the other when it is chosen (a fade with Reduce Motion); the chosen name in ink, the other in grey. Under
-/// each other at the accessibility sizes.
-private struct HistorySides: View {
-    let chosen: DashboardSide
-    let namespace: Namespace.ID
-    let choose: (DashboardSide) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private static let sides: [DashboardSide] = [.expenses, .income]
-
-    var body: some View {
-        let stacked = typeSize.isAccessibilitySize
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        layout {
-            ForEach(Self.sides, id: \.self) { side in
-                half(side)
-            }
-        }
-        .padding(2)
-        .background {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(AresiumColor.segmentEdge, lineWidth: 0.5)
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private func half(_ side: DashboardSide) -> some View {
-        let isChosen = side == chosen
-        let title = side == .income ? String(localized: "Income") : String(localized: "Expenses")
-        return Button { choose(side) } label: {
-            Text(verbatim: title).font(.system(.subheadline, weight: isChosen ? .semibold : .medium))
-                .foregroundStyle(isChosen ? AresiumColor.ink : AresiumColor.muted)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .wrapsBetweenWords()
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .frame(maxWidth: .infinity, minHeight: 44)      // the tap height, at every text size
-                .background {
-                    if isChosen { glass }
-                }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: title))
-        .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier("historySide-\(side.rawValue)")
-    }
-
-    @ViewBuilder private var glass: some View {
-        let capsule = Capsule().fill(.clear).glassEffect(.clear, in: Capsule())
-        if reduceMotion {
-            capsule.transition(.opacity)
-        } else {
-            capsule.matchedGeometryEffect(id: "chosenSide", in: namespace)
         }
     }
 }

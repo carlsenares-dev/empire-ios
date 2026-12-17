@@ -5,8 +5,11 @@ import SwiftUI
 /// as the system does. Month's root is under the app's header (in the new look the Month screen, with buttons of its
 /// own); History's, Accounts' and Search's are under the navigation bar with the gear (in the new look History's and
 /// Accounts' under a large title, Settings on the Month screen's gear). Every pushed page has the app's
-/// header (`top`), in each tab. In the new look the chosen tab takes the chrome's colour. Look around shows the same
-/// tabs on its own cover, with its way out (`leave`) on each root.
+/// header (`top`), in each tab. In the new look the system's tab bar is hidden and the app draws its own
+/// (`DashboardTabBar`) at the bottom as a bar inset, with Search beside it; the tabs' content keeps clear of it and
+/// scrolls under it, blurred by the system's scroll edge, and it goes while the keyboard is up, which covers the system's
+/// bar. Look around shows the same tabs on its own
+/// cover, with its way out (`leave`) on each root.
 struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View {
     @Bindable var cover: DashboardCover
     let store: DashboardStore
@@ -31,8 +34,14 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
     /// How far each tab's content keeps clear of the bottom, and the shell itself: between them is the tab bar.
     @State private var tabBottoms: [DashboardTab: CGFloat] = [:]
     @State private var ownBottom: CGFloat = 0
+    /// The keyboard is up: the new look's bar goes, as the keyboard covers the system's.
+    @State private var keyboardUp = false
     @Environment(\.showsRedesign) private var redesign
     @Environment(\.chrome) private var chrome
+
+    /// How Search stands beside the new look's bar: its symbol alone in the chrome (`.plain`), or on a glass circle
+    /// (`.glass`).
+    private static var searchLook: DashboardSearchButton.Look { .plain }
 
     var body: some View {
         TabView(selection: $cover.tab) {
@@ -67,9 +76,21 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
                 }
             }
         }
-        .tint(redesign ? chrome.tabTint : nil)                         // the tab chosen, in the chrome's colour
+        .tint(redesign ? chrome.tabTint : nil)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { ownBottom = $0 }
         .overlay(alignment: .bottom) { bottom().padding(.bottom, tabBar) }
+        .safeAreaBar(edge: .bottom, spacing: 0) {
+            if redesign, !keyboardUp {
+                DashboardTabBar(chosen: cover.tab, search: showsSearch ? Self.searchLook : nil) { cover.choose($0) }
+                    .padding(.bottom, Self.barDrop)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            keyboardUp = DashboardShellKeyboard.covers(note)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardUp = false
+        }
         .onChange(of: showsSearch, initial: true) { _, shows in
             if !shows, cover.tab == .search { cover.tab = .month }         // no tab of that name to show
         }
@@ -89,8 +110,13 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
                                    @ViewBuilder root: @escaping () -> Root) -> some View {
         DashboardStack(store: store, palette: palette, place: place(tab), layout: layout, graphMoves: graphMoves,
                        band: band, chooseLayout: chooseLayout, openGuide: openGuide, bar: bar, top: top, root: root)
+            .toolbar(redesign ? .hidden : .automatic, for: .tabBar)     // the new look draws its own
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { tabBottoms[tab] = $0 }
     }
+
+    /// How far the new look's bar reaches down into the space kept for the home indicator, so it stands as low as the
+    /// system's bar does.
+    private static var barDrop: CGFloat { -8 }
 
     /// The tab bar's height over the shell's bottom, as the tab shown keeps clear of it (none with the keyboard up, which
     /// covers the bar).
@@ -103,5 +129,15 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
         case .accounts: $cover.places.accounts
         case .search: $cover.places.search
         }
+    }
+}
+
+/// Whether a keyboard frame change leaves the keyboard over the bottom of the screen: a software keyboard, not the
+/// small bar a hardware keyboard leaves.
+private enum DashboardShellKeyboard {
+    @MainActor static func covers(_ note: Notification) -> Bool {
+        guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+              let screen = (note.object as? UIScreen) ?? UIScreen.screens.first else { return false }
+        return frame.height > 120 && frame.minY < screen.bounds.height
     }
 }

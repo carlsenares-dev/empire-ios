@@ -276,6 +276,7 @@ struct DashboardStack<Top: View, Root: View>: View {
                             Button(action: leave) { Text("Done", tableName: "Shared") }
                                 .accessibilityIdentifier("endLookAround")
                         }
+                        .sharedBackgroundVisibility(.hidden)            // a plain word, as the Month screen's Done
                     }
                     if let openSettings = bar.openSettings {
                         ToolbarItem(placement: .topBarTrailing) {

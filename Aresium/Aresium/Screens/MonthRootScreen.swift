@@ -203,7 +203,7 @@ struct MonthRootScreen: View {
 // MARK: - The top
 
 /// The gear (Settings) at the start, "ARESIUM" in the middle, the import at the end, each button on the system's glass;
-/// in Look around "Done" before the gear.
+/// in Look around "Done" before the gear, a plain word.
 private struct MonthHeader: View {
     let imports: ScreenHeader.Import?
     let dropPoint: Bool
@@ -216,8 +216,8 @@ private struct MonthHeader: View {
                 if let leave {
                     Button(action: leave) {
                         Text("Done", tableName: "Shared").font(.system(size: 17, weight: .semibold))
-                            .padding(.horizontal, 14).frame(minWidth: 44, minHeight: 44)
-                            .glassEffect(.regular.interactive(), in: Capsule())
+                            .padding(.horizontal, 4).frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -544,7 +544,7 @@ private struct MonthListRow: View {
 
     /// The chosen month's clear glass capsule: it moves from the month chosen before, or with Reduce Motion fades in.
     @ViewBuilder private var capsule: some View {
-        let glass = Capsule().fill(.clear).glassEffect(.clear, in: Capsule()).padding(.vertical, 2)
+        let glass = ClearGlass(shape: Capsule()).padding(.vertical, 2)
         if reduceMotion {
             glass.transition(.opacity)
         } else {

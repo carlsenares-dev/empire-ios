@@ -10,7 +10,7 @@ struct ChromePage<Content: View>: View {
     var subtitle: String? = nil
     /// The category's symbol before the name, always in steel.
     var symbol: String? = nil
-    /// A button at the header's end, on the system's glass (an account's Edit).
+    /// A button at the header's end, its word alone without glass, as the back chevron (an account's Edit).
     var action: ChromePageAction? = nil
     /// Its numbers' store: while they load, and when they could not, the page says so with Retry (`LookStatus`).
     let store: DashboardStore
@@ -65,9 +65,10 @@ struct ChromePage<Content: View>: View {
             Spacer(minLength: 0)
             if let action {
                 Button(action: action.perform) {
-                    Text(verbatim: action.title).font(.system(size: 17, weight: .medium))
-                        .padding(.horizontal, 14).frame(minWidth: 44, minHeight: 44)
-                        .glassEffect(.regular.interactive(), in: Capsule())
+                    Text(verbatim: action.title).font(.system(size: 17, weight: .regular))
+                        .foregroundStyle(AresiumColor.steel)
+                        .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)

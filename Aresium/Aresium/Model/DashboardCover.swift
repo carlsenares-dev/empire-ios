@@ -57,6 +57,16 @@ final class DashboardCover {
 
     func forgetLink() { link = nil }
 
+    /// A tap on a tab of the new look's bar: that tab shows with the page it was left on; a tap on the tab that shows
+    /// takes its stack back to its root, as the system's tab bar does.
+    func choose(_ tab: DashboardTab) {
+        if self.tab == tab {
+            places[tab].path = []
+        } else {
+            self.tab = tab
+        }
+    }
+
     /// The app gone to the background (`ContentView`'s scene phase): the month chosen goes (`DashboardStore.appLeft`), and so
     /// does the link that waits, which would lead somewhere long after it came.
     func appLeft(_ store: DashboardStore) {

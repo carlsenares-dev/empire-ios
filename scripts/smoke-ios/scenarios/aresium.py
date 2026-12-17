@@ -48,11 +48,19 @@ def is_shown(row, above):
     return above.split(', ')[0] in (name, f'{name} {year}')
 
 
+TABS = {'Month': 'month', 'History': 'history', 'Accounts': 'accounts', 'Search': 'search'}
+
+
 def show_tab(r, name):
-    """A tap on the tab bar's tab of that name (Month, History, Accounts or Search); AXe lists the tabs as radio
-    buttons, the one shown with the value 1."""
-    r.tap(name, type='RadioButton')
-    r.expect(name, type='RadioButton', value='1')
+    """A tap on the tab bar's tab of that name (Month, History, Accounts or Search), by its id ("tab-month" …): the bar
+    is the app's own, a tab bar for VoiceOver, so AXe lists each tab as a radio button, the one shown with the value 1
+    (its name is on its symbol and word too, so the id is the one unique target). Search's field takes the keyboard at
+    once, and the bar steps aside while the keyboard is up, so Search is known by its field instead."""
+    r.tap(id=f'tab-{TABS[name]}')
+    if name == 'Search':
+        r.expect(id='searchField')
+    else:
+        r.expect(id=f'tab-{TABS[name]}', value='1')
 
 
 def month_rows(r):
@@ -253,7 +261,7 @@ def first_run_and_look_around(r):
     r.wait_for(id='monthList', timeout=90)                      # the made-up store's Month screen
     r.expect(id='endLookAround')
     r.screenshot('look-around')
-    # Search last: its field takes the keyboard, which covers the tab bar (Done stays at the top).
+    # Search last: its field takes the keyboard, and the tab bar steps aside while it is up (Done stays at the top).
     for name in ('History', 'Accounts', 'Month', 'Search'):
         show_tab(r, name)
         r.wait_for(id='endLookAround')

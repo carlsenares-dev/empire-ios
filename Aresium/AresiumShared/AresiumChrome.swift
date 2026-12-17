@@ -234,6 +234,10 @@ nonisolated struct ChromeStyle: Sendable {
     let graphBase: ChromeColor
     let graphLabel: ChromeColor
     let graphChosenLabel: ChromeColor
+    /// The clear glass under what is chosen: the month in a month list, the tab on the tab bar. Not tinted.
+    let glass: ChromeGlass
+    /// The tab bar and the wall's fade behind it. Not tinted.
+    let tabBar: ChromeBar
 
     init(theme: ChromeTheme, level: ChromeLevel = .strong, finish: ChromeFinish = .silver,
          scope: ChromeScope = .everything) {
@@ -276,10 +280,12 @@ nonisolated struct ChromeStyle: Sendable {
         graphBase = wall.base
         graphLabel = wall.label
         graphChosenLabel = wall.chosenLabel
+        glass = ChromeGlass.of(theme)
+        tabBar = ChromeBar.of(theme)
     }
 
-    /// The colour the system's tab bar draws the chosen tab in (it takes one colour, not a gradient): the tab symbol's
-    /// light metal.
+    /// The tint of the tabs' content in the new look (a tint takes one colour, not a gradient): the tab symbol's light
+    /// metal. The tab bar itself is the app's own and draws its chosen tab in the whole chrome (`icon`).
     var tabTint: Color { (icon.stops.dropFirst().first ?? icon.stops.first)?.color.color ?? .primary }
 }
 
@@ -441,6 +447,105 @@ private nonisolated struct ChromeWall {
                        chosenLabel: C(0xFFF5F5))
         }
     }
+}
+
+// MARK: - The clear glass
+
+/// A shadow as CSS writes it: its colour, its blur (CSS's blur length, twice the spread SwiftUI's radius takes) and how
+/// far down it falls.
+nonisolated struct ChromeShadow: Hashable, Sendable {
+    let color: ChromeColor
+    let blur: Double
+    let y: Double
+}
+
+/// A clear glass drawn with plain shapes: an almost clear fill, a fine light inside its top edge and a fainter one inside
+/// its bottom edge, a faint light inside along its whole edge, a 1 pt rim lit from the top left, and in light mode a soft
+/// shadow on the wall. Dark and Wine share it; light mode has a whiter one.
+nonisolated struct ChromeGlass: Hashable, Sendable {
+    /// The fill, top to bottom.
+    let fill: ChromeGradient
+    /// The line inside the top edge and the one inside the bottom edge, each 1 pt.
+    let topLine: ChromeColor
+    let bottomLine: ChromeColor
+    /// The light inside along the edge, and its blur.
+    let glow: ChromeColor
+    let glowBlur: Double
+    /// The 1 pt rim.
+    let rim: ChromeGradient
+    /// Its shadows on the wall, nearest first.
+    let shadows: [ChromeShadow]
+
+    static func of(_ theme: ChromeTheme) -> ChromeGlass {
+        switch theme {
+        case .dark, .wine: clear
+        case .light: light
+        }
+    }
+
+    private static let clear = ChromeGlass(
+        fill: css(180, [s(C(240, 245, 255, 0.035), 0), s(C(240, 245, 255, 0.008), 1)]),
+        topLine: C(240, 245, 255, 0.30), bottomLine: C(240, 245, 255, 0.07),
+        glow: C(225, 235, 250, 0.04), glowBlur: 16,
+        rim: css(160, [s(C(240, 245, 255, 0.62), 0), s(C(240, 245, 255, 0.13), 0.26), s(C(240, 245, 255, 0.04), 0.6),
+                       s(C(240, 245, 255, 0.34), 1)]),
+        shadows: [])
+
+    private static let light = ChromeGlass(
+        fill: css(180, [s(C(255, 255, 255, 0.9), 0), s(C(255, 255, 255, 0.7), 1)]),
+        topLine: C(0xFFFFFF), bottomLine: C(255, 255, 255, 0),
+        glow: C(255, 255, 255, 0), glowBlur: 0,
+        rim: css(160, [s(C(255, 255, 255, 1), 0), s(C(15, 22, 40, 0.05), 0.4), s(C(15, 22, 40, 0.10), 1)]),
+        shadows: [ChromeShadow(color: C(15, 22, 40, 0.06), blur: 2, y: 1),
+                  ChromeShadow(color: C(15, 22, 40, 0.08), blur: 18, y: 6)])
+}
+
+// MARK: - The tab bar
+
+/// The tab bar drawn with plain shapes: a dark see-through fill (light mode a white one, Wine a wine one), a hairline
+/// edge, a fine light inside its top edge and a soft shadow; under it the wall fades in over what scrolls, so the fill
+/// needs no blur. The tabs not chosen take `item`.
+nonisolated struct ChromeBar: Hashable, Sendable {
+    let fill: ChromeColor
+    /// The hairline round it (0.5 pt).
+    let edge: ChromeColor
+    /// The 1 pt line inside its top edge.
+    let topLine: ChromeColor
+    let shadow: ChromeShadow
+    /// The wall's fade from clear at its top to the ground, over `fadeHeight` points from `fadeAbove` points over the
+    /// bar's top edge (down to the screen's bottom edge under a bar as high and as low as the system's); past its end
+    /// the last colour goes on.
+    let fade: ChromeGradient
+    let fadeHeight: Double
+    let fadeAbove: Double
+    /// The words and symbols of the tabs not chosen, and of Search on its glass.
+    let item: ChromeColor
+
+    static func of(_ theme: ChromeTheme) -> ChromeBar {
+        switch theme {
+        case .dark: dark
+        case .light: light
+        case .wine: wine
+        }
+    }
+
+    private static let dark = ChromeBar(
+        fill: C(38, 38, 42, 0.52), edge: C(255, 255, 255, 0.16), topLine: C(255, 255, 255, 0.10),
+        shadow: ChromeShadow(color: C(0, 0, 0, 0.35), blur: 24, y: 8),
+        fade: css(180, [s(C(0, 0, 0, 0), 0), s(C(0, 0, 0, 0.8), 0.55), s(C(0, 0, 0, 0.92), 1)]), fadeHeight: 150, fadeAbove: 60,
+        item: C(255, 255, 255, 0.78))
+
+    private static let light = ChromeBar(
+        fill: C(255, 255, 255, 0.66), edge: C(15, 22, 40, 0.07), topLine: C(255, 255, 255, 0.9),
+        shadow: ChromeShadow(color: C(15, 22, 40, 0.10), blur: 24, y: 8),
+        fade: css(180, [s(C(244, 245, 248, 0), 0), s(C(244, 245, 248, 0.88), 0.45), s(C(0xF4F5F8), 0.72)]),
+        fadeHeight: 150, fadeAbove: 60, item: C(10, 12, 18, 0.6))
+
+    private static let wine = ChromeBar(
+        fill: C(78, 12, 28, 0.55), edge: C(255, 210, 216, 0.18), topLine: C(255, 220, 226, 0.12),
+        shadow: ChromeShadow(color: C(20, 0, 5, 0.4), blur: 24, y: 8),
+        fade: css(180, [s(C(52, 6, 15, 0), 0), s(C(52, 6, 15, 0.88), 0.45), s(C(0x34060F), 0.72)]), fadeHeight: 150, fadeAbove: 60,
+        item: C(255, 236, 238, 0.72))
 }
 
 // CSS notation, so the values above read as CSS gradients write them.
