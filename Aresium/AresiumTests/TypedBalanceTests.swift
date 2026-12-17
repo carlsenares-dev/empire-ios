@@ -144,6 +144,25 @@ struct TypedBalanceTests {
         #expect(try await store.phone?.ledger.account(accountID)?.typedBalance == TypedBalance(day: "2025-10-15", cents: 6_200))
     }
 
+    @Test func aSavedBalanceThatCannotBeReadIsNeitherReplacedNorRemoved() async throws {
+        struct ReadFailed: Error {}
+        let (store, accountID) = try await Self.store()
+        let saved = TypedBalance(day: "2025-10-01", cents: 5_000)
+        try await Self.save(saved, store: store, accountID: accountID)
+        for purpose in [TypedBalanceModel.Purpose.enter(day: "2025-10-15"), .edit] {
+            let sheet = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, purpose: purpose,
+                                          now: Self.today, language: .english, read: { _ in throw ReadFailed() })
+            await sheet.load()
+            #expect(sheet.unread && sheet.problem != nil && sheet.replaces == nil)
+            sheet.amountText = "62"
+            #expect(!sheet.canSave)
+            #expect(await sheet.save() == false)
+            #expect(await sheet.save(replacing: saved) == false)
+            #expect(await sheet.remove() == false)
+        }
+        #expect(try await store.phone?.ledger.account(accountID)?.typedBalance == saved)
+    }
+
     @Test func theReplaceQuestionNamesTheSavedBalance() {
         let saved = TypedBalance(day: "2025-10-01", cents: -4_110)
         #expect(TypedBalanceModel.replaceQuestion(saved, language: .english)

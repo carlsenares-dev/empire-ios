@@ -89,12 +89,17 @@ final class TypedBalanceModel: Identifiable {
     /// The typed balance saved for the account (nil: none, so no Remove).
     private(set) var existing: TypedBalance?
     private(set) var loaded = false
+    /// The saved typed balance could not be read (`problem` says why). What a save would replace is then unknown, so
+    /// Save and Remove stay unavailable until a read succeeds, as the sheet opens again.
+    private(set) var unread = false
     var amountText = ""
     var date: Date
     private(set) var working: Work?
     private(set) var problem: String?
     @ObservationIgnored private let store: DashboardStore
     @ObservationIgnored private let now: () -> Date
+    /// Reads the account's saved typed balance.
+    @ObservationIgnored private let read: @MainActor (String) async throws -> TypedBalance?
     private let language: AppLanguage
     /// The ledger revision the page showed as the sheet opened (or after a refusal): the one a write must match.
     @ObservationIgnored private var token: LedgerRevision?
@@ -104,13 +109,16 @@ final class TypedBalanceModel: Identifiable {
     /// a month's end chosen on a page), else today.
     @ObservationIgnored private let opening: Date
 
+    /// `read`: how the saved typed balance is read; nil reads it from the store's ledger.
     init(accountID: String, name: String, store: DashboardStore, purpose: Purpose,
-         now: @escaping () -> Date = { .now }, language: AppLanguage = .current) {
+         now: @escaping () -> Date = { .now }, language: AppLanguage = .current,
+         read: (@MainActor (String) async throws -> TypedBalance?)? = nil) {
         self.accountID = accountID
         self.name = name
         self.purpose = purpose
         self.store = store
         self.now = now
+        self.read = read ?? { [store] id in try await store.phone?.ledger.account(id)?.typedBalance }
         self.language = language
         let today = now()
         var opening = today
@@ -142,7 +150,7 @@ final class TypedBalanceModel: Identifiable {
         return cents == nil ? language.string("Type the balance as a number.") : nil
     }
 
-    var canSave: Bool { loaded && token != nil && missing == nil && working == nil && hasChanges }
+    var canSave: Bool { loaded && !unread && token != nil && missing == nil && working == nil && hasChanges }
 
     /// The amount and the day take edits: once loaded, and not while a save or a remove runs (what is written is what
     /// the fields held at the tap; an edit meanwhile would vanish as the sheet closes).
@@ -186,7 +194,7 @@ final class TypedBalanceModel: Identifiable {
 
     /// Removes the account's typed balance; false when it was not removed.
     func remove() async -> Bool {
-        guard loaded, editsSaved, working == nil else { return false }
+        guard loaded, !unread, editsSaved, working == nil else { return false }
         return await write(nil, .remove)
     }
 
@@ -229,8 +237,13 @@ final class TypedBalanceModel: Identifiable {
     }
 
     private func readExisting() async {
-        do { existing = try await store.phone?.ledger.account(accountID)?.typedBalance }
-        catch { problem = error.ledgerFailureMessage }
+        do {
+            existing = try await read(accountID)
+            unread = false
+        } catch {
+            unread = true
+            problem = error.ledgerFailureMessage
+        }
     }
 
     /// The fields as the sheet opens: the saved balance where it edits that one, else an empty amount on the opening day.
