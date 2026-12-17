@@ -80,7 +80,8 @@ struct HistoryPage {
     let side: DashboardSide
     /// Every year with months to show, newest first; more than one: the title offers them.
     let years: [Int]
-    /// The year shown; nil without months (no dashboard yet, or nothing counted).
+    /// The year shown; nil without months (no dashboard yet, or nothing counted: then only the line that there is
+    /// nothing, and Cash).
     let year: Int?
     /// "April to December 2026"; empty without months.
     let period: String
@@ -122,18 +123,27 @@ struct HistoryPage {
     static func caption(_ side: DashboardSide, language: AppLanguage = .current) -> String {
         side == .income ? language.string("received") : language.string("spent")
     }
+
+    /// The line where the side has no money to list.
+    static func nothing(_ side: DashboardSide, language: AppLanguage = .current) -> String {
+        side == .income ? language.string("No income recorded.") : language.string("No spending recorded.")
+    }
 }
 
 extension DashboardStore {
     /// History on `side` for `year` (nil, or a year without months: the newest year).
     func historyPage(side: DashboardSide, year: Int?, language: AppLanguage = .current) -> HistoryPage {
         guard let dashboard, let shown = Self.historyYear(year, in: YearFigures.years(dashboard)) else {
+            // No year to show: once there is a dashboard, the line that there is nothing, and Cash where there is cash
+            // (its page has every month's).
+            let rows = dashboard == nil ? [] : historyCashRow(side: side, language: language).map { [$0] } ?? []
+            let empty = dashboard == nil ? nil : HistoryPage.nothing(side, language: language)
             return HistoryPage(side: side, years: [], year: nil, period: "", total: nil,
                                caption: HistoryPage.caption(side, language: language), average: nil, averageAmount: nil,
                                averageSpoken: nil,
                                fixed: nil, fixedSpoken: nil, fixedCostsLink: false, payback: nil,
                                graph: MonthGraph(points: [], chosen: nil),
-                               section: MonthRoot.Section(side: side, rows: [], note: nil, empty: nil), lastMonth: nil)
+                               section: MonthRoot.Section(side: side, rows: rows, note: nil, empty: empty), lastMonth: nil)
         }
         let years = YearFigures.years(dashboard)
         let figures = YearFigures(dashboard, year: shown, side: side)
@@ -190,18 +200,18 @@ extension DashboardStore {
                                  amount: Money.total(Double(row.cents) / 100, language: language),
                                  route: categoryRoute(row.name, side: side, month: figures.months.last))
         }
-        let empty = rows.isEmpty
-            ? (side == .income ? language.string("No income recorded.") : language.string("No spending recorded."))
-            : nil
-        if side == .expenses, hasCash {
-            let unaccounted = Cents.sum(figures.months.map { dashboard?.cash?.months[$0]?.unaccounted ?? 0 })
-            rows.append(MonthRoot.Row(id: .cash, kind: .cash, symbol: "wallet.bifold", color: nil,
-                                      name: language.string("Cash"),
-                                      detail: CashRowWording.line(unaccounted: Double(Cents.clamped(unaccounted)) / 100,
-                                                                  language: language),
-                                      share: nil, amount: nil, route: cashRoute(.overview)))
-        }
+        let empty = rows.isEmpty ? HistoryPage.nothing(side, language: language) : nil
+        if let cash = historyCashRow(side: side, language: language) { rows.append(cash) }
         return MonthRoot.Section(side: side, rows: rows,
                                  note: shares.addsAboveWhole ? ExpenseShares.note(language: language) : nil, empty: empty)
+    }
+
+    /// Cash on the expenses side where the dashboard has cash: the way to its page over every month, with what that page
+    /// counts (the cash without receipts in every month, as Overview's row had it), whatever year History shows.
+    private func historyCashRow(side: DashboardSide, language: AppLanguage) -> MonthRoot.Row? {
+        guard side == .expenses, hasCash else { return nil }
+        return MonthRoot.Row(id: .cash, kind: .cash, symbol: "wallet.bifold", color: nil, name: language.string("Cash"),
+                             detail: CashRowWording.line(unaccounted: cashUnaccounted(.overview), language: language),
+                             share: nil, amount: nil, route: cashRoute(.overview))
     }
 }

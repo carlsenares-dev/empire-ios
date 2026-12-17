@@ -149,15 +149,16 @@ private struct AccountRow: View {
 struct AccountPageScreen: View {
     let id: String
     let store: DashboardStore
-    let typeBalance: (String) -> Void
+    /// The typed-balance sheet for an account, its date on the given day while the account has no typed balance.
+    let typeBalance: (_ accountID: String, _ day: String?) -> Void
     let back: () -> Void
     /// The month the page shows; nil: today's (`accountPage`).
     @State private var month: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var chosenMonth
 
-    init(id: String, month: String?, store: DashboardStore, typeBalance: @escaping (String) -> Void,
-         back: @escaping () -> Void) {
+    init(id: String, month: String?, store: DashboardStore,
+         typeBalance: @escaping (_ accountID: String, _ day: String?) -> Void, back: @escaping () -> Void) {
         self.id = id
         self.store = store
         self.typeBalance = typeBalance
@@ -185,14 +186,15 @@ struct AccountPageScreen: View {
     /// Edit, for an account with a typed balance: today's sheet, where the balance is changed or removed.
     private func edit(_ page: BankAccountPage) -> ChromePageAction? {
         guard page.editsTypedBalance else { return nil }
-        return ChromePageAction(title: String(localized: "Edit"), identifier: "editBalance") { typeBalance(id) }
+        return ChromePageAction(title: String(localized: "Edit"), identifier: "editBalance") { typeBalance(id, nil) }
     }
 
     private func content(_ page: BankAccountPage) -> some View {
         VStack(spacing: 0) {
             AccountFigure(page: page, reduceMotion: reduceMotion).padding(.top, 16)
-            if page.balance == nil, page.month == page.months.first(where: \.running)?.key {
-                Button { typeBalance(id) } label: {
+            if page.offersBalanceEntry {
+                // The chosen month's balance, typed: the sheet's date on the month's end.
+                Button { typeBalance(id, page.balanceDay) } label: {
                     QuietLink(title: String(localized: "Enter balance"), ink: AresiumColor.link)
                 }
                 .buttonStyle(.plain)

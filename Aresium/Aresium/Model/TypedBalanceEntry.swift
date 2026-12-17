@@ -89,15 +89,22 @@ final class TypedBalanceModel: Identifiable {
     @ObservationIgnored private var token: LedgerRevision?
     /// The values once loaded, to tell what the person changed.
     @ObservationIgnored private var start: Values?
+    /// The day the date starts on while the account has no saved typed balance (a month's end chosen on the account's
+    /// page); nil: today.
+    @ObservationIgnored private let opening: Date?
 
-    init(accountID: String, name: String, store: DashboardStore, now: @escaping () -> Date = { .now },
-         language: AppLanguage = .current) {
+    /// `day`: the day (`YYYY-MM-DD`) the date starts on while there is no saved typed balance, never after today; a
+    /// saved balance opens on its own day.
+    init(accountID: String, name: String, store: DashboardStore, day: String? = nil,
+         now: @escaping () -> Date = { .now }, language: AppLanguage = .current) {
         self.accountID = accountID
         self.name = name
         self.store = store
         self.now = now
         self.language = language
-        date = now()
+        let opening = day.flatMap { ReceiptDay.date($0) }.map { min($0, now()) }
+        self.opening = opening
+        date = opening ?? now()
     }
 
     var cents: Int? { TypedBalanceAmount.cents(amountText) }
@@ -203,7 +210,7 @@ final class TypedBalanceModel: Identifiable {
     private func fill(from balance: TypedBalance?) {
         guard let balance else {
             amountText = ""
-            date = now()
+            date = opening ?? now()
             return
         }
         amountText = TypedBalanceAmount.field(balance.cents, language: language)

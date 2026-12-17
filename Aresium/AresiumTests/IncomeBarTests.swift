@@ -136,6 +136,20 @@ struct IncomeBarTests {
         #expect(try spent(400, .german) == "<1\u{a0}%")
     }
 
+    /// The words come from the amount as it shows: in whole euros a shortfall below half a euro reads €0, so it is
+    /// nothing left, never "€0 more than came in"; from half a euro on it is €1 more.
+    @Test func aDifferenceThatRoundsToNothingIsNothingLeft() throws {
+        func caption(_ expenses: Int, withCents: Bool = false) throws -> IncomeBar.Caption {
+            try #require(IncomeBar(side: .expenses, income: 100_000, expenses: expenses, rows: [], withCents: withCents,
+                                   language: .english)).caption
+        }
+        #expect(try caption(100_001) == .left(spent: "100%", left: "€0"))
+        #expect(try caption(100_049) == .left(spent: "100%", left: "€0"))
+        #expect(try caption(100_050) == .over(spent: "100%", over: "€1"))
+        #expect(try caption(100_001, withCents: true) == .over(spent: "100%", over: "€0.01"), "cents show the cent")
+        #expect(try caption(99_951) == .left(spent: "100%", left: "€0"))
+    }
+
     @Test func amountsKeepTheirCentsWhereTheStatementShowsCents() throws {
         let cents = try #require(IncomeBar(side: .expenses, income: 100_050, expenses: 50_000, rows: [], withCents: true,
                                            language: .english))

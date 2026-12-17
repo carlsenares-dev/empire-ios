@@ -75,6 +75,16 @@ extension DashboardRoute {
     /// Every month, as the Month screen's "All months" opens them.
     static let allMonths = DashboardRoute(category: "", side: .expenses, monthScreenPage: .allMonths)
 
+    /// The month a Month screen's page shows and nothing else (a month's categories, its payments by day, one of its
+    /// days, its accounts); nil for every other page, which shows more than one month or chooses its own.
+    var singleMonth: String? {
+        switch monthScreenPage {
+        case .categories, .allPayments, .accounts: month
+        case let .day(date): String(date.prefix(7))
+        case .category, .allMonths, .account, nil: nil
+        }
+    }
+
     /// An account's page (its id in the projection), opening on `month` (nil: today's).
     static func account(_ id: String, month: String? = nil) -> DashboardRoute {
         DashboardRoute(category: "", side: .expenses, month: month, monthScreenPage: .account(id))
@@ -103,6 +113,9 @@ struct DashboardPlace {
     /// An account's balance being typed (the Accounts page's "Type balance").
     var typedBalance: TypedBalanceModel?
     var choosesCategories = false
+    /// How many links have led into this place (`follow(_:in:)`): the pages take it as their identity, so a page a link
+    /// opens starts as the link opens it, also where the same page was open already with a month chosen on it.
+    private(set) var links = 0
 
     /// Selecting belongs to the list on top: it follows that list (a category renamed meanwhile) and ends when another
     /// page is on top.
@@ -167,6 +180,7 @@ struct DashboardPlace {
     mutating func follow(_ link: AresiumURL, in store: DashboardStore) {
         current = true
         side = .expenses
+        if link != .importData { links &+= 1 }
         switch link {
         case .start:
             store.showNewestMonth()
@@ -186,6 +200,13 @@ struct DashboardPlace {
     /// One page back, as the header's arrow.
     mutating func back() {
         if !path.isEmpty { path.removeLast() }
+    }
+
+    /// The dashboard built again with only `months` (`Dashboard.months`): the first page of a single month that is gone
+    /// (its import removed) goes with every page over it, so no page names a month whose figures are no more.
+    mutating func closeMonths(keeping months: Set<String>) {
+        guard let index = path.firstIndex(where: { $0.singleMonth.map { !months.contains($0) } ?? false }) else { return }
+        path.removeSubrange(index...)
     }
 }
 
@@ -226,14 +247,19 @@ struct DashboardStack<Top: View, Root: View>: View {
         NavigationStack(path: $place.path) {
             rootPage
                 .navigationDestination(for: DashboardRoute.self) { route in
-                    if let screenPage = route.monthScreenPage {
-                        // Before every page that reads `month`: a Month screen's page never falls through to a list.
-                        monthScreenPage(screenPage, of: route)
-                            .toolbar(.hidden, for: .navigationBar)
-                            .backSwipe(shortcuts)
-                    } else {
-                        page(route)
+                    Group {
+                        if let screenPage = route.monthScreenPage {
+                            // Before every page that reads `month`: a Month screen's page never falls through to a list.
+                            monthScreenPage(screenPage, of: route)
+                                .toolbar(.hidden, for: .navigationBar)
+                                .backSwipe(shortcuts)
+                                .tourSpotlight()
+                        } else {
+                            page(route)
+                        }
                     }
+                    // A link that leads here again opens its page anew (`DashboardPlace.links`).
+                    .id(place.links)
                 }
         }
     }
@@ -283,7 +309,7 @@ struct DashboardStack<Top: View, Root: View>: View {
                                  shortcuts: rows, pick: open)
             } else if let month = route.accountsMonth {
                 AccountsMonthScreen(store: store, month: month, palette: palette, band: band,
-                                    typeBalance: typeBalance)
+                                    typeBalance: { typeBalance($0) })
             } else if let month = route.monthPage {
                 pages(.month(month), opensOn: route.side)
             } else if route.overview {
@@ -334,17 +360,18 @@ struct DashboardStack<Top: View, Root: View>: View {
             DayPageScreen(date: date, store: store, palette: palette, shortcuts: rows, payment: payment, open: open,
                           back: back)
         case .accounts:
-            MonthAccountsScreen(month: route.month ?? "", store: store, typeBalance: typeBalance, back: back)
+            MonthAccountsScreen(month: route.month ?? "", store: store, typeBalance: { typeBalance($0) }, back: back)
         case let .account(id):
             AccountPageScreen(id: id, month: route.month, store: store, typeBalance: typeBalance, back: back)
         }
     }
 
-    /// "Type balance" or the pen on an account of the Accounts page: its sheet, named as the page names the account.
-    private func typeBalance(_ accountID: String) {
+    /// "Type balance" or the pen on an account of the Accounts page: its sheet, named as the page names the account,
+    /// its date on `day` while the account has no typed balance (an account page's chosen month).
+    private func typeBalance(_ accountID: String, day: String? = nil) {
         guard cover?.link == nil else { return }
         let name = store.dashboard?.accountNames[accountID] ?? String(localized: "Account")
-        place.typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store)
+        place.typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store, day: day)
     }
 
     /// A month's page or Overview's.
@@ -399,6 +426,10 @@ private struct DashboardWindows: ViewModifier {
                 if let phone = store.phone, let catalog = phone.catalog {
                     let list = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen)
                     every.change { $0.followCategories(list) }
+                }
+                if let dashboard = store.dashboard {
+                    let months = Set(dashboard.months.map(\.key))
+                    every.change { $0.closeMonths(keeping: months) }
                 }
             }
             .onChange(of: store.nameMoves) { _, moved in moves.append(moved) }

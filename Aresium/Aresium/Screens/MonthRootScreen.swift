@@ -9,8 +9,8 @@ struct MonthRootActions {
     let reviewPayments: () -> Void
     let openImports: () -> Void
     let openSettings: () -> Void
-    /// "Overview ›" beside Months: the History tab.
-    let openHistory: () -> Void
+    /// "Overview ›" beside Months: the History tab; nil: no link (the guided tour, which has no tabs).
+    let openHistory: (() -> Void)?
     /// The band at the end: Wine on, or off back to the appearance chosen before; nil: the band is only the word (Look
     /// around changes no setting).
     let band: (() -> Void)?
@@ -121,29 +121,35 @@ struct MonthRootScreen: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private var overviewLink: some View {
-        Button(action: actions.openHistory) {
+    private func overviewLink(_ openHistory: @escaping () -> Void) -> some View {
+        Button(action: openHistory) {
             QuietLink(title: String(localized: "Overview"), ink: AresiumColor.link)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("overviewLink")
     }
 
-    /// "Months" with "Overview ›", the list, and "All months ›" where more can be chosen.
+    /// "Months" with "Overview ›" (where it leads somewhere), the list, and "All months ›" where more can be chosen.
     private func months(_ root: MonthRoot) -> some View {
         VStack(spacing: 0) {
-            // Side by side where both fit on one line, else the link under the heading (never a word broken).
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    monthsHeading
-                    Spacer(minLength: 0)
-                    overviewLink
+            Group {
+                if let openHistory = actions.openHistory {
+                    // Side by side where both fit on one line, else the link under the heading (never a word broken).
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            monthsHeading
+                            Spacer(minLength: 0)
+                            overviewLink(openHistory)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            monthsHeading
+                            overviewLink(openHistory)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } else {
+                    monthsHeading.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    monthsHeading
-                    overviewLink
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 36).padding(.bottom, 8)
             MonthList(months: root.months, chosen: root.chosen, namespace: chosenMonth) { key in
@@ -224,6 +230,7 @@ private struct MonthHeader: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Settings"))
+                .tourAnchor(.settings)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: "ARESIUM").font(AresiumFont.wordmark(19)).tracking(3.8)
@@ -284,6 +291,7 @@ private struct ImportTray: View {
         }
         .disabled(imports.store.isBusy)
         .accessibilityIdentifier("importButton")
+        .tourAnchor(.importButton)
     }
 
     private var icon: some View {
@@ -348,6 +356,7 @@ private struct MonthCards: View {
                 .buttonStyle(MonthCardStyle())
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(card.identifier)
+                .tourAnchor(card.side == .expenses ? .expensesCard : nil)
         }
     }
 }
@@ -413,11 +422,13 @@ private struct CardSurface: View {
     }
 }
 
-/// A card while it is pressed: a touch darker, a touch smaller.
+/// A card while it is pressed: a touch darker, a touch smaller (with Reduce Motion only darker).
 private struct MonthCardStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
@@ -467,7 +478,8 @@ struct QuietLink: View {
 // MARK: - The months
 
 /// Months to choose from, one row each: the name, the result; the chosen one in the small chrome on a clear glass
-/// capsule, the running month quieter than the others. The capsule moves to the month tapped.
+/// capsule, the running month quieter than the others. The capsule moves to the month tapped (with Reduce Motion it
+/// fades out there and in at the month tapped).
 struct MonthList: View {
     let months: [MonthRoot.ListMonth]
     let chosen: String?
@@ -493,6 +505,7 @@ private struct MonthListRow: View {
     let namespace: Namespace.ID
     let choose: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: choose) {
@@ -515,16 +528,12 @@ private struct MonthListRow: View {
             .padding(.horizontal, 16)
             .frame(minHeight: 50)
             .background {
-                if chosen {
-                    Capsule().fill(.clear)
-                        .glassEffect(.clear, in: Capsule())
-                        .padding(.vertical, 2)
-                        .matchedGeometryEffect(id: "chosenMonth", in: namespace)
-                }
+                if chosen { capsule }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .tourAnchor(.month(month.key))
         // The button stays the element (its label in place of the row's texts), so VoiceOver's activation chooses it.
         .accessibilityLabel(Text(verbatim: month.spoken))
         .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -532,6 +541,16 @@ private struct MonthListRow: View {
     }
 
     private var ink: LookColor { month.running ? AresiumColor.dim : AresiumColor.muted }
+
+    /// The chosen month's clear glass capsule: it moves from the month chosen before, or with Reduce Motion fades in.
+    @ViewBuilder private var capsule: some View {
+        let glass = Capsule().fill(.clear).glassEffect(.clear, in: Capsule()).padding(.vertical, 2)
+        if reduceMotion {
+            glass.transition(.opacity)
+        } else {
+            glass.matchedGeometryEffect(id: "chosenMonth", in: namespace)
+        }
+    }
 
     @ViewBuilder private var name: some View {
         let text = Text(verbatim: month.name).font(.system(.body, weight: chosen ? .semibold : .regular))

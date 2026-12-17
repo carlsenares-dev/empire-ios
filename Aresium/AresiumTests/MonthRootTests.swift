@@ -276,6 +276,42 @@ struct MonthRootTests {
         #expect(store.monthCategories(month: "2025-09", side: .expenses).showsAllPayments)
     }
 
+    /// An import removed with the only payments of its month: the month leaves the dashboard, and every page of that
+    /// month alone goes with the pages over it (`DashboardPlace.closeMonths`); pages of a month still there, and pages
+    /// that choose their own month, stay.
+    @Test func aRemovedMonthClosesItsPages() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let september = ImportAttempt(file: PhoneTest.vrBank([("03.09.2025", "Fictional books", "Books", -1234)],
+                                                             name: "september.csv"))
+        let october = ImportAttempt(file: PhoneTest.vrBank([("03.10.2025", "Fictional market", "Groceries", -2000)],
+                                                           name: "october.csv"))
+        _ = try await phone.importFiles(attempts: [september, october])
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        #expect(Set(try #require(store.dashboard).months.map(\.key)).isSuperset(of: ["2025-09", "2025-10"]))
+        try await phone.deleteImport(september.id, plan: try await phone.deletionPlan(september.id))
+        await store.reloadAfterImport()
+        let months = Set(try #require(store.dashboard).months.map(\.key))
+        #expect(!months.contains("2025-09") && months.contains("2025-10"))
+
+        var kept = DashboardPlace()
+        kept.path = [.monthCategories(month: "2025-10", side: .expenses), .allPayments(month: "2025-10"),
+                     .dayPage("2025-10-03")]
+        kept.closeMonths(keeping: months)
+        #expect(kept.path.count == 3, "its month is still there")
+        var gone = DashboardPlace()
+        let category = store.categoryRoute("Groceries", side: .expenses, month: "2025-09")
+        gone.path = [category, .account("vr", month: "2025-09"), .monthCategories(month: "2025-09", side: .income),
+                     .allPayments(month: "2025-10"), .dayPage("2025-09-03")]
+        gone.closeMonths(keeping: months)
+        #expect(gone.path == [category, .account("vr", month: "2025-09")],
+                "the category's and the account's pages choose a month they have; the month's page goes with all over it")
+        var days = DashboardPlace()
+        days.path = [.allMonths, .dayPage("2025-09-03")]
+        days.closeMonths(keeping: months)
+        #expect(days.path == [.allMonths])
+    }
+
     @Test func categoriesNotChosenAndPaymentsToCheck() async throws {
         let phone = try await PhoneTest.backend(chosen: [])
         _ = try await phone.importFiles([PhoneTest.vrBank([("03.10.2025", "Fictional books", "Books", -1234)])])

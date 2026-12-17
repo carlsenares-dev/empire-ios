@@ -89,12 +89,14 @@ struct DayPageScreen: View {
                         section(side, of: day)
                     }
                 }
+                // The day's name, not the page's: on the page it would replace the back button's.
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("dayPage")
             }
         }
         .refreshable { await store.reload() }
         .closesRowSwipe($menu.openRow)
         .paymentListSheets(menu, store: store, palette: palette, selection: $payment, pick: open)
-        .accessibilityIdentifier("dayPage")
     }
 
     private func section(_ side: DashboardSide, of day: DayPayments) -> some View {

@@ -59,8 +59,8 @@ private struct AresiumTourCard: View {
 
 // MARK: - the tour's screen
 
-/// The tour in place of the dashboard: a calm state while the made-up store is filled, then the real dashboard on it,
-/// with the tour's Settings and the bank guide as its sheets.
+/// The tour in place of the dashboard: a calm state while the made-up store is filled, then the real dashboard on it
+/// (in the new look the Month screen and the pages it opens), with the tour's Settings and the bank guide as its sheets.
 struct TourScreen<Header: View>: View {
     let tour: TourModel
     let palette: Palette
@@ -78,12 +78,17 @@ struct TourScreen<Header: View>: View {
                 DashboardStack(store: world.dashboard, palette: palette, place: place, layout: tour.layout,
                                graphMoves: tour.graphMoves, band: band, shortcuts: !tour.holdsTheScreen,
                                rowShortcuts: tour.rowShortcuts) { route in
-                    header(route) { tour.openSettings() }
+                    // The new look's Month screen has its own buttons at the top.
+                    if route != nil || !tour.newLook { header(route) { tour.openSettings() } }
                 } root: {
-                    StartScreen(store: world.dashboard, palette: palette, current: place.current, side: place.side,
-                                layout: tour.layout, graphMoves: tour.graphMoves, band: band,
-                                openDay: { place.wrappedValue.day = $0 }) {
-                        place.wrappedValue.path.append($0)
+                    if tour.newLook {
+                        monthRoot(world)
+                    } else {
+                        StartScreen(store: world.dashboard, palette: palette, current: place.current, side: place.side,
+                                    layout: tour.layout, graphMoves: tour.graphMoves, band: band,
+                                    openDay: { place.wrappedValue.day = $0 }) {
+                            place.wrappedValue.path.append($0)
+                        }
                     }
                 }
                 .dashboardWindows(store: world.dashboard, palette: palette, shown: place, every: .one(place),
@@ -109,6 +114,21 @@ struct TourScreen<Header: View>: View {
     /// The tour's place, moved through the model so the step sees what the person did.
     private var place: Binding<DashboardPlace> {
         Binding(get: { tour.place }, set: { tour.update($0) })
+    }
+
+    /// The new look's Month screen on the made-up store: its import only answers the import step, its gear opens the
+    /// tour's Settings; no Overview (the tour has no tabs) and the band is only the word.
+    private func monthRoot(_ world: TourWorld) -> some View {
+        MonthRootScreen(store: world.dashboard, paymentsToCheck: 0,
+                        imports: ScreenHeader.Import(store: world.imports, choices: .tour { tour.importTapped() }),
+                        wine: false,
+                        actions: MonthRootActions(open: { place.wrappedValue.path.append($0) },
+                                                  chooseCategories: {
+                                                      tour.openSettings()
+                                                      tour.setCategoriesShown(true)
+                                                  },
+                                                  reviewPayments: {}, openImports: {}, openSettings: tour.openSettings,
+                                                  openHistory: nil, band: nil))
     }
 
     /// Filling the made-up store (a moment), or it could not be made.

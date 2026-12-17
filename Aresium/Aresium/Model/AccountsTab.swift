@@ -19,7 +19,8 @@ struct AccountsTab: Equatable {
     let total: String?
     /// The day the total is of ("17 December"), for VoiceOver.
     let day: String
-    /// The total at each month's end, today's marked; a month without a known total is a gap.
+    /// The total at each month's end, today's marked; a month without a known total is a gap, its name still under the
+    /// line (every month of the projection is on its axis).
     let graph: MonthGraph
     /// The projection's accounts, in its order.
     let rows: [Row]
@@ -44,6 +45,12 @@ struct BankAccountPage: Equatable {
     let source: String?
     /// The account has a typed balance: the page offers to edit it.
     let editsTypedBalance: Bool
+    /// The month lists the account without a balance (the running month: whenever it has none): the page offers to enter
+    /// one for it.
+    let offersBalanceEntry: Bool
+    /// The day the month's balance is of (the month's end; today for the running month), where the typed-balance sheet
+    /// opens from the page; nil when the projection has no day for the month.
+    let balanceDay: String?
     /// The projection's months, oldest first: a point of `graph` is at its month's place here.
     let keys: [String]
     let graph: MonthGraph
@@ -65,7 +72,7 @@ struct BankAccountPage: Equatable {
         let today = keys.firstIndex(of: runningKey)
         return AccountsTab(total: latest.totalCents.map { Self.balance($0, language: language) },
                            day: Self.day(latest.asOf, language: language),
-                           graph: MonthGraph(points: series, chosen: today ?? series.last?.index), rows: rows)
+                           graph: MonthGraph(points: series, chosen: today ?? series.last?.index, axis: axis), rows: rows)
     }
 
     /// The account's page on `month` (nil, or a month the projection does not have: the running month, else the
@@ -102,8 +109,10 @@ struct BankAccountPage: Equatable {
                 : language.string("End of \(MonthRoot.title(key, language: language))"),
             change: row.map { language.string("\(Self.signed($0.changeCents, language: language)) in \(monthName(key))") },
             source: source,
-            editsTypedBalance: typedBalances.contains(id) || row?.source == "typed", keys: keys,
-            graph: MonthGraph(points: series, chosen: keys.firstIndex(of: key)), months: months)
+            editsTypedBalance: typedBalances.contains(id) || row?.source == "typed",
+            offersBalanceEntry: row.map { $0.balanceCents == nil } ?? (key == runningKey),
+            balanceDay: accounts.months[key].map(\.asOf).flatMap { LedgerExport.isDay($0) ? $0 : nil }, keys: keys,
+            graph: MonthGraph(points: series, chosen: keys.firstIndex(of: key), axis: axis), months: months)
     }
 
     /// The account's name as the bank's file gives it, else "Account".

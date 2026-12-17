@@ -212,6 +212,51 @@ struct HistoryPageTests {
         #expect(page.graph.points.isEmpty && page.section.rows.isEmpty)
     }
 
+    /// Every import left out, a cash entry kept: no year to show, but the line that there is nothing and Cash, to its
+    /// page over every month.
+    @Test func withoutACountedYearTheLineAndCashStay() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles([PhoneTest.vrBank([("03.09.2025", "Fictional books", "Books", -1234)])])
+        for file in try await phone.export().imports { try await phone.setImportLeftOut(file.id, to: true) }
+        _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 4.03, date: "2025-09-04",
+                                                       what: "Fictional books"))
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        #expect(store.hasCash)
+        let page = store.historyPage(side: .expenses, year: nil, language: .english)
+        #expect(page.year == nil && page.years.isEmpty && page.total == nil && page.graph.points.isEmpty)
+        #expect(page.section.empty == "No spending recorded.")
+        #expect(page.section.rows.map(\.kind) == [.cash])
+        #expect(page.section.rows.first?.route == store.cashRoute(.overview))
+        #expect(page.section.rows.first?.detail
+                    == CashRowWording.line(unaccounted: store.cashUnaccounted(.overview), language: .english))
+        let income = store.historyPage(side: .income, year: nil, language: .english)
+        #expect(income.section.rows.isEmpty && income.section.empty == "No income recorded.")
+        #expect(store.historyPage(side: .expenses, year: nil, language: .german).section.empty == "Keine Ausgaben erfasst.")
+    }
+
+    /// The Cash row opens the Cash page over every month, so its line counts every month's cash without receipts, in
+    /// whichever year History shows.
+    @Test func theCashRowCountsEveryMonthAsItsPageDoes() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        _ = try await phone.importFiles([PhoneTest.vrBank([
+            ("02.12.2024", "Geldautomat Fiktivbank", "Bargeldauszahlung", -10_000),
+            ("05.12.2024", "Fictional books", "Books", -2_000),
+            ("02.09.2025", "Geldautomat Fiktivbank", "Bargeldauszahlung", -5_000),
+            ("05.09.2025", "Fictional books", "Books", -1_234),
+        ])])
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        #expect(store.cashUnaccounted(.overview) == 150)
+        for year in [2025, 2024] {
+            let page = store.historyPage(side: .expenses, year: year, language: .english)
+            #expect(page.year == year)
+            let cash = try #require(page.section.rows.last)
+            #expect(cash.kind == .cash && cash.route == store.cashRoute(.overview))
+            #expect(cash.detail == "€150.00 without receipts", "every month's, as the page it opens")
+        }
+    }
+
     // MARK: - made-up data
 
     /// Two years: November and December 2024, January to March 2025 (March runs on the 20th).

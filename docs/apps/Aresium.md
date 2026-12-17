@@ -10,17 +10,27 @@ If the columns are unfamiliar, check the date, amount and name against the previ
 
 ## Read your months
 
-Aresium has three tabs. **Month** shows one month: tap its name to choose another month. The silver card states income, expenses and the result, and the links under it lead to the other month and to the month's accounts. Expenses and income follow by category, then what was not counted; **All payments** lists the month day by day. **History** compares months and **Search** finds a name across all of them. Each tab keeps its place while you look at another. The latest month can be incomplete. During the first days of a month, Month can open on the previous month.
+Aresium has four tabs: **Month**, **History**, **Accounts** and **Search**. Each tab keeps its place while you look at another.
 
-Settings → **Display** adds up same names in every list and chooses whether the light on the silver card stays still or moves a little as you tilt the iPhone. Appearance offers **Wine** besides light and dark; a tap on the name at the end of the Month screen turns it on or off.
+**Month** shows the chosen month's result as the large number, with the month's name under it, and two cards for **Income** and **Expenses**. Notices, such as categories still to choose or payments to check, appear under the cards only when there is something to do. **Months** lists the last six months with their results: tap one to show it above. **All months** lists every month by year, and **Overview** opens History. The latest month can be incomplete and reads "so far". During the first days of a month, Month can open on the previous month.
+
+Tap a card to open the month's page on that side. On Expenses a bar measures the month against its income: the largest categories, the rest, and what is left, with how much of the income was spent. In a month without income the bar shows the expenses alone. Each category follows with its amount and its share, then Not sorted, Cash and what was not counted; **All payments** lists the month day by day.
+
+Tap a category to open its page: the chosen month's amount, the category's average month, the link to that month's payments, a graph over the months and the months to choose from. Hold the graph and slide to read each month; tap a month to choose it.
+
+**History** shows one year on the side you choose: its total, its average month with the fixed costs, a graph of its months and its categories with their share of the year. Tap a month in the graph to open its page. With more than one year, choose the year in the title. **Search** finds a name across all months.
+
+**Accounts** shows today's total over your accounts, a graph of the total at each month's end and every account with today's balance. Open an account to see its balance at the end of each month, how it changed and where the balance comes from; choose a month in its list. Where a balance is missing, **Enter balance** adds one for that month's end. **Edit** changes or removes a balance you typed.
+
+Settings → **Display** chooses the **Accent** (silver, gold, rose gold, blue, green or red) and whether it colours everything or only the large numbers and the name, how strongly the **Chrome** shines, whether **Category icons** are steel or in each category's colour, and whether to **Add up same names** in every list. A tap on the name at the end of the Month screen turns **Wine** on or off.
 
 - Income less expenses gives the result. A refund appears on the incoming side. Savings and own transfers are separate from both totals.
-- The Accounts page shows how balances change. A missing balance means there is no reliable starting point. Add a known balance or import a statement that includes one.
+- A missing balance means there is no reliable starting point. Enter a known balance or import a statement that includes one.
 - The monthly average uses complete eligible months. Open fixed costs to review recurring payments and their next expected dates. Mark a payment **Not fixed** if the recurrence is coincidental.
 
 ## Correct names and categories
 
-Open a category to see payments. Tap a name to rename it or open the name's history. Search also finds earlier bank spellings. Adding up repeated names changes the list presentation and leaves exports unchanged.
+Open a category and its payments link to see payments. Tap a name to rename it or open the name's history. Search also finds earlier bank spellings. Adding up repeated names changes the list presentation and leaves exports unchanged.
 
 Choose the categories you want to use. Quick sort groups unsorted payments by name and direction. When changing a category, read the scope of the choice before saving. Applying it to a shop can affect future imports. To edit several payments together, select them in the list and review the selection before applying the change.
 

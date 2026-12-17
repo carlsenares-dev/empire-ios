@@ -121,7 +121,7 @@ private struct HistorySides: View {
         }
         .padding(2)
         .background {
-            RoundedRectangle(cornerRadius: stacked ? 24 : 20, style: .continuous)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .strokeBorder(AresiumColor.segmentEdge, lineWidth: 0.5)
         }
         .accessibilityElement(children: .contain)
@@ -137,7 +137,7 @@ private struct HistorySides: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .wrapsBetweenWords()
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .frame(maxWidth: .infinity, minHeight: 36)
+                .frame(maxWidth: .infinity, minHeight: 44)      // the tap height, at every text size
                 .background {
                     if isChosen { glass }
                 }

@@ -68,6 +68,7 @@ struct MonthSideScreen: View {
                 SideRow(symbol: row.symbol, color: row.color, name: row.name, detail: row.detail, amount: row.amount,
                         share: row.share) { open(row.route) }
                     .accessibilityIdentifier(row.identifier)
+                    .tourAnchor(row.tourTarget)
             }
             if let note = section.note {
                 Text(verbatim: note).font(.system(.footnote)).foregroundStyle(AresiumColor.muted)

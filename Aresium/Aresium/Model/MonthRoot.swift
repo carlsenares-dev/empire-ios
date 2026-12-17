@@ -141,6 +141,12 @@ struct MonthRoot {
             case .cash: "cashRow"
             }
         }
+
+        /// What the guided tour points at on it: a category, by its name on the dashboard; nothing on Not sorted and Cash.
+        var tourTarget: TourTarget? {
+            guard kind == .category, case let .category(name) = id else { return nil }
+            return .category(name)
+        }
     }
 
     struct Section {

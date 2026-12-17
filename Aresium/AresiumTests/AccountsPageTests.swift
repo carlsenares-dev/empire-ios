@@ -468,6 +468,23 @@ extension AccountsPageTests {
         #expect(page.account("unknown", month: nil) == nil)
     }
 
+    @Test @MainActor func anAccountsPageOffersToEnterABalanceForAnyMonthWithoutOne() throws {
+        let page = try #require(Self.page(Self.threeAccounts()))
+        // Today without a balance: offered, the sheet on today.
+        let today = try #require(page.account("nw", month: nil))
+        #expect(today.balance == nil && today.offersBalanceEntry && today.balanceDay == "2025-12-02")
+        // A month with a balance: nothing to enter; its day is the month's end.
+        let november = try #require(page.account("nw", month: "2025-11"))
+        #expect(!november.offersBalanceEntry && november.balanceDay == "2025-11-30")
+        // A month the account was not there yet: nothing to enter either.
+        #expect(page.account("nw", month: "2025-10")?.offersBalanceEntry == false)
+        // An older month without a balance while today's is known: offered there, the sheet on that month's end.
+        let older = try #require(Self.page(Self.unknownInNovember()))
+        let unknown = try #require(older.account("vr", month: "2025-11"))
+        #expect(unknown.balance == nil && unknown.offersBalanceEntry && unknown.balanceDay == "2025-11-30")
+        #expect(older.account("vr", month: nil)?.offersBalanceEntry == false)
+    }
+
     @Test @MainActor func anAccountsPageInGerman() throws {
         let page = try #require(Self.page(Self.threeAccounts(), language: .german))
         let november = try #require(page.account("vr", month: "2025-11"))
@@ -490,6 +507,72 @@ extension AccountsPageTests {
         #expect(graph.bottom == -1_000 && graph.top == 1_500)
         let above = MonthGraph(points: [ChartPoint(index: 0, label: "Oct", value: 422)], chosen: 0)
         #expect(above.bottom == 0 && above.top == 500 && above.grid == [200, 400], "at or above 0: as before")
+    }
+
+    /// One bank account in November and today (2 December): November's balance unknown, today's known.
+    private static func unknownInNovember() -> [String: Any] {
+        let november = month("2025-11-30", known: 0, count: 1, total: nil, rows: [
+            row("vr", balance: nil, change: 0, source: nil)])
+        let today = [row("vr", balance: 500_000, change: 10_300, source: "bank", day: "2025-12-02")]
+        let december = month("2025-12-02", known: 1, count: 1, total: 500_000, rows: today)
+        return projection(latest: point("2025-12-02", total: 500_000, known: 1, count: 1, rows: today),
+                          months: ["2025-11": november, "2025-12": december],
+                          absolute: [("2025-11-30", nil), ("2025-12-02", 500_000)])
+    }
+
+    @Test @MainActor func aBalanceGraphKeepsEveryMonthUnderItsLine() throws {
+        let page = try #require(Self.page(Self.threeAccounts()))
+        // The total unknown today: no point and no dot there, but December keeps its place at the end and its name.
+        let tab = page.tab()
+        #expect(tab.graph.points.map(\.index) == [0, 1, 2])
+        #expect(tab.graph.axis.map(\.index) == [0, 1, 2, 3] && tab.graph.axis.map(\.label) == ["Sep", "Oct", "Nov", "Dec"])
+        #expect(tab.graph.chosen == nil && tab.graph.marked == 3, "today's name in ink, without a dot")
+        // An account only in November: one point, every month under it, at either side of it too.
+        let new = try #require(page.account("nw", month: nil))
+        #expect(new.graph.points.map(\.index) == [2] && new.graph.axis.map(\.index) == [0, 1, 2, 3])
+        #expect(new.graph.chosen == nil && new.graph.marked == 3)
+        let november = try #require(page.account("nw", month: "2025-11"))
+        #expect(november.graph.chosen == 2 && november.graph.marked == 2)
+        // A gap in the middle stays a gap in the line.
+        let leftOut = try #require(Self.page(Self.threeAccounts(), months: [Self.dashboardMonth("2025-10", leftOut: true)]))
+        let bank = try #require(leftOut.account("vr", month: "2025-10"))
+        #expect(bank.graph.points.map(\.segment) == [0, 1, 1] && bank.graph.axis.count == 4 && bank.graph.marked == 1)
+    }
+
+    @Test @MainActor func gridLabelsShowCentsWhereALineIsNoWholeEuroAndNeverReadTheSame() {
+        func graph(_ value: Double) -> MonthGraph {
+            MonthGraph(points: [ChartPoint(index: 0, label: "Oct", value: value)], chosen: 0)
+        }
+        let small = graph(0.2)
+        #expect(small.grid.map { Cents.of($0) } == [10, 20] && small.gridShowsCents)
+        #expect(small.grid.map { small.gridLabel($0, language: .english) } == ["€0.10", "€0.20"])
+        let half = graph(5)
+        #expect(half.grid == [2.5, 5] && half.gridShowsCents)
+        #expect(half.grid.map { half.gridLabel($0, language: .german) } == ["2,50\u{a0}€", "5,00\u{a0}€"])
+        let whole = graph(422)
+        #expect(!whole.gridShowsCents && whole.grid.map { whole.gridLabel($0, language: .english) } == ["€200", "€400"])
+        let cent = graph(0.01)
+        #expect(cent.grid.map { Cents.of($0) } == [1, 2], "never a step below a cent")
+        #expect(cent.grid.map { cent.gridLabel($0, language: .english) } == ["€0.01", "€0.02"])
+        for cents in [1, 2, 3, 7, 19, 44, 99, 101, 440, 499, 550, 999, 12_345, 99_999_999] {
+            let shown = graph(Double(cents) / 100)
+            let labels = shown.grid.map { shown.gridLabel($0, language: .english) }
+            #expect(labels.count == 2 && Set(labels).count == 2, "\(cents): \(labels)")
+            #expect(shown.grid.allSatisfy { Cents.of($0) * 100 == Cents.of($0 * 100) }, "each line on a whole cent")
+        }
+    }
+
+    @Test @MainActor func aNegativeGridLineOrPointHasItsMinusBeforeTheCurrency() {
+        let points = [ChartPoint(index: 0, label: "Oct", value: -500), ChartPoint(index: 1, label: "Nov", value: 1_000)]
+        let graph = MonthGraph(points: points, chosen: 1)
+        #expect(graph.grid == [-1_000, 1_000] && !graph.gridShowsCents)
+        #expect(graph.gridLabel(-1_000, language: .english) == AccountsPage.balance(-100_000, language: .english))
+        #expect(graph.gridLabel(-1_000, language: .english) == "−€1,000")
+        #expect(graph.gridLabel(-1_000, language: .german) == "−1.000\u{a0}€")
+        #expect(MonthGraph.amount(-500, language: .english) == "−€500" && MonthGraph.amount(1_000, language: .english) == "€1,000")
+        #expect(MonthGraph.preciseAmount(-500.5, language: .german) == "−500,50\u{a0}€")
+        let signed = MonthGraph(points: [ChartPoint(index: 0, label: "Oct", value: -4)], chosen: 0)
+        #expect(signed.grid.map { signed.gridLabel($0, language: .english) } == ["−€4", "−€2"])
     }
 
     /// Three accounts from September to today (2 December): a bank account from the file, one with a typed balance, and

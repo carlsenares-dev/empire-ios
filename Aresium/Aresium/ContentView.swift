@@ -728,7 +728,7 @@ struct ContentView: View {
     private func startTour() {
         guard tour == nil else { return }
         cover.forgetLink()
-        let model = TourModel(layout: layout)
+        let model = TourModel(layout: layout, newLook: redesign)
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { tour = model }
         Task { await model.start() }
     }
@@ -756,7 +756,7 @@ struct ContentView: View {
         if sampleActive, tour == nil, LaunchArguments.current.contains("-lookAround") { return startLookAround() }
         guard sampleActive, tour == nil, let value = LaunchArguments.value("-tour"),
               let step = Int(value).flatMap(TourStep.init(rawValue:)) else { return }
-        let model = TourModel(layout: layout)
+        let model = TourModel(layout: layout, newLook: redesign)
         tour = model
         await model.start(at: step)
         if LaunchArguments.current.contains("-tourSettings") { model.openSettings() }

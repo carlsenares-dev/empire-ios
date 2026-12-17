@@ -74,6 +74,28 @@ struct TypedBalanceTests {
         #expect(store.dashboard?.accounts?.latest.rows.first?.sourceDay == "2025-10-29")
     }
 
+    @Test func theSheetOpensOnTheDayItIsGivenUntilABalanceIsSaved() async throws {
+        let (store, accountID) = try await Self.store()
+        // A day after today never: the sheet opens on today.
+        let later = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, day: "2025-11-30",
+                                      now: Self.today, language: .english)
+        await later.load()
+        #expect(later.day == "2025-10-30")
+        // An earlier month's end: the sheet opens on it, nothing changed yet, and it saves there.
+        let model = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, day: "2025-10-01",
+                                      now: Self.today, language: .english)
+        await model.load()
+        #expect(model.existing == nil && model.day == "2025-10-01" && !model.hasChanges)
+        model.amountText = "50"
+        #expect(await model.save())
+        #expect(store.dashboard?.accounts?.latest.rows.first?.sourceDay == "2025-10-01")
+        // With a saved balance, the sheet opens on the saved one's day, whatever day it is given.
+        let again = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, day: "2025-10-15",
+                                      now: Self.today, language: .english)
+        await again.load()
+        #expect(again.existing?.day == "2025-10-01" && again.day == "2025-10-01" && !again.hasChanges)
+    }
+
     @Test func aStaleRevisionIsRefusedNotOverwrittenAndTheSecondSaveGoesThrough() async throws {
         let (store, accountID) = try await Self.store()
         let phone = try #require(store.phone)

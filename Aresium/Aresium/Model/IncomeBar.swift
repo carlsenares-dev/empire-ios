@@ -81,9 +81,12 @@ nonisolated struct IncomeBar: Equatable {
                 empty = Double(income - min(spent, income)) / Double(income)
                 let share = spent == 0 ? 0.0.formatted(Self.percent(language))
                     : ExpenseShares.label(Int128(spent), of: Int128(income), language: language)
+                // The words follow the amount as shown: a difference that rounds to nothing is nothing left, never
+                // "€0 more than came in".
                 let rest = Int128(income) - Int128(spent)
-                caption = rest >= 0
-                    ? .left(spent: share, left: Self.amount(rest, withCents: withCents, language: language))
+                let shownRest = withCents ? rest : Int128(Cents.euros(Cents.clamped(rest)))
+                caption = shownRest >= 0
+                    ? .left(spent: share, left: Self.amount(max(rest, 0), withCents: withCents, language: language))
                     : .over(spent: share, over: Self.amount(-rest, withCents: withCents, language: language))
             } else {
                 guard spent > 0 else { return nil }

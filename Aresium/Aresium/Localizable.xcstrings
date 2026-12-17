@@ -3622,6 +3622,16 @@
         }
       }
     },
+    "Choose the accent and the chrome here, and add up same names in every list." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier wählst du Akzent und Chrom und summierst gleiche Namen in jeder Liste."
+          }
+        }
+      }
+    },
     "Choose the currency." : {
       "localizations" : {
         "de" : {
@@ -8755,6 +8765,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tippe auf Ausgaben: der Monat nach Kategorien."
+          }
+        }
+      }
+    },
+    "Tap a category: its months, and the link to each month's payments." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf eine Kategorie: ihre Monate und der Weg zu den Buchungen jedes Monats."
           }
         }
       }

@@ -4,8 +4,8 @@ import SwiftUI
 
 /// A chrome line over months (`MonthGraph`): the wire in the chrome's gradient with a dark edge under it and a fine
 /// light over it, a faint area under the finished months, the running month's stretch dashed, a dot on the chosen month,
-/// two grid lines with their values at the end, the base line, and each month's initials under it (the chosen one in
-/// ink). A hold reads a month (a chip with its name and amount, one tick each time it moves to another); a tap chooses
+/// two grid lines with their values at the end, the base line, and the months' initials under it (every month of the
+/// graph's axis, a point or not; the chosen one in ink). A hold reads a month (a chip with its name and amount, one tick each time it moves to another); a tap chooses
 /// one. VoiceOver reads the points and offers the graph as an audio graph.
 struct ChromeGraph: View {
     let graph: MonthGraph
@@ -53,7 +53,9 @@ struct ChromeGraph: View {
     private var chart: some View {
         let points = graph.points
         let shown = reading ?? graph.chosen
-        let ticks = Set(ChartAxis.ticks(points, width: max(width - Self.values - 2 * Self.inset, 1), label: { _ in 24 }))
+        let inked = reading ?? graph.marked
+        let ticks = Set(ChartAxis.ticks(graph.axis, width: max(width - Self.values - 2 * Self.inset, 1), label: { _ in 24 },
+                                        keeping: graph.marked))
         return Chart {
             RuleMark(y: .value("EUR", 0))
                 .foregroundStyle(chrome.graphBase.color)
@@ -75,7 +77,7 @@ struct ChromeGraph: View {
                         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, dash: [3, 4]))
                         // Its first point is the finished stretch's last, read there already.
                         .accessibilityHidden(point.index != running.last?.index)
-                        .accessibilityLabel(point.title).accessibilityValue(Money.total(point.value))
+                        .accessibilityLabel(point.title).accessibilityValue(MonthGraph.amount(point.value))
                 }
                 if done.count > 1 {
                     ForEach(done) { point in
@@ -91,7 +93,7 @@ struct ChromeGraph: View {
                                  series: .value(Self.part, "wire \(part.id)"))
                             .foregroundStyle(chrome.wire.style(in: CGSize(width: max(width, 1), height: Self.plotHeight)))
                             .lineStyle(StrokeStyle(lineWidth: 3.4, lineCap: .round, lineJoin: .round))
-                            .accessibilityLabel(point.title).accessibilityValue(Money.total(point.value))
+                            .accessibilityLabel(point.title).accessibilityValue(MonthGraph.amount(point.value))
                     }
                     ForEach(done) { point in
                         LineMark(x: .value("Month", point.index), y: .value("EUR", point.value),
@@ -105,7 +107,7 @@ struct ChromeGraph: View {
                     // A month alone between gaps: a short stem of wire, so it still shows.
                     PointMark(x: .value("Month", point.index), y: .value("EUR", point.value))
                         .symbol { Circle().fill(chrome.wire.style(in: CGSize(width: 5, height: 5))).frame(width: 5) }
-                        .accessibilityLabel(point.title).accessibilityValue(Money.total(point.value))
+                        .accessibilityLabel(point.title).accessibilityValue(MonthGraph.amount(point.value))
                 }
             }
             if let shown, let point = points.first(where: { $0.index == shown }) {
@@ -124,7 +126,7 @@ struct ChromeGraph: View {
                 AxisValueLabel(horizontalSpacing: 6) {
                     if let number = value.as(Double.self) {
                         // One line: a five-digit balance ("20.000 €") narrows a little rather than wrapping.
-                        Text(verbatim: Money.total(number)).font(.system(size: 11)).monospacedDigit()
+                        Text(verbatim: graph.gridLabel(number)).font(.system(size: 11)).monospacedDigit()
                             .foregroundStyle(chrome.graphLabel.color)
                             .lineLimit(1).minimumScaleFactor(0.75)
                             .frame(width: Self.values - 6, alignment: .trailing)
@@ -143,10 +145,10 @@ struct ChromeGraph: View {
                                   let index = index(at: event.location, proxy: proxy, plot: frame) else { return }
                             choose(index)
                         }, isEnabled: choose != nil)
-                    ForEach(points.filter { ticks.contains($0.index) }) { point in
+                    ForEach(graph.axis.filter { ticks.contains($0.index) }) { point in
                         if let x = proxy.position(forX: point.index) {
                             Text(verbatim: point.label).font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(point.index == shown ? chrome.graphChosenLabel.color
+                                .foregroundStyle(point.index == inked ? chrome.graphChosenLabel.color
                                                     : chrome.graphLabel.color)
                                 .fixedSize()
                                 .position(x: frame.minX + x, y: frame.maxY + 18)
@@ -170,10 +172,11 @@ struct ChromeGraph: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: graph)
     }
 
-    /// The months' range: one month alone stands in the middle of the plot.
+    /// The months' range, every month of the axis (a month at either end without a point keeps its place): one month
+    /// alone stands in the middle of the plot.
     private var xDomain: ClosedRange<Int> {
-        guard let first = graph.points.first?.index, let last = graph.points.last?.index, first < last else {
-            let index = graph.points.first?.index ?? 0
+        guard let first = graph.axis.first?.index, let last = graph.axis.last?.index, first < last else {
+            let index = graph.axis.first?.index ?? 0
             return (index - 1)...(index + 1)
         }
         return first...last
@@ -206,7 +209,7 @@ struct ChromeGraph: View {
 
     /// The read month's name and amount.
     private func chip(_ point: ChartPoint) -> some View {
-        let text = ChartReading.chip(point)
+        let text = (title: point.title, amount: MonthGraph.preciseAmount(point.value))
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return HStack(spacing: 7) {
             Text(verbatim: text.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(AresiumColor.muted)
@@ -245,7 +248,7 @@ struct MonthGraphDescriptor: AXChartDescriptorRepresentable {
         let points = graph.points
         let xAxis = AXCategoricalDataAxisDescriptor(title: String(localized: "Month"), categoryOrder: points.map(\.title))
         let yAxis = AXNumericDataAxisDescriptor(title: String(localized: "Amount"), range: graph.bottom...graph.top,
-                                                gridlinePositions: graph.grid) { Money.total($0) }
+                                                gridlinePositions: graph.grid) { MonthGraph.amount($0) }
         let series = AXDataSeriesDescriptor(name: String(localized: "Amount"), isContinuous: true,
                                             dataPoints: points.map { AXDataPoint(x: $0.title, y: $0.value) })
         return AXChartDescriptor(title: nil, summary: nil, xAxis: xAxis, yAxis: yAxis, additionalAxes: [],
