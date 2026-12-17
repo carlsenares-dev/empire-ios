@@ -22,16 +22,21 @@ nonisolated struct ExpenseShares: Equatable {
     init(_ rows: [CategoryTotal], total: Double, language: AppLanguage = .current) {
         // Cents in 128 bits: 200 times any amount's cents fits, so no total, however large, overflows.
         let whole = Int128(Cents.of(total))
-        let style = FloatingPointFormatStyle<Double>.Percent().precision(.fractionLength(0)).locale(language.locale)
         shares = rows.map { row in
             let part = Int128(Cents.of(row.total))
             guard part > 0, whole > 0 else { return Share(id: row.name, fraction: nil, label: nil) }
-            // Whole percent, half away from zero, in integers: no binary rest decides a label.
-            let percent = (part * 200 + whole) / (whole * 2)
-            let label = part * 200 < whole ? "<" + 0.01.formatted(style) : (Double(percent) / 100).formatted(style)
-            return Share(id: row.name, fraction: Double(part) / Double(whole), label: label)
+            return Share(id: row.name, fraction: Double(part) / Double(whole),
+                         label: Self.label(part, of: whole, language: language))
         }
         addsAboveWhole = whole > 0 && Cents.sum(rows.map { max($0.total, 0) }) > whole
+    }
+
+    /// `part` of `whole` (cents, both above 0) as a share's label: whole percent, half away from zero, worked out in
+    /// integers so no binary rest decides it ("25 %"); "<1 %" for a part under half a percent. Above 100 % as it is.
+    static func label(_ part: Int128, of whole: Int128, language: AppLanguage = .current) -> String {
+        let style = FloatingPointFormatStyle<Double>.Percent().precision(.fractionLength(0)).locale(language.locale)
+        guard part * 200 >= whole else { return "<" + 0.01.formatted(style) }
+        return (Double((part * 200 + whole) / (whole * 2)) / 100).formatted(style)
     }
 
     /// The one line under a list whose shares add up to more than 100 % (either side).

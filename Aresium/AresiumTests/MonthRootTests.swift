@@ -42,7 +42,7 @@ struct MonthRootTests {
         #expect(root.months.map(\.name) == ["October so far", "September"])
         #expect(root.months.map(\.running) == [true, false])
         #expect(root.months.last?.result == "+€1,600" && root.months.last?.spoken == "September, result plus €1,600")
-        // Expenses biggest first, each with its share; income with "+".
+        // Expenses biggest first, each with its share; income the same, without a sign.
         let expenses = store.monthCategories(month: "2025-09", side: .expenses, language: .english)
         #expect(expenses.key == "2025-09" && expenses.title == "September 2025")
         #expect(expenses.section.rows.map(\.name) == ["Groceries", "Hobbies"])
@@ -53,15 +53,17 @@ struct MonthRootTests {
         let income = store.monthCategories(month: "2025-09", side: .income, language: .english).section
         let today = store.rows(side: .income, scope: .month("2025-09"))
         #expect(income.rows.map(\.id) == today.map { .category($0.category.name) })
-        #expect(income.rows.map(\.amount) == today.map { "+" + Money.total($0.total, language: .english) })
-        #expect(income.rows.map(\.amount).contains("+€2,000"))
-        #expect(income.rows.allSatisfy { $0.share == nil })
-        // Each row leads to its category's page of the month, as today's rows do.
-        for row in expenses.section.rows {
+        #expect(income.rows.map(\.amount) == today.map { Money.total($0.total, language: .english) })
+        #expect(income.rows.map(\.amount).contains("€2,000"))
+        #expect(income.rows.map(\.share) == ["100%"])
+        // Each row leads to its category's page, opening on the month.
+        for row in expenses.section.rows + income.rows {
             let route = row.route
-            #expect(route.month == "2025-09" && route.side == .expenses && row.id == .category(route.category))
-            #expect(route.monthScreenPage == nil)
+            #expect(route.month == "2025-09" && row.id == .category(route.category))
+            #expect(route.monthScreenPage == .category && !route.isCategoryList)
         }
+        #expect(expenses.section.rows.allSatisfy { $0.route.side == .expenses })
+        #expect(income.rows.allSatisfy { $0.route.side == .income })
         #expect(expenses.showsAllPayments)
         #expect(root.notices.isEmpty)
     }
@@ -297,9 +299,10 @@ struct MonthRootTests {
         let notSorted = try #require(expenses.rows.first { $0.kind == .notSorted })
         #expect(notSorted.detail == "2 payments this month" && notSorted.amount == "€75")
         #expect(notSorted.route.category == CategoryName.uncategorised && notSorted.route.month == "2025-10")
+        #expect(notSorted.route.monthScreenPage == nil && notSorted.route.isCategoryList, "today's list, to sort them")
         let incomeRows = store.monthCategories(month: "2025-10", side: .income, language: .english).section.rows
         let income = try #require(incomeRows.first { $0.kind == .notSorted })
-        #expect(income.detail == "1 payment this month" && income.amount == "+€30")
+        #expect(income.detail == "1 payment this month" && income.amount == "€30")
         #expect(income.route.side == .income)
         #expect(MonthRoot.paymentsThisMonth(9, language: .german) == "9 Zahlungen diesen Monat")
         #expect(MonthRoot.paymentsThisMonth(1, language: .german) == "1 Zahlung diesen Monat")
@@ -326,6 +329,46 @@ struct MonthRootTests {
         ])
         #expect(store.monthCategories(month: "2025-10", side: .expenses, language: .english).section.rows.map(\.share)
                     == ["100%", "<1%"])
+    }
+
+    /// The bar measures each side against the month's counted income, from the counted totals: September spent €400
+    /// of €2,000; overlapping categories leave the side as one piece.
+    @Test func theBarIsTheMonthsCountedTotals() async throws {
+        let (_, store) = try await T.store(Self.twoMonths)
+        let expenses = try #require(page(store, "2025-09", .expenses).bar)
+        #expect(expenses.segments.map(\.part) == [.category("Groceries"), .category("Hobbies")])
+        #expect(expenses.segments.map(\.fraction) == [0.15, 0.05] && expenses.empty == 0.8)
+        #expect(expenses.caption == .left(spent: "20%", left: "€1,600"))
+        let income = try #require(page(store, "2025-09", .income).bar)
+        #expect(income.segments.map(\.fraction) == [1] && income.caption == .none)
+        // October: Not sorted is a row of each side, and the bar still adds up to the side's total.
+        let october = try #require(page(store, "2025-10", .expenses).bar)
+        let totals = try #require(store.totals(.month("2025-10")))
+        #expect(october.segments.reduce(0) { $0 + $1.cents } == Cents.of(totals.expense))
+        #expect(!october.segments.contains { $0.part == .whole })
+
+        let (_, overlapping) = try await T.store([
+            T.payment("pay", "2025-10-01", "1000.00", category: "salary"),
+            T.payment("trip", "2025-10-04", "-300.00", category: "groceries", extra: ["hobbies"]),
+            T.payment("club", "2025-10-05", "-100.00", category: "hobbies"),
+        ])
+        let whole = try #require(page(overlapping, "2025-10", .expenses).bar)
+        #expect(whole.segments.map(\.part) == [.whole] && whole.segments.map(\.cents) == [40_000])
+        #expect(whole.caption == .left(spent: "40%", left: "€600"))
+    }
+
+    @Test func theBarsEdgeCasesOnAMonthsPage() async throws {
+        // Spent more than came in.
+        let (_, over) = try await T.store([
+            T.payment("pay", "2025-09-01", "1000.00", category: "salary"),
+            T.payment("rent", "2025-09-02", "-1123.00", category: "other"),
+        ])
+        let full = try #require(page(over, "2025-09", .expenses).bar)
+        #expect(full.empty == 0 && full.caption == .over(spent: "112%", over: "€123"))
+        // No income: the expenses alone, and no bar on the income side.
+        let (_, none) = try await T.store([T.payment("food", "2025-10-05", "-40.00", category: "groceries")])
+        #expect(page(none, "2025-10", .expenses).bar?.caption == .noIncome)
+        #expect(page(none, "2025-10", .income).bar == nil)
     }
 
     @Test func cashAndNotCountedAreTodaysRows() async throws {
@@ -434,18 +477,21 @@ struct MonthRootTests {
 
     @Test func theMonthScreensRoutesNeverFallThroughToAList() {
         let routes: [DashboardRoute] = [.allPayments(month: "2025-10"), .dayPage("2025-10-05"),
-                                        .monthAccounts(month: "2025-10"), .monthCategories(month: "2025-10", side: .income)]
-        #expect(routes.map(\.monthScreenPage) == [.allPayments, .day("2025-10-05"), .accounts, .categories])
+                                        .monthAccounts(month: "2025-10"), .monthCategories(month: "2025-10", side: .income),
+                                        .categoryPage("Groceries", side: .expenses, month: "2025-10", id: "groceries")]
+        #expect(routes.map(\.monthScreenPage) == [.allPayments, .day("2025-10-05"), .accounts, .categories, .category])
         for route in routes {
             #expect(route.month == "2025-10", "each carries its month")
             #expect(!route.isCategoryList)
             #expect(route.name == nil && !route.cash && route.monthPage == nil && route.accountsMonth == nil)
         }
+        #expect(routes[4].category == "Groceries" && routes[4].categoryID == "groceries")
+        #expect(DashboardRoute.categoryPage("Groceries", side: .expenses, month: nil, id: nil).monthScreenPage == .category)
         #expect(routes[3].side == .income && routes[3] != .monthCategories(month: "2025-10", side: .expenses))
         #expect(DashboardRoute.allMonths.monthScreenPage == .allMonths && !DashboardRoute.allMonths.isCategoryList)
         #expect(DashboardRoute.allMonths.month == nil)
         #expect(DashboardRoute(category: "Groceries", side: .expenses, month: "2025-10").isCategoryList)
-        #expect(Set(routes).count == 4 && routes[1] != .dayPage("2025-10-06"))
+        #expect(Set(routes).count == 5 && routes[1] != .dayPage("2025-10-06"))
     }
 
     @Test func theDaysAndAccountsWords() {
@@ -489,9 +535,9 @@ struct MonthRootTests {
         try sameAsToday(on, store)
         #expect(on.statement?.income == "+€2,000" && on.statement?.expenses == "−€850" && on.statement?.result == "+€1,150")
         #expect(page(store, "2025-10", .expenses).section.rows.map(\.amount) == ["€600", "€250"])
-        // The €400 back is linked on both sides of October: each side's note names its side.
+        // The €400 back is linked on both sides of October: each side's page has the note.
         #expect(store.paybackNote(side: .expenses, scope: .current) == store.paybackNote(side: .income, scope: .current))
-        #expect(paybacks(store, "2025-10") == ["Expenses exclude €400.00 paid back", "Income excludes €400.00 paid back"])
+        #expect(paybacks(store, "2025-10") == ["excluding €400 paid back", "excluding €400 paid back"])
         #expect(page(store, "2025-10", .income).payback?.side == .income)
         let widgetOn = try #require(files.load())
         #expect(widgetOn.income == 2_000 && widgetOn.expense == 850 && widgetOn.result == 1_150)
@@ -501,12 +547,13 @@ struct MonthRootTests {
         try sameAsToday(off, store)
         #expect(off.statement?.income == "+€2,400" && off.statement?.expenses == "−€1,250" && off.statement?.result == "+€1,150")
         #expect(page(store, "2025-10", .expenses).section.rows.map(\.amount) == ["€1,000", "€250"])
-        #expect(paybacks(store, "2025-10") == ["Expenses include €400.00 paid back", "Income includes €400.00 paid back"])
+        #expect(paybacks(store, "2025-10") == ["including €400 paid back", "including €400 paid back"])
         let widgetOff = try #require(files.load())
         #expect(widgetOff.income == 2_400 && widgetOff.expense == 1_250 && widgetOff.result == 1_150)
     }
 
-    /// Paid back across two months: each month's note names only its own side, in English and in German.
+    /// Paid back across two months: each month's note is on its own side only, in English and in German, in whole
+    /// euros where they say more than €0.
     @Test func paybackNotesNameTheirSideAcrossMonths() async throws {
         let (_, store) = try await T.store([
             T.payment("trip", "2025-09-30", "-120.00", category: "groceries", name: "Fiktiv Reise"),
@@ -514,10 +561,17 @@ struct MonthRootTests {
             T.payment("back", "2025-10-03", "50.00", category: "salary", name: "Fiktiv Freundin"),
         ])
         _ = try await store.setPayback(from: "back", to: "trip", amount: 50)
-        #expect(paybacks(store, "2025-09") == ["Expenses exclude €50.00 paid back"])
-        #expect(paybacks(store, "2025-09", .german) == ["Ausgaben ohne 50,00\u{a0}€ Rückzahlungen"])
-        #expect(paybacks(store, "2025-10") == ["Income excludes €50.00 paid back"])
-        #expect(paybacks(store, "2025-10", .german) == ["Einnahmen ohne 50,00\u{a0}€ Rückzahlungen"])
+        #expect(paybacks(store, "2025-09") == ["excluding €50 paid back"])
+        #expect(paybacks(store, "2025-09", .german) == ["ohne 50\u{a0}€ Rückzahlungen"])
+        #expect(store.monthCategories(month: "2025-09", side: .expenses).payback?.side == .expenses)
+        #expect(paybacks(store, "2025-10") == ["excluding €50 paid back"])
+        #expect(paybacks(store, "2025-10", .german) == ["ohne 50\u{a0}€ Rückzahlungen"])
+        #expect(store.monthCategories(month: "2025-10", side: .income).payback?.side == .income)
+        // Less than half a euro keeps its cents; including when paid-back money is not taken off.
+        #expect(MonthRoot.paybackLine(PaybackNote(linked: 0.4, subtracted: true), language: .english)
+                    == "excluding €0.40 paid back")
+        #expect(MonthRoot.paybackLine(PaybackNote(linked: 64.4, subtracted: false), language: .german)
+                    == "mit 64\u{a0}€ Rückzahlungen")
     }
 
     /// The model is built once per revision, month and language; a change of any of them builds it anew.
@@ -614,10 +668,7 @@ struct MonthRootTests {
             let section = page(store, key, side).section
             let rows = section.rows.filter { $0.kind != .cash }
             #expect(rows.map(\.id) == today.map { .category($0.category.name) })
-            #expect(rows.map(\.amount) == today.map {
-                side == .income ? Cents.signed(Cents.of($0.total), withCents: false, language: language)
-                    : Money.total($0.total, language: language)
-            })
+            #expect(rows.map(\.amount) == today.map { Money.total($0.total, language: language) })
         }
         #expect(page(store, key, .expenses).notCounted.map(\.amount) == store.notCounted(month: key).map(\.amount))
         #expect(page(store, key, .expenses).foreignCurrency == store.foreignCurrency(month: key))

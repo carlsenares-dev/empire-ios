@@ -1,5 +1,5 @@
-"""Check the Month screen (its month list, All months, its expenses' categories with a category change), Display, First
-run with Look around, and the lock, using invented payments."""
+"""Check the Month screen (its month list, All months, its month's page and a category's page with a category change),
+Display, First run with Look around, and the lock, using invented payments."""
 from decimal import Decimal
 import re
 
@@ -106,20 +106,25 @@ def oldest_on_page(r):
 
 
 def open_expenses(r):
-    """The Expenses card opens the month's expense categories."""
+    """The Expenses card opens the month's page on its Expenses side, with the bar against the month's income."""
     r.tap(id='expensesCard')
-    r.wait_for('Expenses', type='Heading')
+    r.wait_for(id='side-expenses')
+    r.expect(id='incomeBar')
 
 
 def source_row(r):
-    """The expenses page's row of the category the payment moves from, and its amount."""
+    """The month page's row of the category the payment moves from, read as "name, amount"."""
     r.scroll_to(SOURCE, literal=True, contains=True, type='Button')
     label = r.wait_for(SOURCE, literal=True, contains=True, type='Button')[0]['AXLabel']
     return label
 
 
 def open_payment(r, row):
+    """The row opens the category's page; its payments link opens the month's payments of the category."""
     r.tap(row, literal=True, type='Button')
+    r.wait_for(id='paymentsLink')
+    r.expect(id='categoryAmount')
+    r.tap(id='paymentsLink')
     r.wait_for(id='selectPayments')
     payments = [e['AXLabel'] for e in r.visible() if e.get('type') == 'Button'
                 and 'NIMBO Supermarkt GmbH' in (e.get('AXLabel') or '')]
@@ -149,6 +154,9 @@ def change_category(r, before_label, amount, expenses):
     r.expect(id='changeCategory', present=False)
     r.tap(id='chevron.left', type='Button')
     r.expect(id='selectPayments', present=False)
+    r.wait_for(id='paymentsLink')
+    r.tap(id='chevron.left', type='Button')
+    r.expect(id='paymentsLink', present=False)
     r.expect(before_label, literal=True, type='Button', present=False)
     after_label = source_row(r)
     before, after = cents(before_label, r.language), cents(after_label, r.language)

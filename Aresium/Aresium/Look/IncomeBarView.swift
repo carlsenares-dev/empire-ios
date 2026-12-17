@@ -1,0 +1,155 @@
+import SwiftUI
+
+/// The month page's bar (`IncomeBar`): its pieces side by side with a small gap, the first rounded at the start and the
+/// last at the end, then the empty part that is left; the words under it. Steel: each piece in the chrome's bar metal
+/// (darker by rank, the rest darker still) with one soft light across the used part; Colour: each category in its own
+/// colour, the rest flat grey, no light. Every piece has a fine light top edge and a dark bottom edge.
+struct IncomeBarView: View {
+    let bar: IncomeBar
+    @Environment(\.chrome) private var chrome
+    @Environment(\.categoryIcons) private var icons
+    @Environment(\.windowLook) private var look
+
+    /// The bar's height, the gap between pieces, the outer and inner corners, and the narrowest piece.
+    static let height: CGFloat = 30
+    static let gap: CGFloat = 2
+    static let outer: CGFloat = 9
+    static let inner: CGFloat = 4
+    static let least: CGFloat = 3
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            GeometryReader { geometry in
+                pieces(width: geometry.size.width)
+            }
+            .frame(height: Self.height)
+            .accessibilityHidden(true)
+            caption
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: IncomeBarWording.spoken(bar.caption) ?? ""))
+        .accessibilityHidden(bar.caption == .none)
+        .accessibilityIdentifier("incomeBar")
+    }
+
+    // MARK: - the pieces
+
+    private func pieces(width: CGFloat) -> some View {
+        let widths = bar.widths(in: width, gap: Self.gap, least: Self.least)
+        let hasEmpty = bar.empty > 0 || bar.segments.isEmpty
+        let used = widths.segments.reduce(0, +) + Self.gap * CGFloat(max(widths.segments.count - 1, 0))
+        return HStack(spacing: Self.gap) {
+            ForEach(Array(bar.segments.enumerated()), id: \.element.id) { index, segment in
+                let shape = corners(first: index == 0, last: index == bar.segments.count - 1 && !hasEmpty)
+                shape.fill(fill(segment, size: CGSize(width: widths.segments[index], height: Self.height)))
+                    .overlay { edges.clipShape(shape) }
+                    .frame(width: widths.segments[index])
+            }
+            if hasEmpty {
+                let shape = corners(first: bar.segments.isEmpty, last: true)
+                shape.fill(chrome.barEmpty.color)
+                    .overlay { shape.strokeBorder(chrome.barEmptyEdge.color, lineWidth: 0.5) }
+                    .frame(width: widths.empty)
+            }
+        }
+        .frame(width: width, alignment: .leading)
+        .overlay(alignment: .leading) {
+            if icons == .steel, used > 0 {
+                // One light across the used part, inside the pieces only.
+                Rectangle()
+                    .fill(chrome.barSweep.style(in: CGSize(width: used, height: Self.height)))
+                    .frame(width: used)
+                    .mask(alignment: .leading) {
+                        HStack(spacing: Self.gap) {
+                            ForEach(Array(bar.segments.enumerated()), id: \.element.id) { index, _ in
+                                corners(first: index == 0, last: index == bar.segments.count - 1 && !hasEmpty)
+                                    .frame(width: widths.segments[index])
+                            }
+                        }
+                    }
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// A piece's shape: the bar's outer corners at its ends, smaller ones between pieces.
+    private func corners(first: Bool, last: Bool) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: first ? Self.outer : Self.inner,
+                               bottomLeadingRadius: first ? Self.outer : Self.inner,
+                               bottomTrailingRadius: last ? Self.outer : Self.inner,
+                               topTrailingRadius: last ? Self.outer : Self.inner, style: .continuous)
+    }
+
+    /// The fine light along a piece's top and the dark along its bottom.
+    private var edges: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(chrome.barTopEdge.color).frame(height: 1)
+            Spacer(minLength: 0)
+            Rectangle().fill(chrome.barBottomEdge.color).frame(height: 1)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func fill(_ segment: IncomeBar.Segment, size: CGSize) -> AnyShapeStyle {
+        if icons == .colour {
+            switch segment.part {
+            case .category: return AnyShapeStyle(CategoryHue.of(segment.color).color)
+            case .rest: return AnyShapeStyle(chrome.barRestFlat.color)
+            case .whole: break
+            }
+        }
+        switch segment.part {
+        case .rest: return chrome.barRest.style(in: size)
+        case .category, .whole:
+            let shades = chrome.barShades
+            let rank = min(segment.rank ?? 0, max(shades.count - 1, 0))
+            return shades.isEmpty ? chrome.barRest.style(in: size) : shades[rank].style(in: size)
+        }
+    }
+
+    // MARK: - the words
+
+    @ViewBuilder private var caption: some View {
+        switch bar.caption {
+        case let .left(spent, left):
+            captionLine(IncomeBarWording.spent(spent), figure: spent,
+                        end: IncomeBarWording.left(left), endFigure: left)
+        case let .over(spent, over):
+            captionLine(IncomeBarWording.spent(spent), figure: spent,
+                        end: IncomeBarWording.over(over), endFigure: over)
+        case .noIncome:
+            Text(verbatim: IncomeBarWording.noIncome()).font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        case .none:
+            EmptyView()
+        }
+    }
+
+    /// Two parts at either end of the line, each with its figure set apart; under each other where they do not fit.
+    private func captionLine(_ start: String, figure: String, end: String, endFigure: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(emphasised(start, figure: figure)).fixedSize()
+                Spacer(minLength: 0)
+                Text(emphasised(end, figure: endFigure)).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(emphasised(start, figure: figure)).fixedSize(horizontal: false, vertical: true)
+                Text(emphasised(end, figure: endFigure)).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// `text` in the caption's grey with `figure` in it larger and in ink.
+    private func emphasised(_ text: String, figure: String) -> AttributedString {
+        var line = AttributedString(text)
+        line.font = .system(.footnote)
+        line.foregroundColor = AresiumColor.muted.color(look)
+        if let range = line.range(of: figure) {
+            line[range].font = .system(.subheadline, weight: .medium).monospacedDigit()
+            line[range].foregroundColor = AresiumColor.ink.color(look)
+        }
+        return line
+    }
+}

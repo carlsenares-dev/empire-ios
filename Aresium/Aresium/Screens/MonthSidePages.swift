@@ -1,110 +1,322 @@
 import SwiftUI
 
-// MARK: - A month's categories on one side
+// MARK: - A month's page
 
-/// A month's categories on one side, as its card on the Month screen opens them: the side's paid-back note, its rows
-/// (a category, Not sorted, Cash) with their shares and amounts, the note when the shares add up to more than 100 %,
-/// what was not counted, and All payments. Always of its own month (`DashboardStore.monthCategories`).
-struct MonthCategoriesScreen: View {
+/// A month's page, as a card on the Month screen opens it, on the card's side: Income | Expenses with their totals to
+/// switch between, the side's paid-back note, its bar against the month's income with the words under it, its rows (a
+/// category, Not sorted, Cash) with their amounts and shares, the note when the shares add up to more than 100 %, what
+/// was not counted, and All payments. Always of its own month (`DashboardStore.monthCategories`).
+struct MonthSideScreen: View {
     let month: String
-    let side: DashboardSide
     let store: DashboardStore
     let open: (DashboardRoute) -> Void
     let back: () -> Void
+    @State private var side: DashboardSide
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var tabLine
+
+    init(month: String, side: DashboardSide, store: DashboardStore, open: @escaping (DashboardRoute) -> Void,
+         back: @escaping () -> Void) {
+        self.month = month
+        self.store = store
+        self.open = open
+        self.back = back
+        _side = State(initialValue: side)
+    }
 
     var body: some View {
         let page = store.monthCategories(month: month, side: side)
-        LookPage(title: side == .income ? String(localized: "Income") : String(localized: "Expenses"),
-                 subtitle: page.title, store: store, back: back) {
-            VStack(alignment: .leading, spacing: 0) {
+        ChromePage(title: page.title, store: store, back: back) {
+            VStack(spacing: 0) {
+                SideTabs(tabs: page.tabs, chosen: side, namespace: tabLine, reduceMotion: reduceMotion) { chosen in
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { side = chosen }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
                 if let payback = page.payback {
-                    LookText(payback.text, .note, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
-                        .padding(.bottom, 16)
+                    Text(verbatim: payback.text).font(.system(.caption)).foregroundStyle(AresiumColor.dim)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 20).padding(.top, 10)
                         .accessibilityIdentifier("paybackNote-\(payback.side.rawValue)")
                 }
-                section(page.section)
+                if let bar = page.bar {
+                    IncomeBarView(bar: bar).padding(.horizontal, 20).padding(.top, 26)
+                }
+                section(page.section).padding(.top, 14).padding(.horizontal, 20)
                 notCounted(page)
                 if page.showsAllPayments {
-                    LookLink(title: MonthRootWording.allPayments()) { open(.allPayments(month: page.key)) }
+                    MoreLink(title: MonthRootWording.allPayments()) { open(.allPayments(month: page.key)) }
                         .accessibilityIdentifier("allPayments")
-                        .padding(.top, 24)
+                        .padding(.top, 20)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .refreshable { await store.reload() }
+        .sensoryFeedback(.selection, trigger: side)
     }
 
     @ViewBuilder private func section(_ section: MonthRoot.Section) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let empty = section.empty {
                 // No category with money: the line, then Cash where there is cash, as the list has it.
-                LookText(empty, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
-                if !section.rows.isEmpty {
-                    LookTable(rows: section.rows.map(tableRow)) { pick($0, in: section) }.padding(.top, 8)
-                }
-            } else if section.side == .expenses {
-                LookTable(rows: section.rows.map(tableRow), shareHead: MonthRootWording.share(),
-                          amountHead: MonthRootWording.amount()) { pick($0, in: section) }
-            } else {
-                LookTable(rows: section.rows.map(tableRow)) { pick($0, in: section) }
+                Text(verbatim: empty).font(.system(.callout)).foregroundStyle(AresiumColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 8)
+            }
+            ForEach(section.rows) { row in
+                SideRow(symbol: row.symbol, color: row.color, name: row.name, detail: row.detail, amount: row.amount,
+                        share: row.share) { open(row.route) }
+                    .accessibilityIdentifier(row.identifier)
             }
             if let note = section.note {
-                LookText(note, .note, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: note).font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 8)
                     .accessibilityIdentifier("overlapNote")
             }
         }
     }
 
+    /// Savings and own transfers (they count in no total, their amounts in a quieter ink), then foreign currency with
+    /// each currency's sum in its own currency.
     @ViewBuilder private func notCounted(_ page: MonthCategories) -> some View {
         if !page.notCounted.isEmpty || page.foreignCurrency != nil {
-            LookTable(rows: notCountedRows(page), title: String(localized: "Not counted")) { row in
-                switch row.id {
-                case .foreignCurrency:
-                    open(store.foreignCurrencyRoute(month: page.key, side: .expenses))
-                case let .list(name):
-                    if let shown = page.notCounted.first(where: { $0.category.name == name }) {
-                        open(store.notCountedRoute(shown, month: page.key, side: .expenses))
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Not counted").font(.system(.title2, weight: .bold)).tracking(-0.2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.bottom, 4)
+                ForEach(page.notCounted) { row in
+                    SideRow(symbol: CategorySymbol.name(for: row.category.icon), color: row.category.color,
+                            name: row.category.shownName, detail: row.caption(), amount: Money.total(row.amount),
+                            quiet: true) {
+                        open(store.notCountedRoute(row, month: page.key, side: .expenses))
+                    }
+                    .accessibilityIdentifier("notCounted-\(row.meaning)")
+                }
+                if let foreign = page.foreignCurrency {
+                    let tile = ForeignCurrencyRow.tile()
+                    SideRow(symbol: CategorySymbol.name(for: tile.icon), name: ForeignCurrencyRow.title(),
+                            detail: ForeignCurrencyRow.caption(),
+                            amount: foreign.sums.map { $0.text() }.joined(separator: "\n"), quiet: true) {
+                        open(store.foreignCurrencyRoute(month: page.key, side: .expenses))
+                    }
+                    .accessibilityIdentifier("notCounted-foreignCurrency")
+                }
+            }
+            .padding(.top, 34).padding(.horizontal, 20)
+        }
+    }
+}
+
+/// Income | Expenses as two centred columns, each its name over its total; the chosen one's name in ink and its total
+/// in the small chrome, the other's in grey. A hairline under both, and the chrome's tab line under the chosen one,
+/// which moves to the other when it is chosen (a fade with Reduce Motion). Under each other at the accessibility sizes.
+private struct SideTabs: View {
+    let tabs: [MonthRoot.Card]
+    let chosen: DashboardSide
+    let namespace: Namespace.ID
+    let reduceMotion: Bool
+    let choose: (DashboardSide) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .title2) private var valueSize: CGFloat = 25
+
+    /// The tab line's length and thickness.
+    private static let line = CGSize(width: 88, height: 3)
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 0))
+        layout {
+            ForEach(tabs) { tab in
+                column(tab)
+            }
+        }
+        .background(alignment: .bottom) {
+            if !typeSize.isAccessibilitySize {
+                Rectangle().fill(AresiumColor.sideTrack).frame(height: 0.5).accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func column(_ tab: MonthRoot.Card) -> some View {
+        let isChosen = tab.side == chosen
+        return Button { choose(tab.side) } label: {
+            VStack(spacing: 6) {
+                Text(verbatim: tab.title).font(.system(.footnote, weight: isChosen ? .semibold : .medium))
+                    .foregroundStyle(isChosen ? AresiumColor.ink : AresiumColor.side)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                amount(tab.amount, chosen: isChosen)
+            }
+            .padding(.bottom, 14)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(alignment: .bottom) {
+                if isChosen {
+                    tabLine.offset(y: 1.25)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: tab.title))
+        .accessibilityValue(Text(verbatim: tab.amount))
+        .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier(tab.side == .income ? "side-income" : "side-expenses")
+    }
+
+    @ViewBuilder private func amount(_ amount: String, chosen: Bool) -> some View {
+        let text = Text(verbatim: amount).font(.system(size: min(valueSize, 25 * 2), weight: .semibold))
+            .monospacedDigit().tracking(-0.4)
+            .contentTransition(reduceMotion ? .opacity : .numericText())
+            .fixedSize()
+        if chosen { text.chromeText(\.small) } else { text.foregroundStyle(AresiumColor.side) }
+    }
+
+    @ViewBuilder private var tabLine: some View {
+        let line = TabLine(size: Self.line)
+        if reduceMotion {
+            line.transition(.opacity)
+        } else {
+            line.matchedGeometryEffect(id: "tabLine", in: namespace)
+        }
+    }
+}
+
+/// The chrome's tab line: a short rounded bar in the tab line's metal.
+private struct TabLine: View {
+    let size: CGSize
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 2, style: .continuous)
+        ZStack {
+            ForEach(Array(chrome.tabLine.layers.enumerated()), id: \.offset) { _, layer in
+                shape.fill(layer.style(in: size))
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A row of a month's page: the symbol in lines, the name (with a line under it where the row has one), the amount
+/// with the share under it in grey, and a chevron; the whole row is the button. The amount goes under the name where
+/// both do not fit side by side, as at the accessibility sizes. VoiceOver reads the name and the amount, then the
+/// share or the line.
+struct SideRow: View {
+    let symbol: String
+    var color: String? = nil
+    let name: String
+    var detail: String? = nil
+    var amount: String? = nil
+    var share: String? = nil
+    /// An amount that counts in no total: in a quieter ink.
+    var quiet = false
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if typeSize.isAccessibilitySize {
+                    stacked
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        sideBySide
+                        stacked
                     }
                 }
             }
-            .padding(.top, LookSpace.section)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LookPressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: [name, amount?.replacingOccurrences(of: "\n", with: ", ")]
+            .compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityValue(Text(verbatim: [share, detail].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var sideBySide: some View {
+        HStack(spacing: 13) {
+            LookSymbol(name: symbol, color: color, drawn: .row)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: name).font(.system(.callout)).fixedSize()
+                if let detail { detailText(detail) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            figures(alignment: .trailing).fixedSize()
+            chevron
+        }
+        .padding(.vertical, 7)
+        .frame(minHeight: 54)
+    }
+
+    private var stacked: some View {
+        HStack(alignment: .top, spacing: 13) {
+            LookSymbol(name: symbol, color: color, drawn: .row)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: name).font(.system(.callout)).fixedSize(horizontal: false, vertical: true)
+                if let detail { detailText(detail) }
+                figures(alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            chevron
+        }
+        .padding(.vertical, 10)
+        .frame(minHeight: 54)
+    }
+
+    private func detailText(_ text: String) -> some View {
+        Text(verbatim: text).font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func figures(alignment: HorizontalAlignment) -> some View {
+        if amount != nil || share != nil {
+            VStack(alignment: alignment, spacing: 1) {
+                if let amount {
+                    Text(verbatim: amount).font(.system(.callout, weight: .medium)).monospacedDigit()
+                        .multilineTextAlignment(alignment == .trailing ? .trailing : .leading)
+                        .foregroundStyle(quiet ? AresiumColor.muted : AresiumColor.ink)
+                }
+                if let share {
+                    Text(verbatim: share).font(.system(.caption)).monospacedDigit().foregroundStyle(AresiumColor.muted)
+                }
+            }
         }
     }
 
-    /// A row of Not counted: a list of savings or own transfers by its category's name, or foreign currency, which no
-    /// category's name can stand for.
-    private enum NotCountedID: Hashable {
-        case list(String)
-        case foreignCurrency
+    private var chevron: some View {
+        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+            .foregroundStyle(AresiumColor.rowChevron)
+            .padding(.leading, 4)
+            .accessibilityHidden(true)
     }
+}
 
-    /// Not counted's rows: savings and own transfers in ink 2 (they count in no total), then foreign currency with
-    /// each currency's sum in its own currency.
-    private func notCountedRows(_ page: MonthCategories) -> [LookTableRow<NotCountedID>] {
-        var rows = page.notCounted.map { row in
-            LookTableRow(id: NotCountedID.list(row.category.name), symbol: CategorySymbol.name(for: row.category.icon),
-                         color: row.category.color, name: row.category.shownName, detail: row.caption(),
-                         amount: Money.total(row.amount), amountInk: AresiumColor.ink2,
-                         identifier: "notCounted-\(row.meaning)")
+/// A quiet link on a line of its own at the page's margin: its words and a chevron, as the Month screen's "All months ›".
+struct MoreLink: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(verbatim: title).font(.system(.body)).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(AresiumColor.more)
+            .padding(.horizontal, 20).frame(minHeight: 50)
+            .contentShape(Rectangle())
         }
-        if let foreign = page.foreignCurrency {
-            let tile = ForeignCurrencyRow.tile()
-            rows.append(LookTableRow(id: NotCountedID.foreignCurrency, symbol: CategorySymbol.name(for: tile.icon),
-                                     name: ForeignCurrencyRow.title(), detail: ForeignCurrencyRow.caption(),
-                                     amount: foreign.sums.map { $0.text() }.joined(separator: "\n"),
-                                     amountInk: AresiumColor.ink2, identifier: "notCounted-foreignCurrency"))
-        }
-        return rows
-    }
-
-    private func tableRow(_ row: MonthRoot.Row) -> LookTableRow<MonthRoot.Row.ID> {
-        LookTableRow(id: row.id, symbol: row.symbol, color: row.color, name: row.name, detail: row.detail,
-                     share: row.share, amount: row.amount, identifier: row.identifier)
-    }
-
-    private func pick(_ row: LookTableRow<MonthRoot.Row.ID>, in section: MonthRoot.Section) {
-        if let shown = section.rows.first(where: { $0.id == row.id }) { open(shown.route) }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isLink)
     }
 }
 

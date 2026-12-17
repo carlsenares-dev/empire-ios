@@ -219,6 +219,13 @@ struct ContentView: View {
                 place.path = [DashboardRoute(monthPage: month, side: .expenses)]
             }
             if let month = LaunchArguments.value("-openAccounts") { place.path = [.accounts(month: month)] }
+            // `-openMonthSide <YYYY-MM>`: that month's page on the side (`-sampleIncome`: Income); `-openCategory <name>`:
+            // the category's page on that side, on `-sampleMonth <YYYY-MM>` where given, after the month's page if any.
+            if let month = LaunchArguments.value("-openMonthSide") { place.path = [.monthCategories(month: month, side: side)] }
+            if let name = LaunchArguments.value("-openCategory") {
+                let page = DashboardRoute.categoryPage(name, side: side, month: LaunchArguments.value("-sampleMonth"), id: nil)
+                place.path = (LaunchArguments.value("-openMonthSide") == nil ? [] : place.path) + [page]
+            }
             if let day = LaunchArguments.value("-openDay") {
                 let side: DashboardSide = LaunchArguments.value("-daySide") == "income" ? .income : .expenses
                 place.day = DayRoute(date: day, side: side)

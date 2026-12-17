@@ -653,7 +653,9 @@ private struct ChartChip: View {
     }
 }
 
-private struct ChartHold: UIGestureRecognizerRepresentable {
+/// A hold that reads a graph: the finger's place from the moment it has rested `ChartReading.holdDuration`, while it
+/// moves, and nil when it lifts.
+struct ChartHold: UIGestureRecognizerRepresentable {
     /// Where the finger is while it reads; nil when it lifts or the hold is cancelled.
     let moved: (CGPoint?) -> Void
 

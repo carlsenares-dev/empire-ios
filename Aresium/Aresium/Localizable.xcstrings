@@ -213,6 +213,16 @@
         }
       }
     },
+    "%@ more than came in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ mehr ausgegeben"
+          }
+        }
+      }
+    },
     "%@ more: cash back or a tip?" : {
       "localizations" : {
         "de" : {
@@ -239,6 +249,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ nicht verknüpft."
+          }
+        }
+      }
+    },
+    "%@ of your income spent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ deiner Einnahmen ausgegeben"
           }
         }
       }
@@ -1192,6 +1212,22 @@
         }
       }
     },
+    "%lld payments of the month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Zahlungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld payments"
+          }
+        }
+      }
+    },
     "%lld payments sorted" : {
       "localizations" : {
         "de" : {
@@ -1588,6 +1624,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 Buchung zählt nicht mehr mit: Nur ausgelassene Importe haben sie noch."
+          }
+        }
+      }
+    },
+    "1 payment of the month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Zahlung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "1 payment"
           }
         }
       }
@@ -4405,22 +4457,12 @@
         }
       }
     },
-    "Expenses exclude %@ paid back" : {
+    "Expenses per month" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ausgaben ohne %@ Rückzahlungen"
-          }
-        }
-      }
-    },
-    "Expenses include %@ paid back" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausgaben mit %@ Rückzahlungen"
+            "value" : "Ausgaben pro Monat"
           }
         }
       }
@@ -5307,22 +5349,12 @@
         }
       }
     },
-    "Income excludes %@ paid back" : {
+    "Income per month" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Einnahmen ohne %@ Rückzahlungen"
-          }
-        }
-      }
-    },
-    "Income includes %@ paid back" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einnahmen mit %@ Rückzahlungen"
+            "value" : "Einnahmen pro Monat"
           }
         }
       }
@@ -6239,6 +6271,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch keine Importe."
+          }
+        }
+      }
+    },
+    "No income in the month, under the bar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Einnahmen in diesem Monat"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No income this month"
           }
         }
       }
@@ -10691,6 +10739,16 @@
         }
       }
     },
+    "excluding %@ paid back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ohne %@ Rückzahlungen"
+          }
+        }
+      }
+    },
     "half" : {
       "localizations" : {
         "de" : {
@@ -10717,6 +10775,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ganz"
+          }
+        }
+      }
+    },
+    "including %@ paid back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mit %@ Rückzahlungen"
           }
         }
       }

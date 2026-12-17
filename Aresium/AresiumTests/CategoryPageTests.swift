@@ -1,0 +1,175 @@
+import Foundation
+import Testing
+@testable import Aresium
+
+/// A category's page (`DashboardStore.categoryPage`): the chosen month's money, the average by the engine's rule, the
+/// month's payments and their list, the paid-back note of that month and category, the graph and the months to choose
+/// from; and the routes that lead to it.
+@MainActor
+@Suite(.serialized)
+struct CategoryPageTests {
+    private typealias T = NumbersTest
+
+    // MARK: the figures
+
+    @Test func aFinishedMonthsFiguresAreTheStoresOwn() async throws {
+        let (_, store) = try await T.store(AverageData.payments())
+        let page = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-09", language: .english))
+        #expect(page.name == "Groceries" && page.title == "Groceries" && page.side == .expenses)
+        #expect(page.symbol == CategorySymbol.name(for: try #require(store.category("Groceries", side: .expenses)).icon))
+        #expect(page.subtitle == "Expenses per month")
+        #expect(page.month == "2025-09" && page.monthName == "September 2025")
+        #expect(page.amount == "€130")
+        #expect(page.amount == Money.total(store.categoryAmount("Groceries", side: .expenses, month: "2025-09"),
+                                           language: .english))
+        // June to September count (October runs): (100 + 150 + 120 + 130) / 4.
+        #expect(page.average == "Avg. €125 a month")
+        #expect(store.categoryAverage("Groceries", side: .expenses)?.cents == 12_500)
+        #expect(page.payments == 1 && page.payments == store.transactions(category: "Groceries", month: "2025-09",
+                                                                           side: .expenses).count)
+        #expect(page.paymentsRoute == store.route(category: "Groceries", side: .expenses, scope: .month("2025-09")))
+        #expect(page.paymentsRoute?.month == "2025-09" && page.paymentsRoute?.monthScreenPage == nil)
+        #expect(page.payback == nil)
+        // The months to choose from, newest first, each with the category's money in it.
+        #expect(page.months.map(\.key) == ["2025-10", "2025-09", "2025-08", "2025-07", "2025-06"])
+        #expect(page.months.map(\.name) == ["October so far", "September", "August", "July", "June"])
+        #expect(page.months.map(\.result) == ["€40", "€130", "€120", "€150", "€100"])
+        #expect(page.months.map(\.running) == [true, false, false, false, false])
+        #expect(page.months[1].spoken == "September, €130")
+        // The graph: the category's points over the months, the chosen month marked.
+        #expect(page.graph.points.map(\.value) == store.categoryChart("Groceries", side: .expenses).map(\.value))
+        #expect(page.graph.points.map(\.value) == [100, 150, 120, 130, 40])
+        #expect(page.graph.chosen == store.chartIndex(ofMonth: "2025-09"))
+        #expect(page.graph.grid == [100, 200] && page.graph.top == 250)
+    }
+
+    @Test func choosingAMonthChangesTheFigures() async throws {
+        let (_, store) = try await T.store(AverageData.payments())
+        let running = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-10", language: .english))
+        #expect(running.amount == "€40" && running.monthName == "October so far")
+        #expect(running.graph.chosen == store.chartIndex(ofMonth: "2025-10"))
+        #expect(running.average == "Avg. €125 a month", "the average stays the category's")
+        let july = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-07", language: .german))
+        #expect(july.amount == "150\u{a0}€" && july.monthName == "Juli 2025" && july.average == "Ø 125\u{a0}€ im Monat")
+        #expect(july.subtitle == "Ausgaben pro Monat")
+    }
+
+    @Test func aMonthThatCannotBeChosenOpensTheMonthShown() async throws {
+        let (_, store) = try await T.store(AverageData.payments())
+        let shown = try #require(store.currentMonth?.key)
+        #expect(store.categoryPage("Groceries", side: .expenses, month: nil)?.month == shown)
+        #expect(store.categoryPage("Groceries", side: .expenses, month: "2024-01")?.month == shown)
+        store.showCurrent(month: "2025-08")
+        #expect(store.categoryPage("Groceries", side: .expenses, month: nil)?.month == "2025-08")
+    }
+
+    @Test func aMonthWithoutPaymentsInTheCategory() async throws {
+        let (_, store) = try await T.store(AverageData.payments())
+        let page = try #require(store.categoryPage("Hobbies", side: .expenses, month: "2025-09", language: .english))
+        #expect(page.amount == "€0" && page.payments == 0 && page.paymentsRoute == nil)
+        #expect(page.average == "Avg. €15 a month", "June, August and September count at €0")
+        #expect(page.months.map(\.result) == ["€0", "€0", "€0", "€60", "€0"])
+    }
+
+    @Test func noAverageWithFewerThanTwoFinishedMonths() async throws {
+        let (_, store) = try await T.store(AverageData.payments().filter { ["g9", "p9", "g10", "p10"].contains($0.id) })
+        let page = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-09", language: .english))
+        #expect(store.categoryAverage("Groceries", side: .expenses) == nil)
+        #expect(page.average == nil && page.amount == "€130" && page.payments == 1)
+    }
+
+    @Test func theIncomeSide() async throws {
+        let (_, store) = try await T.store(AverageData.payments())
+        let salary = try #require(store.rows(side: .income, scope: .month("2025-09")).first?.category.name)
+        let page = try #require(store.categoryPage(salary, side: .income, month: "2025-09", language: .english))
+        #expect(page.subtitle == "Income per month" && page.amount == "€1,000", "no sign on either side")
+        #expect(page.average == "Avg. €1,000 a month")
+        #expect(page.paymentsRoute?.side == .income)
+        #expect(CategoryPage.subtitle(.income, language: .german) == "Einnahmen pro Monat")
+    }
+
+    @Test func aCategoryThatIsNotThereHasNoPage() async throws {
+        let (_, store) = try await T.store(AverageData.payments())
+        #expect(store.categoryPage("Fictional nothing", side: .expenses, month: "2025-09") == nil)
+        #expect(store.categoryPage("Groceries", side: .income, month: "2025-09") == nil, "not an income source")
+    }
+
+    @Test func thePaymentsLinksWords() {
+        #expect(CategoryPage.paymentsLink(1, language: .english) == "1 payment")
+        #expect(CategoryPage.paymentsLink(9, language: .english) == "9 payments")
+        #expect(CategoryPage.paymentsLink(1, language: .german) == "1 Zahlung")
+        #expect(CategoryPage.paymentsLink(9, language: .german) == "9 Zahlungen")
+    }
+
+    // MARK: paid back
+
+    /// The note is the chosen month's and the category's: none on another category or another month.
+    @Test func thePaidBackNoteIsTheMonthsAndTheCategorys() async throws {
+        let (_, store) = try await T.store([
+            T.payment("pay8", "2025-08-01", "2000.00", category: "salary", name: "Fiktiv Werke"),
+            T.payment("trip", "2025-09-04", "-300.00", category: "groceries", name: "Fiktiv Reise"),
+            T.payment("club", "2025-09-05", "-100.00", category: "hobbies", name: "Fiktiv Verein"),
+            T.payment("pay9", "2025-09-01", "2000.00", category: "salary", name: "Fiktiv Werke"),
+            T.payment("back", "2025-09-20", "64.00", category: "salary", name: "Fiktiv Freundin"),
+            T.payment("food10", "2025-10-05", "-40.00", category: "groceries", name: "Fiktiv Markt"),
+        ])
+        _ = try await store.setPayback(from: "back", to: "trip", amount: 64)
+        let september = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-09",
+                                                        language: .english))
+        #expect(september.payback == "excluding €64 paid back")
+        #expect(september.amount == "€236", "the paid-back money taken off, as the month's rows count")
+        #expect(store.categoryPage("Hobbies", side: .expenses, month: "2025-09", language: .english)?.payback == nil)
+        #expect(store.categoryPage("Groceries", side: .expenses, month: "2025-10", language: .english)?.payback == nil)
+        #expect(store.categoryPage("Groceries", side: .expenses, month: "2025-09", language: .german)?.payback
+                    == "ohne 64\u{a0}€ Rückzahlungen")
+    }
+
+    // MARK: the routes
+
+    @Test func everyCategoryRowAndTheWidgetLandOnThePage() async throws {
+        let (_, store) = try await T.store(AverageData.payments())
+        let rows = store.monthCategories(month: "2025-09", side: .expenses, language: .english).section.rows
+        let groceries = try #require(rows.first { $0.id == .category("Groceries") })
+        #expect(groceries.route == .categoryPage("Groceries", side: .expenses, month: "2025-09", id: "groceries"))
+        #expect(groceries.route.monthScreenPage == .category && !groceries.route.isCategoryList)
+        let income = store.monthCategories(month: "2025-09", side: .income, language: .english).section.rows
+        let salary = try #require(income.first?.id)
+        guard case let .category(name) = salary else { Issue.record("\(salary)"); return }
+        #expect(income.first?.route == store.categoryRoute(name, side: .income, month: "2025-09"))
+        #expect(income.first?.route.monthScreenPage == .category)
+        // The widget's link opens the page on the month shown.
+        let widget = try #require(store.widgetCategoryRoute("Groceries"))
+        #expect(widget.monthScreenPage == .category && widget.month == store.currentMonth?.key)
+        #expect(widget.category == "Groceries" && widget.categoryID == "groceries" && widget.side == .expenses)
+    }
+
+    // MARK: the graph's scale
+
+    @Test func theGraphsGridLinesAreRoundAndItsTopLeavesRoom() {
+        #expect(scale([422, 369, 300]) == "500 [200.0, 400.0]")
+        #expect(scale([1703]) == "2500 [1000.0, 2000.0]")
+        #expect(scale([150, 40]) == "250 [100.0, 200.0]")
+        #expect(scale([100]) == "125 [50.0, 100.0]")
+        #expect(scale([2.3]) == "5 [2.0, 4.0]", "the upper line stays under the top")
+        for values in [[], [0, 0], [-5], [.nan]] as [[Double]] {
+            #expect(scale(values) == "1 []", "no money: no lines")
+        }
+        // The top is above the highest point and the upper line.
+        for highest in stride(from: 0.5, through: 50_000, by: 37.3) {
+            let (top, grid) = MonthGraph.scale([highest])
+            #expect(top >= highest * 1.1 * (1 - 1e-12) && top > (grid.last ?? 0), "\(highest)")
+        }
+    }
+
+    private func scale(_ values: [Double]) -> String {
+        let (top, grid) = MonthGraph.scale(values)
+        return "\(top.formatted(.number.grouping(.never).locale(Locale(identifier: "en")))) \(grid)"
+    }
+
+    @Test func aChosenMonthWithoutAPointMarksNone() {
+        let points = [ChartPoint(index: 0, label: "Sep", value: 10), ChartPoint(index: 2, label: "Nov", value: 20)]
+        #expect(MonthGraph(points: points, chosen: 2).chosen == 2)
+        #expect(MonthGraph(points: points, chosen: 1).chosen == nil, "a month left out has no point")
+        #expect(MonthGraph(points: points, chosen: nil).chosen == nil)
+    }
+}

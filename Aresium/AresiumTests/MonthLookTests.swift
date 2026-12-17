@@ -263,11 +263,15 @@ struct MonthLookTests {
         try await app.wait("the Month screen") { app.control("Turn Wine on") != nil }
         let month = "2025-10"
         #expect(app.store.accountsPage()?.accounts.months[month] != nil, "the made-up account has October")
+        let category = try #require(app.store.rows(side: .expenses, scope: .month(month)).map(\.category.name)
+            .first { $0 != CategoryName.uncategorised })
         let pages: [(route: DashboardRoute, title: String, shows: String)] = [
             (.allPayments(month: month), MonthRootWording.allPayments(), "day-2025-10-06"),
             (.dayPage("2025-10-05"), MonthPagesWording.weekday("2025-10-05"), "payment-expenses-"),
             (.monthAccounts(month: month), String(localized: "Accounts"), "account-"),
-            (.monthCategories(month: month, side: .expenses), String(localized: "Expenses"), "row-"),
+            (.monthCategories(month: month, side: .expenses), app.store.monthCategories(month: month, side: .expenses).title,
+             "row-"),
+            (.categoryPage(category, side: .expenses, month: month, id: nil), CategoryName.shown(category), "month-"),
             (.allMonths, String(localized: "All months"), "month-"),
         ]
         for page in pages {

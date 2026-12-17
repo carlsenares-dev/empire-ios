@@ -110,6 +110,15 @@ nonisolated enum AresiumColor {
     /// A row's chevron: a mark only.
     static let chevron = LookColor(light: Color(hex: 0x0F1628, opacity: 0.35), dark: Color(hex: 0xEBEBF5, opacity: 0.45),
                                    extra: Color(hex: 0xFFD6DA, opacity: 0.45))
+    /// The chevron at the end of a list row that opens a page (a category on a month's page): quieter than a card's.
+    static let rowChevron = LookColor(light: Color(hex: 0x0F1628, opacity: 0.35), dark: Color(hex: 0xEBEBF5, opacity: 0.3),
+                                      extra: Color(hex: 0xFFD6DA, opacity: 0.45))
+    /// A side of a month's page that is not the chosen one (Income | Expenses): its name and its total.
+    static let side = LookColor(light: Color(hex: 0x8A919C), dark: Color(hex: 0x7D8592),
+                                extra: Color(hex: 0xFFD6DA, opacity: 0.6))
+    /// The hairline under the two sides of a month's page.
+    static let sideTrack = LookColor(light: Color(hex: 0x0F1628, opacity: 0.14), dark: Color(hex: 0xFFFFFF, opacity: 0.18),
+                                     extra: Color(hex: 0xFFD2D8, opacity: 0.2))
     /// A panel you act on as a unit (search field, a Settings group), a pressed row on the ground.
     static let fill = LookColor(light: 0xFFFFFF, dark: 0x1D1D1D, wine: 0x4A1220)
     /// A row while it is pressed inside a panel (a Settings group): a step past the panel's fill, so the press shows

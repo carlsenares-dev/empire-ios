@@ -19,11 +19,13 @@ struct DashboardRoute: Hashable {
     var monthScreenPage: MonthScreenPage? = nil
 }
 
-/// The Month screen's own pages: its month's categories on one side, its month's payments by day, one day's page, its
-/// month's accounts, and every month to choose from.
+/// The Month screen's own pages: its month's categories on one side, one category over the months, its month's payments
+/// by day, one day's page, its month's accounts, and every month to choose from.
 enum MonthScreenPage: Hashable {
     /// The route's month on the route's side: its categories, what was not counted, All payments.
     case categories
+    /// The route's category on the route's side over the months, opening on the route's month (`categoryPage`).
+    case category
     case allPayments
     /// `YYYY-MM-DD`
     case day(String)
@@ -70,6 +72,12 @@ extension DashboardRoute {
 
     /// Every month, as the Month screen's "All months" opens them.
     static let allMonths = DashboardRoute(category: "", side: .expenses, monthScreenPage: .allMonths)
+
+    /// A category's page: the category by its name on the dashboard (and its stable id where the phone's list has one),
+    /// opening on `month`.
+    static func categoryPage(_ name: String, side: DashboardSide, month: String?, id: String?) -> DashboardRoute {
+        DashboardRoute(category: name, side: side, month: month, categoryID: id, monthScreenPage: .category)
+    }
 }
 
 struct DashboardPlace {
@@ -300,7 +308,9 @@ struct DashboardStack<Top: View, Root: View>: View {
                                             set: { place.payment = $0 })
         switch page {
         case .categories:
-            MonthCategoriesScreen(month: route.month ?? "", side: route.side, store: store, open: open, back: back)
+            MonthSideScreen(month: route.month ?? "", side: route.side, store: store, open: open, back: back)
+        case .category:
+            CategoryPageScreen(route: route, store: store, open: open, back: back)
         case .allMonths:
             AllMonthsScreen(store: store, back: back)
         case .allPayments:

@@ -245,8 +245,8 @@ private struct MonthHeader: View {
 
 /// The wall under the Month screen's buttons: the top's colour up to the screen's top edge, then a short fade to clear,
 /// so what scrolls under the buttons goes out of sight softly, with no bar or line. A plain gradient: no mask, no
-/// shadow, no material.
-private struct HeaderGround: View {
+/// shadow, no material. The chrome pages' header stands on it too (`ChromePage`).
+struct HeaderGround: View {
     @Environment(\.windowLook) private var look
     /// How far below the buttons the fade reaches.
     private static let fade: CGFloat = 16
@@ -308,11 +308,11 @@ private struct MonthHero: View {
     @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
 
     var body: some View {
-        let hero = MonthRoot.Hero(figures.result)
         VStack(spacing: 12) {
             ViewThatFits(in: .horizontal) {
                 ForEach([1.0, 0.8, 0.62, 0.48], id: \.self) { step in
-                    amount(hero, size: 72 * min(scale, 1.3) * step)
+                    ChromeFigure(hero: MonthRoot.Hero(figures.result), size: 72 * min(scale, 1.3) * step,
+                                 reduceMotion: reduceMotion)
                 }
             }
             .padding(.horizontal, 20)
@@ -325,30 +325,6 @@ private struct MonthHero: View {
                 .padding(.horizontal, 20)
                 .accessibilityIdentifier("heroMonth")
         }
-    }
-
-    /// The parts at a number size of `size` (the sign and the currency in proportion), on one line.
-    private func amount(_ hero: MonthRoot.Hero, size: CGFloat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if !hero.sign.isEmpty {
-                part(hero.sign, size: size * 44 / 72, weight: .medium)
-                    .baselineOffset(size * 6 / 72).padding(.trailing, size * 3 / 72)
-            }
-            if !hero.prefix.isEmpty {
-                part(hero.prefix, size: size * 40 / 72, weight: .medium).padding(.trailing, size * 6 / 72)
-            }
-            part(hero.number, size: size, weight: .semibold).tracking(-2 * size / 72)
-            if !hero.suffix.isEmpty {
-                part(hero.suffix, size: size * 40 / 72, weight: .medium).padding(.leading, size * 8 / 72)
-            }
-        }
-        .fixedSize()
-    }
-
-    private func part(_ text: String, size: CGFloat, weight: Font.Weight) -> some View {
-        Text(verbatim: text).font(.system(size: size, weight: weight)).monospacedDigit()
-            .contentTransition(reduceMotion ? .opacity : .numericText())
-            .chromeText(\.big)
     }
 }
 

@@ -221,6 +221,8 @@ nonisolated struct ChromeStyle: Sendable {
     /// The bar's part that is left, and its edge.
     let barEmpty: ChromeColor
     let barEmptyEdge: ChromeColor
+    /// The rest's segment while the segments take their categories' colours (flat, not metal).
+    let barRestFlat: ChromeColor
     /// A graph's faint area under the line (tinted), the dark edge under the line, its fine highlight, the running
     /// month's dashes, the ring round the dot, the grid, the base line, the month initials and the chosen one.
     let graphArea: ChromeColor
@@ -264,6 +266,7 @@ nonisolated struct ChromeStyle: Sendable {
         let wall = ChromeWall.of(theme)
         barEmpty = wall.empty
         barEmptyEdge = wall.emptyEdge
+        barRestFlat = wall.restFlat
         graphArea = rest.tint(wall.area, strength: 1)
         graphUnderEdge = wall.underEdge
         graphHighlight = ChromeColor(0xFFFFFF, opacity: theme == .light ? 0.35 : 0.7)
@@ -406,6 +409,7 @@ private nonisolated struct ChromeParts {
 private nonisolated struct ChromeWall {
     let empty: ChromeColor
     let emptyEdge: ChromeColor
+    let restFlat: ChromeColor
     let area: ChromeColor
     let underEdge: ChromeColor
     let dash: ChromeColor
@@ -418,17 +422,20 @@ private nonisolated struct ChromeWall {
     static func of(_ theme: ChromeTheme) -> ChromeWall {
         switch theme {
         case .dark:
-            ChromeWall(empty: C(255, 255, 255, 0.06), emptyEdge: C(255, 255, 255, 0.12), area: C(220, 228, 240, 0.2),
+            ChromeWall(empty: C(255, 255, 255, 0.06), emptyEdge: C(255, 255, 255, 0.12), restFlat: C(0x5A616C),
+                       area: C(220, 228, 240, 0.2),
                        underEdge: C(0x2C323B), dash: C(0x8B94A0), ring: C(240, 245, 255, 0.35),
                        grid: C(255, 255, 255, 0.07), base: C(255, 255, 255, 0.14), label: C(0x5A616C),
                        chosenLabel: C(0xFFFFFF))
         case .light:
-            ChromeWall(empty: C(15, 22, 40, 0.04), emptyEdge: C(15, 22, 40, 0.12), area: C(40, 48, 60, 0.10),
+            ChromeWall(empty: C(15, 22, 40, 0.04), emptyEdge: C(15, 22, 40, 0.12), restFlat: C(0xC3C8CF),
+                       area: C(40, 48, 60, 0.10),
                        underEdge: C(255, 255, 255, 0.9), dash: C(0xA3A9B2), ring: C(15, 22, 40, 0.22),
                        grid: C(15, 22, 40, 0.07), base: C(15, 22, 40, 0.16), label: C(0xA3A9B2),
                        chosenLabel: C(0x0A0C12))
         case .wine:
-            ChromeWall(empty: C(255, 255, 255, 0.06), emptyEdge: C(255, 210, 216, 0.16), area: C(255, 225, 230, 0.14),
+            ChromeWall(empty: C(255, 255, 255, 0.06), emptyEdge: C(255, 210, 216, 0.16), restFlat: C(0x5A616C),
+                       area: C(255, 225, 230, 0.14),
                        underEdge: C(0x1D030A), dash: C(255, 214, 218, 0.55), ring: C(255, 225, 230, 0.4),
                        grid: C(255, 210, 216, 0.09), base: C(255, 210, 216, 0.2), label: C(255, 214, 218, 0.42),
                        chosenLabel: C(0xFFF5F5))

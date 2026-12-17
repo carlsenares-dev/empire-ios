@@ -44,25 +44,41 @@ struct LookPressStyle: ButtonStyle {
     }
 }
 
-/// A category's bare symbol: the fill variant, semibold, in ink, no container; 19 pt in a 28 pt box, growing with
-/// the text up to twice that.
+/// A category's bare symbol, no container, in the glyph's steel or the category's colour: filled and semibold, 19 pt in
+/// a 28 pt box (a list's); or in lines, medium, 15 pt in a 24 pt box (a row on a month's page), or semibold, 13 pt in a
+/// 24 pt box (beside a page's title). It grows with the text up to twice that.
 struct LookSymbol: View {
+    /// How the symbol is drawn.
+    enum Drawn { case filled, row, title }
+
     let name: String
-    /// The category's stored colour, drawn when Display says Colour; nil (Cash): always steel.
+    /// The category's stored colour, drawn when Display says Colour; nil (Cash, a page's title): always steel.
     var color: String? = nil
+    var drawn = Drawn.filled
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 19
     @ScaledMetric(relativeTo: .body) private var box: CGFloat = 28
+    @ScaledMetric(relativeTo: .body) private var rowSize: CGFloat = 15
+    @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 13
+    @ScaledMetric(relativeTo: .body) private var lineBox: CGFloat = 24
     @Environment(\.categoryIcons) private var style
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        let side = min(box, 56)
+        let side = drawn == .filled ? min(box, 56) : min(lineBox, 48)
         Image(systemName: name)
-            .symbolVariant(.fill)
-            .font(.system(size: min(size, 38), weight: .semibold))
+            .symbolVariant(drawn == .filled ? .fill : .none)
+            .font(font)
             .foregroundStyle(fill(side))
             .frame(width: side, height: side)
             .accessibilityHidden(true)
+    }
+
+    private var font: Font {
+        switch drawn {
+        case .filled: .system(size: min(size, 38), weight: .semibold)
+        case .row: .system(size: min(rowSize, 30), weight: .medium)
+        case .title: .system(size: min(titleSize, 26), weight: .semibold)
+        }
     }
 
     /// Steel: the chrome's glyph; Colour: the category's hue.
@@ -346,15 +362,7 @@ struct LookPage<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button(action: back) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(AresiumColor.steel)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("Back"))
+                LookBack(action: back)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, LookSpace.margin - 14)
@@ -379,5 +387,22 @@ struct LookPage<Content: View>: View {
             }
         }
         .background { AresiumWall() }
+    }
+}
+
+/// Back: a plain chevron in steel, no bubble, 44 pt to tap.
+struct LookBack: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(AresiumColor.steel)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Back"))
     }
 }

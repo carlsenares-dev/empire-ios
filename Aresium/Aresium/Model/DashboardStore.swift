@@ -318,7 +318,8 @@ final class DashboardStore {
         if lastSuccessfulLoad.map({ now.timeIntervalSince($0) > 5 * 60 }) ?? true { await reload() }
     }
 
-    /// Widget category links carry a shown name. An old name after rename/removal opens the dashboard.
+    /// Widget category links carry a shown name and open the category's page on the month shown. An old name after
+    /// rename/removal opens the dashboard.
     func widgetCategoryRoute(_ name: String) -> DashboardRoute? {
         if let phone, let catalog = phone.catalog {
             let list = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen)
@@ -329,7 +330,16 @@ final class DashboardStore {
                       dashboard?.categories.contains(where: { $0.name == name }) == true else { return nil }
             }
         }
-        return route(category: name, side: .expenses, current: true)
+        return categoryRoute(name, side: .expenses, month: currentMonth?.key)
+    }
+
+    /// A category's page on `side`, opening on `month`, with the category's stable id where the phone's list has one.
+    func categoryRoute(_ name: String, side: DashboardSide, month: String?) -> DashboardRoute {
+        var id: String?
+        if let phone, let catalog = phone.catalog {
+            id = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen).id(named: name)
+        }
+        return .categoryPage(name, side: side, month: month, id: id)
     }
 
     /// Where a tap on a category in the start screen leads (`CategoryRoute`).
