@@ -27,7 +27,7 @@ python3 scripts/strings.py sync
 python3 scripts/strings.py check
 ```
 
-The first command runs correctness tests with ad hoc simulator signing. The second runs the separate measurement inventory. Each replaces its previous result in `build/test-unit`. Pass `--keep-simulator` to inspect the simulator afterwards. On hosted runners, `--ci` excludes six receipt tests that require Vision barcode detection and reports any isolated failure that passes on retry. Run the full local suite for receipt changes.
+The first command runs correctness tests with ad hoc simulator signing. The second runs the separate measurement inventory. Each replaces its previous result in `build/test-unit`. Pass `--keep-simulator` to inspect the simulator afterwards. On hosted runners, `--ci` excludes six receipt tests that require Vision barcode detection and reports any isolated failure that passes on retry. Run the full local suite for receipt changes. CI runs Aresium in three parts on three machines with `--shard=K/N Aresium`: the first parts take every Nth suite by name, the last part takes the rest of the bundle, so the parts together run every test.
 
 String sync runs Xcode's extraction and edits the catalogs. Review removals and fill new translations before running the check. The check validates translations and placeholders. Pull requests and pushes to main run both the check and the CI unit suite in one job.
 

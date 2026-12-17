@@ -4,13 +4,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 usage() {
-    echo 'Usage: bash scripts/test-unit.sh [--all | <App> ...] [--timing] [--ci] [--keep-simulator]'
+    echo 'Usage: bash scripts/test-unit.sh [--all | <App> ...] [--timing] [--ci] [--keep-simulator] [--shard=K/N <App>]'
 }
 apps=()
-all=0 timing=0 keep=0 ci=0
+all=0 timing=0 keep=0 ci=0 shard=0 shards=0
 for argument in "$@"; do
     case "$argument" in
         --all) all=1 ;;
+        --shard=*/*)
+            shard=${argument#--shard=}; shards=${shard#*/}; shard=${shard%/*}
+            [[ "$shard" =~ ^[0-9]+$ && "$shards" =~ ^[0-9]+$ ]] || { usage >&2; exit 2; } ;;
         --timing) timing=1 ;;
         --keep-simulator) keep=1 ;;
         --ci) ci=1 ;;
@@ -21,6 +24,11 @@ for argument in "$@"; do
 done
 if (( all && ${#apps[@]} )); then usage >&2; exit 2; fi
 if (( all || ${#apps[@]} == 0 )); then apps=(Aresium Empire Arestemis); fi
+# A shard is one of N runs over one app's bundle, each on its own machine (CI); the runs together are the whole bundle.
+if (( shards )) && (( shards < 2 || shard < 1 || shard > shards || ${#apps[@]} != 1 || timing )); then
+    echo '--shard=K/N needs 1 <= K <= N, N >= 2, one app and no --timing.' >&2
+    exit 2
+fi
 
 # Explicit inventory: keep budgets in the tests unchanged. Measurements run only with --timing.
 timing_tests() {
@@ -47,6 +55,42 @@ ci_skips() {
             'AresiumTests/ReceiptCaptureTests/theSheetShowsTheReadingThenTheCheckWindow()' \
             'AresiumTests/ReceiptCaptureTests/turnsAPhotoUprightBeforeReading()' ;;
     esac
+}
+
+# The app's suite types, sorted: top-level types named ...Tests in its test files that hold tests. Only for dealing them
+# over shards; a suite this misses still runs, in the last shard.
+suites() {
+    python3 - "$1/$1Tests" <<'PY'
+import pathlib, re, sys
+names = set()
+for path in pathlib.Path(sys.argv[1]).glob('*.swift'):
+    text = path.read_text()
+    if '@Test' in text or 'func test' in text:
+        names.update(re.findall(r'^(?:@\w+(?:\([^)\n]*\))?\s+)*(?:final\s+)?(?:struct|class|enum|actor)\s+(\w+Tests)\b', text, re.M))
+print('\n'.join(sorted(names)))
+PY
+}
+
+# Shard K of N: the sorted suites are dealt in turn; K < N runs its own, the last runs the whole bundle without the
+# others' (so also any suite the list misses). Suites skipped whole for timing stay with the last, skipped there.
+shard_filters() {
+    local app="$1" suite index=0
+    local mine=() others=()
+    while IFS= read -r suite; do
+        [[ -n "$suite" ]] || continue
+        if timing_tests "$app" | grep -qx "${app}Tests/$suite"; then continue; fi
+        if (( index % shards + 1 == shard )); then mine+=("$suite"); else others+=("$suite"); fi
+        index=$((index + 1))
+    done < <(suites "$app")
+    if (( shard < shards )); then
+        if (( ${#mine[@]} == 0 )); then echo "$app: shard $shard/$shards has no suites." >&2; return 1; fi
+        echo "$app: shard $shard/$shards runs ${#mine[@]} suites: ${mine[*]}" >&2
+        for suite in "${mine[@]}"; do echo "-only-testing:${app}Tests/$suite"; done
+    else
+        echo "$app: shard $shard/$shards runs the bundle without the other shards' ${#others[@]} suites." >&2
+        echo "-only-testing:${app}Tests"
+        for suite in ${others[@]+"${others[@]}"}; do echo "-skip-testing:${app}Tests/$suite"; done
+    fi
 }
 
 # One xcodebuild test run into its own result bundle and log. Sets status.
@@ -123,7 +167,12 @@ failed=0
 summary=$(mktemp "$PWD/build/test-unit/summary.XXXXXX")
 for app in "${apps[@]}"; do
     filters=()
-    if (( ! timing )); then filters+=("-only-testing:${app}Tests"); fi
+    if (( shards )); then
+        shard_list=$(shard_filters "$app")
+        while IFS= read -r filter; do filters+=("$filter"); done <<< "$shard_list"
+    elif (( ! timing )); then
+        filters+=("-only-testing:${app}Tests")
+    fi
     while IFS= read -r test; do
         [[ -n "$test" ]] || continue
         if (( timing )); then
