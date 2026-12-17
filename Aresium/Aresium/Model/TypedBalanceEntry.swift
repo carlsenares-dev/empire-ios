@@ -90,7 +90,7 @@ final class TypedBalanceModel: Identifiable {
     private(set) var existing: TypedBalance?
     private(set) var loaded = false
     /// The saved typed balance could not be read (`problem` says why). What a save would replace is then unknown, so
-    /// Save and Remove stay unavailable until a read succeeds, as the sheet opens again.
+    /// the sheet keeps no saved balance and offers neither Save nor Remove until a read succeeds, as it opens again.
     private(set) var unread = false
     var amountText = ""
     var date: Date
@@ -105,6 +105,8 @@ final class TypedBalanceModel: Identifiable {
     @ObservationIgnored private var token: LedgerRevision?
     /// The values once loaded, to tell what the person changed.
     @ObservationIgnored private var start: Values?
+    /// `load()` ran: the sheet keeps what it loaded and what was typed since.
+    @ObservationIgnored private var loadStarted = false
     /// The day the date starts on unless the sheet edits the saved typed balance: the day entered for (`Purpose.enter`,
     /// a month's end chosen on a page), else today.
     @ObservationIgnored private let opening: Date
@@ -170,10 +172,11 @@ final class TypedBalanceModel: Identifiable {
         return Values(cents: cents, amount: cents == nil ? amountText : "", day: day)
     }
 
-    /// The revision shown now and the account's saved typed balance, which fills the fields.
+    /// The revision shown now and the account's saved typed balance, which fills the fields. Once per sheet.
     func load() async {
-        token = store.currentLedgerRevision
-        await readExisting()
+        guard !loadStarted else { return }
+        loadStarted = true
+        await readSaved()
         fill()
         start = values
         loaded = true
@@ -228,20 +231,23 @@ final class TypedBalanceModel: Identifiable {
 
     private func reloadAfterRefusal() async {
         let untouched = !hasChanges
-        token = store.currentLedgerRevision
-        await readExisting()
+        await readSaved()
         if untouched {
             fill()
             start = values
         }
     }
 
-    private func readExisting() async {
+    /// Reads the saved typed balance at the ledger's revision now. The revision and the balance change together once
+    /// the read is done, so a write never pairs a newer revision with a balance read before it: where the ledger moves
+    /// during the read, the write is refused and reads again.
+    private func readSaved() async {
+        let revision = store.currentLedgerRevision
         do {
-            existing = try await read(accountID)
-            unread = false
+            let saved = try await read(accountID)
+            (token, existing, unread) = (revision, saved, false)
         } catch {
-            unread = true
+            (token, existing, unread) = (revision, nil, true)
             problem = error.ledgerFailureMessage
         }
     }

@@ -163,6 +163,38 @@ struct TypedBalanceTests {
         #expect(try await store.phone?.ledger.account(accountID)?.typedBalance == saved)
     }
 
+    @Test func aFailedReadAfterARefusalLeavesNoRemove() async throws {
+        struct ReadFailed: Error {}
+        let (store, accountID) = try await Self.store()
+        let saved = TypedBalance(day: "2025-10-01", cents: 5_000)
+        try await Self.save(saved, store: store, accountID: accountID)
+        var reads = 0
+        let sheet = TypedBalanceModel(accountID: accountID, name: "Fiktivbank", store: store, purpose: .edit,
+                                      now: Self.today, language: .english, read: { id in
+            reads += 1
+            guard reads == 1 else { throw ReadFailed() }
+            return try await store.phone?.ledger.account(id)?.typedBalance
+        })
+        await sheet.load()
+        #expect(sheet.existing == saved && sheet.editsSaved)
+        // Another balance is saved while the sheet is open; the read after the refusal fails.
+        let other = TypedBalance(day: "2025-10-05", cents: 7_000)
+        try await Self.save(other, store: store, accountID: accountID)
+        #expect(await sheet.remove() == false)
+        #expect(sheet.unread && sheet.existing == nil && !sheet.editsSaved && !sheet.canSave)
+        #expect(await sheet.remove() == false)
+        #expect(try await store.phone?.ledger.account(accountID)?.typedBalance == other)
+    }
+
+    @Test func aSecondLoadKeepsWhatWasTyped() async throws {
+        let (store, accountID) = try await Self.store()
+        let sheet = Self.sheet(store, accountID, .enter(day: nil))
+        await sheet.load()
+        sheet.amountText = "62"
+        await sheet.load()
+        #expect(sheet.amountText == "62" && sheet.hasChanges)
+    }
+
     @Test func theReplaceQuestionNamesTheSavedBalance() {
         let saved = TypedBalance(day: "2025-10-01", cents: -4_110)
         #expect(TypedBalanceModel.replaceQuestion(saved, language: .english)
