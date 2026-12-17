@@ -32,6 +32,8 @@ enum MonthScreenPage: Hashable {
     case accounts
     /// Every month by year; a tap chooses it for the Month screen and goes back.
     case allMonths
+    /// One account (its id in the projection) over the months, opening on the route's month (the Accounts tab's rows).
+    case account(String)
 }
 
 extension DashboardRoute {
@@ -73,6 +75,11 @@ extension DashboardRoute {
     /// Every month, as the Month screen's "All months" opens them.
     static let allMonths = DashboardRoute(category: "", side: .expenses, monthScreenPage: .allMonths)
 
+    /// An account's page (its id in the projection), opening on `month` (nil: today's).
+    static func account(_ id: String, month: String? = nil) -> DashboardRoute {
+        DashboardRoute(category: "", side: .expenses, month: month, monthScreenPage: .account(id))
+    }
+
     /// A category's page: the category by its name on the dashboard (and its stable id where the phone's list has one),
     /// opening on `month`.
     static func categoryPage(_ name: String, side: DashboardSide, month: String?, id: String?) -> DashboardRoute {
@@ -86,6 +93,8 @@ struct DashboardPlace {
     }
     var current = true
     var side = DashboardSide.expenses
+    /// The year History shows; nil: the newest.
+    var year: Int?
     /// The payment whose detail is open.
     var payment: Transaction?
     var day: DayRoute?
@@ -184,8 +193,11 @@ struct DashboardPlace {
 /// around "Done" before them, its way out.
 struct RootBar {
     let title: String
-    let openSettings: () -> Void
+    /// The gear; nil: none (the new look's History and Accounts, whose Settings are on the Month screen).
+    var openSettings: (() -> Void)? = nil
     var leave: (() -> Void)? = nil
+    /// The title large at the start, as a tab's root in the new look.
+    var large = false
 }
 
 /// One stack of the dashboard: its root and every page it pushes. The windows its pages ask for hang over the whole
@@ -231,7 +243,7 @@ struct DashboardStack<Top: View, Root: View>: View {
             root()
                 .background { Wall(palette: palette) }
                 .navigationTitle(bar.title)
-                .navigationBarTitleDisplayMode(.inline)
+                .navigationBarTitleDisplayMode(bar.large ? .large : .inline)
                 .toolbar {
                     if let leave = bar.leave {
                         ToolbarItem(placement: .topBarLeading) {
@@ -239,11 +251,13 @@ struct DashboardStack<Top: View, Root: View>: View {
                                 .accessibilityIdentifier("endLookAround")
                         }
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(action: bar.openSettings) {
-                            Image(systemName: "gearshape").foregroundStyle(palette.ink)
+                    if let openSettings = bar.openSettings {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(action: openSettings) {
+                                Image(systemName: "gearshape").foregroundStyle(palette.ink)
+                            }
+                            .accessibilityLabel(String(localized: "Settings"))
                         }
-                        .accessibilityLabel(String(localized: "Settings"))
                     }
                 }
         } else {
@@ -321,6 +335,8 @@ struct DashboardStack<Top: View, Root: View>: View {
                           back: back)
         case .accounts:
             MonthAccountsScreen(month: route.month ?? "", store: store, typeBalance: typeBalance, back: back)
+        case let .account(id):
+            AccountPageScreen(id: id, month: route.month, store: store, typeBalance: typeBalance, back: back)
         }
     }
 

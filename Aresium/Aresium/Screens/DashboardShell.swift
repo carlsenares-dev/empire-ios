@@ -3,7 +3,8 @@ import SwiftUI
 /// The dashboard's tabs: Month, History, Accounts and Search (the system's search tab), each a stack of its own
 /// (`DashboardCover.places`) that keeps its pages while another tab shows; a tap on the tab shown goes back to its root,
 /// as the system does. Month's root is under the app's header (in the new look the Month screen, with buttons of its
-/// own); History's, Accounts' and Search's are under the navigation bar with the gear. Every pushed page has the app's
+/// own); History's, Accounts' and Search's are under the navigation bar with the gear (in the new look History's and
+/// Accounts' under a large title, Settings on the Month screen's gear). Every pushed page has the app's
 /// header (`top`), in each tab. In the new look the chosen tab takes the chrome's colour. Look around shows the same
 /// tabs on its own cover, with its way out (`leave`) on each root.
 struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View {
@@ -39,14 +40,21 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
                 stack(.month, chooseLayout: chooseLayout, root: month)
             }
             Tab("History", systemImage: redesign ? "chart.bar.xaxis" : "chart.xyaxis.line", value: DashboardTab.history) {
-                stack(.history, bar: RootBar(title: String(localized: "History"), openSettings: openSettings, leave: leave),
-                      root: history)
+                if redesign {
+                    stack(.history, bar: RootBar(title: String(localized: "History"), leave: leave, large: true)) {
+                        HistoryScreen(store: store, place: $cover.places.history, open: { cover.open($0, in: .history) },
+                                      chooseCategories: { cover.places.history.choosesCategories = true })
+                    }
+                } else {
+                    stack(.history, bar: RootBar(title: String(localized: "History"), openSettings: openSettings,
+                                                 leave: leave),
+                          root: history)
+                }
             }
             if redesign {
                 Tab("Accounts", systemImage: "creditcard", value: DashboardTab.accounts) {
-                    stack(.accounts, bar: RootBar(title: String(localized: "Accounts"), openSettings: openSettings,
-                                                  leave: leave)) {
-                        AccountsTabScreen(store: store, typeBalance: typeBalance)
+                    stack(.accounts, bar: RootBar(title: String(localized: "Accounts"), leave: leave, large: true)) {
+                        AccountsScreen(store: store, open: { cover.open($0, in: .accounts) }, typeBalance: typeBalance)
                     }
                 }
             }

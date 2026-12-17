@@ -1,5 +1,6 @@
 """Check the Month screen (its month list, All months, its month's page and a category's page with a category change),
-Display, First run with Look around, and the lock, using invented payments."""
+History, Accounts with an account's page, Display, First run with Look around, and the lock, using invented
+payments."""
 from decimal import Decimal
 import re
 
@@ -31,6 +32,10 @@ def run(r):
     before = source_row(r)
     amount = open_payment(r, before)
     change_category(r, before, amount, expenses)
+    history(r)
+    accounts(r)
+    show_tab(r, 'Month')
+    r.expect(id='heroResult')
     display(r)
     first_run_and_look_around(r)
     check_lock_and_forget(r)
@@ -170,6 +175,46 @@ def change_category(r, before_label, amount, expenses):
     total = r.wait_for(id='expensesCard')[0]['AXLabel']
     r.require(total == expenses, f'The month\'s expenses stay {expenses!r}; shown {total!r}')
     r.screenshot('month-after')
+
+
+def history(r):
+    """History: the year's total on Expenses, then on Income; a category's row opens its page, and the back chevron
+    returns."""
+    show_tab(r, 'History')
+    r.wait_for(id='historyTotal', value=r.catalog.label('spent'))
+    r.screenshot('history')
+    r.tap(id='historySide-income')
+    r.expect(id='historyTotal', value=r.catalog.label('received'))
+    r.tap(id='historySide-expenses')
+    r.expect(id='historyTotal', value=r.catalog.label('spent'))
+    rows = [e for e in r.visible() if (e.get('AXUniqueId') or '').startswith('history-row-')]
+    r.require(bool(rows), 'History lists the year\'s categories')
+    r.tap(id=rows[0]['AXUniqueId'])
+    r.wait_for(id='categoryAmount')
+    r.tap(id='chevron.left', type='Button')
+    r.expect(id='categoryAmount', present=False)
+    r.expect(id='historyTotal')
+
+
+def accounts(r):
+    """Accounts: today's total (or that there is none) and the accounts; an account's page with its months, kept while
+    History shows; the back chevron returns."""
+    show_tab(r, 'Accounts')
+    r.wait_for(id='accountsTotal')
+    r.screenshot('accounts')
+    rows = [e for e in r.visible() if (e.get('AXUniqueId') or '').startswith('account-')]
+    r.require(bool(rows), 'Accounts lists the accounts')
+    r.tap(id=rows[0]['AXUniqueId'])
+    r.wait_for(id='accountBalance')
+    r.expect(id='accountMonths')
+    r.screenshot('account')
+    show_tab(r, 'History')
+    r.expect(id='accountBalance', present=False)
+    show_tab(r, 'Accounts')
+    r.expect(id='accountBalance')                                 # each tab keeps its place
+    r.tap(id='chevron.left', type='Button')
+    r.expect(id='accountBalance', present=False)
+    r.expect(id='accountsTotal')
 
 
 def display(r):

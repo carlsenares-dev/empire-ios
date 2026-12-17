@@ -11,6 +11,8 @@ struct ChromeGraph: View {
     let graph: MonthGraph
     /// A tap on a month: its point's index; nil: the graph only shows.
     var choose: ((Int) -> Void)? = nil
+    /// Its test and screenshot name.
+    var identifier = "categoryGraph"
     @Environment(\.chrome) private var chrome
     @Environment(\.windowLook) private var look
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -37,7 +39,7 @@ struct ChromeGraph: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)          // the axes' labels must stay on their line
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .accessibilityChartDescriptor(MonthGraphDescriptor(graph: graph))
-            .accessibilityIdentifier("categoryGraph")
+            .accessibilityIdentifier(identifier)
             .sensoryFeedback(.selection, trigger: reading) { _, new in new != nil }
             #if DEBUG
             .task(id: graph.points.count) {
@@ -113,7 +115,7 @@ struct ChromeGraph: View {
             }
         }
         .chartXScale(domain: xDomain, range: .plotDimension(startPadding: Self.inset, endPadding: Self.inset))
-        .chartYScale(domain: 0...graph.top)
+        .chartYScale(domain: graph.bottom...graph.top)
         // The months' initials are drawn under their points in the overlay, the chosen one in ink.
         .chartXAxis(.hidden)
         .chartYAxis {
@@ -121,8 +123,10 @@ struct ChromeGraph: View {
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 1)).foregroundStyle(chrome.graphGrid.color)
                 AxisValueLabel(horizontalSpacing: 6) {
                     if let number = value.as(Double.self) {
+                        // One line: a five-digit balance ("20.000 €") narrows a little rather than wrapping.
                         Text(verbatim: Money.total(number)).font(.system(size: 11)).monospacedDigit()
                             .foregroundStyle(chrome.graphLabel.color)
+                            .lineLimit(1).minimumScaleFactor(0.75)
                             .frame(width: Self.values - 6, alignment: .trailing)
                     }
                 }
@@ -240,7 +244,7 @@ struct MonthGraphDescriptor: AXChartDescriptorRepresentable {
     func makeChartDescriptor() -> AXChartDescriptor {
         let points = graph.points
         let xAxis = AXCategoricalDataAxisDescriptor(title: String(localized: "Month"), categoryOrder: points.map(\.title))
-        let yAxis = AXNumericDataAxisDescriptor(title: String(localized: "Amount"), range: 0...graph.top,
+        let yAxis = AXNumericDataAxisDescriptor(title: String(localized: "Amount"), range: graph.bottom...graph.top,
                                                 gridlinePositions: graph.grid) { Money.total($0) }
         let series = AXDataSeriesDescriptor(name: String(localized: "Amount"), isContinuous: true,
                                             dataPoints: points.map { AXDataPoint(x: $0.title, y: $0.value) })

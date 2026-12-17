@@ -255,11 +255,14 @@ struct SideRow: View {
         .frame(minHeight: 54)
     }
 
+    /// At the accessibility sizes the symbol stands over the name, so a long word has the row's width.
     private var stacked: some View {
         HStack(alignment: .top, spacing: 13) {
-            LookSymbol(name: symbol, color: color, drawn: .row)
+            if !typeSize.isAccessibilitySize { LookSymbol(name: symbol, color: color, drawn: .row) }
             VStack(alignment: .leading, spacing: 4) {
+                if typeSize.isAccessibilitySize { LookSymbol(name: symbol, color: color, drawn: .row) }
                 Text(verbatim: name).font(.system(.callout)).fixedSize(horizontal: false, vertical: true)
+                    .wrapsBetweenWords()
                 if let detail { detailText(detail) }
                 figures(alignment: .leading)
             }

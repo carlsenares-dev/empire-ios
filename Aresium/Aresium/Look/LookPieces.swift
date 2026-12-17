@@ -10,6 +10,13 @@ enum LookSpace {
     static let section: CGFloat = 40
 }
 
+extension View {
+    /// Its lines break between words only. Typeset as German, the system hyphenates a long word where a line wraps
+    /// ("Ein-nahmen"); typeset by English rules (which change nothing else in a German text) it moves the word to the next
+    /// line. A single word wider than the line still breaks.
+    func wrapsBetweenWords() -> some View { typesettingLanguage(Locale.Language(identifier: "en")) }
+}
+
 /// Words in one of the type styles and one of the inks.
 struct LookText: View {
     let text: String

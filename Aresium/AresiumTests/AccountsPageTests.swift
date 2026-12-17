@@ -384,3 +384,134 @@ struct AccountsPageTests {
                           absolute: totals.sorted { $0.key < $1.key }.map { ($0.key, $0.value) })
     }
 }
+
+// MARK: - the Accounts tab and an account's page
+
+/// The Accounts tab (`AccountsPage.tab`) and an account's page (`AccountsPage.account`): the engine's total or none, the
+/// total's and each account's balance at every month's end with gaps where there is none, the month's change, where a
+/// balance comes from, and the months to choose from.
+extension AccountsPageTests {
+    @Test @MainActor func theTabsTotalIsTheEnginesOrNone() throws {
+        let page = try #require(Self.page(Self.threeAccounts()))
+        let tab = page.tab()
+        #expect(tab.total == nil, "an account without a balance today: no total, never a sum of the others")
+        #expect(tab.day == "2 December")
+        #expect(tab.rows.map(\.id) == ["vr", "tr", "nw"])
+        #expect(tab.rows.map(\.name) == ["Sample Bank", "Sample Vault", "Account"])
+        #expect(tab.rows.map(\.balance) == ["€5,000", "€1,200", nil])
+        #expect(tab.rows[2].spoken == "Account, No balance" && tab.rows[0].spoken == "Sample Bank, €5,000")
+        // The total at each month's end, today's unknown: a gap, so today has no point to mark.
+        #expect(tab.graph.points.map(\.index) == [0, 1, 2])
+        #expect(tab.graph.points.map(\.value) == [5_000, 5_500, 6_147])
+        #expect(tab.graph.points.allSatisfy { !$0.running } && tab.graph.chosen == nil)
+
+        let known = try #require(Self.page(Self.allKnown())).tab()
+        #expect(known.total == "€9,105" && known.day == "2 December")
+        #expect(known.graph.points.map(\.value) == [6_850, 7_497, 9_105])
+        #expect(known.graph.chosen == 2, "today's month marked, drawn as the others")
+        #expect(known.graph.points.allSatisfy { !$0.running })
+        #expect(try #require(Self.page(Self.allKnown(), language: .german)).tab().total == "9.105\u{a0}€")
+    }
+
+    @Test @MainActor func anAccountsSeriesHasAGapWhereItHasNoBalance() throws {
+        let page = try #require(Self.page(Self.threeAccounts()))
+        let bank = page.accountSeries("vr")
+        #expect(bank.map(\.index) == [0, 1, 2, 3] && bank.map(\.value) == [4_000, 4_500, 4_897, 5_000])
+        #expect(Set(bank.map(\.segment)).count == 1 && bank.allSatisfy { !$0.running })
+        // An account that appears in November, its balance unknown today: one point.
+        let new = page.accountSeries("nw")
+        #expect(new.map(\.index) == [2] && new.map(\.value) == [50])
+        #expect(page.accountSeries("unknown").isEmpty)
+        // A month left out of the numbers is a gap, and the line parts there.
+        let leftOut = try #require(Self.page(Self.threeAccounts(), months: [Self.dashboardMonth("2025-10", leftOut: true)]))
+        let parted = leftOut.accountSeries("vr")
+        #expect(parted.map(\.index) == [0, 2, 3] && parted.map(\.segment) == [0, 1, 1])
+        #expect(leftOut.totalSeries.map(\.index) == [0, 2])
+    }
+
+    @Test @MainActor func anAccountsPageOnAFinishedMonth() throws {
+        let page = try #require(Self.page(Self.threeAccounts()))
+        let november = try #require(page.account("vr", month: "2025-11"))
+        #expect(november.name == "Sample Bank" && november.month == "2025-11")
+        #expect(november.balance == "€4,897" && november.when == "End of November 2025")
+        #expect(november.change == "+€397 in November", "the engine's change, not a difference of two balances")
+        #expect(november.source == "From the file, 30 November" && !november.editsTypedBalance)
+        #expect(november.keys == ["2025-09", "2025-10", "2025-11", "2025-12"])
+        #expect(november.graph.chosen == 2 && november.graph.points.map(\.value) == [4_000, 4_500, 4_897, 5_000])
+        #expect(november.months.map(\.key) == ["2025-12", "2025-11", "2025-10", "2025-09"])
+        #expect(november.months.map(\.name) == ["Today", "November", "October", "September"])
+        #expect(november.months.map(\.result) == ["€5,000", "€4,897", "€4,500", "€4,000"])
+        #expect(november.months.map(\.running) == [true, false, false, false])
+        #expect(november.months[1].spoken == "November, €4,897")
+    }
+
+    @Test @MainActor func anAccountsPageOpensOnTodayAndSaysWhereItsBalanceComesFrom() throws {
+        let page = try #require(Self.page(Self.threeAccounts()))
+        let today = try #require(page.account("vr", month: nil))
+        #expect(today.month == "2025-12" && today.when == "Today" && today.change == "+€103 in December")
+        #expect(today.graph.chosen == 3)
+        #expect(page.account("vr", month: "2024-01")?.month == "2025-12", "a month the accounts do not have: today's")
+        // A typed balance: counted on from it, and the page offers to edit it.
+        let typed = try #require(page.account("tr", month: "2025-11"))
+        #expect(typed.source == "Counted on from what you typed" && typed.editsTypedBalance)
+        #expect(typed.change == "+€200 in November" && typed.balance == "€1,200")
+        // An account with a typed balance the month does not show is still edited there.
+        #expect(try #require(Self.page(Self.threeAccounts(), typedBalances: ["vr"])).account("vr", month: nil)?
+                    .editsTypedBalance == true)
+        // No balance today: none shown, never €0; the months it was not there yet have none either.
+        let new = try #require(page.account("nw", month: nil))
+        #expect(new.balance == nil && new.source == "Balance unknown" && new.name == "Account")
+        #expect(new.months.map(\.result) == [nil, "€50", nil, nil])
+        #expect(new.months[0].spoken == "Today, No balance")
+        let before = try #require(page.account("nw", month: "2025-10"))
+        #expect(before.balance == nil && before.change == nil && before.source == nil, "not in October's rows")
+        #expect(page.account("unknown", month: nil) == nil)
+    }
+
+    @Test @MainActor func anAccountsPageInGerman() throws {
+        let page = try #require(Self.page(Self.threeAccounts(), language: .german))
+        let november = try #require(page.account("vr", month: "2025-11"))
+        #expect(november.when == "Ende November 2025" && november.change == "+397\u{a0}€ im November")
+        #expect(november.balance == "4.897\u{a0}€" && november.source == "Aus der Datei, 30. November")
+        #expect(page.account("vr", month: nil)?.when == "Heute")
+        #expect(page.account("nw", month: nil)?.months.first?.spoken == "Heute, Kein Kontostand")
+        #expect(page.tab().rows[2].spoken == "Konto, Kein Kontostand")
+    }
+
+    @Test @MainActor func aBalanceBelowZeroHasAScaleBelowZero() {
+        let both = MonthGraph.signedScale([-500, 1_000])
+        #expect(both.bottom == -1_000 && both.top == 1_500 && both.grid == [-1_000, 1_000], "0 is the base line")
+        let below = MonthGraph.signedScale([-300, -100])
+        #expect(below.bottom == -400 && below.top == 0 && below.grid == [-400, -200])
+        let none = MonthGraph.signedScale([0, 0])
+        #expect(none.bottom == 0 && none.top == 1 && none.grid.isEmpty)
+        let points = [ChartPoint(index: 0, label: "Oct", value: -500), ChartPoint(index: 1, label: "Nov", value: 1_000)]
+        let graph = MonthGraph(points: points, chosen: 1)
+        #expect(graph.bottom == -1_000 && graph.top == 1_500)
+        let above = MonthGraph(points: [ChartPoint(index: 0, label: "Oct", value: 422)], chosen: 0)
+        #expect(above.bottom == 0 && above.top == 500 && above.grid == [200, 400], "at or above 0: as before")
+    }
+
+    /// Three accounts from September to today (2 December): a bank account from the file, one with a typed balance, and
+    /// one that appears in November whose balance today is unknown, so there is no total today.
+    private static func threeAccounts() -> [String: Any] {
+        let september = month("2025-09-30", known: 2, count: 2, total: 500_000, rows: [
+            row("vr", balance: 400_000, change: 10_000, source: "bank", day: "2025-09-30"),
+            row("tr", balance: 100_000, change: 0, source: "typed")])
+        let october = month("2025-10-31", known: 2, count: 2, total: 550_000, rows: [
+            row("vr", balance: 450_000, change: 50_000, source: "bank", day: "2025-10-31"),
+            row("tr", balance: 100_000, change: 0, source: "typed")])
+        let november = month("2025-11-30", known: 3, count: 3, total: 614_700, rows: [
+            row("vr", balance: 489_700, change: 39_700, source: "bank", day: "2025-11-30"),
+            row("tr", balance: 120_000, change: 20_000, source: "typed"),
+            row("nw", balance: 5_000, change: 5_000, source: "bank", day: "2025-11-30")])
+        let today = [row("vr", balance: 500_000, change: 10_300, source: "bank", day: "2025-12-02"),
+                     row("tr", balance: 120_000, change: 0, source: "typed"),
+                     row("nw", balance: nil, change: 0, source: nil)]
+        let december = month("2025-12-02", known: 2, count: 3, total: nil, rows: today)
+        return projection(latest: point("2025-12-02", total: nil, known: 2, count: 3, rows: today),
+                          months: ["2025-09": september, "2025-10": october, "2025-11": november, "2025-12": december],
+                          absolute: [("2025-09-30", 500_000), ("2025-10-31", 550_000), ("2025-11-30", 614_700),
+                                     ("2025-12-02", nil)])
+    }
+}

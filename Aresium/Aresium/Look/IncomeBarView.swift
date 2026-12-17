@@ -120,6 +120,7 @@ struct IncomeBarView: View {
         case .noIncome:
             Text(verbatim: IncomeBarWording.noIncome()).font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
                 .fixedSize(horizontal: false, vertical: true)
+                .wrapsBetweenWords()
         case .none:
             EmptyView()
         }
@@ -139,6 +140,7 @@ struct IncomeBarView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .wrapsBetweenWords()
     }
 
     /// `text` in the caption's grey with `figure` in it larger and in ink.

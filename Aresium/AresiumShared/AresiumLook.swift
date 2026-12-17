@@ -119,6 +119,12 @@ nonisolated enum AresiumColor {
     /// The hairline under the two sides of a month's page.
     static let sideTrack = LookColor(light: Color(hex: 0x0F1628, opacity: 0.14), dark: Color(hex: 0xFFFFFF, opacity: 0.18),
                                      extra: Color(hex: 0xFFD2D8, opacity: 0.2))
+    /// The hairline round History's Expenses | Income.
+    static let segmentEdge = LookColor(light: Color(hex: 0x0F1628, opacity: 0.1), dark: Color(hex: 0xFFFFFF, opacity: 0.12),
+                                       extra: Color(hex: 0xFFD2D8, opacity: 0.16))
+    /// The hairline between the rows of a plain list (the accounts).
+    static let rowLine = LookColor(light: Color(hex: 0x0F1628, opacity: 0.08), dark: Color(hex: 0xFFFFFF, opacity: 0.09),
+                                   extra: Color(hex: 0xFFD2D8, opacity: 0.12))
     /// A panel you act on as a unit (search field, a Settings group), a pressed row on the ground.
     static let fill = LookColor(light: 0xFFFFFF, dark: 0x1D1D1D, wine: 0x4A1220)
     /// A row while it is pressed inside a panel (a Settings group): a step past the panel's fill, so the press shows

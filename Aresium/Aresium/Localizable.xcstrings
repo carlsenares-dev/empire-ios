@@ -411,6 +411,22 @@
         }
       }
     },
+    "%@ to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bis %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ to %2$@"
+          }
+        }
+      }
+    },
     "%@ under the average of %@" : {
       "localizations" : {
         "de" : {
@@ -4227,6 +4243,16 @@
         }
       }
     },
+    "End of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende %@"
+          }
+        }
+      }
+    },
     "End tour" : {
       "localizations" : {
         "de" : {
@@ -4273,6 +4299,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gib einen neuen Code ein"
+          }
+        }
+      }
+    },
+    "Enter balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontostand eingeben"
           }
         }
       }
@@ -6181,6 +6217,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine Konten für diesen Monat."
+          }
+        }
+      }
+    },
+    "No balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Kontostand"
           }
         }
       }
@@ -9583,6 +9629,26 @@
         }
       }
     },
+    "Today" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heute"
+          }
+        }
+      }
+    },
+    "Today on your accounts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heute auf deinen Konten"
+          }
+        }
+      }
+    },
     "Too many wrong codes. Try again in %@." : {
       "localizations" : {
         "de" : {
@@ -10475,6 +10541,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Falscher Code"
+          }
+        }
+      }
+    },
+    "Year" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahr"
           }
         }
       }

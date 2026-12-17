@@ -36,11 +36,13 @@ struct AllPaymentsScreen: View {
                     }
                 }
             }
+            // The list's name, not the page's: on the page it would replace the back button's.
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("allPaymentsPage")
         }
         .refreshable { await store.reload() }
         .closesRowSwipe($menu.openRow)                  // as the month's list: a scroll closes an open row
         .paymentListSheets(menu, store: store, palette: palette, selection: $payment, pick: open)
-        .accessibilityIdentifier("allPaymentsPage")
     }
 }
 
@@ -216,31 +218,6 @@ struct MonthAccountsScreen: View {
         }
         .refreshable { await store.reload() }
         .accessibilityIdentifier("monthAccounts")
-    }
-}
-
-/// The Accounts tab: the accounts of the month the Month screen shows, as its Accounts page lists them, under the
-/// navigation bar.
-struct AccountsTabScreen: View {
-    let store: DashboardStore
-    let typeBalance: (String) -> Void
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if let month = store.currentMonth?.key {
-                    LookText(MonthAccounts.subtitle(month, store: store), .note, ink: AresiumColor.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.bottom, 16)
-                    MonthAccounts(month: month, store: store, typeBalance: typeBalance)
-                }
-                LookStatus(store: store)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, LookSpace.margin).padding(.top, 12).padding(.bottom, LookSpace.section)
-        }
-        .refreshable { await store.reload() }
-        .background { AresiumWall() }
     }
 }
 

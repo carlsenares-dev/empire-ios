@@ -1,17 +1,24 @@
 import SwiftUI
 
-/// A page pushed from the Month screen in its chrome look: the plain back chevron at the start and the page's name in
-/// the middle (with a symbol before it and a line under it where the page has them), standing on the top's colour while
-/// what scrolls goes under them; then the page's content on the wall. The back swipe stays the system's.
+/// A page pushed from the Month screen in its chrome look: the plain back chevron at the start, the page's name in the
+/// middle (with a symbol before it and a line under it where the page has them) and a button at the end where the page
+/// has one, standing on the top's colour while what scrolls goes under them; then the page's content on the wall. At the
+/// accessibility sizes the name has a line of its own under the buttons, so a long word keeps its line. The back swipe
+/// stays the system's.
 struct ChromePage<Content: View>: View {
     let title: String
     var subtitle: String? = nil
     /// The category's symbol before the name, always in steel.
     var symbol: String? = nil
+    /// A button at the header's end, on the system's glass (an account's Edit).
+    var action: ChromePageAction? = nil
     /// Its numbers' store: while they load, and when they could not, the page says so with Retry (`LookStatus`).
     let store: DashboardStore
     let back: () -> Void
     @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The end button's width, so the name keeps clear of it on both sides and stays centred.
+    @State private var actionWidth: CGFloat = 0
 
     var body: some View {
         ScrollView {
@@ -32,36 +39,75 @@ struct ChromePage<Content: View>: View {
         .background { AresiumWall() }
     }
 
-    /// The name in the middle, clear of the back button on either side, so it stays centred on the screen.
-    private var header: some View {
-        ZStack(alignment: .top) {
-            VStack(spacing: 2) {
-                HStack(spacing: 7) {
-                    if let symbol { LookSymbol(name: symbol, drawn: .title) }
-                    Text(verbatim: title).font(.system(.headline))
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("pageTitle")
-                if let subtitle {
-                    Text(verbatim: subtitle).font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+    @ViewBuilder private var header: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: 4) {
+                buttons
+                name(stacked: true).padding(.horizontal, 20)
             }
-            .frame(minHeight: 44)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 54)
-            HStack {
-                LookBack(action: back)
-                Spacer(minLength: 0)
+            .padding(.top, 4).padding(.bottom, 8)
+        } else {
+            // The name in the middle, clear of the buttons on either side, so it stays centred on the screen.
+            ZStack(alignment: .top) {
+                name(stacked: false)
+                    .frame(minHeight: 44)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, max(54, actionWidth + 20))
+                buttons
             }
-            .padding(.horizontal, 10)
+            .padding(.top, 4).padding(.bottom, 8)
         }
-        .padding(.top, 4).padding(.bottom, 8)
     }
+
+    private var buttons: some View {
+        HStack {
+            LookBack(action: back)
+            Spacer(minLength: 0)
+            if let action {
+                Button(action: action.perform) {
+                    Text(verbatim: action.title).font(.system(size: 17, weight: .medium))
+                        .padding(.horizontal, 14).frame(minWidth: 44, minHeight: 44)
+                        .glassEffect(.regular.interactive(), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { actionWidth = $0 }
+                .accessibilityIdentifier(action.identifier)
+            }
+        }
+        .padding(.horizontal, 10)
+    }
+
+    /// The name (with its symbol: before it, or over it where the name has a line of its own) and the line under it.
+    private func name(stacked: Bool) -> some View {
+        VStack(spacing: 2) {
+            let layout = stacked ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 7))
+            layout {
+                if let symbol { LookSymbol(name: symbol, drawn: .title) }
+                Text(verbatim: title).font(.system(.headline))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .wrapsBetweenWords()
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("pageTitle")
+            if let subtitle {
+                Text(verbatim: subtitle).font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .wrapsBetweenWords()
+            }
+        }
+    }
+}
+
+/// A button at the end of a chrome page's header.
+struct ChromePageAction {
+    let title: String
+    let identifier: String
+    let perform: () -> Void
 }
 
 /// An amount as the big chrome number draws it: its sign, the currency before or after the digits as the language
@@ -93,5 +139,47 @@ struct ChromeFigure: View {
         Text(verbatim: text).font(.system(size: size, weight: weight)).monospacedDigit()
             .contentTransition(reduceMotion ? .opacity : .numericText())
             .chromeText(\.big)
+    }
+}
+
+/// A tab's total at the start of its page (History, Accounts): the amount in the big chrome at the leading margin and
+/// the words after it in grey ("spent"). Where both do not fit on one line the words go under the amount at its full
+/// size; only an amount too wide on its own steps down to smaller sizes rather than leaving the screen.
+struct ChromeTotal: View {
+    let amount: String
+    var caption: String? = nil
+    let reduceMotion: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
+
+    /// The amount's size at the default text size.
+    private static let size: CGFloat = 42
+
+    var body: some View {
+        // The caption moves under the amount before the amount gets smaller.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                number(1)
+                if let caption { words(caption).fixedSize() }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                ViewThatFits(in: .horizontal) {
+                    ForEach([1.0, 0.8, 0.62, 0.48], id: \.self) { step in number(step) }
+                }
+                if let caption { words(caption).fixedSize(horizontal: false, vertical: true).wrapsBetweenWords() }
+            }
+        }
+    }
+
+    private func number(_ step: CGFloat) -> some View {
+        let size = Self.size * min(scale, 1.6) * step
+        return Text(verbatim: amount).font(.system(size: size, weight: .semibold)).monospacedDigit()
+            .tracking(-size / Self.size)
+            .contentTransition(reduceMotion ? .opacity : .numericText())
+            .chromeText(\.big)
+            .fixedSize()
+    }
+
+    private func words(_ text: String) -> some View {
+        Text(verbatim: text).font(.system(.body)).foregroundStyle(AresiumColor.muted)
     }
 }

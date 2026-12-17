@@ -426,7 +426,7 @@ private struct MonthCardStyle: ButtonStyle {
 // MARK: - The notices
 
 /// A notice as a quiet row: its title, its line, its action with a chevron; the whole row is the button.
-private struct NoticeRow: View {
+struct NoticeRow: View {
     let notice: MonthRoot.Notice
     let act: () -> Void
 
