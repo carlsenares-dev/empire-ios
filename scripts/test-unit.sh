@@ -7,13 +7,13 @@ usage() {
     echo 'Usage: bash scripts/test-unit.sh [--all | <App> ...] [--timing] [--ci] [--keep-simulator] [--shard=K/N <App>]'
 }
 apps=()
-all=0 timing=0 keep=0 ci=0 shard=0 shards=0
+all=0 timing=0 keep=0 ci=0 sharded=0 shard=0 shards=0
 for argument in "$@"; do
     case "$argument" in
         --all) all=1 ;;
-        --shard=*/*)
-            shard=${argument#--shard=}; shards=${shard#*/}; shard=${shard%/*}
-            [[ "$shard" =~ ^[0-9]+$ && "$shards" =~ ^[0-9]+$ ]] || { usage >&2; exit 2; } ;;
+        --shard=*)
+            sharded=1 shard=${argument#--shard=}; shards=${shard#*/}; shard=${shard%%/*}
+            [[ "$shard" =~ ^[1-9][0-9]*$ && "$shards" =~ ^[1-9][0-9]*$ ]] || { usage >&2; exit 2; } ;;
         --timing) timing=1 ;;
         --keep-simulator) keep=1 ;;
         --ci) ci=1 ;;
@@ -25,7 +25,7 @@ done
 if (( all && ${#apps[@]} )); then usage >&2; exit 2; fi
 if (( all || ${#apps[@]} == 0 )); then apps=(Aresium Empire Arestemis); fi
 # A shard is one of N runs over one app's bundle, each on its own machine (CI); the runs together are the whole bundle.
-if (( shards )) && (( shards < 2 || shard < 1 || shard > shards || ${#apps[@]} != 1 || timing )); then
+if (( sharded )) && (( shards < 2 || shard > shards || ${#apps[@]} != 1 || timing )); then
     echo '--shard=K/N needs 1 <= K <= N, N >= 2, one app and no --timing.' >&2
     exit 2
 fi
@@ -74,14 +74,15 @@ PY
 # Shard K of N: the sorted suites are dealt in turn; K < N runs its own, the last runs the whole bundle without the
 # others' (so also any suite the list misses). Suites skipped whole for timing stay with the last, skipped there.
 shard_filters() {
-    local app="$1" suite index=0
+    local app="$1" suite index=0 list
     local mine=() others=()
+    list=$(suites "$app") || return 1
     while IFS= read -r suite; do
         [[ -n "$suite" ]] || continue
         if timing_tests "$app" | grep -qx "${app}Tests/$suite"; then continue; fi
         if (( index % shards + 1 == shard )); then mine+=("$suite"); else others+=("$suite"); fi
         index=$((index + 1))
-    done < <(suites "$app")
+    done <<< "$list"
     if (( shard < shards )); then
         if (( ${#mine[@]} == 0 )); then echo "$app: shard $shard/$shards has no suites." >&2; return 1; fi
         echo "$app: shard $shard/$shards runs ${#mine[@]} suites: ${mine[*]}" >&2
@@ -167,7 +168,7 @@ failed=0
 summary=$(mktemp "$PWD/build/test-unit/summary.XXXXXX")
 for app in "${apps[@]}"; do
     filters=()
-    if (( shards )); then
+    if (( sharded )); then
         shard_list=$(shard_filters "$app")
         while IFS= read -r filter; do filters+=("$filter"); done <<< "$shard_list"
     elif (( ! timing )); then
