@@ -17,12 +17,18 @@ nonisolated enum ChromeChoice {
     static let scopeKey = "aresium.chrome.scope"
     static let levelKey = "aresium.chrome.level"
     static let iconsKey = "aresium.categoryIcons"
+    /// The dashboard's tab bar (Settings → Display → Tab bar).
+    static let tabBarKey = "aresium.tabBar"
 
     static func finish(_ stored: String?) -> ChromeFinish { stored.flatMap(ChromeFinish.init(rawValue:)) ?? .silver }
     static func scope(_ stored: String?) -> ChromeScope { stored.flatMap(ChromeScope.init(rawValue:)) ?? .everything }
     static func level(_ stored: String?) -> ChromeLevel { stored.flatMap(ChromeLevel.init(rawValue:)) ?? .strong }
     static func icons(_ stored: String?) -> CategoryIconStyle {
         stored.flatMap(CategoryIconStyle.init(rawValue:)) ?? .steel
+    }
+    /// The stored tab bar, the system's when nothing is stored; a DEBUG launch argument overrides it.
+    static func tabBar(_ stored: String?) -> TabBarStyle {
+        LookVersions.tabBarOverride ?? stored.flatMap(TabBarStyle.init(rawValue:)) ?? .system
     }
 }
 

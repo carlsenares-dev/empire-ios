@@ -13,7 +13,7 @@ struct AverageLineView: View {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 average
                 if line.fixed != nil {
-                    Text(verbatim: " · ").font(TypeScale.secondary).foregroundStyle(palette.secondary)
+                    Text(verbatim: " · ").font(Font.system(.footnote)).foregroundStyle(AresiumColor.ink2)
                         .accessibilityHidden(true)
                     fixed
                 }
@@ -27,7 +27,7 @@ struct AverageLineView: View {
     }
 
     private var average: some View {
-        Text(verbatim: line.average).font(TypeScale.secondary).foregroundStyle(palette.secondary)
+        Text(verbatim: line.average).font(Font.system(.footnote)).foregroundStyle(AresiumColor.ink2)
             .accessibilityLabel(Text(verbatim: line.averageSpoken))
     }
 
@@ -35,9 +35,9 @@ struct AverageLineView: View {
         if let words = line.fixed {
             Button(action: open) {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(verbatim: words).font(TypeScale.secondaryStrong).foregroundStyle(palette.ink)
+                    Text(verbatim: words).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(palette.muted)
+                        .foregroundStyle(AresiumColor.muted)
                 }
                 .minimumTapArea()
             }
@@ -66,11 +66,10 @@ struct FixedCostsScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DashboardStatus(store: store, palette: palette)
             ScrollViewReader { proxy in
-                WordmarkScrollView {
+                ScrollView {
                     content
-                } band: { _ in band }
+                }
                 .refreshable { await store.reload() }.scrollBounceBehavior(.always)
                 #if DEBUG
                 .task { await debugLaunch(proxy) }
@@ -84,43 +83,41 @@ struct FixedCostsScreen: View {
     @ViewBuilder private var content: some View {
         if let page = store.fixedCostPage(side: side) {
             if page.isEmpty {
-                Text(verbatim: FixedCostWords.empty(side)).font(AppFont.text(14)).foregroundStyle(palette.muted)
+                LookText(FixedCostWords.empty(side), .note, ink: AresiumColor.muted)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity).padding(.horizontal, 30).padding(.vertical, 40)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    total(page).padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 8)
+                    total(page).padding(.horizontal, LookSpace.margin).padding(.top, 6).padding(.bottom, 8)
                     LazyVStack(alignment: .leading, spacing: 0) {
                         rows(page.running)
                         section(FixedCostWords.endedHeading(), page.ended)
                         section(FixedCostWords.takenOutHeading(), page.takenOut)
                     }
-                    .padding(.horizontal, 12).padding(.top, 8)
+                    .padding(.horizontal, LookSpace.margin).padding(.top, 8)
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: store.revision)
-                    Text(verbatim: FixedCostWords.howFound()).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+                    LookText(FixedCostWords.howFound(), .note, ink: AresiumColor.muted)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 24).padding(.top, 18)
+                        .padding(.horizontal, LookSpace.margin).padding(.top, 18)
                 }
             }
         }
     }
 
-    /// The start screen's heading for this page: the side's word, the monthly total and "a month"; under it, in the
-    /// total's column, what it makes a year. VoiceOver reads it as one.
+    /// The page's total as the other pages' (`ChromeTotal`): the monthly total with "a month" after it, and under it
+    /// what it makes a year. The page's name says the side. VoiceOver reads it as one.
     private func total(_ page: FixedCostPage) -> some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            SideTotal(side: side, total: page.total, palette: palette, caption: FixedCostWords.perMonth())
-            Text(verbatim: page.year).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+        VStack(alignment: .leading, spacing: 4) {
+            ChromeTotal(amount: page.total, caption: FixedCostWords.perMonth(), reduceMotion: reduceMotion)
+            LookText(page.year, .note, ink: AresiumColor.ink2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private func section(_ heading: String, _ rows: [FixedCostPage.Row]) -> some View {
         if !rows.isEmpty {
-            Text(verbatim: heading.uppercased()).font(AppFont.text(11, weight: .semibold)).tracking(1.3)
-                .foregroundStyle(palette.muted)
-                .padding(.horizontal, 12).padding(.top, 22).padding(.bottom, 2)
-                .accessibilityAddTraits(.isHeader)
+            LookSectionHead(heading).padding(.top, 28).padding(.bottom, 4)
             self.rows(rows)
         }
     }
@@ -132,7 +129,7 @@ struct FixedCostsScreen: View {
                     // The lifted row in Apple's context menu: the row with rounded corners, as a payment's.
                     .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LookPressStyle())
             .contextMenu {
                 if shortcuts {
                     Button(FixedCostWords.change(row.change, side: side),
@@ -197,28 +194,31 @@ struct FixedCostsScreen: View {
     #endif
 }
 
-/// One fixed cost as the lists draw a row: the category's tile, the name with the amount as a payment shows it, the quiet
-/// line with how often and the next day due (or the last, once ended) and, for one that is not monthly, its share a
-/// month, on one line where it fits, else on a second; the chevron, as rows that open a page. Ended and taken-out rows
-/// are quieter: the tile faded, the name in the second ink, the amount in the muted one.
+/// One fixed cost as the payment lists draw a row (`LookPaymentLabel`): the category's bare symbol, the name with the
+/// quiet line under it (how often and the next day due, or the last once ended, and for one that is not monthly its
+/// share a month, on one line where it fits, else on a second) and the amount in ink. Ended and taken-out rows are
+/// quieter: the symbol faded, the name in the second ink, the amount in the muted one.
 private struct FixedCostRow: View {
     let row: FixedCostPage.Row
     let side: DashboardSide
     let palette: Palette
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// How far the symbol's 28 pt box stands above the name's line, so their centres meet.
+    @ScaledMetric(relativeTo: .body) private var symbolLift: CGFloat = 3
 
     var body: some View {
-        HStack(spacing: 12) {
-            CategoryTile(icon: row.entry.category.icon, color: row.entry.category.color, palette: palette)
-                .opacity(row.quiet ? 0.5 : 1)
+        let symbol = LookSymbol(name: CategorySymbol.name(for: row.entry.category.icon), color: row.entry.category.color)
+            .opacity(row.quiet ? 0.5 : 1)
+        // The amount on the name's line (`RowColumns`), so the quiet line under it has the row's whole width. The symbol
+        // centred on the name's line.
+        HStack(alignment: .top, spacing: 12) {
+            symbol.alignmentGuide(.top) { $0[.top] + symbolLift }
             VStack(alignment: .leading, spacing: 2) {
                 RowColumns(alignment: .firstTextBaseline, spacing: 8) {
-                    WholeWords(row.name).font(AppFont.text(14.5, weight: .semibold))
-                        .foregroundStyle(row.quiet ? palette.secondary : palette.ink).lineLimit(typeSize.lines(1))
+                    LookText(row.name, .body, ink: row.quiet ? AresiumColor.ink2 : AresiumColor.ink)
+                        .lineLimit(typeSize.lines(1))
                 } amount: {
-                    Text(verbatim: row.amount).font(AppFont.amount(14))
-                        .foregroundStyle(row.quiet ? palette.muted : side == .income ? palette.incomeText : palette.expenseText)
-                        .fixedSize()
+                    amount.fixedSize()
                 }
                 ViewThatFits(in: .horizontal) {
                     Text(verbatim: row.oneLine).lineLimit(1)
@@ -227,13 +227,16 @@ private struct FixedCostRow: View {
                         if let share = row.share { Text(verbatim: share).lineLimit(typeSize.lines(1)) }
                     }
                 }
-                .font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+                .aresiumType(.note).foregroundStyle(AresiumColor.ink2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
-                .accessibilityHidden(true)
         }
-        .padding(.horizontal, 12).padding(.vertical, 11)
+        .padding(.vertical, typeSize.isAccessibilitySize ? 12 : 8)
+        .frame(minHeight: LookSpace.row)
         .contentShape(Rectangle())
+    }
+
+    private var amount: some View {
+        LookText(row.amount, .bodyStrong, ink: row.quiet ? AresiumColor.muted : AresiumColor.ink).monospacedDigit()
     }
 }

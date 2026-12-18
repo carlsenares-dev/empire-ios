@@ -22,7 +22,7 @@ struct AresiumApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AppRoot(identity: identity, widget: .aresium) {
+            AppRoot(identity: identity, widget: .aresium, cover: .aresium) {
                 Group {
                     #if DEBUG
                     if LookSampler.isOn { LookSampler() } else { ContentView(lockWindow: lockWindow) }

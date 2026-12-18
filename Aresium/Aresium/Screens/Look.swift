@@ -4,16 +4,16 @@ import SwiftUI
 /// section's heading, a row's title with its amount, and secondary text. Nothing else on a dashboard screen.
 enum TypeScale {
     /// A total at the top of a page (a side's, a category's month, a name's, the accounts').
-    static let figure = AppFont.amount(30, weight: .bold)
+    static let figure = Font.system(.title, weight: .bold).monospacedDigit()
     /// A section's heading above its card ("Months", "Details").
-    static let heading = AppFont.text(17, weight: .semibold)
+    static let heading = Font.system(.headline)
     /// A row's title on a card.
-    static let rowTitle = AppFont.text(15, weight: .medium)
+    static let rowTitle = Font.system(.subheadline, weight: .medium)
     /// A row's amount, beside its title.
-    static let rowAmount = AppFont.amount(15, weight: .semibold)
+    static let rowAmount = Font.system(.subheadline, weight: .semibold).monospacedDigit()
     /// Everything quieter: a line under a title, a label over a figure, a note under a card.
-    static let secondary = AppFont.text(13, weight: .regular)
-    static let secondaryStrong = AppFont.text(13, weight: .medium)
+    static let secondary = Font.system(.footnote)
+    static let secondaryStrong = Font.system(.footnote, weight: .medium)
 }
 
 /// The spacing system: the screen's margin for cards, the margin for words on the wall (in line with the cards' words), a
@@ -43,6 +43,29 @@ extension View {
         return background(palette.card, in: shape)
             .overlay { shape.strokeBorder(palette.cardEdge) }
             .padding(.horizontal, margin)
+    }
+
+    /// A block of rows: in the new look on the wall at the card's margin without a box, with a hairline above it where
+    /// `rule` (rows draw their own between them); in today's look on an inset card (`insetCard`).
+    func rowBlock(_ palette: Palette, rule: Bool = false, margin: CGFloat = Spacing.card) -> some View {
+        modifier(RowBlock(palette: palette, rule: rule, margin: margin))
+    }
+}
+
+private struct RowBlock: ViewModifier {
+    let palette: Palette
+    let rule: Bool
+    let margin: CGFloat
+    @Environment(\.showsRedesign) private var redesign
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if redesign {
+            content
+                .overlay(alignment: .top) { if rule { CardDivider(palette: palette) } }
+                .padding(.horizontal, margin)
+        } else {
+            content.insetCard(palette, margin: margin)
+        }
     }
 }
 

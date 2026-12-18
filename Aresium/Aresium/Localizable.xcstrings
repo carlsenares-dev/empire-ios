@@ -411,22 +411,6 @@
         }
       }
     },
-    "%@ to %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ bis %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ to %2$@"
-          }
-        }
-      }
-    },
     "%@ under the average of %@" : {
       "localizations" : {
         "de" : {
@@ -2202,6 +2186,16 @@
         }
       }
     },
+    "All years" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Jahre"
+          }
+        }
+      }
+    },
     "All your Aresium data as one file" : {
       "localizations" : {
         "de" : {
@@ -2822,7 +2816,29 @@
         }
       }
     },
+    "Apple" : {
+      "comment" : "The tab bar choice: the system's own bar",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple"
+          }
+        }
+      }
+    },
+    "Apple's own bar, or Aresium's with a pill you can drag from tab to tab." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apples eigene Leiste oder die von Aresium, deren Auswahl du von Tab zu Tab ziehen kannst."
+          }
+        }
+      }
+    },
     "Aresium" : {
+      "comment" : "The tab bar choice: the app's own bar",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4609,6 +4625,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erste Buchungen"
+          }
+        }
+      }
+    },
+    "Fixed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix"
           }
         }
       }
@@ -7737,6 +7763,16 @@
         }
       }
     },
+    "Regular" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regelmäßig"
+          }
+        }
+      }
+    },
     "Regular income" : {
       "localizations" : {
         "de" : {
@@ -8725,6 +8761,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tabulator"
+          }
+        }
+      }
+    },
+    "Tab bar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leiste"
           }
         }
       }
@@ -11077,16 +11123,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ausgegeben"
-          }
-        }
-      }
-    },
-    "tag" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tag"
           }
         }
       }

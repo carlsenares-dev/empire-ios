@@ -9,6 +9,8 @@ struct CashEntryView: View {
     private enum Box: String, Hashable { case amount, what }
     /// Where Done above the number pad is, so Save stays clear of it.
     @State private var doneTop: CGFloat?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var chosenDirection
     #if DEBUG
     /// Screenshots: `-openPaidFrom` opens Paid from at once.
     @State private var choosingSource = LaunchArguments.current.contains("-openPaidFrom")
@@ -20,28 +22,33 @@ struct CashEntryView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Picker(String(localized: "Spent or received"), selection: $model.direction) {
-                        Text("Spent").tag(ReceiptDirection.out)
-                        Text("Received").tag(ReceiptDirection.in)
+                    // Spent | Received as a month's page switches its sides.
+                    SideTabs(tabs: [SideTabs.Tab(side: .expenses, title: String(localized: "Spent")),
+                                    SideTabs.Tab(side: .income, title: String(localized: "Received"))],
+                             chosen: model.direction == .out ? .expenses : .income, namespace: chosenDirection,
+                             reduceMotion: reduceMotion, identifier: "cashDirection", label: String(localized: "Spent or received")) { side in
+                        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
+                            model.direction = side == .expenses ? .out : .in
+                        }
                     }
-                    .pickerStyle(.segmented).padding(.top, 16)
+                    .padding(.top, 16)
                     Text(model.direction == .out ? "Cash you paid with, when there is no receipt to scan."
                                                  : "Cash you got that never came from your bank: a gift, money from selling something.")
-                        .font(AppFont.text(13.5)).foregroundStyle(Ink.secondary).lineSpacing(3)
+                        .lookFont(13.5).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4).padding(.top, 12)
                     VStack(spacing: 0) {
                         FieldRow(label: String(localized: "Amount")) {
                             HStack(spacing: 8) {
                                 TextField("", text: $model.amountText,
-                                          prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(Ink.muted))
-                                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(AppFont.amount(15))
+                                          prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(AresiumColor.muted))
+                                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).lookNumberFont(15)
                                     .accessibilityLabel(Text("Amount"))
                                     .focused($typing, equals: .amount)
                                     .fieldBox { typing = .amount }
                                     .frame(maxWidth: 150)
-                                Text(verbatim: ReceiptAmount.euro).font(AppFont.amount(13, weight: .medium))
-                                    .foregroundStyle(Ink.muted)
+                                Text(verbatim: ReceiptAmount.euro).lookNumberFont(13, weight: .medium)
+                                    .foregroundStyle(AresiumColor.muted)
                             }
                         }
                         SettingsDivider()
@@ -54,7 +61,7 @@ struct CashEntryView: View {
                         FieldRow(label: String(localized: "What")) {
                             TextField("", text: $model.what, prompt: Text(model.direction == .out ? "Where or what for"
                                                                                                    : "From whom or what for")
-                                        .foregroundStyle(Ink.muted))
+                                        .foregroundStyle(AresiumColor.muted))
                                 .textInputAutocapitalization(.sentences)
                                 .submitLabel(.done)
                                 .accessibilityLabel(Text("What"))
@@ -62,12 +69,12 @@ struct CashEntryView: View {
                                 .fieldBox { typing = .what }
                         }
                     }
-                    .glassCard().padding(.top, 20)
+                    .padding(.top, 20)
                     VStack(spacing: 0) {
                         CategoryMenuRow(selection: $model.category, choices: model.choices,
                                         newCategory: model.newCategory) { await model.createCategory() }
                     }
-                    .glassCard().padding(.top, 20)
+                    .padding(.top, 20)
                     if model.direction == .out {
                         VStack(spacing: 0) {
                             Button { choosingSource = true } label: {
@@ -75,7 +82,7 @@ struct CashEntryView: View {
                             }
                             .buttonStyle(SettingsRowStyle())
                         }
-                        .glassCard().padding(.top, 20)
+                        .padding(.top, 20)
                         FormNote(text: String(localized: "Automatic takes it from the latest withdrawal or cash received up to this day."))
                             .padding(.top, 10)
                     }
@@ -84,7 +91,7 @@ struct CashEntryView: View {
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
-            bottom.overlay(alignment: .top) { Rectangle().fill(Ink.line).frame(height: 1) }
+            bottom.overlay(alignment: .top) { Rectangle().fill(AresiumColor.rowLine).frame(height: 1) }
                 .clearOfKeyboardDone(doneTop)
         }
         .numberPadDone(typing == .amount, top: $doneTop) { typing = nil }
@@ -110,7 +117,7 @@ struct CashEntryView: View {
             if let problem = model.problem { FormProblem(text: problem) }
             else if let missing = model.missing {
                 Label { Text(verbatim: missing) } icon: { Image(systemName: "exclamationmark.circle") }
-                    .font(AppFont.text(13)).foregroundStyle(Ink.secondary).padding(.horizontal, 4)
+                    .lookFont(13).foregroundStyle(AresiumColor.ink2).padding(.horizontal, 4)
             }
             Button {
                 Task { await save() }
@@ -137,7 +144,8 @@ struct CashEntrySheet: View {
                 dismiss()
                 await saved(entry)
             }
-            .background { Ink.background.ignoresSafeArea() }
+            .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
+            .settingsRowsOnWall()                                   // its fields as rows on the wall, no grouped boxes
             .navigationTitle(model.editing == nil ? Text("Add cash") : Text("Edit entry"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -148,10 +156,11 @@ struct CashEntrySheet: View {
                     }
                     .disabled(model.isSaving)
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
-        .tint(Ink.primary)
-        .presentationBackground(Ink.background)
+        .tint(AresiumColor.ink)
+        .presentationBackground(AresiumColor.ground)
         .interactiveDismissDisabled(model.hasChanges)
         .task {
             await model.load()
@@ -217,9 +226,9 @@ struct PaidFromList: View {
                                 SettingsDivider()
                                 Button { showsOlder = true } label: {
                                     HStack {
-                                        Text("Show older").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.secondary)
+                                        Text("Show older").lookFont(15, weight: .medium).foregroundStyle(AresiumColor.ink2)
                                         Spacer()
-                                        Text(verbatim: "\(groups.older.count)").font(AppFont.amount(13)).foregroundStyle(Ink.muted)
+                                        Text(verbatim: "\(groups.older.count)").lookNumberFont(13).foregroundStyle(AresiumColor.muted)
                                     }
                                     .frame(minHeight: 50).padding(.horizontal, 16).contentShape(Rectangle())
                                 }
@@ -229,18 +238,18 @@ struct PaidFromList: View {
                     }
                     if sources.isEmpty {
                         Text("No withdrawal or cash received on or before this day yet.")
-                            .font(AppFont.text(13.5)).foregroundStyle(Ink.secondary)
+                            .lookFont(13.5).foregroundStyle(AresiumColor.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 4).padding(.top, 14)
                     }
                 } else {
-                    ProgressView().tint(Ink.secondary).frame(maxWidth: .infinity).padding(30)
+                    ProgressView().tint(AresiumColor.ink2).frame(maxWidth: .infinity).padding(30)
                 }
             }
             .padding(.horizontal, 18).padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .background { Ink.background.ignoresSafeArea() }
+        .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
         .navigationTitle(Text("Paid from")).navigationBarTitleDisplayMode(.inline)
     }
 
@@ -256,15 +265,15 @@ struct PaidFromList: View {
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: title).font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
+                    Text(verbatim: title).lookFont(15, weight: .medium).foregroundStyle(AresiumColor.ink)
                     if let line {
-                        Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(Ink.muted)
+                        Text(verbatim: line).lookFont(12.5).foregroundStyle(AresiumColor.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 12)
                 if id == selected {
-                    Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.primary)
+                    Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                 }
             }
             .frame(minHeight: line == nil ? 50 : 58).padding(.horizontal, 16)
@@ -305,19 +314,19 @@ struct CashScreen: View {
     @State private var opened: Transaction?
     @State private var menu = PaymentRowMenu()
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var page: CashPage? { store.dashboard?.cash.map(CashPage.init) }
 
     var body: some View {
         VStack(spacing: 0) {
-            DashboardStatus(store: store, palette: palette)
-            WordmarkScrollView {
+            ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     let movements = page?.movements(in: month) ?? []
                     if movements.isEmpty {
                         EmptyMessage(text: String(localized: "No cash this month."), palette: palette)
                         Text("Withdrawals from your bank, cash you received and what you paid with it show here.")
-                            .font(AppFont.text(13.5)).foregroundStyle(palette.secondary).multilineTextAlignment(.center)
+                            .lookFont(13.5).foregroundStyle(AresiumColor.ink2).multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.top, -14)
                         buttons.padding(.top, 22)
@@ -330,8 +339,12 @@ struct CashScreen: View {
                         #else
                         let swiped: (id: String, points: CGFloat)? = nil
                         #endif
+                        let days = lines.map { String($0.movement.date.prefix(10)) }
                         LazyVStack(spacing: 0) {
-                            ForEach(lines) { line in
+                            ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+                                if let day = PaymentDays.heading(at: index, days: days) {
+                                    PaymentDayHeading(date: day).padding(.top, index == 0 ? 0 : 12)
+                                }
                                 if let transaction = line.transaction {
                                     PaymentRow(transaction: transaction, store: store, menu: menu, shortcuts: shortcuts,
                                                allFrom: pick, shownAt: swiped?.id == line.id ? swiped?.points : nil,
@@ -342,15 +355,15 @@ struct CashScreen: View {
                                     Button { open(line) } label: {
                                         CashMovementRow(movement: line.movement, page: page, palette: palette)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(LookPressStyle())
                                 }
                             }
                         }
                         .padding(.top, 14)
                     }
                 }
-                .padding(.horizontal, 12).padding(.top, 6)
-            } band: { _ in band }
+                .padding(.horizontal, LookSpace.margin).padding(.top, 6)
+            }
             .refreshable { await store.reload() }.scrollBounceBehavior(.always)
             .closesRowSwipe($menu.openRow)
         }
@@ -390,22 +403,14 @@ struct CashScreen: View {
         #endif
     }
 
-    /// The month's numbers: what is not accounted for first (in the withdrawals' category too), then withdrawn, received
-    /// and spent.
+    /// The month's numbers: what is not accounted for first (in the withdrawals' category too) as the page's total
+    /// (`ChromeTotal`), then withdrawn, received and spent, on the wall.
     private func numbers(_ tally: CashMonth) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            // The number beside its name; at the accessibility text sizes under it.
-            let top = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                                                   : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-            top {
-                Text(verbatim: CashWording.unaccounted()).font(AppFont.text(19, weight: .bold))
-                    .fixedSize(horizontal: false, vertical: true)
-                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
-                Text(verbatim: Money.precise(tally.unaccounted)).font(AppFont.amount(19, weight: .bold))
-                    .minimumScaleFactor(0.7).lineLimit(1)
-            }
-            Text("In your wallet still, or spent without a receipt.")
-                .font(AppFont.text(12.5)).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
+            ChromeTotal(amount: Money.precise(tally.unaccounted), caption: CashWording.unaccounted(),
+                        reduceMotion: reduceMotion)
+            LookText(String(localized: "In your wallet still, or spent without a receipt."), .note, ink: AresiumColor.ink2)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                                                       : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
@@ -416,31 +421,34 @@ struct CashScreen: View {
             }
             .padding(.top, 16)
         }
-        .padding(16)
-        .background(palette.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.line))
+        .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
     }
 
     private func stat(_ label: String, _ value: Double) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: label.uppercased()).font(AppFont.text(10.5, weight: .semibold)).tracking(1.1)
-                .foregroundStyle(palette.muted).lineLimit(1).minimumScaleFactor(0.8)
-            Text(verbatim: Money.precise(value)).font(AppFont.amount(14.5)).foregroundStyle(palette.ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
+            LookText(label, .note, ink: AresiumColor.ink2).lineLimit(1).minimumScaleFactor(0.8)
+            LookText(Money.precise(value), .bodyStrong).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Add spending and Add received cash, side by side (one above the other at the largest text sizes).
+    /// Add spending and Add received cash: plain steel words side by side, one above the other where both do not fit.
     private var buttons: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
-            Button { sheet = .add(.out) } label: { Label("Add spending", systemImage: "minus") }
-            Button { sheet = .add(.in) } label: { Label("Add received cash", systemImage: "plus") }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 24) { addSpending; addReceived; Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 0) { addSpending; addReceived }
         }
-        .buttonStyle(QuietButtonStyle())
+        .buttonStyle(CashWordStyle())
         .disabled(store.phone == nil)
+    }
+
+    private var addSpending: some View {
+        Button { sheet = .add(.out) } label: { Label("Add spending", systemImage: "minus") }
+    }
+
+    private var addReceived: some View {
+        Button { sheet = .add(.in) } label: { Label("Add received cash", systemImage: "plus") }
     }
 
     /// A row's page: the dashboard row's (a withdrawal's payment page, a receipt's or entry's page), else the receipt's.
@@ -473,37 +481,66 @@ extension Array where Element == CashMovementLine {
 }
 #endif
 
-/// One movement of the wallet as the dashboard's payment rows: the day, where (or what), its kind and category, what a
-/// source still holds or where a payment came from, and the amount from the wallet's side.
+/// A word that adds to the page (Add spending): steel, no box, 44 pt to tap, faded while pressed or off.
+private struct CashWordStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Word(configuration: configuration)
+    }
+
+    private struct Word: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            configuration.label
+                .font(.system(.body, weight: .medium))
+                .foregroundStyle(enabled ? AresiumColor.steel : AresiumColor.dim)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .opacity(configuration.isPressed ? 0.5 : 1)
+        }
+    }
+}
+
+/// One movement of the wallet as the payment rows (`LookPaymentLabel`): the cash symbol, where (or what), its kind and
+/// category, what a source still holds or where a payment came from, and the amount from the wallet's side in ink. The
+/// list's day headings give the day; VoiceOver reads the row as one, the day included (`PaymentRowSpeech`).
 struct CashMovementRow: View {
     let movement: CashMovement
     let page: CashPage?
     let palette: Palette
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var symbolDrop: CGFloat = 6
 
     var body: some View {
         let large = typeSize.isAccessibilitySize
-        HStack(alignment: large ? .top : .center, spacing: 12) {
-            DayTile(palette: palette) { Text(verbatim: DayWording.alone(date: movement.date)) }
+        let drop = symbolDrop
+        HStack(alignment: large ? .top : .firstTextBaseline, spacing: 12) {
+            LookSymbol(name: "banknote")
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + drop }
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: CashWording.title(movement)).font(AppFont.text(14.5, weight: .semibold))
-                    .lineLimit(large ? 3 : 1)
-                Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted).lineLimit(large ? 4 : 1)
+                LookText(CashWording.title(movement)).lineLimit(large ? 3 : 1)
+                LookText(line, .note, ink: AresiumColor.ink2).lineLimit(large ? 4 : 1)
                 if let second {
                     // "Aus dem erhaltenen Bargeld vom 3. Okt." needs a second line on a narrow iPhone.
-                    Text(verbatim: second).font(AppFont.text(12.5)).foregroundStyle(palette.muted).lineLimit(large ? 4 : 2)
+                    LookText(second, .note, ink: AresiumColor.ink2).lineLimit(large ? 4 : 2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if large { amount.padding(.top, 2) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !large { amount }
-            Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
         }
-        .foregroundStyle(palette.ink)
-        .padding(.horizontal, 12).padding(.vertical, 11)
+        .padding(.vertical, large ? 12 : 8)
+        .frame(minHeight: LookSpace.row)
+        .background(AresiumColor.ground)            // the swipe slides the row over its actions
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: PaymentRowSpeech.label(
+            title: CashWording.title(movement), day: DayPageWording.title(String(movement.date.prefix(10))),
+            line: [line, second].compactMap { $0 }.joined(separator: ", "), marks: [],
+            amount: Money.transaction(movement.amount))))
     }
 
     /// Its kind and category: "Withdrawal · Cash withdrawals", "Entry · Eating out".
@@ -518,8 +555,7 @@ struct CashMovementRow: View {
     }
 
     private var amount: some View {
-        Text(Money.transaction(movement.amount)).font(AppFont.amount(14))
-            .foregroundStyle(movement.amount < 0 ? palette.expenseText : palette.incomeText).fixedSize()
+        LookText(Money.transaction(movement.amount), .bodyStrong).monospacedDigit().fixedSize()
     }
 }
 
@@ -532,24 +568,23 @@ struct CashMonthsScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DashboardStatus(store: store, palette: palette)
-            WordmarkScrollView {
+            ScrollView {
                 LazyVStack(spacing: 0) {
                     let page = store.dashboard?.cash.map(CashPage.init)
                     ForEach(page?.monthKeys ?? [], id: \.self) { key in
                         Button { pick(DashboardRoute(category: "", side: .expenses, month: key, cash: true)) } label: {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(verbatim: store.monthTitle(key)).font(AppFont.text(14.5, weight: .semibold))
+                                    Text(verbatim: store.monthTitle(key)).lookFont(14.5, weight: .semibold)
                                     Text(verbatim: CashRowWording.monthLine(page?.month(key) ?? .none))
-                                        .font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+                                        .lookFont(12.5).foregroundStyle(AresiumColor.muted)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(palette.muted)
+                                    .foregroundStyle(AresiumColor.muted)
                             }
-                            .foregroundStyle(palette.ink).padding(.horizontal, 12).padding(.vertical, 12)
+                            .foregroundStyle(AresiumColor.ink).padding(.horizontal, 12).padding(.vertical, 12)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -559,7 +594,7 @@ struct CashMonthsScreen: View {
                     }
                 }
                 .padding(.horizontal, 12).padding(.top, 8)
-            } band: { _ in band }
+            }
             .refreshable { await store.reload() }.scrollBounceBehavior(.always)
         }
     }
@@ -575,19 +610,19 @@ struct CashRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "wallet.bifold").font(.system(size: 17, weight: .medium)).foregroundStyle(palette.secondary)
+            Image(systemName: "wallet.bifold").font(.system(size: 17, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                 .frame(width: 36, height: 36)
-                .background(palette.categoryWell, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Cash").font(TypeScale.rowTitle)
+                Text("Cash").font(Font.system(.subheadline, weight: .medium))
                 Text(verbatim: CashRowWording.line(unaccounted: store.cashUnaccounted(scope)))
-                    .font(TypeScale.secondary).foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(Font.system(.footnote)).foregroundStyle(AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.muted)
+            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(AresiumColor.muted)
         }
-        .foregroundStyle(palette.ink).padding(.horizontal, Spacing.inner).padding(.vertical, 10)
+        .foregroundStyle(AresiumColor.ink).padding(.horizontal, Spacing.inner).padding(.vertical, 10)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

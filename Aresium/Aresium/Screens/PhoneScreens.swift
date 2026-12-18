@@ -21,7 +21,7 @@ extension UTType {
 
 /// The line between rows that start with a 38 pt tile: it begins under the row's words, as iOS's own lists do.
 struct TileRowDivider: View {
-    var body: some View { SettingsDivider().padding(.leading, 48) }
+    var body: some View { SettingsDivider().padding(.leading, 14) }
 }
 
 // MARK: - opening the store
@@ -39,7 +39,7 @@ struct StoreStatusScreen: View {
                 state(symbol: "exclamationmark", title: Text("Aresium could not open your data"),
                       text: Text(verbatim: message))
             default:
-                ProgressView().tint(palette.secondary)
+                ProgressView().tint(AresiumColor.ink2)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -48,27 +48,16 @@ struct StoreStatusScreen: View {
     private func state(symbol: String, title: Text, text: Text) -> some View {
         ScrollView {
             VStack(spacing: 0) {
-                ZStack {
-                    Circle().fill(palette.card2)
-                    Circle().strokeBorder(palette.line, lineWidth: 1)
-                    Image(systemName: symbol).font(.system(size: 21, weight: .medium)).foregroundStyle(palette.secondary)
-                }
+                Image(systemName: symbol).font(.system(size: 34, weight: .light)).foregroundStyle(AresiumColor.steel)
                 .frame(width: 64, height: 64)
                 .accessibilityHidden(true)
-                title.font(AppFont.text(20, weight: .bold)).foregroundStyle(palette.ink)
+                title.font(Font.system(.title3, weight: .bold)).foregroundStyle(AresiumColor.ink)
                     .multilineTextAlignment(.center).padding(.top, 22)
-                text.font(AppFont.text(14)).foregroundStyle(palette.secondary).lineSpacing(3)
+                text.font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                     .multilineTextAlignment(.center).padding(.top, 10)
                 if holder.canRetry {
-                    // The header's quiet button look (card and line), with words.
-                    Button { Task { await holder.retry() } } label: {
-                        Text("Try again").font(AppFont.text(15, weight: .semibold)).foregroundStyle(palette.ink)
-                            .padding(.horizontal, 24).frame(minHeight: 44)
-                            .background(palette.card, in: RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(palette.line))
-                            .contentShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
+                    Button { Task { await holder.retry() } } label: { Text("Try again") }
+                    .buttonStyle(LookWordButtonStyle())
                     .padding(.top, 26)
                 }
             }
@@ -113,19 +102,15 @@ struct PhoneFirstScreen: View {
 
     private var content: some View {
         VStack(spacing: 0) {
-            ZStack {
-                Circle().fill(palette.card2)
-                Circle().strokeBorder(palette.line, lineWidth: 1)
-                Image(systemName: "tray").font(.system(size: 22, weight: .medium)).foregroundStyle(palette.secondary)
-            }
+            Image(systemName: "tray").font(.system(size: 34, weight: .light)).foregroundStyle(AresiumColor.steel)
             .frame(width: 64, height: 64)
             .accessibilityHidden(true)
-            Text("No data yet").font(AppFont.text(21, weight: .bold)).foregroundStyle(palette.ink)
+            Text("No data yet").font(Font.system(.title3, weight: .bold)).foregroundStyle(AresiumColor.ink)
                 .multilineTextAlignment(.center).padding(.top, 22)
                 .accessibilityAddTraits(.isHeader)
                 .modifier(FileDropPoint(on: true))
             Text("Aresium sorts the payments from your bank's file into categories and adds them up. Everything stays on this iPhone.")
-                .font(AppFont.text(14)).foregroundStyle(palette.secondary).lineSpacing(3)
+                .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
             VStack(spacing: 10) {
@@ -134,24 +119,16 @@ struct PhoneFirstScreen: View {
                 }
                 .buttonStyle(FormButtonStyle(accent: nil, busy: imports.isBusy))
                 .allowsHitTesting(!imports.isBusy)
-                // The header's quiet button look (card and line), with words.
-                Button(action: startTour) {
-                    Text("Start tour").font(AppFont.text(15, weight: .semibold)).foregroundStyle(palette.ink)
-                        .lineLimit(1).minimumScaleFactor(0.85)
-                        .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 50)
-                        .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(palette.line))
-                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
+                Button(action: startTour) { Text("Start tour") }
+                .buttonStyle(LookWordButtonStyle())
             }
             .frame(maxWidth: 360)
             .padding(.top, 28)
             VStack(spacing: 2) {
-                GuideLink(tint: palette.secondary, action: openGuide)
+                GuideLink(action: openGuide)
                 Button(action: restore) {
-                    Text("Restore from an export").font(AppFont.text(13.5, weight: .semibold))
-                        .foregroundStyle(palette.secondary)
+                    Text("Restore from an export").font(Font.system(.footnote, weight: .semibold))
+                        .foregroundStyle(AresiumColor.ink2)
                         .frame(minHeight: 32).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -194,7 +171,7 @@ struct CategoryPickerScreen: View {
                         palette: Palette(theme: colorScheme == .dark ? .dark : .light), focused: $searching)
                 .padding(.horizontal, 18).padding(.vertical, 8)
         }
-        .background { Ink.background.ignoresSafeArea() }
+        .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
         .navigationTitle(Text("Categories"))
         .navigationSubtitle(Text("\(model.chosenCount) chosen"))
         .navigationBarTitleDisplayMode(.inline)
@@ -203,12 +180,13 @@ struct CategoryPickerScreen: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { Task { if await model.closes() { done() } } }
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
         // The system Back button and its edge swipe stay: a sort still waiting runs as the picker goes.
         .onDisappear { Task { await model.flush() } }
         .interactiveDismissDisabled(done != nil && model.asksOnDone)
-        .tint(Ink.primary)
+        .tint(AresiumColor.ink)
         .renameCategoryAlert(model)
         .useFittingAlert(model) { done?() }
         .sheet(item: Binding(get: { model.untick }, set: { if $0 == nil { model.cancelUntick() } })) { untick in
@@ -224,7 +202,7 @@ struct CategoryPickerScreen: View {
         } else if model.searched.isEmpty {
             if afterImport {
                 Text("Your payments are in. Aresium sorts them as you tick.")
-                    .font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary).lineSpacing(3)
+                    .font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4).padding(.top, 8)
@@ -236,7 +214,7 @@ struct CategoryPickerScreen: View {
                     Text(verbatim: ChooseCategoriesWording.useFitting(fitting))
                         .lineLimit(nil).minimumScaleFactor(1).multilineTextAlignment(.center).padding(.vertical, 8)
                 }
-                .buttonStyle(QuietButtonStyle())
+                .buttonStyle(LookWordButtonStyle())
                 .padding(.top, 14)
                 .accessibilityIdentifier("useFitting")
             }
@@ -340,14 +318,14 @@ struct CategoryPickerScreen: View {
     private var addRow: some View {
         let canAdd = !model.newName.trimmingCharacters(in: .whitespaces).isEmpty && !model.isWorking
         return HStack(spacing: 12) {
-            Image(systemName: "plus").font(.system(size: 16, weight: .medium)).foregroundStyle(Ink.secondary)
+            Image(systemName: "plus").font(.system(size: 16, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                 .frame(width: 38, height: 38)
-                .background(Ink.card2, in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.line))
+                .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(AresiumColor.rowLine))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                TextField("", text: $model.newName, prompt: Text("A category of your own").foregroundStyle(Ink.muted))
-                    .font(AppFont.text(15)).foregroundStyle(Ink.primary)
+                TextField("", text: $model.newName, prompt: Text("A category of your own").foregroundStyle(AresiumColor.muted))
+                    .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
                     .textInputAutocapitalization(.sentences)
                     .focused($typing).submitLabel(.done).onSubmit(add)
                 Menu {
@@ -361,7 +339,7 @@ struct CategoryPickerScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Add", action: add)
-                .font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(canAdd ? Ink.primary : Ink.muted)
+                .font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(canAdd ? AresiumColor.ink : AresiumColor.muted)
                 .buttonStyle(.plain)
                 .disabled(!canAdd)
         }
@@ -389,7 +367,7 @@ private struct SideLine: View {
                 }
             }
         }
-        .font(AppFont.text(12)).foregroundStyle(Ink.muted)
+        .font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.muted)
         .lineLimit(1)
         .padding(.vertical, 3).contentShape(Rectangle())
     }
@@ -509,9 +487,9 @@ private struct CategoryPickerRow: View, Equatable {
         HStack(spacing: 12) {
             CategoryTile(icon: item.look.icon, color: item.look.color)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.name).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
+                Text(verbatim: item.name).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                 sideLine
-                if item.isAlwaysThere { Text("Always there").font(AppFont.text(12)).foregroundStyle(Ink.muted) }
+                if item.isAlwaysThere { Text("Always there").font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.muted) }
                 // The largest text sizes: the number under the name, so the name keeps the row's width.
                 if typeSize.isAccessibilitySize, let count { countLabel(count) }
             }
@@ -519,7 +497,7 @@ private struct CategoryPickerRow: View, Equatable {
             if !typeSize.isAccessibilitySize, let count { countLabel(count) }
             Image(systemName: item.chosen ? "checkmark.circle.fill" : "circle")
                 .font(.system(size: 21, weight: .regular))
-                .foregroundStyle(item.chosen && !item.isAlwaysThere ? Ink.primary : Ink.muted)
+                .foregroundStyle(item.chosen && !item.isAlwaysThere ? AresiumColor.ink : AresiumColor.muted)
                 .contentTransition(.symbolEffect(.replace))
                 .accessibilityHidden(true)
         }
@@ -544,7 +522,7 @@ private struct CategoryPickerRow: View, Equatable {
 
     /// How many payments a category has (or would get): a quiet number, read out as "34 payments".
     private func countLabel(_ count: Int) -> some View {
-        Text(count, format: .number).font(AppFont.amount(12.5, weight: .medium)).foregroundStyle(Ink.muted)
+        Text(count, format: .number).font(Font.system(.footnote, weight: .medium).monospacedDigit()).foregroundStyle(AresiumColor.muted)
             .lineLimit(1).fixedSize()
             .accessibilityLabel(Text("\(count) payments"))
     }
@@ -597,9 +575,9 @@ private struct UntickSheet: View {
                     HStack(spacing: 12) {
                         CategoryTile(icon: untick.look.icon, color: untick.look.color)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: untick.name).font(AppFont.text(17, weight: .semibold))
-                                .foregroundStyle(Ink.primary)
-                            Text("\(untick.count) payments").font(AppFont.text(12.5)).foregroundStyle(Ink.muted)
+                            Text(verbatim: untick.name).font(Font.system(.body, weight: .semibold))
+                                .foregroundStyle(AresiumColor.ink)
+                            Text("\(untick.count) payments").font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -616,16 +594,16 @@ private struct UntickSheet: View {
                 .padding(.horizontal, 18).padding(.bottom, 30)
             }
             .scrollIndicators(.hidden)
-            .background { Ink.background.ignoresSafeArea() }
+            .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
             .navigationTitle(Text("Untick \(untick.name)?"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }.sharedBackgroundVisibility(.hidden)
             }
         }
-        .tint(Ink.primary)
+        .tint(AresiumColor.ink)
         .presentationDetents([.medium, .large])
-        .presentationBackground(Ink.background)
+        .presentationBackground(AresiumColor.ground)
     }
 
     private func target(_ name: String, look: CategoryLook, id: String?, detail: Text? = nil) -> some View {
@@ -633,8 +611,8 @@ private struct UntickSheet: View {
             HStack(spacing: 12) {
                 CategoryTile(icon: look.icon, color: look.color)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: name).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
-                    if let detail { detail.font(AppFont.text(12.5)).foregroundStyle(Ink.muted) }
+                    Text(verbatim: name).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
+                    if let detail { detail.font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -673,17 +651,17 @@ struct PhoneSettingsSection: View {
             SettingsSection(String(localized: "Your data on this iPhone")) {
                 if let phone = holder.phone {
                     Button { openCategories() } label: {
-                        SettingsRow(title: String(localized: "Categories"), value: String(phone.summary.tickedCategories))
+                        SettingsRow(symbol: "square.grid.2x2", title: String(localized: "Categories"), value: String(phone.summary.tickedCategories))
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()
                     Button { showsReceipts = true } label: {
-                        SettingsRow(title: String(localized: "Receipts"), value: String(phone.summary.receipts))
+                        SettingsRow(symbol: "doc.text", title: String(localized: "Receipts"), value: String(phone.summary.receipts))
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()
                     Button { showsImports = true } label: {
-                        SettingsRow(title: String(localized: "Imports"), value: String(phone.summary.imports))
+                        SettingsRow(symbol: "tray.and.arrow.down", title: String(localized: "Imports"), value: String(phone.summary.imports))
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()
@@ -693,17 +671,17 @@ struct PhoneSettingsSection: View {
                     SettingsDivider()
                 }
                 Button { Task { await data.export() } } label: {
-                    SettingsRow(title: String(localized: "Export"),
+                    SettingsRow(symbol: "square.and.arrow.up", title: String(localized: "Export"),
                                 subtitle: String(localized: "All your Aresium data as one file"), trailing: .none)
                         .overlay(alignment: .trailing) {
-                            if data.isWorking { ProgressView().tint(Ink.secondary).padding(.trailing, 16) }
+                            if data.isWorking { ProgressView().tint(AresiumColor.ink2).padding(.trailing, 16) }
                         }
                 }
                 .buttonStyle(SettingsRowStyle())
                 .disabled(data.isWorking || holder.phone == nil)
                 SettingsDivider()
                 Button { pickingExport = true } label: {
-                    SettingsRow(title: String(localized: "Restore from an export"),
+                    SettingsRow(symbol: "arrow.counterclockwise", title: String(localized: "Restore from an export"),
                                 subtitle: data.canRestore ? String(localized: "A file you exported from Aresium before")
                                     : String(localized: "Only while Aresium has no data on this iPhone"),
                                 trailing: .none)
@@ -722,7 +700,6 @@ struct PhoneSettingsSection: View {
                 .buttonStyle(SettingsRowStyle())
                 .disabled(data.isWorking || holder.phone == nil)
             }
-            .glassCard()
             .padding(.top, 16)
             if let message = data.message { FormNote(text: message).padding(.top, 10) }
             if let problem = data.problem { FormProblem(text: problem).padding(.top, 10) }
@@ -787,11 +764,12 @@ struct OwnNamesRow: View {
     var body: some View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Own names").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
-                Text("Off: the banks' names show. Yours are kept.").font(AppFont.text(12)).foregroundStyle(Ink.muted)
+                Text("Own names").font(.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
+                Text("Off: the banks' names show. Yours are kept.").font(.system(.caption)).foregroundStyle(AresiumColor.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .settingsSymbol("character.cursor.ibeam")
         .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 58)
         .accessibilityIdentifier("ownNames")
     }
@@ -804,11 +782,12 @@ struct SubtractPaybacksSetting: View {
         Toggle(isOn: Binding(get: { dashboard.subtractPaybacks },
                              set: { on in Task { await dashboard.setSubtractPaybacks(on) } })) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Take off money paid back").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
-                Text("Off counts linked payments as the bank booked them.").font(AppFont.text(12))
-                    .foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                Text("Take off money paid back").font(.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
+                Text("Off counts linked payments as the bank booked them.").font(.system(.caption))
+                    .foregroundStyle(AresiumColor.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
+        .settingsSymbol("arrow.uturn.backward")
         .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 58)
         .accessibilityIdentifier("subtractPaybacks")
     }

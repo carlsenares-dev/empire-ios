@@ -44,11 +44,11 @@ struct ImportHistoryScreen: View {
             } else if let problem {
                 FormProblem(text: problem)
             } else {
-                ProgressView().tint(Ink.secondary)
+                ProgressView().tint(AresiumColor.ink2)
             }
         }
         .contentMargins(18)
-        .background { Ink.background.ignoresSafeArea() }
+        .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
         .navigationTitle("Imports")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: phone.summary) { await load() }
@@ -93,11 +93,11 @@ private struct ImportRow: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 TitleWithTag(title: names.title(record, language: language), leftOut: record.isLeftOut) {
-                    Text(verbatim: $0).font(AppFont.text(15, weight: .semibold)).foregroundStyle(Ink.primary)
+                    Text(verbatim: $0).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                 }
                 .padding(.bottom, 1)
                 if let file = record.fileName, !record.earlier { Text(verbatim: file) }
-                if !place.isEmpty { Text(verbatim: place).foregroundStyle(Ink.secondary) }
+                if !place.isEmpty { Text(verbatim: place).foregroundStyle(AresiumColor.ink2) }
                 if !record.earlier {
                     Text(verbatim: ImportPresentation.counts(record, language: language))
                 }
@@ -105,11 +105,11 @@ private struct ImportRow: View {
                     OpenChecksLine(count: entry.openMarks, language: language).padding(.top, 3)
                 }
             }
-            .font(AppFont.text(12.5))
-            .foregroundStyle(Ink.muted)
+            .font(Font.system(.footnote, weight: .medium))
+            .foregroundStyle(AresiumColor.muted)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.muted)
+            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(AresiumColor.muted)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -142,11 +142,11 @@ private struct TitleWithTag<Title: View>: View {
 /// "Left out" as a quiet tag: small semibold words in the secondary ink on the field's fill, a hairline around.
 private struct LeftOutTag: View {
     var body: some View {
-        Text("Left out").font(AppFont.text(11.5, weight: .semibold)).foregroundStyle(Ink.secondary)
+        Text("Left out").font(Font.system(.caption, weight: .semibold)).foregroundStyle(AresiumColor.ink2)
             .lineLimit(1).fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Ink.field, in: Capsule())
-            .overlay(Capsule().strokeBorder(Ink.line))
+            .background(AresiumColor.fill, in: Capsule())
+            .overlay(Capsule().strokeBorder(AresiumColor.rowLine))
     }
 }
 
@@ -160,7 +160,7 @@ private struct OpenChecksLine: View {
         HStack(spacing: 7) {
             Circle().fill(StatusTone.issueColor).frame(width: dot, height: dot).accessibilityHidden(true)
             Text(verbatim: ImportPresentation.openChecks(count, language: language))
-                .font(AppFont.text(12.5, weight: .semibold)).foregroundStyle(Ink.primary)
+                .font(Font.system(.footnote, weight: .semibold)).foregroundStyle(AresiumColor.ink)
         }
     }
 }
@@ -210,16 +210,16 @@ private struct FactLines: View {
     }
 
     private func label(_ line: Line) -> some View {
-        Text(verbatim: line.label).font(AppFont.text(12, weight: .semibold)).foregroundStyle(Ink.muted)
+        Text(verbatim: line.label).font(Font.system(.caption, weight: .semibold)).foregroundStyle(AresiumColor.muted)
     }
 
     private func value(_ line: Line) -> some View {
-        Text(verbatim: line.value).font(AppFont.text(13.5, weight: line.strong ? .semibold : .regular))
-            .foregroundStyle(line.quiet ? Ink.secondary : Ink.primary)
+        Text(verbatim: line.value).font(Font.system(.footnote, weight: line.strong ? .semibold : .regular))
+            .foregroundStyle(line.quiet ? AresiumColor.ink2 : AresiumColor.ink)
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var divider: some View { Rectangle().fill(Ink.line).frame(height: 1) }
+    private var divider: some View { Rectangle().fill(AresiumColor.rowLine).frame(height: 1) }
 }
 
 private struct ImportDetailScreen: View {
@@ -239,14 +239,14 @@ private struct ImportDetailScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let entry = model.entry { page(entry) }
-                else if model.problem == nil { ProgressView().tint(Ink.secondary).frame(maxWidth: .infinity).padding(30) }
+                else if model.problem == nil { ProgressView().tint(AresiumColor.ink2).frame(maxWidth: .infinity).padding(30) }
                 if let problem = model.problem { FormProblem(text: problem).padding(.top, 14) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
         }
         .scrollIndicators(.hidden)
-        .background { Ink.background.ignoresSafeArea() }
+        .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
         .navigationTitle("Import details")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: model.phone.summary) { await model.load() }
@@ -270,7 +270,7 @@ private struct ImportDetailScreen: View {
         let record = entry.record
         VStack(alignment: .leading, spacing: 7) {
             TitleWithTag(title: model.names.title(record, language: language), leftOut: record.isLeftOut) {
-                Text(verbatim: $0).font(AppFont.text(22, weight: .bold)).foregroundStyle(Ink.primary)
+                Text(verbatim: $0).font(Font.system(.title2, weight: .bold)).foregroundStyle(AresiumColor.ink)
                     .accessibilityAddTraits(.isHeader)
             }
             if !record.earlier {
@@ -278,7 +278,7 @@ private struct ImportDetailScreen: View {
                     if let file = record.fileName { Text(verbatim: file) }
                     Text(verbatim: ImportPresentation.imported(record, language: language))
                 }
-                .font(AppFont.text(13.5)).foregroundStyle(Ink.secondary)
+                .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -291,7 +291,7 @@ private struct ImportDetailScreen: View {
         } label: {
             if record.isLeftOut { Text("Take back in") } else { Text("Leave out") }
         }
-        .buttonStyle(FormButtonStyle(accent: nil))
+        .buttonStyle(LookWordButtonStyle())
         .disabled(model.working)
         .padding(.top, 12)
         if entry.openMarks > 0 {
@@ -316,7 +316,7 @@ private struct ImportDetailScreen: View {
             BusyLabel(text: Text("Delete import…"), busy: model.working && !confirming, tint: FormButtonStyle.dangerInk)
                 .foregroundStyle(FormButtonStyle.dangerInk)
         }
-        .buttonStyle(FormButtonStyle(kind: .destructive, accent: nil, busy: model.working && !confirming))
+        .buttonStyle(LookWordButtonStyle(destructive: true))
         .whileWorking(model.working, tapped: !confirming)
         .padding(.top, 28)
     }
@@ -333,11 +333,11 @@ private struct ImportDetailScreen: View {
                     if let plan = model.plan {
                         let words = ImportPresentation.deletion(plan, earlier: model.entry?.record.earlier == true,
                                                                 language: language)
-                        Text(verbatim: words.headline).font(AppFont.text(20, weight: .bold)).foregroundStyle(Ink.primary)
+                        Text(verbatim: words.headline).font(Font.system(.title3, weight: .bold)).foregroundStyle(AresiumColor.ink)
                             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
                         if let warning = words.warning {
                             Label { Text(verbatim: warning) } icon: { Image(systemName: "exclamationmark.triangle") }
-                                .font(AppFont.text(14, weight: .semibold)).foregroundStyle(FormButtonStyle.dangerInk)
+                                .font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(FormButtonStyle.dangerInk)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .padding(.horizontal, 4).padding(.top, 10)
                         }
@@ -345,7 +345,7 @@ private struct ImportDetailScreen: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(words.items.enumerated()), id: \.offset) { index, item in
                                     if index > 0 { SettingsDivider() }
-                                    Text(verbatim: item).font(AppFont.text(14)).foregroundStyle(Ink.primary)
+                                    Text(verbatim: item).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                                         .padding(.horizontal, 16).padding(.vertical, 4)
@@ -367,11 +367,11 @@ private struct ImportDetailScreen: View {
                             BusyLabel(text: Text("Delete import"), busy: model.working, tint: FormButtonStyle.dangerInk)
                                 .foregroundStyle(FormButtonStyle.dangerInk)
                         }
-                        .buttonStyle(FormButtonStyle(kind: .destructive, accent: nil, busy: model.working))
+                        .buttonStyle(LookWordButtonStyle(destructive: true))
                         .whileWorking(model.working, tapped: true)
                         .padding(.top, 24)
                     } else if model.working {
-                        ProgressView().tint(Ink.secondary).frame(maxWidth: .infinity).padding(30)
+                        ProgressView().tint(AresiumColor.ink2).frame(maxWidth: .infinity).padding(30)
                     }
                     if let problem = model.problem { FormProblem(text: problem).padding(.top, 14) }
                 }
@@ -379,13 +379,14 @@ private struct ImportDetailScreen: View {
                 .padding(20)
             }
             .scrollIndicators(.hidden)
-            .background { Ink.background.ignoresSafeArea() }
+            .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
             .navigationTitle("Delete import?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { confirming = false }.tint(Ink.primary).disabled(model.working)
+                    Button("Cancel") { confirming = false }.tint(AresiumColor.ink).disabled(model.working)
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
         .interactiveDismissDisabled(model.working)
@@ -411,7 +412,7 @@ struct ImportReviewScreen: View {
                 } else if model.marks != nil {
                     FormNote(text: String(localized: "No payments to check.")).padding(.top, 16)
                 } else if model.problem == nil {
-                    ProgressView().tint(Ink.secondary).frame(maxWidth: .infinity).padding(30)
+                    ProgressView().tint(AresiumColor.ink2).frame(maxWidth: .infinity).padding(30)
                 }
                 if let problem = model.problem { FormProblem(text: problem).padding(.top, 14) }
             }
@@ -419,13 +420,16 @@ struct ImportReviewScreen: View {
             .padding(.horizontal, 18).padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .background { Ink.background.ignoresSafeArea() }
+        .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
+        .settingsRowsOnWall()
+        .settingsRowsOnWall()
         .navigationTitle("Check payments")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Later") { dismiss() }.tint(Ink.primary).disabled(model.working)
+                Button("Later") { dismiss() }.tint(AresiumColor.ink).disabled(model.working)
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .task(id: model.phone.summary.paymentsToCheck) { await model.load() }
         .onChange(of: model.phone.importEdit) { Task { await model.load() } }
@@ -444,13 +448,13 @@ struct ImportReviewScreen: View {
     }
 
     @ViewBuilder private func question(_ mark: ImportMark, position: Int, of count: Int) -> some View {
-        CapsLabel(text: language.string("\(position) of \(count)"), color: Ink.muted)
+        Text(verbatim: language.string("\(position) of \(count)")).font(Font.system(.footnote, weight: .semibold)).foregroundStyle(AresiumColor.muted)
             .padding(.horizontal, 4).padding(.top, 16)
-        Text("Is this a payment you already have?").font(AppFont.text(20, weight: .bold)).foregroundStyle(Ink.primary)
+        Text("Is this a payment you already have?").font(Font.system(.title3, weight: .bold)).foregroundStyle(AresiumColor.ink)
             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.top, 6)
             .accessibilityAddTraits(.isHeader)
         Text("Same day and amount, but some details differ.")
-            .font(AppFont.text(14)).foregroundStyle(Ink.secondary).lineSpacing(3)
+            .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.top, 8)
         SettingsSection(language.string("In this file")) {
             booking(mark.payment, record: mark.record, differences: ImportPresentation.differences(of: mark), caption: nil)
@@ -466,7 +470,7 @@ struct ImportReviewScreen: View {
                 } else {
                     // The details disagree, so these are two payments: the only answer is to keep both.
                     Text(verbatim: ImportPresentation.conflict(candidate.conflicts, language: language))
-                        .font(AppFont.text(12.5)).foregroundStyle(Ink.secondary).lineSpacing(2)
+                        .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -493,8 +497,8 @@ struct ImportReviewScreen: View {
         } label: {
             HStack(spacing: 10) {
                 BusyLabel(text: Text("Same payment, remove the copy"), busy: tapped, tint: FormButtonStyle.dangerInk)
-                    .font(AppFont.text(15, weight: .medium))
-                    .foregroundStyle(model.working && !tapped ? Ink.muted : FormButtonStyle.dangerInk)
+                    .font(Font.system(.subheadline, weight: .medium))
+                    .foregroundStyle(model.working && !tapped ? AnyShapeStyle(AresiumColor.muted) : AnyShapeStyle(FormButtonStyle.dangerInk))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -514,9 +518,9 @@ struct ImportReviewScreen: View {
             let source = ImportPresentation.source(record, names: model.names, language: language)
             if source != nil || caption != nil {
                 VStack(alignment: .leading, spacing: 3) {
-                    if let source { Text(verbatim: source).font(AppFont.text(12.5)).foregroundStyle(Ink.muted) }
+                    if let source { Text(verbatim: source).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted) }
                     if let caption {
-                        Text(verbatim: caption).font(AppFont.text(12.5, weight: .semibold)).foregroundStyle(Ink.secondary)
+                        Text(verbatim: caption).font(Font.system(.footnote, weight: .semibold)).foregroundStyle(AresiumColor.ink2)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)

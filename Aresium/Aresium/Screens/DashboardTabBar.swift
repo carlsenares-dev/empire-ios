@@ -1,35 +1,34 @@
 import SwiftUI
 
-/// The new look's tab bar, drawn by the app in place of the system's (`DashboardShell` hides that one): Month, History
-/// and Accounts on one bar (`BarGlass`, over the wall's fade), the chosen tab on the chrome's clear glass (`ClearGlass`)
-/// with its symbol and name in the chrome, the others plain; Search beside the bar (`DashboardSearchButton`). The pill moves to the
-/// tab chosen, or with Reduce Motion fades there. Fixed sizes, as the system's bar: at the accessibility text sizes a
-/// long press shows the tab in the large content viewer instead. The bar and Search are one tab bar for VoiceOver, as
-/// the system's: each tab with its name, whether it is chosen and where it stands ("Tab, 1 of 4").
+/// The app's own tab bar (`TabBarStyle.own`; `DashboardShell` hides the system's then): Month, History and Accounts on
+/// one bar of the system's glass, over the wall's fade, the chosen tab under a pill of the system's glass
+/// (`LookGlass.pill`) with its symbol and name in the chrome, the others plain; Search beside the bar
+/// (`DashboardSearchButton`). The pill can be held and dragged along the bar: it follows the finger, the tab under it
+/// lights up (one selection tick per tab crossed), and that tab is chosen when the finger lets go; a tap chooses the tab
+/// tapped. The pill glides to the tab chosen, with Reduce Motion it jumps. Fixed sizes, as the system's bar: at the
+/// accessibility text sizes a long press shows the tab in the large content viewer instead. The bar and Search are one
+/// tab bar for VoiceOver, as the system's: each tab with its name, whether it is chosen and where it stands ("Tab, 1 of
+/// 4"), chosen by activating it.
 struct DashboardTabBar: View {
     let chosen: DashboardTab
     /// Search beside the bar, and how it is drawn; nil: no Search (the bundled sample).
     let search: DashboardSearchButton.Look?
     let choose: (DashboardTab) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var pill
+    /// The pill's centre while a finger holds the bar, along the row of tabs; nil at rest.
+    @State private var held: CGFloat?
+    /// The row of tabs' width.
+    @State private var width: CGFloat = 0
 
     /// The bar's height, the space between the bar and its tabs, and the space between the bar and Search.
     private static let height: CGFloat = 64
     private static let inset: CGFloat = 4
     private static let gap: CGFloat = 6
+    private static var tabs: [DashboardTab] { DashboardTab.onBar }
 
     var body: some View {
         HStack(spacing: Self.gap) {
-            HStack(spacing: 0) {
-                ForEach(DashboardTab.onBar, id: \.self) { tab in
-                    item(tab)
-                }
-            }
-            .padding(Self.inset)
-            .frame(height: Self.height)
-            .background { BarGlass(shape: Capsule()) }
-            .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3), value: chosen)
+            bar
             if let search {
                 DashboardSearchButton(look: search, chosen: chosen == .search, size: Self.height) { choose(.search) }
             }
@@ -38,41 +37,86 @@ struct DashboardTabBar: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
         .background(alignment: .top) { BarFade() }
+        .sensoryFeedback(.selection, trigger: lit)
+    }
+
+    /// The tab lit: the one under the finger while the bar is held, else the one chosen.
+    private var lit: DashboardTab { held.map(tab(at:)) ?? chosen }
+
+    /// One tab's width.
+    private var step: CGFloat { width / CGFloat(max(Self.tabs.count, 1)) }
+
+    private var bar: some View {
+        HStack(spacing: 0) {
+            ForEach(Self.tabs, id: \.self) { item($0) }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .background(alignment: .leading) { pill }
+        .padding(Self.inset)
+        .frame(height: Self.height)
+        .glassEffect(.regular, in: Capsule())
+        .contentShape(Capsule())
+        .gesture(drag)
+    }
+
+    /// Where the pill stands: under the finger while held, else on the tab chosen (none while Search shows).
+    private var pillCentre: CGFloat? {
+        if let held { return held }
+        return Self.tabs.firstIndex(of: chosen).map { (CGFloat($0) + 0.5) * step }
+    }
+
+    @ViewBuilder private var pill: some View {
+        if let centre = pillCentre, step > 0 {
+            Capsule().fill(.clear)
+                .glassEffect(LookGlass.pill, in: Capsule())
+                .frame(width: step)
+                .scaleEffect(held == nil ? 1 : 1.06)
+                .padding(.leading, centre - step / 2)
+                .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: chosen)
+                .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: held == nil)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// The tab at `x` along the row of tabs.
+    private func tab(at x: CGFloat) -> DashboardTab {
+        let index = Int((x / max(step, 1)).rounded(.down))
+        return Self.tabs[min(max(index, 0), Self.tabs.count - 1)]
+    }
+
+    /// A touch on the bar: the pill follows it; where it lets go, that tab is chosen (a tap: the tab tapped).
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                guard step > 0 else { return }
+                held = min(max(value.location.x - Self.inset, step / 2), width - step / 2)
+            }
+            .onEnded { value in
+                let tab = tab(at: min(max(value.location.x - Self.inset, 0), max(width - 1, 0)))
+                held = nil
+                choose(tab)
+            }
     }
 
     private func item(_ tab: DashboardTab) -> some View {
         let isChosen = tab == chosen
-        return Button { choose(tab) } label: {
-            VStack(spacing: 3) {
-                TabSymbol(tab: tab, chosen: isChosen)
-                Text(verbatim: tab.title()).font(.system(size: 10.5, weight: .semibold))
-                    .lineLimit(1)
-                    .tabItemStyle(chosen: isChosen)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                if isChosen { chosenPill }
-            }
-            .contentShape(Capsule())
+        return VStack(spacing: 3) {
+            TabSymbol(tab: tab, chosen: tab == lit)
+            Text(verbatim: tab.title()).font(.system(size: 10.5, weight: .semibold))
+                .lineLimit(1)
+                .tabItemStyle(chosen: tab == lit)
         }
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: tab.title()))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { choose(tab) }
         .accessibilityIdentifier("tab-\(tab.rawValue)")
         .accessibilityShowsLargeContentViewer {
             Image(systemName: tab.symbol)
             Text(verbatim: tab.title())
-        }
-    }
-
-    /// The chosen tab's clear glass pill: it moves from the tab chosen before, or with Reduce Motion fades in.
-    @ViewBuilder private var chosenPill: some View {
-        let glass = ClearGlass(shape: Capsule())
-        if reduceMotion {
-            glass.transition(.opacity)
-        } else {
-            glass.matchedGeometryEffect(id: "chosenTab", in: pill)
         }
     }
 }

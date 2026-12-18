@@ -18,12 +18,11 @@ struct SearchScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DashboardStatus(store: store, palette: palette)
             SearchField(text: $query, prompt: SearchPage.prompt(), palette: palette, focused: $focused)
-                .padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 8)
-            WordmarkScrollView {
+                .padding(.horizontal, LookSpace.margin - 8).padding(.top, 2).padding(.bottom, 8)
+            ScrollView {
                 content.padding(.top, 4)
-            } band: { _ in band }
+            }
             .scrollBounceBehavior(.always)
             .scrollDismissesKeyboard(.immediately)
         }
@@ -41,14 +40,14 @@ struct SearchScreen: View {
         let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if typed.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: SearchPage.hint()).font(AppFont.text(13)).foregroundStyle(palette.muted)
+                Text(verbatim: SearchPage.hint()).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, LookSpace.margin)
                 let latest = store.latestNames()
                 if !latest.isEmpty {
-                    Text(verbatim: SearchPage.latestHeading().uppercased()).font(AppFont.text(11, weight: .semibold))
-                        .tracking(1.3).foregroundStyle(palette.muted)
-                        .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 2)
+                    Text(verbatim: SearchPage.latestHeading()).aresiumType(.bodyStrong)
+                        .foregroundStyle(AresiumColor.ink)
+                        .padding(.horizontal, LookSpace.margin).padding(.top, 22).padding(.bottom, 2)
                         .accessibilityAddTraits(.isHeader)
                     rows(latest)
                 }
@@ -72,7 +71,7 @@ struct SearchScreen: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, LookSpace.margin)
     }
 
     /// A result: its name's page (the keyboard goes first, so it is down when the page comes back).
@@ -93,11 +92,11 @@ struct SearchField: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium))
-                .foregroundStyle(palette.muted).accessibilityHidden(true)
-            TextField(text: $text, prompt: Text(verbatim: prompt).foregroundStyle(palette.muted)) {
+                .foregroundStyle(AresiumColor.ink2).accessibilityHidden(true)
+            TextField(text: $text, prompt: Text(verbatim: prompt).foregroundStyle(AresiumColor.ink2)) {
                 Text(verbatim: prompt)
             }
-            .font(AppFont.text(16)).foregroundStyle(palette.ink)
+            .lookFont(16).foregroundStyle(palette.ink)
             .focused(focused)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
             .submitLabel(.search)
@@ -105,7 +104,7 @@ struct SearchField: View {
             .accessibilityIdentifier("searchField")
             if !text.isEmpty {
                 Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(palette.muted)
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(AresiumColor.ink2)
                         .minimumTapArea()
                 }
                 .buttonStyle(.plain)
@@ -113,8 +112,7 @@ struct SearchField: View {
             }
         }
         .padding(.horizontal, 14).frame(minHeight: 44)
-        .background(palette.card2, in: Capsule())
-        .overlay(Capsule().strokeBorder(palette.line))
+        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())     // Apple's cool grey, no warm card
         .contentShape(Capsule())
         .onTapGesture { focused.wrappedValue = true }
         .tint(palette.ink)
@@ -137,30 +135,30 @@ private struct NameResultRow: View {
             CategoryTile(icon: category?.icon ?? "Tag", color: category?.color, palette: palette)
             VStack(alignment: .leading, spacing: 2) {
                 RowColumns(alignment: .firstTextBaseline, spacing: 8) {
-                    WholeWords(lines.title).font(AppFont.text(14.5, weight: .semibold)).lineLimit(typeSize.lines(1))
+                    WholeWords(lines.title).aresiumType(.body).lineLimit(typeSize.lines(1))
                 } amount: {
                     amount(lines.moneyOut ?? lines.moneyIn, income: lines.moneyOut == nil)
                     if let nothing = lines.nothing {
-                        WholeWords(nothing).font(AppFont.amount(14)).foregroundStyle(palette.muted)
+                        WholeWords(nothing).aresiumType(.bodyStrong).foregroundStyle(AresiumColor.ink2)
                     }
                 }
                 RowColumns(alignment: .firstTextBaseline, spacing: 8) {
                     // Two lines rather than a cut category beside a second amount ("… · Savings & investing").
-                    Text(verbatim: lines.line).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
+                    Text(verbatim: lines.line).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
                         .lineLimit(typeSize.lines(2)).fixedSize(horizontal: false, vertical: true)
                 } amount: {
                     if lines.moneyOut != nil { amount(lines.moneyIn, income: true) }
                 }
                 // The name it was found by, whole: two lines rather than cut off where the match may be.
                 if let match = lines.match {
-                    Text(verbatim: match).font(AppFont.text(12.5)).foregroundStyle(palette.secondary).lineLimit(2)
+                    Text(verbatim: match).aresiumType(.note).foregroundStyle(AresiumColor.ink2).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
+            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(AresiumColor.ink2)
                 .accessibilityHidden(true)
         }
-        .foregroundStyle(palette.ink).padding(.horizontal, 12).padding(.vertical, 11)
+        .foregroundStyle(AresiumColor.ink).padding(.vertical, 10)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: lines.spoken))
@@ -168,8 +166,8 @@ private struct NameResultRow: View {
 
     @ViewBuilder private func amount(_ text: String?, income: Bool) -> some View {
         if let text {
-            WholeWords(text).font(AppFont.amount(14))
-                .foregroundStyle(result.notCounted ? palette.secondary : income ? palette.incomeText : palette.expenseText)
+            WholeWords(text).aresiumType(.bodyStrong)
+                .foregroundStyle(result.notCounted ? AresiumColor.ink2 : AresiumColor.ink)
         }
     }
 }

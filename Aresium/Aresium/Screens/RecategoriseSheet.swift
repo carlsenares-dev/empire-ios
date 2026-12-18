@@ -6,6 +6,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
     let palette: Palette
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var modeSwitch
     @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var searching: Bool
     /// The window's visible height: with few tiles found, the field still stays where it is while one types.
@@ -20,24 +21,28 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                         VStack(alignment: .leading, spacing: 18) {
                             header(heading)
                             if window.offersAdd {
-                                Picker("Mode", selection: Binding(get: { window.mode }, set: { window.mode = $0 })) {
-                                    ForEach(RecategorisationMode.allCases, id: \.self) { mode in Text(mode.title()).tag(mode) }
-                                }.pickerStyle(.segmented)
+                                // Switch | Add as a month's page switches its sides.
+                                SwitchTabs<RecategorisationMode>(
+                                    tabs: RecategorisationMode.allCases.map { .init(side: $0, title: $0.title()) },
+                                    chosen: window.mode, namespace: modeSwitch, reduceMotion: reduceMotion, identifier: "mode",
+                                    label: String(localized: "Mode")) { mode in
+                                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { window.mode = mode }
+                                }
                                     .disabled(window.newCategory.isMaking)   // the new category is picked in the mode it was asked in
                             }
                             Text(verbatim: CategoryWindowWording.modeLine(window.mode, current: heading.current,
                                                                           selection: heading.selection))
-                                .font(AppFont.text(13)).foregroundStyle(palette.secondary)
+                                .lookFont(13).foregroundStyle(palette.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             tiles
                         }
                         .padding(20)
-                        .font(AppFont.text(14)).foregroundStyle(palette.ink)
+                        .lookFont(14).foregroundStyle(palette.ink)
                     } else if let error = window.loadError {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text(error).font(AppFont.text(14)).foregroundStyle(palette.expenseText)
+                            Text(error).lookFont(14).foregroundStyle(FormButtonStyle.dangerInk)
                             Button("Retry") { Task { await window.retryLoad() } }
-                                .font(AppFont.text(14, weight: .semibold))
+                                .lookFont(14, weight: .semibold)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading).padding(20)
                     } else {
@@ -66,17 +71,22 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                         .dynamicTypeSize(typeSize > .xLarge ? .xSmall : typeSize)
                         .accessibilityAddTraits(.isHeader)
                 }
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Text("Cancel").foregroundStyle(AresiumColor.ink) }
+                }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     // Muted while it cannot save (nothing chosen yet, or saving), as the app's own buttons: the bar's
                     // glass button shows no difference by itself.
                     Button { Task { await window.save() } } label: {
                         (window.isSaving ? Text("Saving…") : Text("Save"))
+                            .fontWeight(.semibold)
                             .foregroundStyle(window.canSave ? palette.ink : palette.muted)
                     }
                     .disabled(!window.canSave)
                     .accessibilityIdentifier("saveCategory")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .disabled(window.isSaving)
         }
@@ -125,7 +135,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                 CategoryGrid(window: window, palette: palette)
             }
             if let problem = window.newCategory.problem {
-                Text(problem).foregroundStyle(palette.expenseText)
+                Text(problem).foregroundStyle(palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("newCategoryProblem")
             }
@@ -133,7 +143,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                 Text("Not available with sample data").foregroundStyle(palette.muted)
             }
             if let error = window.saveError {
-                Text(error).foregroundStyle(palette.expenseText).accessibilityIdentifier("recategorisationError")
+                Text(error).foregroundStyle(FormButtonStyle.dangerInk).accessibilityIdentifier("recategorisationError")
                 Button("Retry") { Task { await window.retrySave() } }.disabled(!window.canRetrySave)
             }
         }
@@ -150,12 +160,12 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
     private func header(_ heading: CategoryWindowHeading) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                WholeWords(heading.title).font(AppFont.text(22, weight: .bold))
+                WholeWords(heading.title).lookFont(22, weight: .bold)
                     .accessibilityAddTraits(.isHeader)
                 if let amount = heading.amount {
-                    WholeWords(Money.transaction(amount)).font(AppFont.amount(20, weight: .bold))
+                    WholeWords(Money.transaction(amount)).lookNumberFont(20, weight: .bold)
                         .foregroundStyle(window.countsOnNoSide ? palette.ink
-                                         : amount < 0 ? palette.expenseText : palette.incomeText)
+                                         : palette.ink)
                         .accessibilityIdentifier("selectionTotal")
                 }
             }
@@ -176,7 +186,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                         }
                     }
                     if let reason = heading.reason {
-                        Text(reason).font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
+                        Text(reason).lookFont(12.5).foregroundStyle(palette.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("categoryReason")
                     }
@@ -193,6 +203,7 @@ struct CategoryGrid<Window: CategoryWindow>: View {
     var pick: ((String) -> Void)? = nil
     var pickFromOtherSide: ((String) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.showsRedesign) private var redesign
 
     var body: some View {
         TileGrid(minimum: tileMinimum) {
@@ -253,24 +264,31 @@ struct CategoryGrid<Window: CategoryWindow>: View {
         let selected = window.isPicked(category.name)
         return Button { (pick ?? window.select)(category.name) } label: {
             HStack(spacing: TileLook.spacing) {
-                TileSymbol(name: CategorySymbol.name(for: category.icon), largest: TileLook.wellSymbol)
-                    .foregroundStyle(palette.categoryMark(category.color))
-                    .modifier(TileWell(fill: palette.categorySquare(category.color)))
+                LookSymbol(name: CategorySymbol.name(for: category.icon), color: category.color)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(category.shownName).modifier(FaceFont(face: TileLook.face, size: TileLook.name, weight: .semibold))
-                    if category.name == current { Text("current").font(AppFont.text(9, weight: .semibold)) }
-                    else if category.name == window.suggested { Text("Suggestion").font(AppFont.text(9, weight: .semibold)) }
+                    Text(category.shownName).modifier(FaceFont(face: redesign ? .system(tabularDigits: false) : TileLook.face,
+                                                               size: TileLook.name, weight: .semibold))
+                    if category.name == current { Text("current").lookFont(9, weight: .semibold) }
+                    else if category.name == window.suggested { Text("Suggestion").lookFont(9, weight: .semibold) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if selected {
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(palette.accent)
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(redesign ? AnyShapeStyle(AresiumColor.steel) : AnyShapeStyle(palette.accent))
                 }
             }
             .dynamicTypeSize(...TileLook.largest)
-            .foregroundStyle(palette.ink).padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
-                .background(selected ? palette.pickedTile : .clear, in: RoundedRectangle(cornerRadius: 10))
-                .background(palette.categoryTile, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1))
+            // The new look: no box, the chosen one's name and mark in steel; today's: the tile with its edge.
+            .foregroundStyle(redesign && selected ? AnyShapeStyle(AresiumColor.steel) : AnyShapeStyle(palette.ink))
+            .padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
+            .background(selected && !redesign ? palette.pickedTile : .clear, in: RoundedRectangle(cornerRadius: 10))
+            .background(redesign ? Color.clear : palette.categoryTile, in: RoundedRectangle(cornerRadius: 10))
+            .overlay {
+                if !redesign {
+                    RoundedRectangle(cornerRadius: 10).stroke(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1)
+                }
+            }
+            .contentShape(Rectangle())
         }.buttonStyle(.plain)
             .disabled(window.mode == .add && category.name == current)
             .opacity(busy && !(working && selected) ? 0.4 : 1)
@@ -349,22 +367,25 @@ private struct ActionTile: View {
     var detail: String? = nil
     var busy = false
     let palette: Palette
+    @Environment(\.showsRedesign) private var redesign
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10)
         HStack(spacing: TileLook.spacing) {
             if !busy { TileSymbol(name: symbol) }
             VStack(alignment: .leading, spacing: 2) {
-                BusyLabel(text: title.font(AppFont.text(TileLook.name, weight: .semibold)), busy: busy, tint: palette.secondary)
+                BusyLabel(text: title, busy: busy, tint: palette.secondary).lookFont(TileLook.name, weight: .semibold)
                 if let detail, !busy {
-                    Text(verbatim: CategorySearch.quoted(detail)).font(AppFont.text(11, weight: .medium)).lineLimit(2)
+                    Text(verbatim: CategorySearch.quoted(detail)).lookFont(11, weight: .medium).lineLimit(2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .dynamicTypeSize(...TileLook.largest)
         .foregroundStyle(palette.secondary).padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
-        .overlay(shape.strokeBorder(palette.actionTileEdge, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        .overlay {      // the new look: no edge, the second ink says it is an action
+            if !redesign { shape.strokeBorder(palette.actionTileEdge, style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
+        }
         .contentShape(shape)
     }
 }

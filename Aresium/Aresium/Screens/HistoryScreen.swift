@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// History, the second tab's root under its large title: Expenses | Income as a month's page has them; the year's
-/// period, its total and its average month (with the way to the fixed payments), the note on money paid back; the
-/// chrome graph of the year's months, where a tap opens that month's page on the side; the categories notice; the year's
-/// categories (or income sources) as a month's page lists them, each with its share of the year and the way to its
-/// page on the year's last month, then Cash; the fixed payments' page at the end where the average line does not lead
-/// to it. More than one year: the period's menu offers them. Every figure comes from `DashboardStore.historyPage`.
+/// History, the second tab's root under its large title: Expenses | Income as a month's page has them; the period (a
+/// year, or every year) and its total alone; the average month and the fixed payments as one quiet pair under the graph. Then the chrome graph of the period's months, where a tap opens that
+/// month's page on the side; the categories notice; the period's categories (or income sources) as a month's page lists
+/// them, each with its share of the period and the way to its page on the period's last month, then Cash; the fixed
+/// payments' page at the end where nothing above leads to it; the note on money paid back as a footnote. More than one
+/// year: the period's menu offers each year and every year. Every figure comes from `DashboardStore.historyPage`.
 struct HistoryScreen: View {
     let store: DashboardStore
-    /// History's place: the side and the year it shows, kept while another tab shows.
+    /// History's place: the side and the period it shows, kept while another tab shows.
     @Binding var place: DashboardPlace
     let open: (DashboardRoute) -> Void
     let chooseCategories: () -> Void
@@ -19,7 +19,7 @@ struct HistoryScreen: View {
     #endif
 
     var body: some View {
-        let page = store.historyPage(side: place.side, year: place.year)
+        let page = store.historyPage(side: place.side, period: place.historyPeriod)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 LookStatus(store: store).padding(.horizontal, LookSpace.margin - 4)
@@ -28,13 +28,12 @@ struct HistoryScreen: View {
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { place.side = side }
                 }
                 .padding(.horizontal, 20).padding(.top, 10)
-                if page.year != nil {
-                    HistorySummary(page: page, reduceMotion: reduceMotion, chooseYear: chooseYear) {
-                        open(.fixedCosts(page.side))
-                    }
-                    .padding(.horizontal, 20).padding(.top, 24)
+                if page.shown != nil {
+                    HistorySummary(page: page, reduceMotion: reduceMotion,
+                                   choose: choosePeriod)
+                        .padding(.horizontal, 20).padding(.top, 24)
                     if !page.graph.points.isEmpty {
-                        // The graph has the year's months only: a tap opens that month's page on the side.
+                        // The graph has the period's months only: a tap opens that month's page on the side.
                         ChromeGraph(graph: page.graph, choose: { index in
                             if let key = store.monthKey(atChartIndex: index) {
                                 open(.monthCategories(month: key, side: page.side))
@@ -42,6 +41,8 @@ struct HistoryScreen: View {
                         }, identifier: "historyGraph")
                         .padding(.horizontal, 20).padding(.top, 22)
                     }
+                    HistoryFigures(page: page) { open(.fixedCosts(page.side)) }
+                        .padding(.horizontal, 20).padding(.top, 6)
                 }
                 if store.waitsForCategories {
                     NoticeRow(notice: .chooseCategories, act: chooseCategories)
@@ -53,6 +54,12 @@ struct HistoryScreen: View {
                         .accessibilityIdentifier("fixedCostsLink")
                         .padding(.top, 12)
                 }
+                if let payback = page.payback {
+                    Text(verbatim: payback).font(.system(.footnote)).foregroundStyle(AresiumColor.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 20).padding(.top, 14)
+                        .accessibilityIdentifier("paybackNote")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, LookSpace.section)
@@ -62,25 +69,35 @@ struct HistoryScreen: View {
         .foregroundStyle(AresiumColor.ink)
         .background { AresiumWall() }
         .sensoryFeedback(.selection, trigger: place.side)
-        .sensoryFeedback(.selection, trigger: place.year)
+        .sensoryFeedback(.selection, trigger: place.historyPeriod)
         #if DEBUG
         .task {
-            // Screenshots, once per launch: `-historyYear <YYYY>` shows that year, `-historySide income` the income side.
+            // Screenshots, once per launch: `-historyYear <YYYY>|all` shows that year or every year, `-historySide
+            // income` the income side.
             guard !launched else { return }
             launched = true
-            if let year = LaunchArguments.value("-historyYear").flatMap(Int.init) { place.year = year }
+            let year = LaunchArguments.value("-historyYear")
+            if year == "all" { place.allYears = true } else if let year = year.flatMap(Int.init) { place.year = year }
             if LaunchArguments.value("-historySide") == "income" { place.side = .income }
         }
         #endif
     }
 
+    private func choosePeriod(_ period: HistoryPeriod) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
+            switch period {
+            case let .year(year):
+                place.year = year
+                place.allYears = false
+            case .all:
+                place.allYears = true
+            }
+        }
+    }
+
     /// Expenses | Income, as a month's page switches between its sides (without totals: the year's is under them).
     private static var sides: [SideTabs.Tab] {
         [.init(side: .expenses, title: DashboardSide.expenses.title), .init(side: .income, title: DashboardSide.income.title)]
-    }
-
-    private func chooseYear(_ year: Int) {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { place.year = year }
     }
 
     @ViewBuilder private func section(_ section: MonthRoot.Section) -> some View {
@@ -105,43 +122,36 @@ struct HistoryScreen: View {
     }
 }
 
-/// The year's period, its total in the big chrome with what it counts after it, the average month with the way to the
-/// fixed payments, and the paid-back note.
+/// The period (its menu offers each year and every year where there is more than one year) and its total in the big
+/// chrome.
 private struct HistorySummary: View {
     let page: HistoryPage
     let reduceMotion: Bool
-    let chooseYear: @MainActor (Int) -> Void
-    let openFixedCosts: () -> Void
-    @Environment(\.windowLook) private var look
-    /// The fixed part's chevron, growing with its words.
+    let choose: @MainActor (HistoryPeriod) -> Void
+    /// The period's chevron, growing with its words.
     @ScaledMetric(relativeTo: .subheadline) private var chevron: CGFloat = 10
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             period
             if let total = page.total { totalLine(total) }
-            averageLine
-            if let payback = page.payback {
-                Text(verbatim: payback).font(.system(.caption)).foregroundStyle(AresiumColor.dim)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .wrapsBetweenWords()
-                    .accessibilityIdentifier("paybackNote")
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// "April to December 2026"; with more than one year, the way to the others: a chevron after it and the years in its
-    /// menu.
+    /// "2026"; with more than one year, the way to the others and to every year: a chevron after it and the periods in
+    /// its menu.
     @ViewBuilder private var period: some View {
         let words = Text(verbatim: page.period).font(.system(.subheadline, weight: .medium))
             .foregroundStyle(AresiumColor.muted)
             .fixedSize(horizontal: false, vertical: true)
             .wrapsBetweenWords()
-        if page.years.count > 1, let shown = page.year {
+        if page.periods.count > 1, let shown = page.shown {
             Menu {
-                Picker(selection: Binding(get: { shown }, set: chooseYear)) {
-                    ForEach(page.years, id: \.self) { year in Text(verbatim: String(year)).tag(year) }
+                Picker(selection: Binding(get: { shown }, set: choose)) {
+                    ForEach(page.periods, id: \.self) { period in
+                        Text(verbatim: HistoryPage.period(period)).tag(period)
+                    }
                 } label: {
                     Text("Year")
                 }
@@ -166,70 +176,77 @@ private struct HistorySummary: View {
         }
     }
 
-    /// "€13,723 spent": one element for VoiceOver, the period and the total.
+    /// The total alone in the big chrome (the side's tab above says what it counts); one element for VoiceOver, the
+    /// period, the total and what it counts.
     private func totalLine(_ total: String) -> some View {
-        ChromeTotal(amount: total, caption: page.caption, reduceMotion: reduceMotion)
+        ChromeTotal(amount: total, reduceMotion: reduceMotion)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: page.period))
             .accessibilityValue(Text(verbatim: "\(total) \(page.caption)"))
             .accessibilityIdentifier("historyTotal")
     }
+}
 
-    /// "Avg. €1,565 a month · €946 fixed ›": the amount in ink; the fixed part leads to its page.
-    @ViewBuilder private var averageLine: some View {
-        let average = page.average.map { line in
-            Text(emphasised(line, figure: page.averageAmount ?? ""))
-                .accessibilityLabel(Text(verbatim: page.averageSpoken ?? line))
-                .accessibilityIdentifier("historyAverage")
-        }
-        let fixed = page.fixed.map { words in
-            Button(action: openFixedCosts) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(verbatim: words).foregroundStyle(AresiumColor.muted)
-                    Image(systemName: "chevron.right").font(.system(size: chevron, weight: .bold))
-                        .foregroundStyle(AresiumColor.chevron)
-                        .accessibilityHidden(true)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: page.fixedSpoken ?? words))
-            .accessibilityAddTraits([.isButton, .isLink])
-            .accessibilityIdentifier("fixedCostsLine")
-        }
+/// The figures under the graph: the average month and the fixed payments as one quiet pair, "Ø €1,605" and "Fixed €186 ›"
+/// (VoiceOver says the average per month). Nothing where there is neither.
+private struct HistoryFigures: View {
+    let page: HistoryPage
+    let openFixedCosts: () -> Void
+    /// The chevrons, growing with their words.
+    @ScaledMetric(relativeTo: .subheadline) private var chevron: CGFloat = 10
+
+    var body: some View {
         Group {
-            if let average, let fixed {
+            if page.averageAmount != nil || page.fixedAmount != nil {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        average.fixedSize()
-                        Text(verbatim: " · ").foregroundStyle(AresiumColor.muted).accessibilityHidden(true).fixedSize()
-                        fixed.fixedSize()
-                    }
-                    VStack(alignment: .leading, spacing: 0) {
-                        average.fixedSize(horizontal: false, vertical: true).wrapsBetweenWords()
-                        fixed
-                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 24) { average; fixedShort }
+                    VStack(alignment: .leading, spacing: 0) { average; fixedShort }
                 }
-                // The link keeps its 44 pt tap height without spacing the lines apart.
-                .padding(.vertical, -12)
-            } else if let average {
-                average.fixedSize(horizontal: false, vertical: true).wrapsBetweenWords()
             }
         }
         .font(.system(.subheadline))
-        .padding(.top, 2)
     }
 
-    /// `text` in the line's grey with `figure` in it in ink.
-    private func emphasised(_ text: String, figure: String) -> AttributedString {
-        var line = AttributedString(text)
-        line.foregroundColor = AresiumColor.muted.color(look)
-        if !figure.isEmpty, let range = line.range(of: figure) {
-            line[range].foregroundColor = AresiumColor.ink.color(look)
-            line[range].font = .system(.subheadline, weight: .medium).monospacedDigit()
+    /// "Ø €1,605": the sign in grey, the amount in ink.
+    @ViewBuilder private var average: some View {
+        if let amount = page.averageAmount {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: "Ø").foregroundStyle(AresiumColor.muted)
+                Text(verbatim: amount).fontWeight(.medium).monospacedDigit().foregroundStyle(AresiumColor.ink)
+            }
+            .frame(minHeight: 44)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: page.averageSpoken ?? amount))
+            .accessibilityIdentifier("historyAverage")
         }
-        return line
+    }
+
+    /// "Fixed €186 ›" (on the income side "Regular"), the way to the fixed payments' page.
+    @ViewBuilder private var fixedShort: some View {
+        if let amount = page.fixedAmount {
+            fixedLink {
+                (page.side == .income ? Text("Regular") : Text("Fixed")).foregroundStyle(AresiumColor.muted)
+                Text(verbatim: amount).fontWeight(.medium).monospacedDigit().foregroundStyle(AresiumColor.ink)
+            }
+        }
+    }
+
+    private func fixedLink<Words: View>(@ViewBuilder _ words: () -> Words) -> some View {
+        Button(action: openFixedCosts) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                words()
+                Image(systemName: "chevron.right").font(.system(size: chevron, weight: .bold))
+                    .foregroundStyle(AresiumColor.chevron)
+                    .accessibilityHidden(true)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: page.fixedSpoken ?? page.fixed ?? ""))
+        .accessibilityAddTraits([.isButton, .isLink])
+        .accessibilityIdentifier("fixedCostsLine")
     }
 }

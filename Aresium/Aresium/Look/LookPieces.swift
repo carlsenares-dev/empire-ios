@@ -35,6 +35,23 @@ struct LookText: View {
 }
 
 /// A row you tap: no chevron; while it is pressed, a fill behind it that reaches a little past the margins.
+/// A button as plain words, no box: semibold, in ink or the destructive red, centred on a 44 pt line; dimmed while
+/// pressed or off.
+struct LookWordButtonStyle: ButtonStyle {
+    var destructive = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(.body, weight: .semibold))
+            .foregroundStyle(destructive ? AnyShapeStyle(FormButtonStyle.dangerInk) : AnyShapeStyle(AresiumColor.ink))
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed || !enabled ? 0.45 : 1)
+    }
+}
+
 struct LookPressStyle: ButtonStyle {
     /// The pressed fill: the panel colour on the ground.
     var pressed = AnyShapeStyle(AresiumColor.fill)
@@ -62,6 +79,8 @@ struct LookSymbol: View {
     /// The category's stored colour, drawn when Display says Colour; nil (Cash, a page's title): always steel.
     var color: String? = nil
     var drawn = Drawn.filled
+    /// In its colour whatever Display says (Settings' category lists, where the colour is chosen).
+    var alwaysColour = false
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 19
     @ScaledMetric(relativeTo: .body) private var box: CGFloat = 28
     @ScaledMetric(relativeTo: .body) private var rowSize: CGFloat = 15
@@ -90,7 +109,7 @@ struct LookSymbol: View {
 
     /// Steel: the chrome's glyph; Colour: the category's hue.
     private func fill(_ side: CGFloat) -> AnyShapeStyle {
-        if style == .colour, let color { return AnyShapeStyle(CategoryHue.of(color).color) }
+        if style == .colour || alwaysColour, let color { return AnyShapeStyle(CategoryHue.of(color).color) }
         return chrome.glyph.style(in: CGSize(width: side, height: side))
     }
 }

@@ -233,6 +233,8 @@ nonisolated enum LookSurface: Hashable, Sendable {
     case glass
     /// A flat panel: one fill, an edge or none, a shadow or none.
     case panel(fill: LookColor, edge: LookColor?, shadow: Bool)
+    /// No card: the rows stand on the wall, parted by their hairlines.
+    case plain
 }
 
 // MARK: - The extra appearance
@@ -283,6 +285,14 @@ nonisolated struct AppLook: Hashable, Sendable {
     var surface = LookSurface.glass
     /// An appearance after the three standard ones; nil: none.
     var extraAppearance: ExtraAppearance? = nil
+    /// Bar buttons of the shared screens (Settings' Done) as plain words in ink, without the system's glass bubble;
+    /// false: the system's button.
+    var plainBarButtons = false
+    /// Section headings (`SectionHeading`) in sentence case, untracked; false: tracked capitals.
+    var quietHeadings = false
+    /// A symbol in the accent at the start of each Settings row (`SettingsRow.symbol`, `settingsSymbol(_:)`); false:
+    /// none.
+    var rowSymbols = false
 
     /// The Empire's look.
     static let empire = AppLook()

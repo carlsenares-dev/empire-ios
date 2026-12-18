@@ -25,12 +25,12 @@ struct ReceiptPageView: View {
                 if let notice = model.notice { ReceiptFeedback(line: notice).padding(.bottom, 14) }
                 if let receipt = model.receipt { page(receipt) }
                 else if let problem = model.problem { FormProblem(text: problem) }
-                else { ProgressView().tint(Ink.secondary).frame(maxWidth: .infinity).padding(30) }
+                else { ProgressView().tint(AresiumColor.ink2).frame(maxWidth: .infinity).padding(30) }
             }
             .padding(20)
         }
         .scrollIndicators(.hidden)
-        .background { Ink.background.ignoresSafeArea() }
+        .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
         .navigationTitle(isEntry ? Text("Cash entry") : Text("Receipt")).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -38,14 +38,15 @@ struct ReceiptPageView: View {
                 // word is greyed by hand: under the sheet's tint iOS 26 draws a disabled bar button in full ink.
                 Button { Task { await model.beginEdit() } } label: {
                     if model.working == .edit {
-                        ProgressView().tint(Ink.primary)
+                        ProgressView().tint(AresiumColor.ink)
                     } else {
-                        Text("Edit").foregroundStyle(model.isWorking || model.receipt == nil ? Ink.muted : Ink.primary)
+                        Text("Edit").foregroundStyle(model.isWorking || model.receipt == nil ? AresiumColor.muted : AresiumColor.ink)
                     }
                 }
                 .disabled(model.receipt == nil)
                 .whileWorking(model.isWorking, tapped: model.working == .edit)
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .navigationDestination(isPresented: $choosingPayment) { ReceiptJoinList(model: model, palette: palette) }
         .navigationDestination(isPresented: $choosingSource) {
@@ -104,11 +105,11 @@ struct ReceiptPageView: View {
 
     @ViewBuilder private func page(_ receipt: LedgerReceipt) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(verbatim: ReceiptPageWording.title(receipt)).font(AppFont.text(22, weight: .bold)).foregroundStyle(Ink.primary)
-            Text(verbatim: ReceiptPageWording.amount(receipt)).font(AppFont.amount(28, weight: .bold))
-                .foregroundStyle(receipt.direction == .in ? palette.incomeText : palette.expenseText)
-            Text(verbatim: PaymentWording.date(receipt.date) ?? receipt.date).font(AppFont.text(13.5))
-                .foregroundStyle(Ink.secondary)
+            Text(verbatim: ReceiptPageWording.title(receipt)).font(Font.system(.title2, weight: .bold)).foregroundStyle(AresiumColor.ink)
+            Text(verbatim: ReceiptPageWording.amount(receipt)).font(Font.system(.largeTitle, weight: .bold).monospacedDigit())
+                .foregroundStyle(AresiumColor.ink)
+            Text(verbatim: PaymentWording.date(receipt.date) ?? receipt.date).font(Font.system(.footnote, weight: .medium))
+                .foregroundStyle(AresiumColor.ink2)
         }
         .padding(.bottom, 20)
         if let openName, let line = nameLine?() {
@@ -123,8 +124,8 @@ struct ReceiptPageView: View {
                 line(String(localized: "Left")) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: Money.precise(model.movement?.left ?? receipt.totalValue))
-                        Text(verbatim: ReceiptPageWording.standing(receipt)).font(AppFont.text(12.5))
-                            .foregroundStyle(Ink.secondary)
+                        Text(verbatim: ReceiptPageWording.standing(receipt)).font(Font.system(.footnote, weight: .medium))
+                            .foregroundStyle(AresiumColor.ink2)
                     }
                 }
             } else {
@@ -132,9 +133,9 @@ struct ReceiptPageView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: ReceiptPageWording.method(receipt.method))
                         Text(verbatim: isEntry ? String(localized: "Entered by hand") : ReceiptPageWording.standing(receipt))
-                            .font(AppFont.text(12.5)).foregroundStyle(Ink.secondary)
+                            .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         if let euros = ReceiptPageWording.euros(receipt) {
-                            Text(verbatim: euros).font(AppFont.text(12.5)).foregroundStyle(Ink.secondary)
+                            Text(verbatim: euros).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         }
                     }
                 }
@@ -144,13 +145,13 @@ struct ReceiptPageView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(verbatim: model.paidFromChoice)
                         if let from = model.paidFromLine {
-                            Text(verbatim: from).font(AppFont.text(12.5)).foregroundStyle(Ink.secondary)
+                            Text(verbatim: from).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Button { choosingSource = true } label: {
-                            BusyLabel(text: Text("Change"), busy: model.working == .paidFrom, tint: Ink.primary)
+                            BusyLabel(text: Text("Change"), busy: model.working == .paidFrom)
                         }
-                        .buttonStyle(.bordered).controlSize(.small)
+                        .buttonStyle(.plain).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.steel)
                         .whileWorking(model.isWorking, tapped: model.working == .paidFrom)
                     }
                 }
@@ -166,9 +167,9 @@ struct ReceiptPageView: View {
                                 ForEach(model.choices) { choice in Text(verbatim: choice.name).tag(choice.id) }
                             }
                         } label: {
-                            BusyLabel(text: Text("Change"), busy: model.working == .category, tint: Ink.primary)
+                            BusyLabel(text: Text("Change"), busy: model.working == .category)
                         }
-                        .buttonStyle(.bordered).controlSize(.small)
+                        .buttonStyle(.plain).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.steel)
                         .whileWorking(model.isWorking, tapped: model.working == .category)
                     }
                 }
@@ -183,17 +184,17 @@ struct ReceiptPageView: View {
                         Text(verbatim: [PaymentWording.date(payment.bookingDate) ?? payment.bookingDate,
                                         ForeignMoney.payment(payment.amountValue, currency: payment.currency)]
                                         .joined(separator: " · "))
-                            .font(AppFont.text(12.5)).foregroundStyle(Ink.secondary)
+                            .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         Button { Task { await model.unjoin() } } label: {
-                            BusyLabel(text: Text("Unjoin"), busy: model.working == .unjoin, tint: Ink.primary)
+                            BusyLabel(text: Text("Unjoin"), busy: model.working == .unjoin)
                         }
-                        .buttonStyle(.bordered).controlSize(.small)
+                        .buttonStyle(.plain).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.steel)
                         .whileWorking(model.isWorking, tapped: model.working == .unjoin)
                     }
                 }
             }
         }
-        .font(AppFont.text(13.5)).foregroundStyle(Ink.primary)
+        .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink)
         if let problem = model.problem { FormProblem(text: problem).padding(.top, 14) }
         if !receipt.rows.isEmpty {
             ReceiptTextDisclosure(rows: receipt.rows, isExpanded: $rowsOpen).padding(.top, 20).padding(.horizontal, -4)
@@ -205,7 +206,7 @@ struct ReceiptPageView: View {
                 } label: {
                     Text("Join with a payment…")
                 }
-                .buttonStyle(QuietButtonStyle())
+                .buttonStyle(LookWordButtonStyle())
                 .disabled(model.isWorking)
             }
             Button(role: .destructive) {
@@ -226,7 +227,7 @@ struct ReceiptPageView: View {
         if typeSize.isAccessibilitySize {
             GridRow {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(verbatim: label).font(AppFont.text(12, weight: .semibold)).foregroundStyle(Ink.muted)
+                    Text(verbatim: label).font(Font.system(.caption, weight: .semibold)).foregroundStyle(AresiumColor.muted)
                     value()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
@@ -234,12 +235,12 @@ struct ReceiptPageView: View {
             }
         } else {
             GridRow {
-                Text(verbatim: label).font(AppFont.text(12, weight: .semibold)).foregroundStyle(Ink.muted)
+                Text(verbatim: label).font(Font.system(.caption, weight: .semibold)).foregroundStyle(AresiumColor.muted)
                     .fixedSize().padding(.vertical, 10)
                 value().frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
             }
         }
-        Rectangle().fill(Ink.line).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+        Rectangle().fill(AresiumColor.rowLine).frame(height: 1).gridCellUnsizedAxes(.horizontal)
     }
 }
 
@@ -264,7 +265,7 @@ struct ReceiptEditSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { Ink.background.ignoresSafeArea() }
+            .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -276,6 +277,7 @@ struct ReceiptEditSheet: View {
                         }
                         .disabled(check.isSaving)
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 } else if case .entry(let entry)? = page.editing?.phase {
                     ToolbarItem(placement: .cancellationAction) {
                         DiscardingCancel(asks: entry.hasChanges, question: Text("Discard your changes?")) {
@@ -283,11 +285,12 @@ struct ReceiptEditSheet: View {
                         }
                         .disabled(entry.isSaving)
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
             }
         }
-        .tint(Ink.primary)
-        .presentationBackground(Ink.background)
+        .tint(AresiumColor.ink)
+        .presentationBackground(AresiumColor.ground)
         .interactiveDismissDisabled(!isAsking)
     }
 
@@ -320,10 +323,11 @@ struct ReceiptPageSheet: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button { dismiss() } label: { Text("Done", tableName: "Shared") }
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
         }
-        .tint(Ink.primary)
-        .presentationBackground(Ink.background)
+        .tint(AresiumColor.ink)
+        .presentationBackground(AresiumColor.ground)
     }
 }
 
@@ -342,7 +346,7 @@ struct ReceiptJoinList: View {
                     let options = list.options
                     if options.isEmpty, list.refusal == nil {
                         Text("No bank payment fits yet. The receipt waits for the bank statement.")
-                            .font(AppFont.text(14)).foregroundStyle(Ink.secondary).padding(.top, 22).padding(.horizontal, 4)
+                            .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).padding(.top, 22).padding(.horizontal, 4)
                     } else if !options.isEmpty {
                         let same = options.filter { $0.candidate?.why == .severalSame }.count
                         SettingsSection(String(localized: "Bank payments")) {
@@ -358,7 +362,7 @@ struct ReceiptJoinList: View {
                                         FileCheckPaymentRow(payment: PreviewPayment(option.payment), palette: palette,
                                                             busy: tapped)
                                         if let difference = ReceiptWording.difference(option.candidate, sameAmount: same) {
-                                            Text(verbatim: difference).font(AppFont.text(12.5)).foregroundStyle(Ink.secondary)
+                                            Text(verbatim: difference).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                                                 .padding(.leading, 64).padding(.trailing, 14).padding(.bottom, 10)
                                                 .padding(.top, -4)
                                         }
@@ -371,18 +375,18 @@ struct ReceiptJoinList: View {
                         .padding(.top, 22)
                     }
                 } else if model.problem == nil {
-                    ProgressView().tint(Ink.secondary).frame(maxWidth: .infinity).padding(30)
+                    ProgressView().tint(AresiumColor.ink2).frame(maxWidth: .infinity).padding(30)
                 }
             }
             .padding(.horizontal, 18).padding(.bottom, 24)
         }
-        .background { Ink.background.ignoresSafeArea() }
+        .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
         .navigationTitle(Text("Join with a payment")).navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
             if let feedback {
                 ReceiptFeedback(line: feedback)
                     .padding(.horizontal, 18).padding(.vertical, 10)
-                    .background(Ink.background)
+                    .background(AresiumColor.ground)
             }
         }
         .task { if !(await model.loadJoinOptions()) { dismiss() } }
@@ -416,7 +420,7 @@ struct ReceiptListView: View {
                 if let receipts {
                     if receipts.isEmpty {
                         Text("No receipts yet. Import → Scan receipt or Choose receipt photo adds one.")
-                            .font(AppFont.text(14)).foregroundStyle(Ink.secondary).padding(.top, 22).padding(.horizontal, 4)
+                            .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).padding(.top, 22).padding(.horizontal, 4)
                     } else {
                         SettingsSection(String(localized: "Receipts")) {
                             ForEach(Array(receipts.enumerated()), id: \.element.id) { index, receipt in
@@ -437,12 +441,12 @@ struct ReceiptListView: View {
                 } else if let problem {
                     FormProblem(text: problem).padding(.top, 16)
                 } else {
-                    ProgressView().tint(Ink.secondary).frame(maxWidth: .infinity).padding(30)
+                    ProgressView().tint(AresiumColor.ink2).frame(maxWidth: .infinity).padding(30)
                 }
             }
             .padding(.horizontal, 18).padding(.bottom, 24)
         }
-        .background { Ink.background.ignoresSafeArea() }
+        .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
         .navigationTitle(only == nil ? Text("Receipts") : Text("Accounted for")).navigationBarTitleDisplayMode(.inline)
         .onAppear { Task { await load() } }          // also back from a page that changed or deleted one
         .onChange(of: phone.importEdit) { Task { await load() } }
@@ -474,9 +478,10 @@ struct CoveredReceiptsSheet: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button { dismiss() } label: { Text("Done", tableName: "Shared") }
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
         }
-        .tint(Ink.primary)
-        .presentationBackground(Ink.background)
+        .tint(AresiumColor.ink)
+        .presentationBackground(AresiumColor.ground)
     }
 }

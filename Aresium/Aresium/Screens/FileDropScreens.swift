@@ -34,16 +34,11 @@ struct DropHover: View {
         ZStack {
             Wall(palette: palette)
             VStack(spacing: 0) {
-                ZStack {
-                    Circle().fill(palette.card2)
-                    Circle().strokeBorder(palette.line, lineWidth: 1)
-                    Image(systemName: "tray.and.arrow.down").font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(palette.secondary)
-                }
+                Image(systemName: "tray.and.arrow.down").font(.system(size: 34, weight: .light)).foregroundStyle(AresiumColor.steel)
                 .frame(width: 64, height: 64)
-                Text("Let go to import").font(AppFont.text(21, weight: .bold)).foregroundStyle(palette.ink)
+                Text("Let go to import").font(Font.system(.title2, weight: .bold)).foregroundStyle(AresiumColor.ink)
                     .multilineTextAlignment(.center).padding(.top, 22)
-                line.font(AppFont.text(14)).foregroundStyle(palette.secondary)
+                line.font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                     .multilineTextAlignment(.center).lineLimit(2).truncationMode(.middle)
                     .padding(.top, 8)
             }

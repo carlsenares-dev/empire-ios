@@ -27,7 +27,7 @@ struct TransactionDetailSheet: View {
                 linked.removeSubrange(index...)
             }
         }
-        .font(AppFont.text(14)).foregroundStyle(palette.ink).tint(palette.ink)
+        .lookFont(14).foregroundStyle(AresiumColor.ink).tint(AresiumColor.ink)
     }
 
     /// A link's card: the other payment's page; one already open (this sheet's first page, or one pushed) is gone back
@@ -88,6 +88,7 @@ private struct PaymentDetailPage: View {
     let openLinked: (String) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.showsRedesign) private var redesign
     @State private var nameEditor: PaymentRenameModel?
     @State private var nameSelection: TextSelection?
     /// The field selects all of the name once it has the keyboard (a selection set before that is dropped).
@@ -111,7 +112,7 @@ private struct PaymentDetailPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 if store.isLoading { ProgressView("Loading…").frame(maxWidth: .infinity).padding(30) }
                 if let error = store.loadError {
-                    Text(error).foregroundStyle(palette.expenseText).padding(.vertical)
+                    Text(error).foregroundStyle(FormButtonStyle.dangerInk).padding(.vertical)
                         .padding(.horizontal, Spacing.wall)
                     Button("Retry") { Task { await store.load() } }.padding(.horizontal, Spacing.wall)
                 }
@@ -267,22 +268,27 @@ private struct PaymentDetailPage: View {
                 DiscardingCancel(asks: editor.hasChanges, question: Text("Discard your changes?")) { endRename() }
                     .disabled(store.isSaving)
             }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .confirmationAction) {
                 // The spinner in the word's place while it saves; the word muted by hand while it cannot save (the
                 // bar's glass button shows no difference by itself).
                 Button { Task { await editor.save() } } label: {
                     if editor.working == .save {
-                        ProgressView().tint(palette.ink)
+                        ProgressView().tint(AresiumColor.ink)
                     } else {
-                        Text("Save").foregroundStyle(editor.canSave ? palette.ink : palette.muted)
+                        Text("Save").fontWeight(.semibold).foregroundStyle(editor.canSave ? AresiumColor.ink : AresiumColor.muted)
                     }
                 }
                 .disabled(!editor.canSave)
                 .whileWorking(store.isSaving, tapped: editor.working == .save)
                 .accessibilityIdentifier("saveName")
             }
+            .sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .topBarTrailing) { Button("Done") { close() } }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { close() } label: { Text("Done").fontWeight(.semibold).foregroundStyle(AresiumColor.ink) }
+            }
+            .sharedBackgroundVisibility(.hidden)                    // a plain word, as every Done in the app
         }
     }
 
@@ -319,7 +325,7 @@ private struct PaymentDetailPage: View {
                     // A tap on the name or on its pen: nothing else on the title takes taps.
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Button { beginRename() } label: {
-                            WholeWords(detail.place).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
+                            WholeWords(detail.place).lookFont(22, weight: .bold).foregroundStyle(AresiumColor.ink)
                                 .multilineTextAlignment(.center)
                         }
                         .buttonStyle(.plain)
@@ -330,11 +336,11 @@ private struct PaymentDetailPage: View {
                             .accessibilityIdentifier("renamePayment")
                     }
                 } else {
-                    WholeWords(detail.place).font(AppFont.text(22, weight: .bold)).multilineTextAlignment(.center)
+                    WholeWords(detail.place).lookFont(22, weight: .bold).multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
                 }
                 if let bankName = detail.bankName {
-                    Text(bankName).font(TypeScale.secondary).foregroundStyle(palette.secondary)
+                    Text(bankName).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
                         .accessibilityLabel(Text("Bank's name: \(bankName)"))
                 }
             }
@@ -349,10 +355,10 @@ private struct PaymentDetailPage: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 TextField(text: $editor.text, selection: $nameSelection,
-                          prompt: Text(verbatim: info.bankName).foregroundStyle(palette.muted)) {
+                          prompt: Text(verbatim: info.bankName).foregroundStyle(AresiumColor.muted)) {
                     Text("Name")
                 }
-                .font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
+                .lookFont(22, weight: .bold).foregroundStyle(AresiumColor.ink)
                 .focused($nameFocused)
                 .autocorrectionDisabled()
                 .submitLabel(.done)
@@ -363,7 +369,7 @@ private struct PaymentDetailPage: View {
                 if !editor.text.isEmpty {
                     // The field's clear button, as UIKit's: back to the bank's name as the placeholder.
                     Button { editor.text = "" } label: {
-                        Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(palette.muted)
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(AresiumColor.muted)
                             .minimumTapArea()
                     }
                     .buttonStyle(.plain)
@@ -371,28 +377,29 @@ private struct PaymentDetailPage: View {
                 }
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(palette.card2, in: shape)
-            .overlay(shape.strokeBorder(palette.line))
+            .background(AresiumColor.fill, in: shape)
+            .overlay(shape.strokeBorder(AresiumColor.rowLine))
             .contentShape(shape)
             .onTapGesture { nameFocused = true }
             .padding(.horizontal, -10)          // the name stays where it stood; the box reaches into the margin
             .disabled(store.isSaving)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Your bank's name: \(info.bankName)").foregroundStyle(palette.secondary)
+                Text("Your bank's name: \(info.bankName)").foregroundStyle(AresiumColor.ink2)
                 Text("Only the name you see changes. Categories and sorting stay as they are.")
-                    .foregroundStyle(palette.muted)
+                    .foregroundStyle(AresiumColor.muted)
             }
-            .font(AppFont.text(12.5))
+            .lookFont(12.5)
             .fixedSize(horizontal: false, vertical: true)
             if let error = store.saveError, !store.showsRecategorisation {
-                Text(error).font(AppFont.text(13)).foregroundStyle(palette.expenseText)
+                Text(error).lookFont(13).foregroundStyle(FormButtonStyle.dangerInk)
                     .accessibilityIdentifier("renameError")
             }
             if info.ownName != nil {
                 Button { Task { await editor.useBankName() } } label: {
-                    BusyLabel(text: Text("Use the bank's name"), busy: editor.working == .bankName, tint: palette.ink)
+                    BusyLabel(text: Text("Use the bank's name"), busy: editor.working == .bankName)
                 }
-                .buttonStyle(.bordered).tint(palette.ink)
+                .buttonStyle(.plain).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.steel)
+                .frame(minHeight: 44)
                 .whileWorking(store.isSaving, tapped: editor.working == .bankName)
                 .padding(.top, 2)
                 .accessibilityIdentifier("useBankName")
@@ -443,28 +450,28 @@ private struct PaymentDetailPage: View {
 
     // MARK: the page
 
-    /// The payment's badge, name, amount and day at the top, its details on one card, what can be
-    /// done with it as rows on another.
+    /// The payment's badge, name, amount and day at the top, its details in one block, what can be done with it as rows
+    /// in another (`rowBlock`: in the new look plain rows on the wall with hairlines, in today's look on cards).
     @ViewBuilder private func record(_ detail: TransactionDetail) -> some View {
         let page = PaymentPage(detail)
         VStack(spacing: 6) {
             PaymentBadge(detail: detail, category: badgeCategory(detail), palette: palette).padding(.bottom, 6)
             title(detail).tourAnchor(.paymentName)
-            // The amount in ink; money in green with its plus, as most finance apps colour only what comes in.
-            WholeWords(PaymentAmount.big(detail)).font(AppFont.amount(34, weight: .bold)).tracking(-0.5)
-                .foregroundStyle(!store.countsOnNoSide && detail.amount > 0 ? palette.incomeText : palette.ink)
+            // The amount in ink with its sign, as every amount in the app.
+            WholeWords(PaymentAmount.big(detail)).lookNumberFont(34, weight: .bold).tracking(-0.5)
+                .foregroundStyle(AresiumColor.ink)
                 .padding(.top, 2)
-            Text(page.date).font(TypeScale.secondary).foregroundStyle(palette.secondary)
+            Text(page.date).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, Spacing.wall).padding(.bottom, 24)
         lines(of: detail, page: page)
             .padding(.horizontal, Spacing.inner).padding(.vertical, 2)
-            .insetCard(palette)
+            .rowBlock(palette)
         if let receipt = store.receipt {
             receiptSection(receipt).padding(.horizontal, Spacing.inner).padding(.vertical, 14)
-                .insetCard(palette).padding(.top, 16)
+                .rowBlock(palette, rule: true).padding(.top, 16)
         }
         VStack(alignment: .leading, spacing: 0) {
             if let openName, let line = store.nameRoute(namePage: namePage) {
@@ -482,9 +489,9 @@ private struct PaymentDetailPage: View {
                     .overlay(alignment: .top) { CardDivider(palette: palette, inset: Spacing.actionText) }
             }
         }
-        .padding(.top, -0.5)
+        .padding(.top, redesign ? 0 : -0.5)          // the new look keeps the first row's hairline as the block's edge
         .clipShape(RoundedRectangle(cornerRadius: Spacing.radius, style: .continuous))
-        .insetCard(palette)
+        .rowBlock(palette)
         .padding(.top, 16)
     }
 
@@ -502,7 +509,7 @@ private struct PaymentDetailPage: View {
             } label: {
                 ActionRow(symbol: "doc.text", title: title, palette: palette) {
                     Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(palette.muted)
+                        .foregroundStyle(AresiumColor.muted)
                         .rotationEffect(.degrees(originalExpanded ? 90 : 0))
                 }
             }
@@ -512,12 +519,12 @@ private struct PaymentDetailPage: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(rows) { row in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(row.label).foregroundStyle(palette.muted)
-                            Text(row.value).foregroundStyle(palette.secondary)
+                            Text(row.label).foregroundStyle(AresiumColor.muted)
+                            Text(row.value).foregroundStyle(AresiumColor.ink2)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .font(AppFont.number(11)).textSelection(.enabled)
+                .lookNumberFont(11).textSelection(.enabled)
                 .padding(.leading, Spacing.actionText).padding(.trailing, Spacing.inner).padding(.bottom, 14)
             }
         }
@@ -552,7 +559,7 @@ private struct PaymentDetailPage: View {
     }
 
     private func label(_ line: Line) -> some View {
-        Text(line.label).font(TypeScale.secondary).foregroundStyle(palette.secondary)
+        Text(line.label).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
     }
 
     @ViewBuilder private func value(_ line: Line, detail: TransactionDetail, page: PaymentPage) -> some View {
@@ -593,39 +600,39 @@ private struct PaymentDetailPage: View {
                     VStack(alignment: .leading, spacing: 3) {
                         if let name = account.name { Text(name) }
                         if let iban = account.iban {
-                            Text(verbatim: iban).font(AppFont.number(12, weight: .regular)).foregroundStyle(palette.secondary)
+                            Text(verbatim: iban).lookNumberFont(12, weight: .regular).foregroundStyle(AresiumColor.ink2)
                         }
                         if let note = account.note {
-                            Text(note).font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
+                            Text(note).lookFont(12.5).foregroundStyle(AresiumColor.ink2)
                         }
                     }
                 }
             case let .row(row):
                 Text(row.value)
             }
-        }.font(AppFont.text(15, weight: .regular)).foregroundStyle(palette.ink).textSelection(.enabled)
+        }.lookFont(15, weight: .regular).foregroundStyle(AresiumColor.ink).textSelection(.enabled)
     }
 
-    private var divider: some View { Rectangle().fill(palette.separator).frame(height: 0.5) }
+    private var divider: some View { Rectangle().fill(AresiumColor.rowLine).frame(height: 0.5) }
 
     private func receiptSection(_ receipt: LedgerReceipt) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Receipt").font(TypeScale.heading).foregroundStyle(palette.ink)
-            Text(verbatim: ReceiptPageWording.title(receipt)).font(AppFont.text(13.5))
-            Text(verbatim: ReceiptPageWording.line(receipt, withState: false)).font(AppFont.text(12.5))
-                .foregroundStyle(palette.secondary)
+            Text("Receipt").font(Font.system(.headline)).foregroundStyle(AresiumColor.ink)
+            Text(verbatim: ReceiptPageWording.title(receipt)).lookFont(13.5)
+            Text(verbatim: ReceiptPageWording.line(receipt, withState: false)).lookFont(12.5)
+                .foregroundStyle(AresiumColor.ink2)
             if !receipt.rows.isEmpty {
                 ReceiptTextDisclosure(rows: receipt.rows, isExpanded: $receiptRowsOpen).padding(.horizontal, -4)
                     .padding(.top, 6)
             }
             if let error = store.saveError, !store.showsRecategorisation {
-                Text(error).font(AppFont.text(12.5)).foregroundStyle(palette.expenseText)
+                Text(error).lookFont(12.5).foregroundStyle(FormButtonStyle.dangerInk)
             }
             HStack(spacing: 8) {
                 Button("Edit") { Task { await store.editReceipt() } }
                 Button("Unjoin") { Task { await store.unjoinReceipt() } }
             }
-            .buttonStyle(.bordered).disabled(store.isSaving).padding(.top, 6)
+            .buttonStyle(.plain).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.steel).disabled(store.isSaving).padding(.top, 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -665,23 +672,24 @@ struct AllFromLine: View {
     let palette: Palette
     var standsAlone = true
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.showsRedesign) private var redesign
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Spacing.radius, style: .continuous)
         ActionRow(symbol: "rectangle.stack", title: NameWording.allFrom(name), line: NameWording.summary(group),
                   palette: palette) {
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.muted)
+            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(AresiumColor.muted)
         }
-        .background(standsAlone ? palette.card : .clear, in: shape)
-        .overlay { if standsAlone { shape.strokeBorder(palette.cardEdge) } }
+        .background(Color.clear, in: shape)
+        .overlay { if standsAlone && !redesign { shape.strokeBorder(AresiumColor.rowLine) } }
         .contentShape(shape)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
 }
 
-/// A row of the payment's actions card: a symbol in the quiet well, the title (and a line under it), and what
-/// stands at the right (a chevron); at least 44 pt high.
+/// A row of the payment's actions: a symbol (in the new look bare, in steel; in today's look in the quiet well), the
+/// title (and a line under it), and what stands at the right (a chevron); at least 44 pt high.
 struct ActionRow<Trailing: View>: View {
     let symbol: String
     let title: String
@@ -689,17 +697,19 @@ struct ActionRow<Trailing: View>: View {
     let palette: Palette
     @ViewBuilder let trailing: Trailing
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.showsRedesign) private var redesign
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(palette.secondary)
+            Image(systemName: symbol).font(.system(size: redesign ? 17 : 15, weight: .medium))
+                .foregroundStyle(redesign ? AnyShapeStyle(AresiumColor.steel) : AnyShapeStyle(AresiumColor.ink2))
                 .frame(width: 32, height: 32)
-                .background(palette.categoryWell, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(Color.clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                WholeWords(title).font(TypeScale.rowTitle).foregroundStyle(palette.ink).lineLimit(typeSize.lines(2))
+                WholeWords(title).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink).lineLimit(typeSize.lines(2))
                 if let line {
-                    Text(verbatim: line).font(TypeScale.secondary).foregroundStyle(palette.secondary)
+                    Text(verbatim: line).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -721,7 +731,7 @@ struct PenButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "pencil").font(.system(size: size, weight: .medium)).foregroundStyle(palette.muted)
+            Image(systemName: "pencil").font(.system(size: size, weight: .medium)).foregroundStyle(AresiumColor.muted)
                 .minimumTapArea()
         }
         .buttonStyle(.plain)
@@ -729,42 +739,41 @@ struct PenButton: View {
     }
 }
 
-/// A category's name as a chip (the payment page, the change window's heading, a receipt's page): ink on the quiet tile
-/// colour inside the line, as its tile (`CategoryTile`).
+/// A category's name on the payment page, the change window's heading and a receipt's page: its words in steel, no
+/// chip around them, as the look's links.
 struct CategoryChip: View {
     let name: String
     let palette: Palette
     var body: some View {
-        WholeWords(CategoryName.shown(name)).font(AppFont.text(12.5, weight: .semibold))
-            .foregroundStyle(palette.ink)
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(palette.categoryTile, in: Capsule())
-            .overlay(Capsule().strokeBorder(palette.cardEdge))
+        WholeWords(CategoryName.shown(name)).aresiumType(.bodyStrong).foregroundStyle(AresiumColor.steel)
     }
 }
 
-/// The payment page's large round badge: its category's symbol in the category's colour on its faint
-/// tint, as its rows show it; without a known category, the name's first letter on the quiet well.
+/// The payment page's large mark: its category's bare symbol, steel or its colour as Display says, as its rows show
+/// it; without a known category, the name's first letter in the second ink.
 struct PaymentBadge: View {
     let detail: TransactionDetail
     let category: Category?
     let palette: Palette
+    @Environment(\.categoryIcons) private var style
+    @Environment(\.chrome) private var chrome
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 36
 
     var body: some View {
+        let side = min(size, 60) * 1.6
         Group {
             if let category {
                 Image(systemName: CategorySymbol.name(for: category.icon))
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(palette.categoryMark(category.color))
-                    .frame(width: 64, height: 64)
-                    .background(palette.categorySquare(category.color), in: Circle())
+                    .symbolVariant(.fill)
+                    .font(.system(size: min(size, 60), weight: .semibold))
+                    .foregroundStyle(style == .colour ? AnyShapeStyle(CategoryHue.of(category.color).color)
+                                                      : chrome.glyph.style(in: CGSize(width: side, height: side)))
             } else {
                 Text(verbatim: String(detail.place.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
-                    .font(AppFont.text(26, weight: .semibold)).foregroundStyle(palette.secondary)
-                    .frame(width: 64, height: 64)
-                    .background(palette.categoryWell, in: Circle())
+                    .font(.system(size: min(size, 60), weight: .semibold)).foregroundStyle(AresiumColor.ink2)
             }
         }
+        .frame(width: side, height: side)
         .accessibilityHidden(true)
     }
 }

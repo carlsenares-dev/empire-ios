@@ -35,7 +35,7 @@ struct ReceiptCheckView: View {
                         }
                     }
                     // Its own card, without a heading (its row says Category).
-                    VStack(spacing: 0) { categoryRow }.glassCard().padding(.top, 22)
+                    VStack(spacing: 0) { categoryRow }.padding(.top, 22)
                     if !model.reading.rows.isEmpty {
                         ReceiptTextDisclosure(rows: model.reading.rows, isExpanded: $rowsOpen).padding(.top, 20)
                     }
@@ -46,7 +46,7 @@ struct ReceiptCheckView: View {
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             if !typeSize.isAccessibilitySize {
-                question.overlay(alignment: .top) { Rectangle().fill(Ink.line).frame(height: 1) }
+                question.overlay(alignment: .top) { Rectangle().fill(AresiumColor.rowLine).frame(height: 1) }
                     .clearOfKeyboardDone(doneTop)
             }
         }
@@ -72,10 +72,10 @@ struct ReceiptCheckView: View {
                 else if model.nothingRead { Text("Aresium couldn't read this receipt. Type what it says:") }
                 else { Text("This is what Aresium read from the receipt:") }
             }
-            .font(AppFont.text(14)).foregroundStyle(Ink.secondary).lineSpacing(3)
+            .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
             if !model.nothingRead || model.editing != nil {
                 Text("Something wrong? Tap it and change it.")
-                    .font(AppFont.text(13)).foregroundStyle(Ink.muted).lineSpacing(2)
+                    .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted).lineSpacing(2)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -96,7 +96,7 @@ struct ReceiptCheckView: View {
                         } icon: {
                             Image(systemName: Self.symbol(model.mark(field)))
                         }
-                        .font(AppFont.text(12.5)).foregroundStyle(Ink.secondary)
+                        .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 16).padding(.bottom, 12).padding(.top, -4)
                     }
@@ -119,7 +119,7 @@ struct ReceiptCheckView: View {
         switch field {
         case .shop:
             FieldRow(label: String(localized: "Shop")) {
-                TextField("", text: $model.shop, prompt: Text("Name on the receipt").foregroundStyle(Ink.muted))
+                TextField("", text: $model.shop, prompt: Text("Name on the receipt").foregroundStyle(AresiumColor.muted))
                     .textInputAutocapitalization(.words).autocorrectionDisabled()
                     .submitLabel(.next)
                     .onSubmit { typing = .total }
@@ -136,9 +136,9 @@ struct ReceiptCheckView: View {
             FieldRow(label: String(localized: "Total")) {
                 HStack(spacing: 8) {
                     TextField("", text: $model.totalText,
-                              prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(Ink.muted))
+                              prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(AresiumColor.muted))
                         .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                        .font(AppFont.amount(15))
+                        .font(Font.system(.subheadline, weight: .semibold).monospacedDigit())
                         .accessibilityLabel(Text("Total"))
                         .focused($typing, equals: .total)
                         .fieldBox { typing = .total }
@@ -178,13 +178,13 @@ struct ReceiptCheckView: View {
             FieldRow(label: String(localized: "Amount in euros")) {
                 HStack(spacing: 8) {
                     TextField("", text: $model.euroText,
-                              prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(Ink.muted))
-                        .keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(AppFont.amount(15))
+                              prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(AresiumColor.muted))
+                        .keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(Font.system(.subheadline, weight: .semibold).monospacedDigit())
                         .accessibilityLabel(Text("Amount in euros"))
                         .focused($typing, equals: .euros)
                         .fieldBox { typing = .euros }
                         .frame(maxWidth: 150)
-                    Text(verbatim: ReceiptAmount.euro).font(AppFont.amount(13, weight: .medium)).foregroundStyle(Ink.muted)
+                    Text(verbatim: ReceiptAmount.euro).font(Font.system(.footnote, weight: .medium).monospacedDigit()).foregroundStyle(AresiumColor.muted)
                 }
             }
         }
@@ -209,13 +209,13 @@ struct ReceiptCheckView: View {
             if let problem = model.problem { FormProblem(text: problem) }
             else if let missing = model.missing {
                 Label { Text(verbatim: missing) } icon: { Image(systemName: "exclamationmark.circle") }
-                    .font(AppFont.text(13)).foregroundStyle(Ink.secondary).padding(.horizontal, 4)
+                    .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2).padding(.horizontal, 4)
             } else if let again = model.matchesAgainNote {
                 Label { Text(verbatim: again) } icon: { Image(systemName: "arrow.triangle.2.circlepath") }
-                    .font(AppFont.text(13)).foregroundStyle(Ink.secondary).padding(.horizontal, 4)
+                    .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2).padding(.horizontal, 4)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Does this look right?").font(AppFont.text(17, weight: .semibold)).foregroundStyle(Ink.primary)
+            Text("Does this look right?").font(Font.system(.body, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
                 .accessibilityAddTraits(.isHeader)
             Button {
@@ -237,8 +237,8 @@ extension View {
     func fieldBox(focus: @escaping () -> Void) -> some View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: 36)
-            .background(Ink.field, in: shape)
-            .overlay(shape.strokeBorder(Ink.line))
+            .background(AresiumColor.fill, in: shape)
+            .overlay(shape.strokeBorder(AresiumColor.rowLine))
             .contentShape(shape)
             .onTapGesture(perform: focus)
     }
@@ -254,11 +254,11 @@ struct FieldRow<Control: View>: View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                                                   : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            Text(verbatim: label).font(AppFont.text(14.5, weight: .medium)).foregroundStyle(Ink.primary)
+            Text(verbatim: label).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
                 .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
             control().frame(maxWidth: .infinity, alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
         }
-        .font(AppFont.text(14.5)).foregroundStyle(Ink.primary).tint(Ink.primary)
+        .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink).tint(AresiumColor.ink)
         .padding(.horizontal, 16).frame(minHeight: 50).padding(.vertical, 3)
     }
 }
@@ -272,15 +272,15 @@ struct ReceiptTextDisclosure: View {
         DisclosureGroup(isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    Text(verbatim: row).font(AppFont.number(12, weight: .regular)).foregroundStyle(Ink.secondary)
+                    Text(verbatim: row).font(Font.system(.caption, weight: .regular).monospacedDigit()).foregroundStyle(AresiumColor.ink2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .textSelection(.enabled).padding(.top, 12)
         } label: {
-            Text("As on the receipt").font(AppFont.text(13.5, weight: .semibold)).foregroundStyle(Ink.primary)
+            Text("As on the receipt").font(Font.system(.footnote, weight: .semibold)).foregroundStyle(AresiumColor.ink)
         }
-        .tint(Ink.secondary)
+        .tint(AresiumColor.ink2)
         .padding(.horizontal, 4)
     }
 }
@@ -311,11 +311,11 @@ struct ReceiptQuestionView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Is this the same payment?").font(AppFont.text(20, weight: .bold)).foregroundStyle(Ink.primary)
+                Text("Is this the same payment?").font(Font.system(.title3, weight: .bold)).foregroundStyle(AresiumColor.ink)
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.top, 16)
                     .accessibilityAddTraits(.isHeader)
                 Text("Your bank statement has payments that may be this receipt. Tap the one it belongs to, so it counts once.")
-                    .font(AppFont.text(14)).foregroundStyle(Ink.secondary).lineSpacing(3)
+                    .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.top, 8)
                 SettingsSection(String(localized: "Receipt")) {
                     ReceiptSummaryRow(receipt: question.receipt, palette: palette)
@@ -331,7 +331,7 @@ struct ReceiptQuestionView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 FileCheckPaymentRow(payment: PreviewPayment(option.payment), palette: palette, busy: tapped)
                                 if let difference = ReceiptWording.difference(option.candidate, sameAmount: sameAmount) {
-                                    Text(verbatim: difference).font(AppFont.text(12.5)).foregroundStyle(Ink.secondary)
+                                    Text(verbatim: difference).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .padding(.leading, 64).padding(.trailing, 14).padding(.bottom, 10).padding(.top, -4)
                                 }
@@ -346,9 +346,9 @@ struct ReceiptQuestionView: View {
                 Button {
                     Task { await choose(nil) }
                 } label: {
-                    BusyLabel(text: Text("None of these"), busy: answering == .some(nil), tint: Ink.primary)
+                    BusyLabel(text: Text("None of these"), busy: answering == .some(nil))
                 }
-                .buttonStyle(QuietButtonStyle())
+                .buttonStyle(LookWordButtonStyle())
                 .whileWorking(answering != nil, tapped: answering == .some(nil))
                 .padding(.top, 18)
                 FormNote(text: String(localized: "Then the receipt waits for the bank statement and counts on its own until then."))
@@ -360,15 +360,17 @@ struct ReceiptQuestionView: View {
             if let feedback {
                 ReceiptFeedback(line: feedback)
                     .padding(.horizontal, 18).padding(.vertical, 10)
-                    .background(Ink.background)
+                    .background(AresiumColor.ground)
             }
         }
         .interactiveDismissDisabled(answering != nil)
         .scrollIndicators(.hidden)
+        .settingsRowsOnWall()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Later", action: later).disabled(answering != nil)
+                Button("Later", action: later).tint(AresiumColor.ink).disabled(answering != nil)
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         #if DEBUG
         .task {
@@ -408,7 +410,7 @@ struct ReceiptQuestionView: View {
     }
 }
 
-/// A receipt as a payment row: the day in its tile, the shop, its date and Card or Cash, the amount in its currency.
+/// A receipt as a payment row: the shop, its date and Card or Cash, the amount in its currency.
 struct ReceiptSummaryRow: View {
     let receipt: LedgerReceipt
     let palette: Palette
@@ -418,13 +420,12 @@ struct ReceiptSummaryRow: View {
     var body: some View {
         let large = typeSize.isAccessibilitySize
         HStack(alignment: large ? .top : .center, spacing: 12) {
-            DayTile(palette: palette) { Text(verbatim: DayWording.alone(date: receipt.date)) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: ReceiptPageWording.title(receipt)).font(AppFont.text(14.5, weight: .semibold))
-                    .foregroundStyle(Ink.primary).lineLimit(large ? 3 : 1)
+                Text(verbatim: ReceiptPageWording.title(receipt)).font(Font.system(.subheadline, weight: .semibold))
+                    .foregroundStyle(AresiumColor.ink).lineLimit(large ? 3 : 1)
                 // Where it stands may take a second line ("Wartet auf den Kontoauszug").
                 Text(verbatim: ReceiptPageWording.line(receipt, withState: showsState))
-                    .font(AppFont.text(12.5)).foregroundStyle(Ink.muted).lineLimit(large ? 4 : showsState ? 2 : 1)
+                    .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted).lineLimit(large ? 4 : showsState ? 2 : 1)
                     .fixedSize(horizontal: false, vertical: true)
                 if large { amount.padding(.top, 2) }
             }
@@ -436,8 +437,8 @@ struct ReceiptSummaryRow: View {
     }
 
     private var amount: some View {
-        Text(verbatim: ReceiptPageWording.amount(receipt)).font(AppFont.amount(14))
-            .foregroundStyle(receipt.direction == .in ? palette.incomeText : palette.expenseText).fixedSize()
+        Text(verbatim: ReceiptPageWording.amount(receipt)).font(Font.system(.subheadline, weight: .semibold).monospacedDigit())
+            .foregroundStyle(AresiumColor.ink).fixedSize()
     }
 }
 
@@ -465,10 +466,10 @@ struct ReceiptQuestionSheet: View {
                     problem = error.ledgerFailureMessage
                 }
             }, later: { dismiss() })
-            .background { Ink.background.ignoresSafeArea() }
+            .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
             .navigationTitle(Text("Receipt")).navigationBarTitleDisplayMode(.inline)
         }
-        .tint(Ink.primary)
-        .presentationBackground(Ink.background)
+        .tint(AresiumColor.ink)
+        .presentationBackground(AresiumColor.ground)
     }
 }

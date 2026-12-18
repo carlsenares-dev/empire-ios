@@ -50,7 +50,7 @@ final class PaymentRowMenu {
 
 /// One row of a payment list: the tap opens its page, the long press what its page offers, the swipe left the name's
 /// page (`allFrom`; nil on a name's own page, whose rows all have that name). The label is a month's row
-/// (`PaymentRowLabel`) or, on the Cash page, a movement's (`CashMovementRow`).
+/// (`LookPaymentLabel`) or, on the Cash page, a movement's (`CashMovementRow`).
 struct PaymentRow<Label: View>: View {
     let transaction: Transaction
     let store: DashboardStore
@@ -143,13 +143,12 @@ extension RowSwipeAction {
     }
 }
 
-extension PaymentRow where Label == PaymentRowLabel {
+extension PaymentRow where Label == LookPaymentLabel {
     init(day row: DayPayments.Row, store: DashboardStore, palette: Palette, menu: PaymentRowMenu,
          shortcuts: Bool = true, allFrom: ((DashboardRoute) -> Void)? = nil, open: @escaping (Transaction) -> Void) {
         self.init(transaction: row.transaction, store: store, menu: menu, shortcuts: shortcuts, allFrom: allFrom,
                   swipes: false, open: open) {
-            PaymentRowLabel(transaction: row.transaction, tagged: false, store: store, palette: palette,
-                            category: row.category)
+            LookPaymentLabel(row: row, store: store)
         }
     }
 
@@ -158,7 +157,7 @@ extension PaymentRow where Label == PaymentRowLabel {
          shownAt: CGFloat? = nil, selection: SelectionMark? = nil, open: @escaping (Transaction) -> Void) {
         self.init(transaction: row.transaction, store: store, menu: menu, shortcuts: shortcuts, namePage: namePage,
                   allFrom: allFrom, addUp: addUp, shownAt: shownAt, selection: selection, open: open) {
-            PaymentRowLabel(transaction: row.transaction, tagged: row.tagged, store: store, palette: palette)
+            LookPaymentLabel(listed: row, store: store)
         }
     }
 }
@@ -176,83 +175,6 @@ extension PaymentList {
     }
 }
 #endif
-
-struct PaymentRowLabel: View {
-    let transaction: Transaction
-    let tagged: Bool
-    let store: DashboardStore
-    let palette: Palette
-    /// A day's page: the row's category, shown in place of the day.
-    var category: Category? = nil
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        HStack(spacing: 12) {
-            if let category {
-                CategoryTile(icon: category.icon, color: category.color, palette: palette)
-            } else {
-                DayTile(palette: palette) { Text(verbatim: DayWording.alone(transaction.day)) }
-            }
-            RowColumns {
-                words
-            } amount: {
-                Text(verbatim: PaybackWording.rowAmount(transaction)).font(AppFont.amount(14))
-                    .foregroundStyle(amountColor).fixedSize()
-            }
-        }.padding(.horizontal, 12).padding(.vertical, 11).contentShape(Rectangle())
-    }
-
-    private var words: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 5) {
-                WholeWords(ReceiptRowWording.title(transaction, movement: store.cashMovement(transaction.receiptId)))
-                    .font(AppFont.text(14.5, weight: .semibold)).lineLimit(typeSize.lines(1))
-                if transaction.isWaitingReceipt {
-                    // A card receipt counted until its bank payment comes: a quiet mark.
-                    Image(systemName: "clock").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(palette.muted)
-                        .accessibilityLabel(Text("Waiting for the bank statement"))
-                }
-                if tagged {
-                    Text("tag").font(AppFont.text(9, weight: .semibold)).foregroundStyle(palette.secondary)
-                        .padding(.horizontal, 4).padding(.vertical, 2)
-                        .background(palette.card2, in: RoundedRectangle(cornerRadius: 4))
-                        .accessibilityLabel("Added here by tag; primary category \(CategoryName.shown(transaction.categoryName))")
-                }
-            }
-            // An empty line keeps the rows equally high; above the amount, at the accessibility sizes, it would be a gap.
-            if !(line.isEmpty && typeSize.isAccessibilitySize) {
-                Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted)
-                    .lineLimit(typeSize.lines(paidBack == nil ? 1 : 2))
-                    .fixedSize(horizontal: false, vertical: paidBack != nil || typeSize > .large)
-            }
-        }
-    }
-
-    private var amountColor: Color {
-        if PaybackWording.countsNothing(transaction) { return palette.muted }
-        if transaction.countsOnNoSide { return palette.ink }
-        return transaction.amount < 0 ? palette.expenseText : palette.incomeText
-    }
-
-    private var paidBack: String? {
-        PaybackWording.rowLine(transaction) { store.paybackName($0) }
-    }
-
-    private var line: String { Self.line(transaction, category: category, store: store) }
-
-    /// The second line: the place or the receipt's state (a linked payment: why it counts what it does), after the
-    /// category's name on a day's page.
-    static func line(_ transaction: Transaction, category: Category?, store: DashboardStore) -> String {
-        if transaction.isForeignCurrency { return transaction.foreignLine() }
-        // Which account a transfer is seen from (its name often says only the other one).
-        if transaction.countsOnNoSide, let account = transaction.accountName { return account }
-        let line = PaybackWording.rowLine(transaction) { store.paybackName($0) }
-            ?? ReceiptRowWording.line(transaction, movement: store.cashMovement(transaction.receiptId))
-        guard let category else { return line }
-        return DayPageWording.line(category: category.name, listLine: line)
-    }
-}
 
 /// A row's page: a bank payment's (`TransactionDetailSheet`), or a receipt's or entry's, or a covered
 /// row's receipts.

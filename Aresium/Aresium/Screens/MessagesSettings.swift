@@ -14,7 +14,7 @@ struct MessagesSettingsSection: View {
     var body: some View {
         SettingsSection(String(localized: "Messages")) {
             Button { showsPage = true } label: {
-                SettingsRow(title: String(localized: "Reminder and review"),
+                SettingsRow(symbol: "bell.badge", title: String(localized: "Reminder and review"),
                             value: MessageWording.state(messages.preferences, authorization: messages.authorization))
             }
             .buttonStyle(SettingsRowStyle())
@@ -70,7 +70,7 @@ struct MessagesSettingsScreen: View {
     @ViewBuilder private var deniedRows: some View {
         SettingsDivider()
         Text("iOS has notifications off for Aresium, so no messages come.")
-            .font(AppFont.text(13)).foregroundStyle(FormProblem.ink).lineSpacing(2)
+            .font(Font.system(.footnote, weight: .medium)).foregroundStyle(FormProblem.ink).lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -103,7 +103,7 @@ struct MessagesSettingsScreen: View {
     /// Every week, every 2 weeks or every month: Apple's menu, opened from the column check's chip.
     private var howOften: some View {
         HStack(spacing: 12) {
-            Text("How often").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
+            Text("How often").font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
                 .accessibilityHidden(true)
             Spacer(minLength: 8)
             Menu {
@@ -125,9 +125,9 @@ struct MessagesSettingsScreen: View {
     private var time: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Time").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
+                Text("Time").font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
                 if preferences.importReminder && preferences.monthReview {
-                    Text("For both messages").font(AppFont.text(12)).foregroundStyle(Ink.muted)
+                    Text("For both messages").font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.muted)
                 }
             }
             .accessibilityHidden(true)
@@ -160,9 +160,9 @@ private struct SwitchRow: View {
     var body: some View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 2) {
-                title.font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
+                title.font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
                 if let line {
-                    line.font(AppFont.text(12)).foregroundStyle(Ink.muted).lineSpacing(1)
+                    line.font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.muted).lineSpacing(1)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

@@ -112,8 +112,15 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Text("Done", tableName: "Shared") }
+                    Button { dismiss() } label: {
+                        if look.look.plainBarButtons {
+                            Text("Done", tableName: "Shared").lookFont(17, weight: .semibold).foregroundStyle(look.ink)
+                        } else {
+                            Text("Done", tableName: "Shared")
+                        }
+                    }
                 }
+                .sharedBackgroundVisibility(look.look.plainBarButtons ? .hidden : .automatic)
             }
             .navigationDestination(for: AccountPage.self) { page in
                 if let session {
@@ -143,7 +150,7 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
     private var general: some View {
         SettingsSection(String(localized: LocalizedStringResource("General", table: "Shared", locale: .appLanguage))) {
             Button { showsLanguage = true } label: {
-                SettingsRow(title: String(localized: LocalizedStringResource("Language", table: "Shared",
+                SettingsRow(symbol: "globe", title: String(localized: LocalizedStringResource("Language", table: "Shared",
                                                                              locale: .appLanguage)),
                             value: AppLanguage.current.name)
             }
@@ -154,7 +161,7 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
                 let setting = AppearanceSetting(saved: Appearance(saved: appearance), extraOn: extraOn.wrappedValue,
                                                 offered: look.extraAppearance)
                 Button { showsAppearance = true } label: {
-                    SettingsRow(title: String(localized: LocalizedStringResource("Appearance", table: "Shared",
+                    SettingsRow(symbol: "circle.lefthalf.filled", title: String(localized: LocalizedStringResource("Appearance", table: "Shared",
                                                                                  locale: .appLanguage)),
                                 value: setting.name(of: setting.chosen))
                 }
@@ -164,7 +171,7 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
             if app.sendsNotifications {
                 SettingsDivider()
                 Button { open(UIApplication.openNotificationSettingsURLString) } label: {
-                    SettingsRow(title: String(localized: LocalizedStringResource("Notifications", table: "Shared",
+                    SettingsRow(symbol: "bell", title: String(localized: LocalizedStringResource("Notifications", table: "Shared",
                                                                                  locale: .appLanguage)),
                                 subtitle: String(localized: LocalizedStringResource("In iOS Settings", table: "Shared",
                                                                                     locale: .appLanguage)),
@@ -182,7 +189,7 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
                 SettingsDivider()
             }
             Button { showsSupport = true } label: {
-                SettingsRow(title: String(localized: LocalizedStringResource("Contact & support", table: "Shared",
+                SettingsRow(symbol: "envelope", title: String(localized: LocalizedStringResource("Contact & support", table: "Shared",
                                                                              locale: .appLanguage)))
             }
             .buttonStyle(SettingsRowStyle())
@@ -192,27 +199,28 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
     private var about: some View {
         SettingsSection(String(localized: LocalizedStringResource("About", table: "Shared", locale: .appLanguage))) {
             Button { openLegal(.privacy) } label: {
-                SettingsRow(title: String(localized: LocalizedStringResource("Privacy", table: "Shared",
+                SettingsRow(symbol: "hand.raised", title: String(localized: LocalizedStringResource("Privacy", table: "Shared",
                                                                              locale: .appLanguage)),
                             trailing: .external)
             }
             .buttonStyle(SettingsRowStyle())
             SettingsDivider()
             Button { openLegal(.imprint) } label: {
-                SettingsRow(title: String(localized: LocalizedStringResource("Imprint", table: "Shared",
+                SettingsRow(symbol: "doc.text", title: String(localized: LocalizedStringResource("Imprint", table: "Shared",
                                                                              locale: .appLanguage)),
                             trailing: .external)
             }
             .buttonStyle(SettingsRowStyle())
             SettingsDivider()
             Button { showsFonts = true } label: {
-                SettingsRow(title: String(localized: LocalizedStringResource("Fonts & licences", table: "Shared",
+                SettingsRow(symbol: "textformat", title: String(localized: LocalizedStringResource("Fonts & licences", table: "Shared",
                                                                              locale: .appLanguage)))
             }
             .buttonStyle(SettingsRowStyle())
             .navigationDestination(isPresented: $showsFonts) { FontsScreen(accent: app.accent, licences: app.licences) }
             SettingsDivider()
             HStack {
+                if look.look.rowSymbols { SettingsRowSymbol(name: "info.circle").padding(.trailing, 2) }
                 Text("Version", tableName: "Shared").lookFont(15, weight: .medium).foregroundStyle(look.ink)
                 Spacer(minLength: 12)
                 Text(verbatim: AppVersion.text()).lookNumberFont(13, weight: .regular).foregroundStyle(look.secondary)
@@ -328,6 +336,7 @@ extension SettingsScreen where AppSection == EmptyView, AppHelp == EmptyView {
 struct SettingsSection<Content: View>: View {
     let title: String
     let content: Content
+    @Environment(\.drawnLook) private var look
 
     init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -336,7 +345,8 @@ struct SettingsSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeading(text: title).padding(.leading, 4)
+            // Without a card the heading stands where the rows' words start.
+            SectionHeading(text: title).padding(.leading, look.surface == .plain ? 16 : 4)
             VStack(spacing: 0) { content }.glassCard()
         }
         .padding(.top, 26)
@@ -347,6 +357,8 @@ struct SettingsSection<Content: View>: View {
 struct SettingsRow: View {
     enum Trailing { case push, external, none }
 
+    /// The row's symbol, shown where the app's look has row symbols (`AppLook.rowSymbols`).
+    var symbol: String? = nil
     let title: String
     var subtitle: String? = nil
     var value: String? = nil
@@ -357,6 +369,7 @@ struct SettingsRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            if look.look.rowSymbols, let symbol { SettingsRowSymbol(name: symbol) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).lookFont(15, weight: .medium).foregroundStyle(tint ?? look.ink)
                 if let subtitle { Text(subtitle).lookFont(12).foregroundStyle(look.muted) }
@@ -381,7 +394,48 @@ struct SettingsRow: View {
 /// The thin line between rows inside a card.
 struct SettingsDivider: View {
     @Environment(\.drawnLook) private var look
-    var body: some View { Rectangle().fill(look.line).frame(height: 1).padding(.horizontal, 16) }
+    var body: some View {
+        // With row symbols the line starts under the words, as iOS's own lists draw it.
+        Rectangle().fill(look.line).frame(height: 1)
+            .padding(.leading, look.look.rowSymbols ? 16 + SettingsRowSymbol.width + 10 : 16).padding(.trailing, 16)
+    }
+}
+
+/// A Settings row's symbol: in the accent (else ink), in a fixed column so the rows' words line up.
+struct SettingsRowSymbol: View {
+    let name: String
+    @Environment(\.drawnLook) private var look
+
+    static let width: CGFloat = 26
+
+    var body: some View {
+        Image(systemName: name).font(.system(size: 16, weight: .medium))
+            .foregroundStyle(look.ownAccent ?? look.ink)
+            .frame(width: Self.width)
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// A row of the app's own (a switch, …) with its symbol at the start where the app's look has row symbols
+    /// (`AppLook.rowSymbols`); else as it is. Before the row's padding.
+    func settingsSymbol(_ name: String) -> some View { modifier(SettingsSymbol(name: name)) }
+}
+
+private struct SettingsSymbol: ViewModifier {
+    let name: String
+    @Environment(\.drawnLook) private var look
+
+    func body(content: Content) -> some View {
+        if look.look.rowSymbols {
+            HStack(spacing: 10) {
+                SettingsRowSymbol(name: name)
+                content
+            }
+        } else {
+            content
+        }
+    }
 }
 
 /// A row that answers a press with a faint shade, like the rows of iOS's own lists.

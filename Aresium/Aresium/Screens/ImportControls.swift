@@ -75,11 +75,11 @@ struct ImportButton: View {
 
     private var icon: some View {
         Group {
-            if store.isBusy { ProgressView().tint(palette.secondary) }
+            if store.isBusy { ProgressView().tint(AresiumColor.ink2) }
             else { Image(systemName: "tray.and.arrow.down") }
         }
         .headerButtonFace()
-        .foregroundStyle(palette.secondary)
+        .foregroundStyle(AresiumColor.ink2)
     }
 }
 
@@ -145,32 +145,32 @@ private struct ImportToast: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 9) {
                 Image(systemName: banner.success ? "checkmark.circle" : "exclamationmark.circle")
-                    .foregroundStyle(banner.success ? palette.ink : palette.expenseText)
-                Text(banner.message(language: language)).font(AppFont.text(13, weight: .semibold))
-                    .foregroundStyle(palette.ink).fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(banner.success ? AnyShapeStyle(AresiumColor.ink) : AnyShapeStyle(FormProblem.ink))
+                Text(banner.message(language: language)).font(Font.system(.footnote, weight: .semibold))
+                    .foregroundStyle(AresiumColor.ink).fixedSize(horizontal: false, vertical: true)
             }
             if let unread = banner.unread(language: language) {
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
                     Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
                     Text(verbatim: unread).fixedSize(horizontal: false, vertical: true)
                 }
-                .font(AppFont.text(12.5, weight: .medium)).foregroundStyle(palette.expenseText)
+                .font(Font.system(.footnote, weight: .medium)).foregroundStyle(FormProblem.ink)
                 .accessibilityElement(children: .combine)
             }
             ForEach(Array(banner.files(language: language).enumerated()), id: \.offset) { _, result in
-                Text(result).font(AppFont.text(12)).foregroundStyle(palette.secondary)
+                Text(result).font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.ink2)
             }
             if !banner.results.isEmpty, store.paymentsToCheck > 0 {
-                Rectangle().fill(palette.line).frame(height: 1).padding(.vertical, 2)
+                Rectangle().fill(AresiumColor.rowLine).frame(height: 1).padding(.vertical, 2)
                 Button(action: store.reviewPayments) {
                     HStack(spacing: 9) {
-                        Image(systemName: "doc.on.doc").foregroundStyle(palette.secondary).accessibilityHidden(true)
+                        Image(systemName: "doc.on.doc").foregroundStyle(AresiumColor.ink2).accessibilityHidden(true)
                         Text(verbatim: ImportPresentation.openChecks(store.paymentsToCheck, language: language))
-                            .font(AppFont.text(13, weight: .semibold)).foregroundStyle(palette.ink)
+                            .font(Font.system(.footnote, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(palette.muted).accessibilityHidden(true)
+                            .foregroundStyle(AresiumColor.muted).accessibilityHidden(true)
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -179,20 +179,20 @@ private struct ImportToast: View {
             }
             if !banner.pdfNames.isEmpty {
                 if !banner.isPDFOnly {
-                    Text(ImportBanner.pdfNotice(language: language)).font(AppFont.text(12))
-                        .foregroundStyle(palette.secondary)
+                    Text(ImportBanner.pdfNotice(language: language)).font(Font.system(.caption, weight: .medium))
+                        .foregroundStyle(AresiumColor.ink2)
                 }
                 ForEach(Array(banner.pdfNames.enumerated()), id: \.offset) { _, name in
-                    Text(verbatim: name).font(AppFont.text(12)).foregroundStyle(palette.secondary)
+                    Text(verbatim: name).font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                 }
                 Button(action: openGuide) {
                     Text("How do I get my file?").minimumTapArea()
                 }
-                .font(AppFont.text(13, weight: .bold)).tint(palette.ink)
+                .font(Font.system(.footnote, weight: .bold)).tint(AresiumColor.ink)
             }
             if let share = banner.share {
                 // An unknown bank's file just read with the confirmed layout: the offer to send its format.
-                Rectangle().fill(palette.line).frame(height: 1).padding(.vertical, 2)
+                Rectangle().fill(AresiumColor.rowLine).frame(height: 1).padding(.vertical, 2)
                 BankFormatCardView(card: share, palette: palette) { store.close() }
             }
             if !asking {
@@ -206,7 +206,7 @@ private struct ImportToast: View {
                                 .minimumTapArea()
                         }
                     }
-                }.font(AppFont.text(13, weight: .bold)).tint(palette.ink)
+                }.font(Font.system(.footnote, weight: .bold)).tint(AresiumColor.ink)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -248,11 +248,11 @@ struct BottomToast<Content: View>: View {
         .background {
             ZStack {
                 RoundedRectangle(cornerRadius: 14).fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: 14).fill(palette.card2)
+                RoundedRectangle(cornerRadius: 14).fill(AresiumColor.fill)
             }
             .shadow(color: Ink.shadow, radius: 20, y: 12)
         }
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.line))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(AresiumColor.rowLine))
         .padding(.horizontal, 18).padding(.bottom, 14)
         .offset(y: dragging + released)
         .gesture(swipeAway, isEnabled: closesBySwipe() && height <= shownHeight + 1)
@@ -321,13 +321,13 @@ struct OfferCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
-                Image(systemName: symbol).foregroundStyle(palette.secondary).accessibilityHidden(true)
+                Image(systemName: symbol).foregroundStyle(AresiumColor.ink2).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: title).font(AppFont.text(14.5, weight: .semibold))
-                        .foregroundStyle(palette.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: title).font(Font.system(.subheadline, weight: .semibold))
+                        .foregroundStyle(AresiumColor.ink).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
-                    Text(verbatim: line).font(AppFont.text(12.5))
-                        .foregroundStyle(palette.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: line).font(Font.system(.footnote, weight: .medium))
+                        .foregroundStyle(AresiumColor.ink2).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             ViewThatFits(in: .horizontal) {
@@ -354,7 +354,7 @@ struct OfferCard: View {
     private var quietButton: some View {
         Button(action: decline) { quiet.minimumTapArea() }
             .buttonStyle(.plain)
-            .font(AppFont.text(13, weight: .bold)).foregroundStyle(palette.ink)
+            .font(Font.system(.footnote, weight: .bold)).foregroundStyle(AresiumColor.ink)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

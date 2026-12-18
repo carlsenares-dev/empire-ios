@@ -11,8 +11,8 @@ extension ExtraAppearance {
 extension AppLook {
     /// Aresium's redesign on the shared screens (Settings, Appearance, Language, Support, cards, form pieces, the undo
     /// bar, row swipes, tour cards, the switcher cover): SF Pro, its ink on its ground, steel for links and what is
-    /// chosen, flat panels without an edge or a shadow, and Wine after like the iPhone, light and dark. Switches keep a
-    /// colour: the Empire's green, as Apple's own.
+    /// chosen, flat panels without an edge or a shadow, and Wine after like the iPhone, light and dark. Switches in steel;
+    /// bar buttons plain words; quiet section headings; a steel symbol at the start of each Settings row.
     nonisolated static let aresium = AppLook(
         text: .sfPro,
         numbers: .system(tabularDigits: true),
@@ -21,9 +21,9 @@ extension AppLook {
                            line: AresiumColor.line, press: AresiumColor.press, raised: AresiumColor.fill,
                            edge: AresiumColor.line),
         accent: AresiumColor.steel,
-        switchOn: LookColor(StatusTone.activeColor),
+        switchOn: AresiumColor.steel,
         surface: .panel(fill: AresiumColor.fill, edge: nil, shadow: false),
-        extraAppearance: .wine)
+        extraAppearance: .wine, plainBarButtons: true, quietHeadings: true, rowSymbols: true)
 
     /// The same look with its extra appearance's flag kept under `key` (a sample's own, `ThemeState.key(arguments:)`).
     func extraFlag(at key: String) -> AppLook {
@@ -53,6 +53,31 @@ private struct OffersWineOnlyWhileShown: ViewModifier {
 
     func body(content: Content) -> some View {
         content.environment(\.appLook, look.offeringExtra(whileShown: shown))
+    }
+}
+
+extension View {
+    /// Settings' pages with their rows on the wall, without cards.
+    func settingsRowsOnWall() -> some View { modifier(SettingsRowsOnWall()) }
+}
+
+private struct SettingsRowsOnWall: ViewModifier {
+    @Environment(\.appLook) private var look
+
+    func body(content: Content) -> some View {
+        var look = look
+        look.surface = .plain
+        return content.environment(\.appLook, look)
+    }
+}
+
+extension PrivacyCover {
+    /// Aresium's cover in the app switcher: "ARESIUM" across the wall in Marcellus, in the chrome of the Month screen's
+    /// band (graphite in light mode, Wine's on Wine).
+    static var aresium: PrivacyCover {
+        var cover = PrivacyCover.app
+        cover.wordmark = { width in AnyView(ChromeLetters(width: width).followsChromeChoices()) }
+        return cover
     }
 }
 
