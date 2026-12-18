@@ -342,7 +342,7 @@ extension DashboardStore {
         return years.map { year in
             let results = year.months.compactMap { monthResult(month: $0.key).map { Cents.of($0.value) } }
             return MonthRoot.ListYear(year: year.year, months: year.months, total: results.isEmpty ? nil
-                : Money.signedTotal(Double(results.reduce(0, +)) / 100, language: language))
+                : Money.signedTotal(Double(MonthRoot.yearCents(results)) / 100, language: language))
         }
     }
 
@@ -442,5 +442,13 @@ extension DashboardStore {
         return MonthRoot.Section(side: side, rows: shown,
                                  note: shares?.addsAboveWhole == true ? ExpenseShares.note(language: language) : nil,
                                  empty: empty)
+    }
+}
+
+extension MonthRoot {
+    /// A year's result in cents: its months' results added up in `Int128`, so a year of huge months cannot overflow;
+    /// it becomes euros only where it is written.
+    nonisolated static func yearCents(_ months: [Int]) -> Int128 {
+        months.reduce(Int128(0)) { $0 + Int128($1) }
     }
 }

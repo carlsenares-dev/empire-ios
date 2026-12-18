@@ -79,3 +79,32 @@ struct MerchantNameRuleTests {
         #expect(MerchantNameRule.shown(raw, of: payment) == raw)
     }
 }
+
+extension MerchantNameRuleTests {
+    @Test func aBrandThatIsAlsoANameNeedsTheChainsOwnForm() {
+        let examples = [
+            ("PENNY LANE", "Penny Lane"), ("PENNY SMITH", "Penny Smith"), ("SHELL SAVINGS", "Shell Savings"),
+            ("PENNY SAGT DANKE 1234", "Penny"), ("PENNY 0815//MUSTERSTADT/DE", "Penny"), ("PENNY MARKT", "Penny"),
+            ("PENNY-MARKT GMBH", "Penny"), ("SHELL 1234 STATION", "Shell"), ("SHELL DE", "Shell"), ("SHELL", "Shell"),
+            ("LIDL MUSTERSTADT", "Lidl"),
+        ]
+        for (raw, name) in examples { #expect(MerchantNameRule.clean(raw) == name, "\(raw)") }
+    }
+
+    @Test func transfersReceiptsAndOwnNamesKeepTheirNames() {
+        func payment(_ place: String, transfer: Bool = false) -> Transaction {
+            Transaction(id: place, date: "2025-10-03", day: 3, month: "2025-10", amount: -100,
+                                      categoryName: transfer ? "Own transfers" : "Groceries", tags: [], place: place, city: "",
+                                      categoriesIn: transfer ? [] : ["Groceries"], incomeBuckets: [])
+        }
+        #expect(MerchantNameRule.shown("SHELL SAVINGS", of: payment("SHELL SAVINGS", transfer: true)) == "SHELL SAVINGS")
+        #expect(MerchantNameRule.shown("PENNY 1234", of: payment("PENNY 1234", transfer: true)) == "PENNY 1234")
+        #expect(MerchantNameRule.shown("PENNY 1234", of: payment("PENNY 1234")) == "Penny")
+        var receipt = payment("KORNBLICK SAGT DANKE")
+        receipt.receiptId = "receipt-1"
+        #expect(MerchantNameRule.shown("KORNBLICK SAGT DANKE", of: receipt) == "KORNBLICK SAGT DANKE")
+        var own = payment("KORNBLICK SAGT DANKE")
+        own.isOwnName = true
+        #expect(MerchantNameRule.shown("KORNBLICK SAGT DANKE", of: own) == "KORNBLICK SAGT DANKE")
+    }
+}

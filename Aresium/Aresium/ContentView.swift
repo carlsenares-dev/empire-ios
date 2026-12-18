@@ -1170,7 +1170,8 @@ struct ContentView: View {
             if let month = route.monthPage { return store.monthTitle(month) }
             if route.overview { return String(localized: "Overview") }
             if route.foreignCurrency { return ForeignCurrencyRow.title() }
-            return route.name?.title ?? (route.cash ? String(localized: "Cash") : CategoryName.shown(route.category))
+            if let name = route.name { return name.shownTitle(newest: store.dashboard?.nameGroups?[name.key]?.newestPayment) }
+            return route.cash ? String(localized: "Cash") : CategoryName.shown(route.category)
         } ?? "Aresium"
         let leaveRed: () -> Void = {
             guard !theme.isAnimating, theme.red else { return }

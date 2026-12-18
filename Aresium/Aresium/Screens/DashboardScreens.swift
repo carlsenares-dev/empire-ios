@@ -1214,11 +1214,12 @@ struct TransactionsScreen: View {
                             .transition(.opacity)
                     }
                     let days = list.entries.map(\.listDay)
-                    let totals = PaymentDays.totals(list.entries.map { (day: $0.listDay, amount: $0.listedAmount) })
+                    let totals = list.dayTotals
                     ForEach(Array(list.entries.enumerated()), id: \.element.id) { index, entry in
-                        // The day over its first row, as the month's list of payments groups them.
+                        // The day over its first row, as the month's list of payments groups them; its total only
+                        // while no row adds up payments of several days (`PaymentList.dayTotals`).
                         if let day = PaymentDays.heading(at: index, days: days) {
-                            PaymentDayHeading(date: day, total: PaymentDays.totalText(totals[day] ?? 0))
+                            PaymentDayHeading(date: day, total: totals.map { PaymentDays.totalText($0[day] ?? 0) })
                                 .padding(.top, index == 0 ? 0 : 16)
                         }
                         let mark = ticking.map { SelectionMark(ticked: $0.isTicked(entry, in: store), palette: palette) }

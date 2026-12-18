@@ -8,7 +8,8 @@ import Foundation
 ///    three digits or more, a word such as "Nr", "Ref", "Fil", "Filiale", or a "*" inside a word (an order number
 ///    follows it: "SHOP*AB12CD");
 /// 5. the name ends before a legal form after its first word ("GmbH", "UAB", "S.a.r.l.", "S.C.A.", "Ltd", "B.V.", …);
-/// 6. a chain the list knows (`chains`) is shown by its brand alone (what follows is a slogan, a branch or a town);
+/// 6. a chain the list knows (`chains`) is shown by its brand alone (what follows is a slogan, a branch or a town); a
+///    brand that is also a word or a name ("PENNY", "SHELL") only alone or before the chain's own words ("MARKT");
 /// 7. a country code, "&" or punctuation at the end goes;
 /// 8. text written all in capitals is shown in title case: words of one or two letters and three-letter words without a
 ///    vowel stay capitals ("EU", "DHL"), small words ("am", "und", "of") are lower case after the first word.
@@ -16,10 +17,16 @@ import Foundation
 /// (`shown(_:of:)`). The rule has no language: German and English bank texts go through the same steps.
 nonisolated enum MerchantNameRule {
     /// The name a payment list shows for a payment titled `title`: the bank's text made clean; a name the person gave,
-    /// a receipt's name or a covered payment's as it is.
+    /// a receipt's name, a covered payment's or a transfer's as it is.
     static func shown(_ title: String, of transaction: Transaction) -> String {
-        shown(title, ownName: transaction.isOwnName == true || transaction.receiptId != nil
-            || transaction.coveredBy != nil)
+        shown(title, ownName: keepsName(transaction))
+    }
+
+    /// A payment whose name stays as it is: one the person gave, a receipt's, a covered payment's, and a transfer's (in
+    /// euros, counted on neither side: own transfers, savings), which is often a person's or an account's name.
+    static func keepsName(_ transaction: Transaction) -> Bool {
+        transaction.isOwnName == true || transaction.receiptId != nil || transaction.coveredBy != nil
+            || (transaction.countsOnNoSide && !transaction.isForeignCurrency)
     }
 
     /// `title` made clean, or as it is where it is a name of one's own.
@@ -59,7 +66,7 @@ nonisolated enum MerchantNameRule {
 
     /// Well-known chains by the bank's spelling of their first word, or of their first two words run together, without
     /// case, accents or punctuation; each shown by its brand. Supermarkets, drugstores, fuel, transport, streaming and
-    /// online shops; none that is also a common given name. "Kornblick" and "Tankpunkt" are the made-up chains of the
+    /// online shops; those also a word or a name in `ambiguous`. "Kornblick" and "Tankpunkt" are the made-up chains of the
     /// sample data.
     static let chains: [String: String] = [
         // Supermarkets
@@ -87,6 +94,15 @@ nonisolated enum MerchantNameRule {
         "temu": "Temu", "shein": "Shein", "aliexpress": "AliExpress", "etsy": "Etsy", "ikea": "IKEA",
         "mediamarkt": "MediaMarkt", "lieferando": "Lieferando", "wolt": "Wolt", "deliveroo": "Deliveroo",
         "applecom": "Apple", "applecombill": "Apple",
+    ]
+    /// Brands that are also a common word or name: the chain only alone or before the chain's own words (`chain`).
+    private static let ambiguous: Set<String> = [
+        "penny", "norma", "hofer", "bolt", "sixt", "shell", "jet", "spar", "globus", "jumbo", "boots", "netto",
+    ]
+    /// Words that follow a brand in its chain's own bank texts: a slogan's, the kind of shop.
+    private static let chainWords: Set<String> = [
+        "sagt", "danke", "markt", "marken", "discount", "markendiscount", "supermarkt", "supermarket", "superstore",
+        "store", "stores", "express", "station", "servicestation", "tankstelle", "tankstation",
     ]
     private static let countryCodes: Set<String> = ["DE", "DEU", "AT", "AUT", "NL", "NLD", "LU", "LUX", "IE", "IRL", "FR",
                                                     "BE", "GB", "UK", "US", "USA", "CH", "ES", "IT"]
@@ -118,9 +134,20 @@ nonisolated enum MerchantNameRule {
     private static func chain(_ words: [String]) -> String? {
         guard let first = words.first else { return nil }
         if words.count > 1, let brand = chains[folded(first) + folded(words[1])] { return brand }
-        if let brand = chains[folded(first)] { return brand }
+        let word = folded(first)
+        if let brand = chains[word] {
+            // A brand that is also a word or a name ("PENNY LANE", "SHELL SAVINGS"): the chain only alone (before a
+            // reference or the card's town) or before the chain's own words ("PENNY SAGT DANKE", "SHELL STATION").
+            guard ambiguous.contains(word) else { return brand }
+            return words.dropFirst().allSatisfy(isChainWord) ? brand : nil
+        }
         let lead = first.split(whereSeparator: { ".-/".contains($0) }).first ?? ""
         return lead.isEmpty ? nil : chains[folded(lead)]
+    }
+
+    /// A word of a chain's own bank texts after its brand: a slogan's or the kind of shop, a country code, punctuation.
+    private static func isChainWord(_ word: String) -> Bool {
+        chainWords.contains(folded(word)) || countryCodes.contains(word) || folded(word).isEmpty
     }
 
     /// A last word that is no part of a name: a country code in capitals, or only punctuation.

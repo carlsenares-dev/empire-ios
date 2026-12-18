@@ -508,6 +508,8 @@ struct MonthList: View {
     /// The held capsule: its centre in the list and the row nearest to it; nil at rest, and again when the system
     /// cancels the drag.
     @GestureState private var held: Held?
+    /// The months the list had when the finger took hold (`MonthDrag`).
+    @State private var heldKeys: [String]?
 
     private struct Held: Equatable {
         let y: CGFloat
@@ -519,7 +521,7 @@ struct MonthList: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(months) { month in
-                MonthListRow(month: month, chosen: month.key == chosen, lit: month.key == (held?.key ?? chosen),
+                MonthListRow(month: month, chosen: month.key == chosen, lit: month.key == (liveHeld?.key ?? chosen),
                              opens: month.key == chosen && openChosen != nil,
                              step: { step(from: month.key, newer: $0) }) {
                     tap(month.key)
@@ -531,14 +533,21 @@ struct MonthList: View {
         .overlay(alignment: .topLeading) { handle }
         .coordinateSpace(.named(Self.space))
         .sensoryFeedback(.selection, trigger: held?.key) { old, new in old != nil && new != nil }
+        .onChange(of: held == nil) { _, free in if !free { heldKeys = months.map(\.key) } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
+    }
+
+    /// The held capsule while the list still has the months it had when the finger took hold; a change under the finger
+    /// cancels the drag: the capsule goes back to the chosen month and the release chooses nothing.
+    private var liveHeld: Held? {
+        MonthDrag.isCurrent(keysAtStart: heldKeys, keysNow: months.map(\.key)) ? held : nil
     }
 
     /// Where the capsule stands: on the chosen row, or centred on the finger while held.
     private var capsuleFrame: CGRect? {
         guard let chosen, let row = frames[chosen] else { return nil }
-        guard let held else { return row }
+        guard let held = liveHeld else { return row }
         return CGRect(x: row.minX, y: held.y - row.height / 2, width: row.width, height: row.height)
     }
 
@@ -556,7 +565,7 @@ struct MonthList: View {
                 }
             }
             .padding(.leading, frame.minX).padding(.top, frame.minY + 2)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: held == nil)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: liveHeld == nil)
             .transaction { if reduceMotion { $0.animation = nil } }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -585,8 +594,10 @@ struct MonthList: View {
                 if let row = heldRow(moved: value.translation.height) { state = row }
             }
             .onEnded { value in
-                guard let row = heldRow(moved: value.translation.height), row.key != chosen else { return }
-                choose(row.key)
+                if let key = MonthDrag.release(target: heldRow(moved: value.translation.height)?.key, chosen: chosen,
+                                               keysAtStart: heldKeys, keysNow: months.map(\.key)) {
+                    choose(key)
+                }
             }
     }
 
@@ -662,6 +673,9 @@ private struct YearList: View {
             }
         }
         .onChange(of: chosen) { show(nil) }
+        .onChange(of: years.map(\.year)) { _, now in opened = YearListOpen.kept(opened, years: now) }
+        // Reduce Motion: a month chosen in another year opens that year at once, as a tap on a year does.
+        .transaction { if reduceMotion { $0.animation = nil } }
     }
 
     /// Opens `year` (0: none; nil: the chosen month's), the months sliding into place unless Reduce Motion is on. With
@@ -845,5 +859,25 @@ struct ChromeLetters: View {
         }
         .frame(width: inner)
         .accessibilityElement(children: .ignore)
+    }
+}
+
+/// A held month list's release: the month under the capsule is chosen only while the list has the months it had when
+/// the finger took hold (nil: not known yet); a list that changed under the finger chooses nothing.
+nonisolated enum MonthDrag {
+    static func isCurrent(keysAtStart: [String]?, keysNow: [String]) -> Bool { keysAtStart.map { $0 == keysNow } ?? true }
+
+    static func release(target: String?, chosen: String?, keysAtStart: [String]?, keysNow: [String]) -> String? {
+        guard let target, target != chosen, isCurrent(keysAtStart: keysAtStart, keysNow: keysNow) else { return nil }
+        return target
+    }
+}
+
+/// The year a tap opened, kept while the list still has it (0, every year closed, is kept too); a year that is gone (its
+/// imports removed) gives way to the chosen month's.
+nonisolated enum YearListOpen {
+    static func kept(_ opened: Int?, years: [Int]) -> Int? {
+        guard let opened, opened != 0, !years.contains(opened) else { return opened }
+        return nil
     }
 }

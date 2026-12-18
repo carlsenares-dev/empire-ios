@@ -324,7 +324,8 @@ enum SumWording {
     }
 
     static func spoken(_ sum: SummedPayments, language: AppLanguage = .current) -> String {
-        [sum.title, language.string("\(sum.count) payments"), days(from: sum.firstDay, to: sum.lastDay, language: language),
+        [MerchantNameRule.shown(sum.title, of: sum.newest), language.string("\(sum.count) payments"),
+         days(from: sum.firstDay, to: sum.lastDay, language: language),
          Money.transaction(sum.total, language: language)].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

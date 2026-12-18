@@ -12,7 +12,7 @@ If the columns are unfamiliar, check the date, amount and name against the previ
 
 Aresium has four tabs: **Month**, **History**, **Accounts** and **Search**. Each tab keeps its place while you look at another.
 
-**Month** shows the chosen month's result as the large number, with the month's name under it, and two cards for **Income** and **Expenses**. Notices, such as categories still to choose or payments to check, appear under the cards only when there is something to do. **Months** lists the last six months with their results: tap one to show it above. **All months** lists every month by year, and **Overview** opens History. The latest month can be incomplete and reads "so far". During the first days of a month, Month can open on the previous month.
+**Month** shows the chosen month's result as the large number, with the month's name under it, and two cards for **Income** and **Expenses**. Notices, such as categories still to choose or payments to check, appear under the cards only when there is something to do. **Months** lists every month by year, each year with its result and the chosen month's year open: tap a year to show or hide its months, and a month to show it above. **Overview** opens History. The latest month can be incomplete and reads "so far". During the first days of a month, Month can open on the previous month.
 
 Tap a card to open the month's page on that side. On Expenses a bar measures the month against its income: the largest categories, the rest, and what is left, with how much of the income was spent. In a month without income the bar shows the expenses alone. Each category follows with its amount and its share, then Not sorted, Cash and what was not counted; **All payments** lists the month day by day.
 

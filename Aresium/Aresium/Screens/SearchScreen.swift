@@ -122,7 +122,7 @@ struct SearchField: View {
     }
 }
 
-/// A result of the search, on one line as every payment row: the newest payment's category's symbol, the shop's name
+/// A result of the search, as every payment row (a long name on two lines): the newest payment's category's symbol, the shop's name
 /// (`MerchantNameRule`; a name of one's own as it is), how many payments ("12×") and one figure, money in less money out
 /// over them all, signed (in the second ink where none of them counts). Where it was found by another of its names, that
 /// name stands under it ("Bank's name: …"), so the match is seen. A chevron, as every row that opens a page. VoiceOver
@@ -134,16 +134,20 @@ private struct NameResultRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let match = SearchPage.Row(result, group: store.dashboard?.nameGroups?[result.key]).match
+        let group = store.dashboard?.nameGroups?[result.key]
+        let match = SearchPage.Row(result, group: group).match
         let category = store.categoryLook(named: result.categoryName)
-        let name = MerchantNameRule.shown(result.shownName, ownName: result.key.hasPrefix("own:"))
+        // Named as the payment rows name it, by its newest payment (a transfer's, a receipt's or one's own name stays).
+        let newest = group?.newestPayment
+        let name = newest.map { MerchantNameRule.shown(result.shownName, of: $0) }
+            ?? MerchantNameRule.shown(result.shownName, ownName: result.key.hasPrefix("own:"))
         let figure = SearchPage.figure(result)
         let count = "\(result.count)×"
         let large = typeSize.isAccessibilitySize
         HStack(alignment: .center, spacing: 12) {
             LookSymbol(name: CategorySymbol.name(for: category?.icon ?? "Tag"), color: category?.color)
             VStack(alignment: .leading, spacing: 1) {
-                LookText(name).lineLimit(large ? nil : 1)
+                LookText(name).lineLimit(large ? nil : 2)
                 // The name it was found by, whole: two lines rather than cut off where the match may be.
                 if let match { LookText(match, .note, ink: AresiumColor.ink2).lineLimit(2) }
                 if large {

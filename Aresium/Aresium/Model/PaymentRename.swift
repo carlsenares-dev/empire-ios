@@ -256,6 +256,19 @@ nonisolated struct NameMoves: Equatable {
     }
 }
 
+extension PaymentNameRoute {
+    /// The name page's header: the name as its payment rows write it (`MerchantNameRule.shown` by the name's newest
+    /// payment), not the bank's text the route carries; the title as it is when the name has no payment left.
+    func shownTitle(newest: Transaction?) -> String {
+        newest.map { MerchantNameRule.shown(title, of: $0) } ?? title
+    }
+}
+
+extension PaymentNameGroup {
+    /// The name's newest payment, counted or not: the one its page header and Search name it by.
+    var newestPayment: Transaction? { rows.first ?? notCounted.first }
+}
+
 nonisolated struct NamePage {
     struct MonthAmount: Identifiable {
         let month: Month
