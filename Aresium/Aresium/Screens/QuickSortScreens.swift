@@ -56,6 +56,7 @@ struct QuickSortSheet: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Done") { dismiss() }.accessibilityIdentifier("quickSortDone")
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
             }
         }
@@ -64,7 +65,7 @@ struct QuickSortSheet: View {
         // A light tap as a card is sorted (none for an undo).
         .sensoryFeedback(.impact(weight: .light), trigger: flow.sortedPayments) { old, new in new > old }
         .tourCard()
-        .tint(palette.ink)
+        .tint(AresiumColor.ink)
         .interactiveDismissDisabled(isSaving)
         .makesWay(!isSaving && flow.card?.newCategory.holdsName != true)
     }
@@ -89,8 +90,8 @@ private struct QuickSortProgress: View {
 
     var body: some View {
         GeometryReader { geometry in
-            Capsule().fill(palette.grid).overlay(alignment: .leading) {
-                Capsule().fill(palette.secondary).frame(width: geometry.size.width * min(1, max(0, fraction)))
+            Capsule().fill(AresiumColor.rowLine).overlay(alignment: .leading) {
+                Capsule().fill(AresiumColor.ink2).frame(width: geometry.size.width * min(1, max(0, fraction)))
             }
         }
         .frame(height: 3)
@@ -112,7 +113,7 @@ private struct QuickSortCardPage: View {
                 QuickSortCardView(card: card, palette: palette)
                 VStack(alignment: .leading, spacing: 10) {
                     Text(verbatim: QuickSortWording.tapLine(card.ids.count))
-                        .font(AppFont.text(13)).foregroundStyle(palette.secondary)
+                        .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                     CategoryGrid(window: card, palette: palette, working: card.isSaving,
                                  pick: { name in
@@ -131,16 +132,16 @@ private struct QuickSortCardPage: View {
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: flow.isPrepared)
                 }
                 ForEach([card.newCategory.problem, card.saveError, flow.problem].compactMap { $0 }, id: \.self) { line in
-                    Text(verbatim: line).font(AppFont.text(13)).foregroundStyle(palette.expenseText)
+                    Text(verbatim: line).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("quickSortProblem")
                 }
             }
             .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 24)
-            .foregroundStyle(palette.ink)
+            .foregroundStyle(AresiumColor.ink)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .newCategoryAlert(card.newCategory, tint: palette.ink) { await card.createAndSort() }
+        .newCategoryAlert(card.newCategory) { await card.createAndSort() }
     }
 }
 
@@ -151,33 +152,34 @@ private struct QuickSortCardView: View {
     let card: QuickSortCard
     let palette: Palette
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.showsRedesign) private var redesign
 
     var body: some View {
         let group = card.group
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: QuickSortWording.side(group.side))
-                .font(TypeScale.secondaryStrong).foregroundStyle(palette.secondary)
-            WholeWords(card.title).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
+                .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+            WholeWords(card.title).font(Font.system(.title2, weight: .bold)).foregroundStyle(AresiumColor.ink)
                 .padding(.top, 6)
-            WholeWords(Money.transaction(group.signedTotal)).font(AppFont.amount(20, weight: .bold))
-                .foregroundStyle(group.side == .income ? palette.incomeText : palette.expenseText)
+            WholeWords(Money.transaction(group.signedTotal)).font(Font.system(.title3, weight: .bold).monospacedDigit())
+                .foregroundStyle(AresiumColor.ink)                 // in ink with its sign, as every amount
                 .padding(.top, 4)
-            Text(verbatim: QuickSortWording.line(group)).font(AppFont.text(13.5)).foregroundStyle(palette.secondary)
+            Text(verbatim: QuickSortWording.line(group)).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                 .padding(.top, 2)
             if !group.examples.isEmpty {
-                Rectangle().fill(palette.line).frame(height: 1).padding(.vertical, 12)
+                Rectangle().fill(AresiumColor.rowLine).frame(height: redesign ? 0.5 : 1).padding(.vertical, 12)
                 VStack(alignment: .leading, spacing: 5) {
                     ForEach(group.examples, id: \.self) { line in
-                        Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted).lineLimit(typeSize.lines(1))
+                        Text(verbatim: line).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted).lineLimit(typeSize.lines(1))
                     }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .background(palette.card, in: shape)
-        .overlay(shape.stroke(palette.line))
+        .padding(redesign ? 0 : 18)                         // the new look: on the wall, no card
+        .background(Color.clear, in: shape)
+        .overlay { if !redesign { shape.stroke(AresiumColor.rowLine) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: QuickSortWording.spoken(group, title: card.title)))
         .accessibilityAddTraits(.isHeader)
@@ -194,16 +196,16 @@ private struct QuickSortEnd: View {
     var body: some View {
         VStack(spacing: 0) {
             Image(systemName: flow.sortedPayments > 0 ? "checkmark" : "tray")
-                .font(.system(size: 26, weight: .medium)).foregroundStyle(palette.secondary)
+                .font(.system(size: 26, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                 .frame(width: 64, height: 64)
-                .overlay(Circle().stroke(palette.line))
+                .overlay(Circle().stroke(AresiumColor.rowLine))
                 .accessibilityHidden(true)
-            WholeWords(flow.summaryTitle).font(AppFont.text(22, weight: .bold)).foregroundStyle(palette.ink)
+            WholeWords(flow.summaryTitle).font(Font.system(.title2, weight: .bold)).foregroundStyle(AresiumColor.ink)
                 .multilineTextAlignment(.center).padding(.top, 18)
                 .accessibilityAddTraits(.isHeader)
             let line = flow.summaryLine
             if !line.isEmpty {
-                Text(verbatim: line).font(AppFont.text(14)).foregroundStyle(palette.secondary)
+                Text(verbatim: line).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             }
             Button("Done", action: done)
@@ -244,9 +246,8 @@ struct CategoriesCard: View {
     }
 }
 
-/// A card in a list that leads somewhere (the quick sort's, the categories'): a month list's row on the card colour
-/// with the line around it, so it reads as part of the list and as a way somewhere; a symbol in the day's tile's place,
-/// the title, a quiet line, the chevron.
+/// A row in a list that leads somewhere (the quick sort's, the categories'): a steel symbol in the category symbol's
+/// place, the title, a quiet line and the row's chevron, on the wall as the list's rows.
 struct ListCard: View {
     let symbol: String
     let title: String
@@ -255,27 +256,21 @@ struct ListCard: View {
     let open: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Spacing.radius, style: .continuous)
         Button(action: open) {
             HStack(spacing: 12) {
-                DayTile(palette: palette) {
-                    Image(systemName: symbol).font(.system(size: 17, weight: .medium))
-                }
+                LookSymbol(name: symbol)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: title).font(TypeScale.rowTitle)
-                        .foregroundStyle(palette.ink)
-                    Text(verbatim: line).font(TypeScale.secondary)
-                        .foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true)
+                    LookText(title)
+                    LookText(line, .note, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.muted)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AresiumColor.rowChevron)
             }
-            .padding(.horizontal, Spacing.inner).padding(.vertical, 12)
-            .background(palette.card, in: shape)
-            .overlay(shape.strokeBorder(palette.cardEdge))
-            .contentShape(shape)
+            .padding(.vertical, 8)
+            .frame(minHeight: LookSpace.row)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LookPressStyle())
         .accessibilityElement(children: .combine)
     }
 }

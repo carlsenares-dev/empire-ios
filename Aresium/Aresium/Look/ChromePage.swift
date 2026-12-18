@@ -16,9 +16,6 @@ struct ChromePage<Content: View>: View {
     let store: DashboardStore
     let back: () -> Void
     @ViewBuilder let content: Content
-    @Environment(\.dynamicTypeSize) private var typeSize
-    /// The end button's width, so the name keeps clear of it on both sides and stays centred.
-    @State private var actionWidth: CGFloat = 0
 
     var body: some View {
         ScrollView {
@@ -32,7 +29,19 @@ struct ChromePage<Content: View>: View {
         .tourScrollsToTarget()
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
-                header
+                ChromeHeader(title: title, subtitle: subtitle, symbol: symbol, back: back) {
+                    if let action {
+                        Button(action: action.perform) {
+                            Text(verbatim: action.title).font(.system(size: 17, weight: .regular))
+                                .foregroundStyle(AresiumColor.steel)
+                                .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                        .accessibilityIdentifier(action.identifier)
+                    }
+                }
                 LookStatus(store: store).padding(.horizontal, LookSpace.margin)
             }
             .background(alignment: .top) { HeaderGround() }
@@ -40,44 +49,73 @@ struct ChromePage<Content: View>: View {
         .foregroundStyle(AresiumColor.ink)
         .background { AresiumWall() }
     }
+}
 
-    @ViewBuilder private var header: some View {
-        if typeSize.isAccessibilitySize {
-            VStack(spacing: 4) {
-                buttons
-                name(stacked: true).padding(.horizontal, 20)
+/// A chrome page's header: the plain back chevron at the start, the page's name in the middle (with a symbol before it
+/// and a line under it where the page has them) and the page's buttons at the end, plain symbols or words without glass.
+/// At the accessibility sizes the name has a line of its own under the buttons, so a long word keeps its line. It
+/// stands on what is behind it; the page puts it on the top's colour (`HeaderGround`).
+struct ChromeHeader<Trailing: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    /// The category's symbol before the name, always in steel.
+    var symbol: String? = nil
+    let back: () -> Void
+    /// The name is VoiceOver's drop point for files (`FileDropPoint`).
+    var dropPoint = false
+    @ViewBuilder var trailing: Trailing
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The end buttons' width, so the name keeps clear of them on both sides and stays centred.
+    @State private var trailingWidth: CGFloat = 0
+    /// The header's width, to tell whether a centred name still has room.
+    @State private var width: CGFloat = 0
+    /// The back button's side: its width and the space to the name.
+    private static var leadingClear: CGFloat { 54 }
+    /// The least width a centred name keeps; below it the name keeps clear of each side's own buttons only.
+    private static var nameMinimum: CGFloat { 150 }
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 4) {
+                    buttons
+                    name(stacked: true).padding(.horizontal, 20)
+                }
+            } else {
+                // The name in the middle, clear of the buttons on either side, so it stays centred on the screen; with
+                // so many end buttons that a centred name would keep too little width, it keeps clear of each side's
+                // own and wraps there.
+                ZStack(alignment: .top) {
+                    name(stacked: false)
+                        .frame(minHeight: 44)
+                        .frame(maxWidth: .infinity)
+                        .padding(.leading, nameClear.leading)
+                        .padding(.trailing, nameClear.trailing)
+                    buttons
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }
-            .padding(.top, 4).padding(.bottom, 8)
-        } else {
-            // The name in the middle, clear of the buttons on either side, so it stays centred on the screen.
-            ZStack(alignment: .top) {
-                name(stacked: false)
-                    .frame(minHeight: 44)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, max(54, actionWidth + 20))
-                buttons
-            }
-            .padding(.top, 4).padding(.bottom, 8)
         }
+        .padding(.top, 4).padding(.bottom, 8)
+        .foregroundStyle(AresiumColor.ink)
+    }
+
+    /// The space the name keeps from each edge: the wider side's on both, so it stays centred, unless that leaves it
+    /// less than `nameMinimum`; then each side's own.
+    private var nameClear: (leading: CGFloat, trailing: CGFloat) {
+        let trailing = max(Self.leadingClear, trailingWidth + 20)
+        let centred = max(Self.leadingClear, trailing)
+        guard width > 0, width - 2 * centred < Self.nameMinimum else { return (centred, centred) }
+        return (Self.leadingClear, trailing)
     }
 
     private var buttons: some View {
         HStack {
             LookBack(action: back)
             Spacer(minLength: 0)
-            if let action {
-                Button(action: action.perform) {
-                    Text(verbatim: action.title).font(.system(size: 17, weight: .regular))
-                        .foregroundStyle(AresiumColor.steel)
-                        .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            HStack(spacing: 0) { trailing }
                 .fixedSize()
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { actionWidth = $0 }
-                .accessibilityIdentifier(action.identifier)
-            }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trailingWidth = $0 }
         }
         .padding(.horizontal, 10)
     }
@@ -96,6 +134,7 @@ struct ChromePage<Content: View>: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("pageTitle")
+            .modifier(FileDropPoint(on: dropPoint))
             if let subtitle {
                 Text(verbatim: subtitle).font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
                     .multilineTextAlignment(.center)
@@ -103,6 +142,25 @@ struct ChromePage<Content: View>: View {
                     .wrapsBetweenWords()
             }
         }
+    }
+}
+
+/// A header button: a plain steel symbol, no glass, 44 pt to tap, as the back chevron.
+struct ChromeIconButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(AresiumColor.steel)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: label))
     }
 }
 

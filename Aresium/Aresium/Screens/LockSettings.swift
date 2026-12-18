@@ -20,17 +20,18 @@ struct LockSettingsSection: View {
             SettingsSection(String(localized: "Lock")) {
                 Toggle(isOn: Binding(get: { pending ?? lock.faceID }, set: setFaceID)) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(lockWithBiometry).font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
+                        Text(lockWithBiometry).font(.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
                         if let faceIDLine {
-                            Text(faceIDLine).font(AppFont.text(12)).foregroundStyle(Ink.muted)
+                            Text(faceIDLine).font(.system(.caption)).foregroundStyle(AresiumColor.muted)
                         }
                     }
                 }
                 .disabled(lock.isAuthenticating || (!lock.faceID && !lock.canUseFaceID))
+                .settingsSymbol("faceid")
                 .padding(.horizontal, 16).frame(minHeight: faceIDLine == nil ? 50 : 58)
                 SettingsDivider()
                 Button { showsCode = true } label: {
-                    SettingsRow(title: String(localized: "Own code"),
+                    SettingsRow(symbol: "lock", title: String(localized: "Own code"),
                                 value: lock.hasCode ? String(localized: "On") : String(localized: "Off"))
                 }
                 .buttonStyle(SettingsRowStyle())
@@ -104,7 +105,7 @@ struct CodeSettingsScreen: View {
         } actions: {
             if !lock.hasCode {
                 Button { goal = .set } label: { Text("Set code") }
-                    .buttonStyle(FormButtonStyle(accent: nil))
+                    .buttonStyle(LookWordButtonStyle())
             }
         }
         .navigationDestination(item: $goal) { goal in
@@ -120,8 +121,13 @@ struct CodeSettingsScreen: View {
 
     /// The plain warning before anyone sets a code: in the login's soft problem box, as a note, not an alarm.
     private var warning: some View {
-        LoginBox(text: String(localized: "A forgotten code can't be reset. Without it and without Face ID, the only way back is deleting Aresium's data on this iPhone, so export your data first."),
-                 problem: true)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(FormProblem.ink).accessibilityHidden(true)
+            Text("A forgotten code can't be reset. Without it and without Face ID, the only way back is deleting Aresium's data on this iPhone, so export your data first.")
+                .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -136,11 +142,11 @@ struct CodeEntryScreen: View {
         AccountPageFrame(title: title, accent: nil, holds: change.isWorking) {
             ScrollView {
                 VStack(spacing: 0) {
-                    prompt.font(AppFont.text(17, weight: .semibold)).foregroundStyle(Ink.primary)
+                    prompt.font(Font.system(.body, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                         .multilineTextAlignment(.center).padding(.top, 36)
                         .accessibilityAddTraits(.isHeader)
                     CodeDots(count: change.entry.digits.count, shake: reduceMotion ? 0 : change.shakes).padding(.top, 22)
-                    line.font(AppFont.text(13)).multilineTextAlignment(.center)
+                    line.font(Font.system(.footnote, weight: .medium)).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: 40).padding(.top, 10).padding(.horizontal, 24)
                     CodeKeypad(disabled: change.isWorking, type: { digit in Task { await change.type(digit) } },
@@ -180,10 +186,10 @@ struct CodeEntryScreen: View {
         switch change.problem {
         case .wrongCurrent: Text("Wrong code").foregroundStyle(FormProblem.ink)
         case .differ: Text("The codes didn't match. Enter a new code again.").foregroundStyle(FormProblem.ink)
-        case .waiting: Text("Too many wrong codes. Try again later.").foregroundStyle(Ink.secondary)
+        case .waiting: Text("Too many wrong codes. Try again later.").foregroundStyle(AresiumColor.ink2)
         case .notSaved(let message): Text(verbatim: message).foregroundStyle(FormProblem.ink)
         case nil:
-            if change.isWorking { ProgressView().tint(Ink.secondary) } else { Color.clear.frame(height: 1) }
+            if change.isWorking { ProgressView().tint(AresiumColor.ink2) } else { Color.clear.frame(height: 1) }
         }
     }
 }

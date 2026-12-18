@@ -15,7 +15,7 @@ struct ColumnCheckPage: View {
                     FileCheckFileRow(name: model.request.file.name, palette: palette)
                         .padding(.top, 16)
                     Text("Then show Aresium where things are in your file. The payments below follow your answers.")
-                        .font(AppFont.text(14)).foregroundStyle(Ink.secondary).lineSpacing(3)
+                        .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 14).padding(.horizontal, 4)
                     SettingsSection(String(localized: "Where is what")) {
@@ -54,7 +54,7 @@ struct ColumnCheckPage: View {
                         if model.preview.isEmpty {
                             Text(model.draft.missing.isEmpty ? String(localized: "Nothing to show yet.")
                                                               : String(localized: "Answer the date and the amount first."))
-                                .font(AppFont.text(13)).foregroundStyle(Ink.muted)
+                                .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -92,7 +92,7 @@ struct ColumnCheckPage: View {
             }
         }
         .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 10)
-        .overlay(alignment: .top) { Rectangle().fill(Ink.line).frame(height: 1) }
+        .overlay(alignment: .top) { Rectangle().fill(AresiumColor.rowLine).frame(height: 1) }
     }
 
     private var importButton: some View {
@@ -106,7 +106,7 @@ struct ColumnCheckPage: View {
 
     private func backButton(_ back: @escaping () -> Void) -> some View {
         Button(action: back) { Text("Back") }
-            .buttonStyle(QuietButtonStyle())
+            .buttonStyle(LookWordButtonStyle())
             .disabled(model.isSaving)
     }
 
@@ -150,7 +150,7 @@ struct ColumnCheckPage: View {
 
     /// The question's words are the menu's label for VoiceOver, so they are read once, with the answer.
     private func questionRow(_ title: Text, menu: some View, samples: String?) -> some View {
-        let styled = title.font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
+        let styled = title.font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
             .accessibilityHidden(true)
         return VStack(alignment: .leading, spacing: 5) {
             ViewThatFits(in: .horizontal) {
@@ -166,8 +166,8 @@ struct ColumnCheckPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let samples, !samples.isEmpty {
-                Text(verbatim: samples).font(AppFont.number(11.5, weight: .regular))
-                    .foregroundStyle(Ink.muted).lineLimit(1)
+                Text(verbatim: samples).font(Font.system(.caption, weight: .regular).monospacedDigit())
+                    .foregroundStyle(AresiumColor.muted).lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -177,7 +177,7 @@ struct ColumnCheckPage: View {
     /// How dates or amounts are written: the examples as a menu, beside the title when they fit, under it when not.
     private func formatRow<Choices: View>(_ title: Text, example: String,
                                           @ViewBuilder choices: () -> Choices) -> some View {
-        let styled = title.font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary).accessibilityHidden(true)
+        let styled = title.font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink).accessibilityHidden(true)
         let menu = Menu { choices() } label: { MenuChip(text: example, mono: true) }.accessibilityLabel(title)
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
@@ -204,14 +204,14 @@ struct MenuChip: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(verbatim: text)
-                .font(mono ? AppFont.number(13, weight: .medium) : AppFont.text(13.5, weight: .semibold))
-                .foregroundStyle(quiet ? Ink.muted : Ink.primary).lineLimit(2)
+                .font(mono ? Font.system(.footnote, weight: .medium).monospacedDigit() : Font.system(.footnote, weight: .semibold))
+                .foregroundStyle(quiet ? AresiumColor.muted : AresiumColor.ink).lineLimit(2)
             Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Ink.muted)
+                .foregroundStyle(AresiumColor.muted)
         }
         .padding(.horizontal, 11).padding(.vertical, 5).frame(minHeight: 32)
-        .background(Ink.field, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Ink.line))
+        .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(AresiumColor.rowLine))
         .fixedSize(horizontal: false, vertical: true)
     }
 }

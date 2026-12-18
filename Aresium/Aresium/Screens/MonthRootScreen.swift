@@ -204,8 +204,8 @@ struct MonthRootScreen: View {
 
 // MARK: - The top
 
-/// The gear (Settings) at the start, "ARESIUM" in the middle, the import at the end, each button on the system's glass;
-/// in Look around "Done" before the gear, a plain word.
+/// The gear (Settings) at the start, "ARESIUM" in the middle, the import at the end, each button a plain symbol in
+/// steel (as the pages' back chevron, `LookBack`); in Look around "Done" before the gear, a plain word.
 private struct MonthHeader: View {
     let imports: ScreenHeader.Import?
     let dropPoint: Bool
@@ -226,9 +226,10 @@ private struct MonthHeader: View {
                     .accessibilityIdentifier("endLookAround")
                 }
                 Button(action: openSettings) {
-                    Image(systemName: "gearshape").font(.system(size: 19, weight: .medium))
+                    Image(systemName: "gearshape").font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(AresiumColor.steel)
                         .frame(width: 44, height: 44)
-                        .glassEffect(.regular.interactive(), in: Circle())
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Settings"))
@@ -274,7 +275,7 @@ struct HeaderGround: View {
     }
 }
 
-/// The import button on glass: the arrow down, its menu (Choose file, Scan receipt, …); a spinner while an import runs. The
+/// The import button, a plain symbol in steel: the arrow down, its menu (Choose file, Scan receipt, …); a spinner while an import runs. The
 /// bundled sample has no menu, only the action that says it cannot import.
 private struct ImportTray: View {
     let imports: ScreenHeader.Import
@@ -298,12 +299,12 @@ private struct ImportTray: View {
 
     private var icon: some View {
         Group {
-            if imports.store.isBusy { ProgressView().tint(AresiumColor.ink) }
-            else { Image(systemName: "arrow.down.to.line").font(.system(size: 19, weight: .medium)) }
+            if imports.store.isBusy { ProgressView().tint(AresiumColor.steel) }
+            else { Image(systemName: "arrow.down.to.line").font(.system(size: 19, weight: .semibold)) }
         }
+        .foregroundStyle(AresiumColor.steel)
         .frame(width: 44, height: 44)
-        .glassEffect(.regular.interactive(), in: Circle())
-        .contentShape(Circle())
+        .contentShape(Rectangle())
     }
 }
 
@@ -479,35 +480,141 @@ struct QuietLink: View {
 
 // MARK: - The months
 
-/// Months to choose from, one row each: the name, the result; the chosen one in the small chrome on a clear glass
-/// capsule, the running month quieter than the others. The capsule moves to the month tapped (with Reduce Motion it
-/// fades out there and in at the month tapped).
+/// Months to choose from, one row each: the name, the result; the chosen one in the small chrome on a capsule of the
+/// system's glass (`LookGlass.pill`), the running month quieter than the others. The capsule moves to the month tapped
+/// (with Reduce Motion it jumps there), and it can be held and dragged along the list: it follows the finger, one
+/// selection tick per row it crosses, and settles on its row when let go (with Reduce Motion at once). The Month screen
+/// chooses each month as the capsule crosses it, the page following as on a tap; All months, which closes once a month
+/// is chosen, chooses where the finger lets go. A drag the system cancels leaves the capsule on the month chosen. A drag
+/// that starts off the capsule scrolls the page. VoiceOver: each row is a button; the chosen one is adjustable too
+/// (swipe up: the newer month, swipe down: the older).
 struct MonthList: View {
     let months: [MonthRoot.ListMonth]
     let chosen: String?
     let namespace: Namespace.ID
     /// The list's test name: the Month screen's own, All months' per year.
     var identifier = "monthList"
+    /// The months VoiceOver's swipe on the chosen row steps through: All months' every year, so December steps on to the
+    /// next January; nil: this list's.
+    var stepKeys: [String]? = nil
+    /// The month under the held capsule is chosen as it crosses each row (true), or only where the finger lets go.
+    var choosesWhileHeld = true
     let choose: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Each row's frame in the list.
+    @State private var frames: [String: CGRect] = [:]
+    /// The held capsule: its centre in the list and the row nearest to it; nil at rest, and again when the system
+    /// cancels the drag.
+    @GestureState private var held: Held?
+
+    private struct Held: Equatable {
+        let y: CGFloat
+        let key: String
+    }
+
+    private static let space = "monthList"
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(months) { month in
-                MonthListRow(month: month, chosen: month.key == chosen, namespace: namespace) { choose(month.key) }
+                MonthListRow(month: month, chosen: month.key == (held?.key ?? chosen),
+                             step: { step(from: month.key, newer: $0) }) {
+                    choose(month.key)
+                }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frames[month.key] = $0 }
             }
+        }
+        .background(alignment: .topLeading) { capsule }
+        .overlay(alignment: .topLeading) { handle }
+        .coordinateSpace(.named(Self.space))
+        .sensoryFeedback(.selection, trigger: held?.key) { old, new in old != nil && new != nil }
+        .onChange(of: held?.key) { _, key in
+            if choosesWhileHeld, let key, key != chosen { choose(key) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
+    }
+
+    /// Where the capsule stands: on the chosen row, or centred on the finger while held.
+    private var capsuleFrame: CGRect? {
+        guard let chosen, let row = frames[chosen] else { return nil }
+        guard let held else { return row }
+        return CGRect(x: row.minX, y: held.y - row.height / 2, width: row.width, height: row.height)
+    }
+
+    /// The capsule: it moves from the month chosen before (also from another year's list); with Reduce Motion it jumps,
+    /// on a tap too.
+    @ViewBuilder private var capsule: some View {
+        if let frame = capsuleFrame {
+            let glass = Capsule().fill(.clear)
+                .glassEffect(LookGlass.pill, in: Capsule())
+                .frame(width: frame.width, height: max(0, frame.height - 4))
+            Group {
+                if reduceMotion {
+                    glass
+                } else {
+                    glass.matchedGeometryEffect(id: "chosenMonth", in: namespace)
+                }
+            }
+            .padding(.leading, frame.minX).padding(.top, frame.minY + 2)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: held == nil)
+            .transaction { if reduceMotion { $0.animation = nil } }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// What a finger takes hold of: the capsule's place, over the chosen row.
+    @ViewBuilder private var handle: some View {
+        if let frame = capsuleFrame {
+            Color.clear
+                .frame(width: frame.width, height: frame.height)
+                .contentShape(Capsule())
+                .gesture(drag)
+                .simultaneousGesture(TapGesture().onEnded { if let chosen { choose(chosen) } })   // the row under it, as a tap chooses it
+                .padding(.leading, frame.minX).padding(.top, frame.minY)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// The held capsule follows the finger between the first and the last row; the row nearest to it lights up (and is
+    /// chosen at once where the list chooses while held, else where the finger lets go).
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+            .updating($held) { value, state, _ in
+                if let row = nearestRow(to: value.location.y) { state = row }
+            }
+            .onEnded { value in
+                guard !choosesWhileHeld, let row = nearestRow(to: value.location.y), row.key != chosen else { return }
+                choose(row.key)
+            }
+    }
+
+    /// The capsule's centre for a finger at `y`, kept between the first and the last row, and the row nearest to it.
+    private func nearestRow(to y: CGFloat) -> Held? {
+        let rows = months.compactMap { month in frames[month.key].map { (key: month.key, middle: $0.midY) } }
+        guard let top = rows.map(\.middle).min(), let bottom = rows.map(\.middle).max() else { return nil }
+        let y = min(max(y, top), bottom)
+        guard let nearest = rows.min(by: { abs($0.middle - y) < abs($1.middle - y) }) else { return nil }
+        return Held(y: y, key: nearest.key)
+    }
+
+    /// The month next to `key` in time, the newer one or the older, chosen as a tap chooses it.
+    private func step(from key: String, newer: Bool) {
+        let keys = (stepKeys ?? months.map(\.key)).sorted()
+        guard let index = keys.firstIndex(of: key) else { return }
+        let next = index + (newer ? 1 : -1)
+        if keys.indices.contains(next) { choose(keys[next]) }
     }
 }
 
 private struct MonthListRow: View {
     let month: MonthRoot.ListMonth
     let chosen: Bool
-    let namespace: Namespace.ID
+    /// VoiceOver's swipe on the chosen row: true for the newer month.
+    let step: (Bool) -> Void
     let choose: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: choose) {
@@ -529,9 +636,6 @@ private struct MonthListRow: View {
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 50)
-            .background {
-                if chosen { capsule }
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -539,20 +643,11 @@ private struct MonthListRow: View {
         // The button stays the element (its label in place of the row's texts), so VoiceOver's activation chooses it.
         .accessibilityLabel(Text(verbatim: month.spoken))
         .accessibilityAddTraits(chosen ? .isSelected : [])
+        .modifier(MonthStep(on: chosen, step: step))
         .accessibilityIdentifier("month-\(month.key)")
     }
 
     private var ink: LookColor { month.running ? AresiumColor.dim : AresiumColor.muted }
-
-    /// The chosen month's clear glass capsule: it moves from the month chosen before, or with Reduce Motion fades in.
-    @ViewBuilder private var capsule: some View {
-        let glass = ClearGlass(shape: Capsule()).padding(.vertical, 2)
-        if reduceMotion {
-            glass.transition(.opacity)
-        } else {
-            glass.matchedGeometryEffect(id: "chosenMonth", in: namespace)
-        }
-    }
 
     @ViewBuilder private var name: some View {
         let text = Text(verbatim: month.name).font(.system(.body, weight: chosen ? .semibold : .regular))
@@ -567,10 +662,44 @@ private struct MonthListRow: View {
     }
 }
 
+/// The chosen month's row is adjustable for VoiceOver: swipe up for the newer month, down for the older.
+private struct MonthStep: ViewModifier {
+    let on: Bool
+    let step: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        if on {
+            content.accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: step(true)
+                case .decrement: step(false)
+                @unknown default: break
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
 // MARK: - The band
 
 /// "ARESIUM" across the width in Marcellus, in the band's chrome that fades into the wall.
 private struct ChromeBand: View {
+    let width: CGFloat
+
+    var body: some View {
+        ChromeLetters(width: width)
+            .opacity(0.92)
+            .padding(.top, 64 - WordmarkEnd.above)
+            .frame(width: width)
+            .accessibilityElement(children: .ignore)
+    }
+}
+
+/// "ARESIUM" across `width` less 16 pt each side, a letter at each step, in Marcellus in the band's chrome: the Month
+/// screen's band and the app switcher's cover (`PrivacyCover.aresium`).
+struct ChromeLetters: View {
     let width: CGFloat
 
     var body: some View {
@@ -583,9 +712,6 @@ private struct ChromeBand: View {
             }
         }
         .frame(width: inner)
-        .opacity(0.92)
-        .padding(.top, 64 - WordmarkEnd.above)
-        .frame(width: width)
         .accessibilityElement(children: .ignore)
     }
 }

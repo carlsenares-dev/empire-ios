@@ -22,7 +22,7 @@ struct FileCheckSheet: View {
                     readingPage
                 }
             }
-            .background { Ink.background.ignoresSafeArea() }
+            .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
             .navigationTitle(Text("Check the file"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -35,8 +35,8 @@ struct FileCheckSheet: View {
                 }
             }
         }
-        .tint(Ink.primary)
-        .presentationBackground(Ink.background)
+        .tint(AresiumColor.ink)
+        .presentationBackground(AresiumColor.ground)
         .interactiveDismissDisabled()
         #if DEBUG
         .task {
@@ -57,7 +57,7 @@ struct FileCheckSheet: View {
                     FileCheckFileRow(name: model.request.file.name, palette: palette)
                         .padding(.top, 16)
                     Text("Aresium doesn't know this bank yet. This is how your payments would look:")
-                        .font(AppFont.text(14)).foregroundStyle(Ink.secondary).lineSpacing(3)
+                        .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 14).padding(.horizontal, 4)
                     payments
@@ -71,7 +71,7 @@ struct FileCheckSheet: View {
             }
             .scrollIndicators(.hidden)
             if !typeSize.isAccessibilitySize {
-                question.overlay(alignment: .top) { Rectangle().fill(Ink.line).frame(height: 1) }
+                question.overlay(alignment: .top) { Rectangle().fill(AresiumColor.rowLine).frame(height: 1) }
             }
         }
     }
@@ -90,9 +90,9 @@ struct FileCheckSheet: View {
                     Text(verbatim: change)
                 } icon: {
                     Image(systemName: "arrow.left.arrow.right").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Ink.muted)
+                        .foregroundStyle(AresiumColor.muted)
                 }
-                .font(AppFont.text(13)).foregroundStyle(Ink.secondary)
+                .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12).padding(.horizontal, 4)
             }
@@ -111,7 +111,7 @@ struct FileCheckSheet: View {
     private var question: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let problem = model.saveProblem { FormProblem(text: problem) }
-            Text("Does this look right?").font(AppFont.text(17, weight: .semibold)).foregroundStyle(Ink.primary)
+            Text("Does this look right?").font(Font.system(.body, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
                 .accessibilityAddTraits(.isHeader)
@@ -167,7 +167,7 @@ struct FileCheckSheet: View {
         } label: {
             Text("No")
         }
-        .buttonStyle(QuietButtonStyle())
+        .buttonStyle(LookWordButtonStyle())
         .disabled(model.isSaving)
     }
 
@@ -177,23 +177,23 @@ struct FileCheckSheet: View {
         } label: {
             Text("Back")
         }
-        .buttonStyle(QuietButtonStyle())
+        .buttonStyle(LookWordButtonStyle())
         .disabled(model.isSaving)
     }
 }
 
 // MARK: - pieces (the column check uses them too)
 
-/// The file, as a payment row starts: a document in a day tile and its name.
+/// The file: a document symbol in steel and its name.
 struct FileCheckFileRow: View {
     let name: String
     let palette: Palette
 
     var body: some View {
         HStack(spacing: 12) {
-            DayTile(palette: palette) { Image(systemName: "doc.text").font(.system(size: 16, weight: .medium)) }
-                .accessibilityHidden(true)
-            Text(verbatim: name).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
+            Image(systemName: "doc.text").font(.system(size: 20, weight: .regular)).foregroundStyle(AresiumColor.steel)
+                .frame(width: 28).accessibilityHidden(true)
+            Text(verbatim: name).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                 .lineLimit(2).truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -201,7 +201,7 @@ struct FileCheckFileRow: View {
     }
 }
 
-/// A payment as the dashboard's payment list draws it: the day in its tile, who (or the text), a muted line with the
+/// A payment in the payment rows' family: who (or the text), a muted line with the
 /// whole date (so a day and month the wrong way round show at once) and the text, and the amount in the money style.
 /// At the accessibility text sizes the words wrap and the amount goes under them, so the payment can still be read.
 /// `busy`: the row was tapped and its work runs (the receipt question, Join with a payment): a small spinner stands in
@@ -215,12 +215,11 @@ struct FileCheckPaymentRow: View {
     var body: some View {
         let large = typeSize.isAccessibilitySize
         HStack(alignment: large ? .top : .center, spacing: 12) {
-            DayTile(palette: palette) { Text(verbatim: payment.day.map { DayWording.alone($0) } ?? "–") }
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: payment.title).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
+                Text(verbatim: payment.title).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                     .lineLimit(large ? 3 : 1)
                 Text(verbatim: ([payment.date] + [payment.detail].compactMap { $0 }).joined(separator: " · "))
-                    .font(AppFont.text(12.5)).foregroundStyle(Ink.muted).lineLimit(large ? 4 : 1)
+                    .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted).lineLimit(large ? 4 : 1)
                 if large { amount.padding(.top, 2) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -231,31 +230,12 @@ struct FileCheckPaymentRow: View {
     }
 
     private var amount: some View {
-        Text(verbatim: ForeignMoney.payment(payment.amount, currency: payment.currency)).font(AppFont.amount(14))
-            .foregroundStyle(payment.amount < 0 ? palette.expenseText : palette.incomeText).fixedSize()
+        Text(verbatim: ForeignMoney.payment(payment.amount, currency: payment.currency)).font(Font.system(.subheadline, weight: .semibold).monospacedDigit())
+            .foregroundStyle(AresiumColor.ink).fixedSize()
             .opacity(busy ? 0 : 1)
             .overlay(alignment: .trailing) {
-                if busy { ProgressView().tint(Ink.secondary) }
+                if busy { ProgressView().tint(AresiumColor.ink2) }
             }
     }
 }
 
-/// The second answer beside a main button: the same size, the header buttons' quiet look (a field fill and a thin line).
-struct QuietButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        configuration.label
-            .font(AppFont.text(15, weight: .semibold))
-            .lineLimit(1).minimumScaleFactor(0.85)
-            .foregroundStyle(isEnabled ? Ink.primary : Ink.muted)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(Ink.field, in: shape)
-            .overlay(shape.strokeBorder(Ink.line))
-            .contentShape(shape)
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
-    }
-}

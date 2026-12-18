@@ -6,6 +6,9 @@ import UIKit
 struct PrivacyCover {
     let word: String
     var fill: AnyShapeStyle? = nil
+    /// The app's own wordmark in place of the band, for the cover's width, centred on its wall; it has the app's look and
+    /// the window's (`appLook`, `showsExtraAppearance`, the colour scheme) and nothing else from the app. nil: the band.
+    var wordmark: (@MainActor (CGFloat) -> AnyView)? = nil
 
     static var app: PrivacyCover {
         PrivacyCover(word: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "")
@@ -25,8 +28,12 @@ struct PrivacyCoverView: View {
         GeometryReader { proxy in
             ZStack {
                 if let ground = look.colors.coverGround { ground.color(window) } else { Color("LaunchBackground") }
-                WordmarkBand(word: cover.word, width: proxy.size.width,
-                             fill: cover.fill ?? WordmarkBand.fill(ink: look.colors.ink.color(window)), face: look.text)
+                if let wordmark = cover.wordmark {
+                    wordmark(proxy.size.width)
+                } else {
+                    WordmarkBand(word: cover.word, width: proxy.size.width,
+                                 fill: cover.fill ?? WordmarkBand.fill(ink: look.colors.ink.color(window)), face: look.text)
+                }
             }
         }
         .ignoresSafeArea()

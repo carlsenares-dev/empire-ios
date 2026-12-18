@@ -16,13 +16,13 @@ struct BankFormatCardView: View {
             case .asking, .sending:
                 form
             case .sent:
-                outcome("checkmark.circle", tint: palette.ink,
+                outcome("checkmark.circle", tint: AnyShapeStyle(AresiumColor.ink),
                         Text("Thank you. Aresium learns your bank with the next update."))
             case .kept:
-                outcome("clock", tint: palette.secondary,
+                outcome("clock", tint: AnyShapeStyle(AresiumColor.ink2),
                         Text("Not sent yet. Aresium sends it by itself as soon as it can."))
             case let .refused(message):
-                outcome("exclamationmark.circle", tint: palette.expenseText, Text(verbatim: message))
+                outcome("exclamationmark.circle", tint: AnyShapeStyle(FormProblem.ink), Text(verbatim: message))
             }
         }
         .animation(.easeInOut(duration: 0.2), value: card.shown)
@@ -39,11 +39,11 @@ struct BankFormatCardView: View {
     private var form: some View {
         let sending = card.shown == .sending
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Help Aresium learn your bank").font(AppFont.text(14.5, weight: .semibold))
-                .foregroundStyle(palette.ink).fixedSize(horizontal: false, vertical: true)
+            Text("Help Aresium learn your bank").font(Font.system(.subheadline, weight: .semibold))
+                .foregroundStyle(AresiumColor.ink).fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text("Only how its file is laid out goes to us, never a payment.").font(AppFont.text(12.5))
-                .foregroundStyle(palette.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            Text("Only how its file is laid out goes to us, never a payment.").font(Font.system(.footnote, weight: .medium))
+                .foregroundStyle(AresiumColor.ink2).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 3)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
@@ -78,27 +78,27 @@ struct BankFormatCardView: View {
 
     private var detailsLink: some View {
         Button { typing = false; showsDetails = true } label: { Text("What is sent?").minimumTapArea() }
-            .font(AppFont.text(13, weight: .semibold)).foregroundStyle(palette.secondary)
+            .font(Font.system(.footnote, weight: .semibold)).foregroundStyle(AresiumColor.ink2)
             .fixedSize(horizontal: false, vertical: true)
     }
 
     private var notNowButton: some View {
         Button(action: notNow) { Text("Not now").minimumTapArea() }
-            .font(AppFont.text(13, weight: .bold)).foregroundStyle(palette.ink)
+            .font(Font.system(.footnote, weight: .bold)).foregroundStyle(AresiumColor.ink)
             .fixedSize(horizontal: false, vertical: true)
             .disabled(card.shown == .sending)
     }
 
     /// The bank's name, in the look of the login's fields: the keyboard's Send sends.
     private var field: some View {
-        TextField("", text: $card.bank, prompt: Text("Name of the bank").foregroundStyle(Ink.muted))
-            .font(AppFont.text(15)).foregroundStyle(palette.ink)
+        TextField("", text: $card.bank, prompt: Text("Name of the bank").foregroundStyle(AresiumColor.muted))
+            .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
             .textContentType(.organizationName).textInputAutocapitalization(.words).autocorrectionDisabled()
             .submitLabel(.send).onSubmit(send)
             .focused($typing)
             .padding(.horizontal, 14).frame(minHeight: 50)
-            .background(Ink.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line))
+            .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(AresiumColor.rowLine))
             .accessibilityLabel(Text("Name of the bank"))
     }
 
@@ -106,7 +106,7 @@ struct BankFormatCardView: View {
         Button(action: send) {
             BusyLabel(text: Text("Send"), busy: card.shown == .sending)
         }
-        .buttonStyle(FormButtonStyle(accent: nil, busy: card.shown == .sending))
+        .buttonStyle(LookWordButtonStyle())
         .disabled(!card.canSend && card.shown != .sending)
         .allowsHitTesting(card.shown != .sending)
     }
@@ -117,10 +117,10 @@ struct BankFormatCardView: View {
         Task { await card.send() }
     }
 
-    private func outcome(_ symbol: String, tint: Color, _ text: Text) -> some View {
+    private func outcome(_ symbol: String, tint: AnyShapeStyle, _ text: Text) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 9) {
             Image(systemName: symbol).foregroundStyle(tint).accessibilityHidden(true)
-            text.font(AppFont.text(13)).foregroundStyle(palette.ink).lineSpacing(2)
+            text.font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink).lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -167,21 +167,21 @@ struct SharedFormatSheet: View {
                 .padding(.horizontal, 18).padding(.bottom, 30)
             }
             .scrollIndicators(.hidden)
-            .background { Ink.background.ignoresSafeArea() }
+            .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
             .navigationTitle(Text("What is sent"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
-        .tint(Ink.primary)
-        .presentationBackground(Ink.background)
+        .tint(AresiumColor.ink)
+        .presentationBackground(AresiumColor.ground)
     }
 
     /// A name and its value side by side, the value under the name when they do not fit.
     private func line(_ title: Text, value: Text, quiet: Bool) -> some View {
-        let name = title.font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
-        let shown = value.font(AppFont.text(14)).foregroundStyle(quiet ? Ink.muted : Ink.secondary)
+        let name = title.font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
+        let shown = value.font(Font.system(.subheadline, weight: .medium)).foregroundStyle(quiet ? AresiumColor.muted : AresiumColor.ink2)
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
                 name.lineLimit(1)

@@ -11,12 +11,14 @@ struct DisplaySettingsSection: View {
     @AppStorage(ChromeChoice.scopeKey) private var scope: String?
     @AppStorage(ChromeChoice.levelKey) private var level: String?
     @AppStorage(ChromeChoice.iconsKey) private var icons: String?
+    @AppStorage(ChromeChoice.tabBarKey) private var tabBar: String?
 
     var body: some View {
         SettingsSection(String(localized: "Display")) {
             DisplaySettingsRows(
                 choices: DisplayChoices(finish: ChromeChoice.finish(finish), scope: ChromeChoice.scope(scope),
-                                        level: ChromeChoice.level(level), icons: ChromeChoice.icons(icons)),
+                                        level: ChromeChoice.level(level), icons: ChromeChoice.icons(icons),
+                                        tabBar: ChromeChoice.tabBar(tabBar)),
                 chooseFinish: { finish = $0.rawValue },
                 sumsEverywhere: sums.map { sums in
                     Binding(get: { sums.choices.everywhere }, set: { sums.setEverywhere($0) })
@@ -32,10 +34,11 @@ struct DisplayChoices: Equatable {
     var scope = ChromeScope.everything
     var level = ChromeLevel.strong
     var icons = CategoryIconStyle.steel
+    var tabBar = TabBarStyle.system
 }
 
 /// Settings → Display's rows (one place for their words and look): the accent's swatches, Accent on, Chrome, Category
-/// icons, then Add up same names. The person's Settings binds them to the saved settings and opens each choice's page;
+/// icons, Tab bar, then Add up same names. The person's Settings binds them to the saved settings and opens each choice's page;
 /// the tour's Settings shows them as a picture of the same state (nothing chosen, nothing opens).
 struct DisplaySettingsRows: View {
     let choices: DisplayChoices
@@ -67,6 +70,12 @@ struct DisplaySettingsRows: View {
                                 fallback: CategoryIconStyle.steel, name: \.name, id: "categoryIconStyle",
                                 note: String(localized: "In steel like the rest, or each in its category's colour."))
         }
+        SettingsDivider()
+        choiceRow(String(localized: "Tab bar"), value: choices.tabBar.name, id: "tabBarStyle") {
+            DisplayChoiceScreen(title: String(localized: "Tab bar"), key: ChromeChoice.tabBarKey,
+                                fallback: TabBarStyle.system, name: \.name, id: "tabBarStyle",
+                                note: String(localized: "Apple's own bar, or Aresium's with a pill you can drag from tab to tab."))
+        }
         if let sumsEverywhere {
             SettingsDivider()
             Toggle(isOn: sumsEverywhere) {
@@ -76,15 +85,26 @@ struct DisplaySettingsRows: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
+            .settingsSymbol("sum")
             .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 58)
             .accessibilityIdentifier("sumEverywhere")
+        }
+    }
+
+    /// A choice row's symbol.
+    private static func symbol(_ id: String) -> String {
+        switch id {
+        case "accentScope": "paintbrush"
+        case "chromeLevel": "sparkles"
+        case "tabBarStyle": "dock.rectangle"
+        default: "circle.grid.2x2"
         }
     }
 
     @ViewBuilder
     private func choiceRow<Page: View>(_ title: String, value: String, id: String,
                                        @ViewBuilder page: @escaping () -> Page) -> some View {
-        let row = SettingsRow(title: title, value: value, trailing: opens ? .push : .none)
+        let row = SettingsRow(symbol: Self.symbol(id), title: title, value: value, trailing: opens ? .push : .none)
         if opens {
             NavigationLink { page() } label: { row }
                 .buttonStyle(SettingsRowStyle())
@@ -263,6 +283,15 @@ extension ChromeLevel {
         switch self {
         case .strong: String(localized: "Strong")
         case .subtle: String(localized: "Subtle")
+        }
+    }
+}
+
+extension TabBarStyle {
+    var name: String {
+        switch self {
+        case .system: String(localized: "Apple")
+        case .own: String(localized: "Aresium")
         }
     }
 }

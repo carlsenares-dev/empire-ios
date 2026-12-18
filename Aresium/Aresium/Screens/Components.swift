@@ -203,7 +203,7 @@ struct ValueRow: View {
     }
 
     /// Where the words start: the divider under a row begins there.
-    static func textInset(category: Bool) -> CGFloat { category ? Spacing.inner + 36 + 12 : Spacing.inner }
+    static func textInset(category: Bool) -> CGFloat { category ? Spacing.inner + 28 + 12 : Spacing.inner }
 
     /// A row on its card is its mark, its name and its amount; the bar under the name went, since the
     /// split bar above the rows (a month) or the graph (a category's, a name's months) shows the sizes at a glance.
@@ -232,45 +232,24 @@ struct ValueRow: View {
     private var number: some View { (amount ?? Text(Money.total(total))).font(TypeScale.rowAmount).fixedSize() }
 }
 
+/// A category's symbol in a row: the bare symbol, no square, in steel or the category's colour as Display says
+/// (`LookSymbol`). In Settings' screens, where the colour is what is being chosen, always in its colour.
 struct CategoryTile: View {
     let icon: String
-    let mark: Color
-    let fill: Color
+    let color: String?
 
-    /// On the dashboard, in the palette's colours; `color` as stored (nil: none known, drawn grey).
+    /// In a list, as Display says.
     init(icon: String, color: String?, palette: Palette) {
-        self.init(icon: icon, mark: palette.categoryMark(color), fill: palette.categorySquare(color))
+        (self.icon, self.color) = (icon, color)
     }
 
-    /// In Settings' screens, which are drawn in the shared ink and follow the window's look.
+    /// In Settings' screens, as Display says, like every list.
     init(icon: String, color: String) {
-        let hue = CategoryHue.of(color).color
-        self.init(icon: icon, mark: hue, fill: hue.opacity(0.15))
-    }
-
-    private init(icon: String, mark: Color, fill: Color) {
-        (self.icon, self.mark, self.fill) = (icon, mark, fill)
+        (self.icon, self.color) = (icon, color)
     }
 
     var body: some View {
-        Image(systemName: CategorySymbol.name(for: icon))
-            .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(mark)
-            .frame(width: 36, height: 36)
-            .background(fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-}
-
-struct DayTile<Label: View>: View {
-    let palette: Palette
-    @ViewBuilder let label: Label
-
-    var body: some View {
-        label.font(AppFont.amount(15)).foregroundStyle(palette.secondary)
-            .lineLimit(1).minimumScaleFactor(0.4).padding(.horizontal, 3)
-            .frame(width: 38, height: 38)
-            .background(palette.card2, in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(palette.line))
+        LookSymbol(name: CategorySymbol.name(for: icon), color: color)
     }
 }
 

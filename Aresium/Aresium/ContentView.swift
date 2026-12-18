@@ -310,7 +310,7 @@ struct ContentView: View {
             .onChange(of: mainScreen == .firstScreen, initial: true) { _, first in
                 if first { cover.showStart(in: store) }
             }
-            .foregroundStyle(palette.ink).background { Wall(palette: palette) }
+            .foregroundStyle(AresiumColor.ink).background { Wall(palette: palette) }
             .holdsColorScheme(palette.red ? .dark : nil)      // red mode: dark status bar, sheets and keyboard
             .allowsHitTesting(!theme.isAnimating)
             .overlay {
@@ -410,7 +410,7 @@ struct ContentView: View {
                     NavigationLink {
                         BankGuideList(importing: guideImport { cover.showsSettings = false }, outbox: outbox)
                     } label: {
-                        SettingsRow(title: String(localized: "Get the file from your bank"))
+                        SettingsRow(symbol: "building.columns", title: String(localized: "Get the file from your bank"))
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()
@@ -419,7 +419,7 @@ struct ContentView: View {
                             cover.showsSettings = false
                             startLookAround()
                         } label: {
-                            SettingsRow(title: String(localized: "Look around with sample data"), trailing: .none)
+                            SettingsRow(symbol: "eye", title: String(localized: "Look around with sample data"), trailing: .none)
                         }
                         .buttonStyle(SettingsRowStyle())
                         .accessibilityIdentifier("settingsLookAround")
@@ -435,6 +435,7 @@ struct ContentView: View {
                     }
                 }
                 .offersWineOnlyWhileShown()
+                .settingsRowsOnWall()
             }
             .background {
                 LayoutChooserWindow(content: cover.chooser.map { layoutChooser($0, in: geometry) }, locked: lock.isLocked)
@@ -454,14 +455,14 @@ struct ContentView: View {
                                 await store.reloadAfterTransactionChange()
                             }, afterImport: imports.asksForCategories, done: categoryListClosed)
                         }
-                        .presentationBackground(Ink.background)
+                        .presentationBackground(AresiumColor.ground)
                     case .importReview:
                         NavigationStack {
                             ImportReviewScreen(model: ImportReviewModel(phone: phone)) {
                                 await store.reloadAfterTransactionChange()
                             }
                         }
-                        .presentationBackground(Ink.background)
+                        .presentationBackground(AresiumColor.ground)
                     case let .receipt(question):
                         ReceiptQuestionSheet(question: question, phone: phone, palette: palette) { result in
                             if case .refused(_, nil) = result { imports.showReceiptResult(result.line) }
@@ -594,7 +595,7 @@ struct ContentView: View {
             }
             // A restore from the first screen shows its problem there.
             if let problem = phoneData.problem, !cover.showsSettings, mainScreen != .firstScreen {
-                Text(problem).font(AppFont.text(13)).foregroundStyle(palette.expenseText).padding(18)
+                Text(problem).font(Font.system(.footnote, weight: .medium)).foregroundStyle(FormButtonStyle.dangerInk).padding(18)
             }
         }
     }
@@ -1130,7 +1131,7 @@ struct ContentView: View {
 
     /// A screen's header; the tour's screens name its store (`in`) and open its own Settings. `imports`: the start
     /// screen's import button; `search`: its search .
-    private func header(_ route: DashboardRoute? = nil, in dashboard: DashboardStore? = nil,
+    @ViewBuilder private func header(_ route: DashboardRoute? = nil, in dashboard: DashboardStore? = nil,
                         imports: ScreenHeader.Import? = nil, search: (() -> Void)? = nil, dropPoint: Bool = false,
                         chooseLayout: (() -> Void)? = nil, openSettings: (() -> Void)? = nil) -> some View {
         let store = dashboard ?? store
@@ -1162,7 +1163,35 @@ struct ContentView: View {
             if route.foreignCurrency { return ForeignCurrencyRow.title() }
             return route.name?.title ?? (route.cash ? String(localized: "Cash") : CategoryName.shown(route.category))
         } ?? "Aresium"
-        return ScreenHeader(title: title, subtitle: subtitle,
+        let leaveRed: () -> Void = {
+            guard !theme.isAnimating, theme.red else { return }
+            bandLanding = nil
+            theme.send(.header, reduceMotion: reduceMotion)           // the X: back to light or dark
+        }
+        if let route, redesign {
+            // A pushed page: the chrome header, its buttons plain symbols (Select, Add up, Wine's X, Settings), no glass;
+            // the name is VoiceOver's drop point for files, as in the old header.
+            ChromeHeader(title: title, subtitle: subtitle, symbol: category.map { CategorySymbol.name(for: $0.icon) },
+                         back: { back(route) }, dropPoint: dropPoint) {
+                if let select = selectIcon(route, in: store) {
+                    ChromeIconButton(symbol: "checkmark.circle", label: String(localized: "Select"), action: select)
+                        .tourAnchor(.selectIcon)
+                        .accessibilityIdentifier("selectPayments")
+                }
+                if let sums = sumsIcon(route, in: store) {
+                    SumCategoryButton(on: sums.on, palette: palette, action: sums.toggle)
+                        .tourAnchor(.sumIcon)
+                        .transition(.opacity)
+                }
+                if palette.red, tour == nil {
+                    ChromeIconButton(symbol: "xmark", label: String(localized: "Exit Aresium mode"), action: leaveRed)
+                }
+                ChromeIconButton(symbol: "gearshape", label: String(localized: "Settings"),
+                                 action: openSettings ?? { cover.showsSettings = true })
+                    .tourAnchor(.settings)
+            }
+        } else {
+        ScreenHeader(title: title, subtitle: subtitle,
                             category: category, palette: palette,
                             back: route == nil ? nil : { back(route) },
                             select: route.flatMap { selectIcon($0, in: store) },
@@ -1171,11 +1200,9 @@ struct ContentView: View {
                             imports: imports,
                             dropPoint: dropPoint,
                             chooseLayout: chooseLayout,
-                            leaveRed: tour != nil ? nil : {
-            guard !theme.isAnimating, theme.red else { return }
-            bandLanding = nil
-            theme.send(.header, reduceMotion: reduceMotion)           // the X: back to light or dark
-        }, openSettings: openSettings ?? { cover.showsSettings = true })
+                            leaveRed: tour != nil ? nil : leaveRed,
+                            openSettings: openSettings ?? { cover.showsSettings = true })
+        }
     }
 
     /// Over the start screen while it shows the person's months and nothing else is going on there; never in the new

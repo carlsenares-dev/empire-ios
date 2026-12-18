@@ -19,6 +19,9 @@ struct MonthGraph: Equatable {
     let top: Double
     /// The grid lines' values, lowest first; none for a graph without money.
     let grid: [Double]
+    /// The axis's labels where they are set, by the axis point's `index` (History over every year: each year at its
+    /// first month), in place of the month names the width leaves room for; nil: those.
+    var labels: [Int: String]? = nil
 
     /// `axis`: every month under the line (nil: the points' months).
     init(points: [ChartPoint], chosen: Int?, axis: [ChartPoint]? = nil) {
@@ -93,7 +96,7 @@ struct MonthGraph: Equatable {
             && one.points.map(\.index) == other.points.map(\.index) && one.points.map(\.value) == other.points.map(\.value)
             && one.points.map(\.segment) == other.points.map(\.segment) && one.points.map(\.running) == other.points.map(\.running)
             && one.marked == other.marked && one.axis.map(\.index) == other.axis.map(\.index)
-            && one.axis.map(\.label) == other.axis.map(\.label)
+            && one.axis.map(\.label) == other.axis.map(\.label) && one.labels == other.labels
     }
 
     /// The finished stretch of each segment (a line), and the running month's dashes from the point before it.

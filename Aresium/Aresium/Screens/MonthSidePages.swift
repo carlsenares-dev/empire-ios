@@ -115,41 +115,51 @@ struct MonthSideScreen: View {
 /// Income | Expenses as two centred columns, each its name over its total where it has one (a month's page; History's
 /// has names only); the chosen one's name in ink and its total in the small chrome, the other's in grey. A hairline
 /// under both, and the chrome's tab line under the chosen one, which moves to the other when it is chosen (a fade with
-/// Reduce Motion). Under each other at the accessibility sizes.
-struct SideTabs: View {
+/// Reduce Motion). Under each other at the accessibility sizes. `SwitchTabs` takes any two or more choices the same way.
+typealias SideTabs = SwitchTabs<DashboardSide>
+
+struct SwitchTabs<Value: Hashable & RawRepresentable>: View where Value.RawValue == String {
     /// One column: its side, its name and its total.
     struct Tab: Identifiable {
-        let side: DashboardSide
+        let side: Value
         let title: String
         var amount: String? = nil
-        var id: DashboardSide { side }
+        var id: Value { side }
 
-        init(side: DashboardSide, title: String, amount: String? = nil) {
+        init(side: Value, title: String, amount: String? = nil) {
             self.side = side
             self.title = title
             self.amount = amount
         }
-
-        init(_ card: MonthRoot.Card) { self.init(side: card.side, title: card.title, amount: card.amount) }
     }
 
     let tabs: [Tab]
-    let chosen: DashboardSide
+    let chosen: Value
     let namespace: Namespace.ID
     let reduceMotion: Bool
     /// The start of each column's identifier: "side" gives "side-income" and "side-expenses".
     var identifier = "side"
-    let choose: (DashboardSide) -> Void
+    /// What VoiceOver calls the whole switch (a picker's label); nil: the columns alone.
+    var label: String? = nil
+    let choose: (Value) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .title2) private var valueSize: CGFloat = 25
 
     /// The tab line's length and thickness.
-    private static let line = CGSize(width: 88, height: 3)
+    private static var line: CGSize { CGSize(width: 88, height: 3) }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if let label {
+            columns.accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: label))
+        } else {
+            columns
+        }
+    }
+
+    private var columns: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 6))
             : AnyLayout(HStackLayout(spacing: 0))
-        layout {
+        return layout {
             ForEach(tabs) { tab in
                 column(tab)
             }
@@ -358,13 +368,15 @@ struct AllMonthsScreen: View {
     var body: some View {
         let years = store.allMonths()
         let chosen = store.currentMonth?.key
+        let keys = years.flatMap { $0.months.map(\.key) }
         LookPage(title: String(localized: "All months"), store: store, back: back) {
             VStack(alignment: .leading, spacing: 24) {
                 ForEach(years) { year in
                     VStack(alignment: .leading, spacing: 6) {
                         LookSectionHead(String(year.year))
+                        // A drag chooses where it lets go, as the page closes then; VoiceOver steps across the years.
                         MonthList(months: year.months, chosen: chosen, namespace: chosenMonth,
-                                  identifier: "monthList-\(year.year)") { key in
+                                  identifier: "monthList-\(year.year)", stepKeys: keys, choosesWhileHeld: false) { key in
                             store.showCurrent(month: key)
                             back()
                         }
@@ -388,4 +400,8 @@ enum MonthRootWording {
 
     /// The amount column's head.
     static func amount(language: AppLanguage = .current) -> String { language.string("Amount") }
+}
+
+extension SwitchTabs.Tab where Value == DashboardSide {
+    init(_ card: MonthRoot.Card) { self.init(side: card.side, title: card.title, amount: card.amount) }
 }

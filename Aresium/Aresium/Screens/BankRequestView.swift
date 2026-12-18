@@ -11,13 +11,12 @@ struct BankRequestCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            lead.font(AppFont.text(14)).foregroundStyle(Ink.secondary).lineSpacing(3)
+            lead.font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let outbox { BankRequestBlock(outbox: outbox, prefill: prefill) }
         }
-        .padding(16)
-        .glassCard()
+        .padding(.vertical, 6)
     }
 }
 
@@ -34,12 +33,10 @@ private struct BankRequestBlock: View {
                 BankRequestFormView(form: form, typing: $typing)
             } else {
                 Button(action: open) {
-                    Text("Tell us about your bank").font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
+                    Text("Tell us about your bank").font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.steel)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44)
-                        .background(Ink.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Ink.line))
-                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -121,7 +118,7 @@ private struct BankRequestFormView: View {
                 FormProblem(text: problem).padding(.horizontal, -4).padding(.top, 8)
             }
             Text("Only the name goes to us, with the app's version and language.")
-                .font(AppFont.text(12.5)).foregroundStyle(Ink.muted).lineSpacing(2)
+                .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted).lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
         }
@@ -129,14 +126,13 @@ private struct BankRequestFormView: View {
 
     /// The bank's name, in the look of the format card's field.
     private var field: some View {
-        TextField("", text: $form.bank, prompt: Text("Name of the bank").foregroundStyle(Ink.muted))
-            .font(AppFont.text(15)).foregroundStyle(Ink.primary)
+        TextField("", text: $form.bank, prompt: Text("Name of the bank").foregroundStyle(AresiumColor.muted))
+            .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
             .textContentType(.organizationName).textInputAutocapitalization(.words).autocorrectionDisabled()
             .submitLabel(.send).onSubmit(send)
             .focused(typing)
             .padding(.horizontal, 14).frame(minHeight: 50)
-            .background(Ink.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Ink.line))
+            .background(AresiumColor.fill, in: Capsule())
             .accessibilityLabel(Text("Name of the bank"))
     }
 
@@ -157,8 +153,8 @@ private struct BankRequestFormView: View {
 
     private func outcome(_ symbol: String, _ text: Text) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Image(systemName: symbol).foregroundStyle(Ink.secondary).accessibilityHidden(true)
-            text.font(AppFont.text(14)).foregroundStyle(Ink.primary).lineSpacing(2)
+            Image(systemName: symbol).foregroundStyle(AresiumColor.ink2).accessibilityHidden(true)
+            text.font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink).lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -69,10 +69,10 @@ struct AppIconSettingsSection: View {
                 .frame(width: 44, height: 44)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityHidden(true)
-            Text(icon.title).font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
+            Text(icon.title).font(.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
             Spacer(minLength: 12)
             if (pending ?? current) == icon {
-                Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.primary)
+                Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(AresiumColor.steel)
             }
         }
         .frame(minHeight: 60).padding(.horizontal, 16)

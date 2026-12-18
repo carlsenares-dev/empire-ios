@@ -54,8 +54,12 @@ struct ChromeGraph: View {
         let points = graph.points
         let shown = reading ?? graph.chosen
         let inked = reading ?? graph.marked
-        let ticks = Set(ChartAxis.ticks(graph.axis, width: max(width - Self.values - 2 * Self.inset, 1), label: { _ in 24 },
-                                        keeping: graph.marked))
+        let plot = max(width - Self.values - 2 * Self.inset, 1)
+        // All years' labels, as the months': only those that keep clear of each other.
+        let ticks = graph.labels.map {
+            ChartAxis.spaced($0, from: graph.axis.first?.index ?? 0, to: graph.axis.last?.index ?? 0, width: plot,
+                             label: { _ in 28 })
+        } ?? Set(ChartAxis.ticks(graph.axis, width: plot, label: { _ in 24 }, keeping: graph.marked))
         return Chart {
             RuleMark(y: .value("EUR", 0))
                 .foregroundStyle(chrome.graphBase.color)
@@ -147,7 +151,7 @@ struct ChromeGraph: View {
                         }, isEnabled: choose != nil)
                     ForEach(graph.axis.filter { ticks.contains($0.index) }) { point in
                         if let x = proxy.position(forX: point.index) {
-                            Text(verbatim: point.label).font(.system(size: 11, weight: .medium))
+                            Text(verbatim: graph.labels?[point.index] ?? point.label).font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(point.index == inked ? chrome.graphChosenLabel.color
                                                     : chrome.graphLabel.color)
                                 .fixedSize()

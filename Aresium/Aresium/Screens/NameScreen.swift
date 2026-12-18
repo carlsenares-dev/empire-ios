@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct NameScreen: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let route: PaymentNameRoute
     let store: DashboardStore
     let palette: Palette
@@ -15,14 +16,13 @@ struct NameScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DashboardStatus(store: store, palette: palette)
-            WordmarkScrollView {
+            ScrollView {
                 if let page = store.namePage(route.key) {
                     content(page)
                 } else if store.dashboard != nil {
                     EmptyMessage(text: String(localized: "No payments with this name any more."), palette: palette)
                 }
-            } band: { _ in band }
+            }
             .refreshable { await store.reload() }.scrollBounceBehavior(.always)
         }
         .paymentListSheets(menu, store: store, palette: palette, selection: $opened, namePage: route.key, pick: pick)
@@ -46,7 +46,7 @@ struct NameScreen: View {
             }
             // Newest first and without the repeated tile, as a category's months, on one card.
             if !page.months.isEmpty {
-                CardHeading(title: String(localized: "Months"), palette: palette)
+                LookSectionHead(String(localized: "Months")).padding(.horizontal, LookSpace.margin)
                     .padding(.top, 14).padding(.bottom, Spacing.tight)
                 VStack(spacing: 0) {
                     ForEach(Array(page.months.reversed().enumerated()), id: \.element.id) { offset, row in
@@ -58,7 +58,7 @@ struct NameScreen: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .insetCard(palette)
+                .padding(.horizontal, LookSpace.margin - Spacing.inner)
             }
             LazyVStack(spacing: 0) {
                 if !page.notCounted.isEmpty {
@@ -73,7 +73,7 @@ struct NameScreen: View {
                     }
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, LookSpace.margin)
         }
     }
 
@@ -81,8 +81,8 @@ struct NameScreen: View {
     private func totals(_ page: NamePage) -> some View {
         let both = page.moneyOut > 0 && page.moneyIn > 0
         return VStack(alignment: .leading, spacing: 4) {
-            CapsLabel(text: NameWording.pageLine(count: page.count > 0 ? page.count : page.notCounted.count,
-                                                 range: page.range), color: palette.secondary)
+            LookText(NameWording.pageLine(count: page.count > 0 ? page.count : page.notCounted.count,
+                                                 range: page.range), .note, ink: AresiumColor.ink2)
             if page.count == 0 {
                 EmptyView()
             } else if page.moneyOut > 0 || (page.moneyIn == 0 && page.spends) {
@@ -96,7 +96,7 @@ struct NameScreen: View {
     }
 
     private func amount(_ title: String, _ value: Double, size: CGFloat) -> some View {
-        HeadingAmount(title: title, color: palette.secondary, amount: Money.precise(value), size: size, palette: palette)
+        ChromeTotal(amount: Money.precise(value), caption: title, reduceMotion: reduceMotion)
     }
 
     /// A month with only money the other way (a refund of a name that spends): its row writes that money, signed and
@@ -104,7 +104,7 @@ struct NameScreen: View {
     private func otherSide(_ row: NamePage.MonthAmount, page: NamePage) -> Text? {
         guard row.total == 0, row.other > 0 else { return nil }
         return Text(verbatim: NameWording.otherSide(row.other, spends: page.spends))
-            .foregroundStyle(page.spends ? palette.incomeText : palette.expenseText)
+            .foregroundStyle(palette.ink)
     }
 
     /// A month's row or graph point: that month's payments of the name, on a page of their own (a month without any
@@ -131,10 +131,14 @@ struct NameMonthScreen: View {
     var body: some View {
         let rows = store.namePage(shownRoute.key)?.month(month)?.rows ?? []
         VStack(spacing: 0) {
-            DashboardStatus(store: store, palette: palette)
-            WordmarkScrollView {
+            ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(rows) { row in
+                    // Each day over its first payment, as every payment list names them.
+                    let days = rows.map { String($0.transaction.date.prefix(10)) }
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        if let day = PaymentDays.heading(at: index, days: days) {
+                            PaymentDayHeading(date: day).padding(.top, index == 0 ? 0 : 16)
+                        }
                         PaymentRow(row: row, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
                                    allFrom: pick) {
                             opened = $0
@@ -144,8 +148,8 @@ struct NameMonthScreen: View {
                         EmptyMessage(text: String(localized: "No transactions this month."), palette: palette)
                     }
                 }
-                .padding(.horizontal, 12).padding(.top, 8)
-            } band: { _ in band }
+                .padding(.horizontal, LookSpace.margin).padding(.top, 8)
+            }
             .refreshable { await store.reload() }.scrollBounceBehavior(.always)
             .closesRowSwipe($menu.openRow)          // as the month's list: a scroll closes an open row
         }

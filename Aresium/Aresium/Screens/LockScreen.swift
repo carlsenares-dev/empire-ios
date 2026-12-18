@@ -16,8 +16,8 @@ struct CodeDots: View {
         HStack(spacing: 18) {
             ForEach(0..<LockCode.length, id: \.self) { index in
                 Circle()
-                    .fill(index < count ? Ink.primary : .clear)
-                    .overlay(Circle().strokeBorder(index < count ? Ink.primary : Ink.muted, lineWidth: 1.5))
+                    .fill(AresiumColor.ink.opacity(index < count ? 1 : 0))
+                    .overlay(Circle().strokeBorder(index < count ? AresiumColor.ink : AresiumColor.muted, lineWidth: 1.5))
                     .frame(width: 13, height: 13)
             }
         }
@@ -61,7 +61,7 @@ struct CodeKeypad<Corner: View>: View {
                 key("0")
                 Button(action: delete) {
                     Image(systemName: "delete.left").font(.system(size: 20, weight: .regular))
-                        .foregroundStyle(Ink.secondary)
+                        .foregroundStyle(AresiumColor.ink2)
                         .frame(width: Self.keyWidth, height: Self.keyHeight)
                         .contentShape(Rectangle())
                 }
@@ -78,22 +78,20 @@ struct CodeKeypad<Corner: View>: View {
     private func key(_ digit: Character) -> some View {
         Button { type(digit) } label: {
             Text(verbatim: String(digit))
-                .font(.custom(AppFont.textName, fixedSize: 24).weight(.semibold).monospacedDigit())
-                .foregroundStyle(Ink.primary)
+                .font(.system(size: 24, weight: .semibold).monospacedDigit())
+                .foregroundStyle(AresiumColor.ink)
                 .frame(width: Self.keyWidth, height: Self.keyHeight)
         }
         .buttonStyle(KeyStyle())
         .disabled(disabled).opacity(disabled ? 0.45 : 1)     // the corner key (Face ID) stays: a wait is for codes only
     }
 
-    /// The header buttons' quiet look (card and line), with iOS's faint shade while pressed.
+    /// A digit on the wall, with iOS's faint shade while pressed.
     private struct KeyStyle: ButtonStyle {
         func makeBody(configuration: Configuration) -> some View {
             let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
             configuration.label
-                .background(shape.fill(Ink.card))
-                .background(shape.fill(configuration.isPressed ? Ink.press : .clear))
-                .overlay(shape.strokeBorder(configuration.isPressed ? Ink.edge : Ink.line))
+                .background(shape.fill(AresiumColor.press.opacity(configuration.isPressed ? 1 : 0)))
                 .contentShape(shape)
         }
     }
@@ -121,6 +119,8 @@ struct LockScreen: View {
     @State private var confirmsForgot = false
     @State private var forgetting = false
     @State private var forgotProblem: String?
+    /// The wordmark's height, as the Face ID button stands 44 pt under it.
+    @State private var markHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -149,9 +149,9 @@ struct LockScreen: View {
             VStack(spacing: 0) {
                 // The cover's band, in the middle of the room above the code.
                 Spacer(minLength: 24)
-                WordmarkBand(word: "Aresium", width: width)
+                mark(width: width)
                 Spacer(minLength: 28)
-                Text("Enter your code").font(AppFont.text(17, weight: .semibold)).foregroundStyle(Ink.primary)
+                Text("Enter your code").font(Font.system(.body, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
                 CodeDots(count: entry.digits.count, shake: reduceMotion ? 0 : shake).padding(.top, 22)
@@ -162,7 +162,7 @@ struct LockScreen: View {
                         if lock.faceID {
                             Button { Task { await lock.unlockWithBiometrics() } } label: {
                                 Image(systemName: biometrySymbol).font(.system(size: 24, weight: .regular))
-                                    .foregroundStyle(Ink.secondary)
+                                    .foregroundStyle(AresiumColor.ink2)
                                     .frame(width: CodeKeypad<Color>.keyWidth, height: CodeKeypad<Color>.keyHeight)
                                     .contentShape(Rectangle())
                             }
@@ -176,7 +176,7 @@ struct LockScreen: View {
                 }
                 .padding(.top, 24)
                 Button { confirmsForgot = true } label: {
-                    Text("Forgot the code?").font(AppFont.text(13)).foregroundStyle(Ink.secondary)
+                    Text("Forgot the code?").font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         .frame(minHeight: 44).padding(.horizontal, 16).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -198,14 +198,14 @@ struct LockScreen: View {
                     FormProblem(text: forgotProblem)
                 } else if wait > 0 {
                     Text("Too many wrong codes. Try again in \(Self.clock(wait)).")
-                        .foregroundStyle(Ink.secondary)
+                        .foregroundStyle(AresiumColor.ink2)
                 } else if wrongLine {
                     Text("Wrong code").foregroundStyle(FormProblem.ink)
                 } else if lock.isChecking || forgetting {
-                    ProgressView().tint(Ink.secondary)
+                    ProgressView().tint(AresiumColor.ink2)
                 }
             }
-            .font(AppFont.text(13)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            .font(Font.system(.footnote, weight: .medium)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -244,18 +244,17 @@ struct LockScreen: View {
     /// The cover as it is (the band in the middle of the wall), with one Face ID button 44 pt under it; the button grows
     /// downwards at large text sizes, so the band stays where the cover has it.
     private func faceIDLayout(width: CGFloat, height: CGFloat) -> some View {
-        let band = WordmarkBand.height(of: "Aresium", width: width)
+        let band = markHeight
         return ZStack(alignment: .top) {
-            WordmarkBand(word: "Aresium", width: width)
+            mark(width: width)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { markHeight = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if lock.faceID {
                 Button { Task { await lock.unlockWithBiometrics() } } label: {
                     Label { Text(unlockWithBiometry) } icon: { Image(systemName: biometrySymbol) }
-                        .font(AppFont.text(15, weight: .semibold)).foregroundStyle(Ink.primary)
-                        .padding(.horizontal, 22).padding(.vertical, 8).frame(minHeight: 48)
-                        .background(Ink.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Ink.line))
-                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
+                        .padding(.horizontal, 22).frame(minHeight: 48)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(lock.isAuthenticating)
@@ -264,6 +263,14 @@ struct LockScreen: View {
             }
         }
         .frame(width: width, height: height)
+    }
+
+    /// The app switcher's cover wordmark (`PrivacyCover.aresium`): "ARESIUM" in Marcellus in the chrome, inside the
+    /// screen's margins.
+    private func mark(width: CGFloat) -> some View {
+        ChromeLetters(width: width).followsChromeChoices()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: "Aresium"))
     }
 
     // MARK: words and marks

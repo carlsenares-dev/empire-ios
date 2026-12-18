@@ -73,7 +73,7 @@ struct HeadingAmount: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            WholeWords(title).font(AppFont.text(15, weight: .semibold)).foregroundStyle(color)
+            WholeWords(title).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(color)
             if let amount {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -81,11 +81,11 @@ struct HeadingAmount: View {
                         small.lineLimit(1)
                     }
                     VStack(alignment: .leading, spacing: 0) {
-                        WholeWords(amount).font(AppFont.amount(figureSize, weight: .bold)).tracking(-0.4)
+                        WholeWords(amount).font(Font.system(size: figureSize, weight: .bold).monospacedDigit()).tracking(-0.4)
                         small
                     }
                 }
-                .foregroundStyle(palette.ink)
+                .foregroundStyle(AresiumColor.ink)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -94,11 +94,11 @@ struct HeadingAmount: View {
     private var figureSize: CGFloat { size >= 21 ? 30 : 22 }
 
     private func figure(_ amount: String) -> some View {
-        Text(verbatim: amount).font(AppFont.amount(figureSize, weight: .bold)).tracking(-0.4)
+        Text(verbatim: amount).font(Font.system(size: figureSize, weight: .bold).monospacedDigit()).tracking(-0.4)
     }
 
     @ViewBuilder private var small: some View {
-        if let caption { Text(verbatim: caption).font(TypeScale.secondary).foregroundStyle(palette.secondary) }
+        if let caption { Text(verbatim: caption).font(Font.system(.footnote)).foregroundStyle(AresiumColor.ink2) }
     }
 }
 

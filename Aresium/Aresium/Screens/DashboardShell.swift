@@ -5,10 +5,11 @@ import SwiftUI
 /// as the system does. Month's root is under the app's header (in the new look the Month screen, with buttons of its
 /// own); History's, Accounts' and Search's are under the navigation bar with the gear (in the new look History's and
 /// Accounts' under a large title, Settings on the Month screen's gear). Every pushed page has the app's
-/// header (`top`), in each tab. In the new look the system's tab bar is hidden and the app draws its own
-/// (`DashboardTabBar`) at the bottom as a bar inset, with Search beside it; the tabs' content keeps clear of it and
-/// scrolls under it, blurred by the system's scroll edge, and it goes while the keyboard is up, which covers the system's
-/// bar. Look around shows the same tabs on its own
+/// header (`top`), in each tab. The new look shows the system's tab bar (`TabBarStyle.system`, Settings → Display's default), or hides it and draws its
+/// own (`DashboardTabBar`, `TabBarStyle.own`) at the bottom as a bar inset, with Search beside it; the tabs' content keeps
+/// clear of it and scrolls under it, blurred by the system's scroll edge, and it goes while the keyboard is up, which
+/// covers the system's bar. A tab chosen in either bar goes through `DashboardCover.choose`, so the tab shown goes back
+/// to its root. Look around shows the same tabs on its own
 /// cover, with its way out (`leave`) on each root.
 struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View {
     @Bindable var cover: DashboardCover
@@ -43,8 +44,13 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
     /// (`.glass`).
     private static var searchLook: DashboardSearchButton.Look { .plain }
 
+    /// The system's tab bar or the app's own, as chosen in Settings → Display (`ChromeChoice.tabBar`).
+    @AppStorage(ChromeChoice.tabBarKey) private var storedBar: String?
+    private var barStyle: TabBarStyle { ChromeChoice.tabBar(storedBar) }
+
     var body: some View {
-        TabView(selection: $cover.tab) {
+        // Every choice of a tab, also of the tab shown (which goes back to its root), through `choose`.
+        TabView(selection: Binding(get: { cover.tab }, set: { cover.choose($0) })) {
             Tab("Month", systemImage: "calendar", value: DashboardTab.month) {
                 stack(.month, chooseLayout: chooseLayout, root: month)
             }
@@ -71,7 +77,7 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
                 Tab("Search", systemImage: "magnifyingglass", value: DashboardTab.search, role: .search) {
                     stack(.search, bar: RootBar(title: String(localized: "Search"), openSettings: openSettings,
                                                 leave: leave)) {
-                        SearchScreen(store: store, palette: palette, band: band) { cover.open($0, in: .search) }
+                        SearchScreen(store: store, palette: palette, band: band, status: true) { cover.open($0, in: .search) }
                     }
                 }
             }
@@ -80,7 +86,7 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { ownBottom = $0 }
         .overlay(alignment: .bottom) { bottom().padding(.bottom, tabBar) }
         .safeAreaBar(edge: .bottom, spacing: 0) {
-            if redesign, !keyboardUp {
+            if redesign, barStyle == .own, !keyboardUp {
                 DashboardTabBar(chosen: cover.tab, search: showsSearch ? Self.searchLook : nil) { cover.choose($0) }
                     .padding(.bottom, Self.barDrop)
             }
@@ -111,7 +117,8 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
                                    @ViewBuilder root: @escaping () -> Root) -> some View {
         DashboardStack(store: store, palette: palette, place: place(tab), layout: layout, graphMoves: graphMoves,
                        band: band, chooseLayout: chooseLayout, openGuide: openGuide, bar: bar, top: top, root: root)
-            .toolbar(redesign ? .hidden : .automatic, for: .tabBar)     // the new look draws its own
+            .toolbar(redesign && barStyle == .own ? .hidden : .automatic, for: .tabBar)   // the own bar instead
+            .background(SystemTabBarAccessibility(hidden: redesign && barStyle == .own))
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { tabBottoms[tab] = $0 }
     }
 
@@ -140,5 +147,34 @@ private enum DashboardShellKeyboard {
         guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
               let screen = (note.object as? UIScreen) ?? UIScreen.screens.first else { return false }
         return frame.height > 120 && frame.minY < screen.bounds.height
+    }
+}
+
+/// Takes the system's tab bar out of VoiceOver while the app's own bar stands in for it: the hidden bar's items stay in
+/// the accessibility tree otherwise, and every tab would be read twice.
+private struct SystemTabBarAccessibility: UIViewControllerRepresentable {
+    let hidden: Bool
+
+    func makeUIViewController(context: Context) -> Probe { Probe() }
+
+    func updateUIViewController(_ probe: Probe, context: Context) {
+        probe.hidden = hidden
+        probe.apply()
+    }
+
+    final class Probe: UIViewController {
+        var hidden = false
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            apply()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            apply()
+        }
+
+        func apply() { tabBarController?.tabBar.accessibilityElementsHidden = hidden }
     }
 }

@@ -10,7 +10,7 @@ extension View {
         modifier(UseFittingAlert(model: model, closed: closed))
     }
 
-    func newCategoryAlert(_ model: NewCategoryModel, tint: Color = Ink.primary,
+    func newCategoryAlert(_ model: NewCategoryModel, tint: Color = FormButtonStyle.ink,
                           create: @escaping () async -> Void) -> some View {
         modifier(NewCategoryAlert(model: model, tint: tint, create: create))
     }
@@ -52,7 +52,7 @@ private struct RenameCategoryAlert: ViewModifier {
             }
             .disabled(!model.canRename)
         }
-        .tint(Ink.primary)
+        .tint(AresiumColor.ink)
     }
 }
 
@@ -99,7 +99,7 @@ struct CategoryMenuRow: View {
                     Button { newCategory.begin() } label: { Label("New category…", systemImage: "plus") }
                 } label: {
                     HStack(spacing: 8) {
-                        if newCategory.isMaking { ProgressView().tint(Ink.secondary) }
+                        if newCategory.isMaking { ProgressView().tint(AresiumColor.ink2) }
                         MenuChip(text: choices.first { $0.id == selection }?.name ?? "")
                     }
                 }

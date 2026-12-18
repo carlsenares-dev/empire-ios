@@ -88,7 +88,7 @@ struct ReceiptSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { Ink.background.ignoresSafeArea() }
+            .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -96,6 +96,7 @@ struct ReceiptSheet: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button { model.close() } label: { Text("Done", tableName: "Shared") }
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 } else if case .checking(let check)? = model.reading?.phase {
                     ToolbarItem(placement: .cancellationAction) {
                         DiscardingCancel(asks: check.hasSomethingToDiscard, question: Text("Discard this receipt?")) {
@@ -103,15 +104,18 @@ struct ReceiptSheet: View {
                         }
                         .disabled(check.isSaving)
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 } else if !isAsking {               // the question has Later (ReceiptQuestionView)
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { model.close() }
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
             }
         }
-        .tint(Ink.primary)
-        .presentationBackground(Ink.background)
+        .settingsRowsOnWall()
+        .tint(AresiumColor.ink)
+        .presentationBackground(AresiumColor.ground)
         .interactiveDismissDisabled(isChecking)
     }
 
@@ -144,15 +148,15 @@ private struct CalmReceiptState: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                Circle().fill(Ink.card2)
-                Circle().strokeBorder(Ink.line, lineWidth: 1)
-                Image(systemName: symbol).font(.system(size: 21, weight: .medium)).foregroundStyle(Ink.secondary)
+                Circle().fill(AresiumColor.fill)
+                Circle().strokeBorder(AresiumColor.rowLine, lineWidth: 1)
+                Image(systemName: symbol).font(.system(size: 21, weight: .medium)).foregroundStyle(AresiumColor.ink2)
             }
             .frame(width: 64, height: 64)
             .accessibilityHidden(true)
             HStack(spacing: 10) {
-                if busy { ProgressView().tint(Ink.secondary) }
-                text.font(AppFont.text(15, weight: .semibold)).foregroundStyle(Ink.primary)
+                if busy { ProgressView().tint(AresiumColor.ink2) }
+                text.font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 22)

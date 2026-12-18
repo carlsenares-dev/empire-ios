@@ -192,9 +192,9 @@ struct DisplayAndFirstRunTests {
         app.cover.showsSettings = true
         try await app.wait("Settings") { app.windows.count == 1 && app.rests && app.identified("accent-silver") != nil }
         #expect(app.identified("sumEverywhere") != nil, "Add up same names, moved here")
-        #expect(app.control("DISPLAY") != nil)
+        #expect(app.control("Display") != nil, "the new look's Settings headings are not in capitals")
         for gone in ["layout", "graphMoves", "splitBar", "silverLight"] { #expect(app.identified(gone) == nil, "\(gone)") }
-        #expect(app.control("DASHBOARD") == nil)
+        #expect(app.control("DASHBOARD") == nil && app.control("Dashboard") == nil)
         // Six swatches, Silver chosen; each choice's row says its default.
         for finish in ChromeFinish.allCases {
             let swatch = try #require(app.identified("accent-\(finish.rawValue)"), "\(finish)")
@@ -409,7 +409,7 @@ struct DisplayAndFirstRunTests {
         defer { close() }
         #expect(tour.phase == .running)
         tour.openSettings()
-        let section = redesign ? "DISPLAY" : "DASHBOARD"
+        let section = redesign ? "Display" : "DASHBOARD"       // the new look's headings are not in capitals
         try await screen.wait("the tour's Settings") {
             screen.windows.count == 1 && screen.rests && screen.control(section) != nil
         }
@@ -417,7 +417,7 @@ struct DisplayAndFirstRunTests {
         if redesign {
             let row = try #require(chrome)
             #expect(row.accessibilityLabel?.contains("Strong") == true, "\(row.accessibilityLabel ?? "")")
-            #expect(screen.control("DASHBOARD") == nil)
+            #expect(screen.control("DASHBOARD") == nil && screen.control("Dashboard") == nil)
             _ = row.accessibilityActivate()
             try await Task.sleep(for: .milliseconds(300))
         } else {

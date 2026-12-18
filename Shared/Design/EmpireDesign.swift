@@ -88,8 +88,12 @@ struct SectionHeading: View {
     @Environment(\.drawnLook) private var look
 
     var body: some View {
-        Text(text.uppercased()).lookFont(11, weight: .semibold).tracking(1.3)
-            .foregroundStyle(look.muted).accessibilityAddTraits(.isHeader)
+        if look.look.quietHeadings {
+            Text(text).lookFont(13, weight: .semibold).foregroundStyle(look.muted).accessibilityAddTraits(.isHeader)
+        } else {
+            Text(text.uppercased()).lookFont(11, weight: .semibold).tracking(1.3)
+                .foregroundStyle(look.muted).accessibilityAddTraits(.isHeader)
+        }
     }
 }
 
@@ -288,6 +292,8 @@ private struct LookCard: ViewModifier {
                 .overlay {
                     if let line = card.edge ?? edge?.color(look.window) { shape.strokeBorder(line, lineWidth: 1) }
                 }
+        case .plain:
+            content
         }
     }
 }

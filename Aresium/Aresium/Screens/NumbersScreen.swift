@@ -95,7 +95,7 @@ struct NumbersScreen: View {
                                openOverview: { pick(.overview()) }, show: show)
                         .padding(.top, 24)
                 }
-                if !leftOut, let openGuide { GuideLink(tint: palette.secondary, action: openGuide).padding(.top, -14) }
+                if !leftOut, let openGuide { GuideLink(action: openGuide).padding(.top, -14) }
             }
         }
     }

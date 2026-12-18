@@ -48,25 +48,22 @@ struct SummedPaymentGroup: View {
     private var isOpen: Bool { selection == nil && menu.openSums.contains(sum.key) }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         VStack(spacing: 0) {
             SummedPaymentRow(sum: sum, store: store, palette: palette, menu: menu, shortcuts: shortcuts, isOpen: isOpen,
                              toggle: selection == nil ? toggle : select, separate: separate, allFrom: allFrom,
                              shownAt: shownAt, selection: selection)
             if isOpen {
                 // A hairline between the sum and its payments, as the start screen sets the Cash row apart.
-                Rectangle().fill(palette.line).frame(height: 1).padding(.horizontal, 12)
+                Rectangle().fill(AresiumColor.rowLine).frame(height: 1).padding(.horizontal, 12)
                     .transition(.opacity).accessibilityHidden(true)
                 ForEach(sum.rows) { row in
+                    // No day headings inside the card: each payment's line starts with its day.
                     PaymentRow(row: row, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
-                               allFrom: allFrom, open: open)
+                               allFrom: allFrom, dated: true, open: open)
                 }
                 .transition(.opacity)
             }
         }
-        // Always there, shown only while open: so the card's own height animates with the group's, rounded corners and
-        // edge included, rather than appearing at its full height behind the clipping.
-        .background { shape.fill(palette.card).overlay(shape.stroke(palette.line)).opacity(isOpen ? 1 : 0) }
         // Clips the payments to the card's height while it opens or closes; sideways the rows still slide off freely.
         .mask { Rectangle().padding(.horizontal, -1000) }
     }
@@ -148,43 +145,25 @@ struct SummedRowLabel: View {
         return days.isEmpty ? back : days + " · " + back
     }
 
+    @ScaledMetric(relativeTo: .body) private var symbolDrop: CGFloat = 6
+
+    /// As a payment's row (`LookPaymentLabel`): the stack's symbol, the name with its count, the days, the total.
     var body: some View {
-        HStack(spacing: 12) {
-            StackTile(palette: palette) {
-                Text(verbatim: SumWording.count(sum.count)).lineLimit(1).minimumScaleFactor(0.5)
+        let drop = symbolDrop
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            LookSymbol(name: "square.stack").alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + drop }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(Text(verbatim: sum.title).foregroundStyle(AresiumColor.ink)) \(Text(verbatim: SumWording.count(sum.count)).foregroundStyle(AresiumColor.ink2))")
+                    .aresiumType(.body).fixedSize(horizontal: false, vertical: true)
+                if !line.isEmpty { LookText(line, .note, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true) }
             }
-            RowColumns {
-                VStack(alignment: .leading, spacing: 2) {
-                    WholeWords(sum.title).font(AppFont.text(14.5, weight: .semibold)).lineLimit(typeSize.lines(1))
-                    Text(verbatim: line).font(AppFont.text(12.5)).foregroundStyle(palette.muted).lineLimit(typeSize.lines(1))
-                }
-            } amount: {
-                Text(verbatim: Money.transaction(sum.total)).font(AppFont.amount(14))
-                    .foregroundStyle(sum.newest.countsOnNoSide ? palette.ink
-                                     : sum.cents < 0 ? palette.expenseText : palette.incomeText).fixedSize()
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            LookText(Money.transaction(sum.total), .bodyStrong).fixedSize()
         }
-        .padding(.horizontal, 12).padding(.vertical, 11).contentShape(Rectangle())
-    }
-}
-
-/// The summed row's mark: the day's tile (`DayTile`) with a second tile peeking out above it, a small stack, and the
-/// count in it ("10×").
-struct StackTile<Label: View>: View {
-    let palette: Palette
-    @ViewBuilder let label: Label
-
-    var body: some View {
-        DayTile(palette: palette) { label }
-            .background(alignment: .top) {
-                // Only the part above the front tile shows (the tiles are translucent).
-                let shape = RoundedRectangle(cornerRadius: 8)
-                shape.fill(palette.card2).overlay(shape.stroke(palette.line))
-                    .frame(width: 28, height: 16)
-                    .offset(y: -4)
-                    .mask(alignment: .top) { Rectangle().frame(height: 4.5).offset(y: -4) }
-            }
-            .accessibilityHidden(true)
+        .padding(.vertical, typeSize.isAccessibilitySize ? 12 : 8)
+        .frame(minHeight: LookSpace.row)
+        .background(AresiumColor.ground)
+        .contentShape(Rectangle())
     }
 }
 
@@ -195,11 +174,14 @@ struct SumCategoryButton: View {
 
     var body: some View {
         Button(action: action) {
+            // A plain symbol as the header's others, no glass: steel while on, grey while off.
             ZStack {
-                if on { Image(systemName: SumSymbol.categoryOn).foregroundStyle(palette.ink.opacity(0.24)) }
-                Image(systemName: SumSymbol.category).foregroundStyle(on ? palette.ink : palette.muted)
+                if on { Image(systemName: SumSymbol.categoryOn).foregroundStyle(AresiumColor.steel).opacity(0.3) }
+                Image(systemName: SumSymbol.category).foregroundStyle(on ? AresiumColor.steel : AresiumColor.muted)
             }
-            .headerButtonFace()
+            .font(.system(size: 18, weight: .medium))
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Add up same names"))
@@ -221,14 +203,14 @@ struct NameSumSwitch: View {
             withAnimation(SumMotion.animation(reduceMotion: reduceMotion)) { sums.setName(key, sums: on) }
         })) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Add up in every category").font(TypeScale.rowTitle).foregroundStyle(palette.ink)
-                Text("One row with the sum per month").font(TypeScale.secondary)
-                    .foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("Add up in every category").font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
+                Text("One row with the sum per month").font(Font.system(.footnote))
+                    .foregroundStyle(AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
             }
         }
         .toggleStyle(EmpireSwitchStyle(accent: Palette.appAccent))
         .padding(.horizontal, Spacing.inner).padding(.vertical, 11)
-        .background(palette.card, in: shape)
-        .overlay(shape.strokeBorder(palette.cardEdge))
+        .background(AresiumColor.fill, in: shape)
+        .overlay(shape.strokeBorder(AresiumColor.rowLine))
     }
 }

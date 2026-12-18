@@ -109,6 +109,8 @@ struct DashboardPlace {
     var side = DashboardSide.expenses
     /// The year History shows; nil: the newest.
     var year: Int?
+    /// History shows every year at once (in place of `year`).
+    var allYears = false
     /// The payment whose detail is open.
     var payment: Transaction?
     var day: DayRoute?
@@ -302,10 +304,11 @@ struct DashboardStack<Top: View, Root: View>: View {
                     if let openSettings = bar.openSettings {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button(action: openSettings) {
-                                Image(systemName: "gearshape").foregroundStyle(palette.ink)
+                                Image(systemName: "gearshape").foregroundStyle(AresiumColor.steel)
                             }
                             .accessibilityLabel(String(localized: "Settings"))
                         }
+                        .sharedBackgroundVisibility(.hidden)            // a plain symbol, as the Month screen's gear
                     }
                 }
         } else {
@@ -320,46 +323,56 @@ struct DashboardStack<Top: View, Root: View>: View {
         }
     }
 
-    /// A page pushed by any other route, under its header.
+    /// A page pushed by any other route: under the chrome header, on the top's colour while the page scrolls under it,
+    /// on the wall; the header gives way to the selection's while payments are selected.
     private func page(_ route: DashboardRoute) -> some View {
-        VStack(spacing: 0) {
-            PageHeader(selection: $place.selection, route: route, store: store, palette: palette) { top(route) }
-            if route.search {
-                SearchScreen(store: store, palette: palette, band: band, pick: open)
-            } else if route.fixedCosts {
-                FixedCostsScreen(side: route.side, store: store, palette: palette, band: band,
-                                 shortcuts: rows, pick: open)
-            } else if let month = route.accountsMonth {
-                AccountsMonthScreen(store: store, month: month, palette: palette, band: band, typeBalance: typeBalance)
-            } else if let month = route.monthPage {
-                pages(.month(month), opensOn: route.side)
-            } else if route.overview {
-                pages(.overview, opensOn: route.side)
-            } else if let name = route.name, let month = route.month {
-                NameMonthScreen(route: name, month: month, store: store, palette: palette, band: band,
-                                shortcuts: rows, pick: open)
-            } else if let name = route.name {
-                NameScreen(route: name, store: store, palette: palette, band: band,
-                           showsGraph: layout.showsMonthsGraph, shortcuts: rows, pick: open)
-            } else if route.cash, let month = route.month {
-                CashScreen(month: month, store: store, palette: palette, band: band, shortcuts: rows,
-                           pick: open)
-            } else if route.cash {
-                CashMonthsScreen(store: store, palette: palette, band: band, pick: open)
-            } else if route.month != nil {
-                TransactionsScreen(route: route, store: store, palette: palette, band: band,
-                                   selection: $place.payment, selecting: $place.selection, rowMenus: rows,
-                                   pick: open, quickSort: { place.quickSort = QuickSortFlow(store: store) },
-                                   openCategories: { place.choosesCategories = true })
-            } else {
-                CategoryScreen(route: route, store: store, palette: palette, graph: layout.showsMonthsGraph,
-                               graphMoves: layout.graphMoves(setting: graphMoves), band: band, pick: open)
+        pageContent(route)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    PageHeader(selection: $place.selection, route: route, store: store, palette: palette) { top(route) }
+                    LookStatus(store: store).padding(.horizontal, LookSpace.margin)
+                }
+                .background(alignment: .top) { HeaderGround() }
             }
+            .background { AresiumWall() }
+            .toolbar(.hidden, for: .navigationBar)
+            .backSwipe(shortcuts && place.selection == nil)
+            .tourSpotlight()
+    }
+
+    @ViewBuilder private func pageContent(_ route: DashboardRoute) -> some View {
+        if route.search {
+            SearchScreen(store: store, palette: palette, band: band, pick: open)
+        } else if route.fixedCosts {
+            FixedCostsScreen(side: route.side, store: store, palette: palette, band: band,
+                             shortcuts: rows, pick: open)
+        } else if let month = route.accountsMonth {
+            AccountsMonthScreen(store: store, month: month, palette: palette, band: band, typeBalance: typeBalance)
+        } else if let month = route.monthPage {
+            pages(.month(month), opensOn: route.side)
+        } else if route.overview {
+            pages(.overview, opensOn: route.side)
+        } else if let name = route.name, let month = route.month {
+            NameMonthScreen(route: name, month: month, store: store, palette: palette, band: band,
+                            shortcuts: rows, pick: open)
+        } else if let name = route.name {
+            NameScreen(route: name, store: store, palette: palette, band: band,
+                       showsGraph: layout.showsMonthsGraph, shortcuts: rows, pick: open)
+        } else if route.cash, let month = route.month {
+            CashScreen(month: month, store: store, palette: palette, band: band, shortcuts: rows,
+                       pick: open)
+        } else if route.cash {
+            CashMonthsScreen(store: store, palette: palette, band: band, pick: open)
+        } else if route.month != nil {
+            TransactionsScreen(route: route, store: store, palette: palette, band: band,
+                               selection: $place.payment, selecting: $place.selection, rowMenus: rows,
+                               pick: open, quickSort: { place.quickSort = QuickSortFlow(store: store) },
+                               openCategories: { place.choosesCategories = true })
+        } else {
+            CategoryScreen(route: route, store: store, palette: palette, graph: layout.showsMonthsGraph,
+                           graphMoves: layout.graphMoves(setting: graphMoves), band: band, pick: open)
         }
-        .background { Wall(palette: palette) }
-        .toolbar(.hidden, for: .navigationBar)
-        .backSwipe(shortcuts && place.selection == nil)
-        .tourSpotlight()
     }
 
     /// The Month screen's pages, in its look: its month's categories on a side, its month's payments by day, a day's
@@ -986,7 +999,7 @@ private struct StartPage<Head: View>: View {
                     EmptyMessage(text: side == .income ? String(localized: "No income recorded.")
                                                                : String(localized: "No spending recorded."),
                                  palette: palette)
-                    if let openGuide { GuideLink(tint: palette.secondary, action: openGuide).padding(.top, -14) }
+                    if let openGuide { GuideLink(action: openGuide).padding(.top, -14) }
                 }
                 if store.hasCash {
                     Button { pick(store.cashRoute(scope)) } label: {
@@ -1178,8 +1191,7 @@ struct TransactionsScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DashboardStatus(store: store, palette: palette)
-            WordmarkScrollView {
+            ScrollView {
                 let list = store.paymentList(route)
                 #if DEBUG
                 let swiped = list.debugSwipe()
@@ -1204,7 +1216,12 @@ struct TransactionsScreen: View {
                             .padding(.bottom, 8)
                             .transition(.opacity)
                     }
-                    ForEach(list.entries) { entry in
+                    let days = list.entries.map(\.listDay)
+                    ForEach(Array(list.entries.enumerated()), id: \.element.id) { index, entry in
+                        // The day over its first row, as the month's list of payments groups them.
+                        if let day = PaymentDays.heading(at: index, days: days) {
+                            PaymentDayHeading(date: day).padding(.top, index == 0 ? 0 : 16)
+                        }
                         let mark = ticking.map { SelectionMark(ticked: $0.isTicked(entry, in: store), palette: palette) }
                         switch entry {
                         case let .payment(row, addsUp):
@@ -1230,9 +1247,9 @@ struct TransactionsScreen: View {
                         EmptyMessage(text: String(localized: "No transactions this month."), palette: palette)
                     }
                 }
-                .padding(.horizontal, 12).padding(.top, 8)
+                .padding(.horizontal, LookSpace.margin).padding(.top, 8)
                 .slideSelects(slide, enabled: ticking != nil)
-            } band: { _ in band }
+            }
             .slideViewport(slide, position: $scroll)
             .refreshable { await store.reload() }.scrollBounceBehavior(.always)
             .closesRowSwipe($menu.openRow)

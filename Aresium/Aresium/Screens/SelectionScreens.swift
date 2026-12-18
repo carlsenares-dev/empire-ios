@@ -76,9 +76,9 @@ private struct SelectionMarkLook: ViewModifier {
                 // Lightly highlighted while ticked: the raised card colour, a little inside the row's height so two
                 // ticked rows read as two.
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(mark?.palette.card2 ?? .clear)
+                    .fill(AresiumColor.fill)
                     .padding(.vertical, 1)
-                    .opacity(ticked ? 1 : 0)
+                    .opacity(ticked && mark != nil ? 1 : 0)
             }
             .overlay(alignment: .leading) {
                 if let mark, let ticked = mark.ticked {
@@ -99,11 +99,11 @@ struct SelectionCircle: View {
 
     var body: some View {
         ZStack {
-            Image(systemName: "circle").foregroundStyle(palette.muted)
+            Image(systemName: "circle").foregroundStyle(AresiumColor.muted)
                 .opacity(ticked ? 0 : 1)
             Image(systemName: "checkmark.circle.fill")
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(palette.background, palette.ink)
+                .foregroundStyle(AresiumColor.ground, AresiumColor.steel)
                 .opacity(ticked ? 1 : 0)
         }
         .font(.system(size: SelectionLook.circle, weight: .regular))
@@ -128,7 +128,7 @@ struct SelectionHeader: View {
                 selection?.toggleAll(in: store)
             }
             .accessibilityIdentifier("selectAll")
-            Text(verbatim: SelectionWording.title(count)).font(AppFont.text(17, weight: .bold)).lineLimit(1)
+            Text(verbatim: SelectionWording.title(count)).font(.system(.headline)).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             HeaderWordButton(title: String(localized: "Done"), bold: true, palette: palette) {
                 withAnimation(SelectionMotion.animation(reduceMotion: reduceMotion)) { selection = nil }
@@ -151,8 +151,8 @@ private struct HeaderWordButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(verbatim: title).font(AppFont.text(16, weight: bold ? .bold : .medium))
-                .foregroundStyle(palette.ink).lineLimit(1)
+            Text(verbatim: title).font(.system(.body, weight: bold ? .semibold : .regular))
+                .foregroundStyle(AresiumColor.ink).lineLimit(1)
                 .padding(.horizontal, 6)
                 .frame(minWidth: HeaderButtonLook.side, minHeight: HeaderButtonLook.side)
                 .contentShape(Rectangle())
@@ -201,7 +201,7 @@ struct BottomBar<Content: View>: View {
     var body: some View {
         VStack(spacing: 2) {
             if let note {
-                Text(verbatim: note).font(AppFont.text(12.5)).foregroundStyle(palette.secondary)
+                Text(verbatim: note).font(.system(.footnote)).foregroundStyle(AresiumColor.ink2)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 4)
                     .accessibilityIdentifier("barNote")
@@ -211,8 +211,9 @@ struct BottomBar<Content: View>: View {
             .padding(.horizontal, 28).padding(.top, 7).padding(.bottom, 3)
             .frame(maxWidth: .infinity)
             .background {
-                ZStack { palette.background; palette.card }
-                    .overlay(alignment: .top) { Rectangle().fill(palette.line).frame(height: 1) }
+                // The top's colour with a hairline over it, as the headers stand on theirs.
+                Rectangle().fill(AresiumColor.top)
+                    .overlay(alignment: .top) { Rectangle().fill(AresiumColor.line).frame(height: 0.5) }
                     .ignoresSafeArea(edges: .bottom)
             }
     }
@@ -232,13 +233,13 @@ struct BarItem: View {
         Button(action: action) {
             VStack(spacing: 3) {
                 ZStack {
-                    if busy { ProgressView().controlSize(.small).tint(palette.secondary) }
+                    if busy { ProgressView().controlSize(.small).tint(AresiumColor.ink2) }
                     else { Image(systemName: symbol).font(.system(size: 20, weight: .regular)) }
                 }
                 .frame(height: 24)
-                title.font(AppFont.text(11, weight: .semibold)).lineLimit(1)
+                title.font(.system(.caption2, weight: .semibold)).lineLimit(1)
             }
-            .foregroundStyle(enabled ? palette.ink : palette.muted)
+            .foregroundStyle(enabled ? AresiumColor.steel : AresiumColor.dim)
             .frame(maxWidth: .infinity, minHeight: 48)
             .contentShape(Rectangle())
         }

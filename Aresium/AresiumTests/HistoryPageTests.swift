@@ -132,11 +132,11 @@ struct HistoryPageTests {
 
     // MARK: - the words
 
-    @Test func thePeriodNamesTheYearsFirstAndLastMonth() {
-        #expect(HistoryPage.period(["2026-04", "2026-05", "2026-12"], language: .english) == "April to December 2026")
-        #expect(HistoryPage.period(["2026-04", "2026-12"], language: .german) == "April bis Dezember 2026")
-        #expect(HistoryPage.period(["2026-12"], language: .english) == "December 2026")
-        #expect(HistoryPage.period([], language: .english).isEmpty)
+    @Test func thePeriodIsTheYearOrAllYears() {
+        #expect(HistoryPage.period(.year(2026), language: .english) == "2026")
+        #expect(HistoryPage.period(.year(2026), language: .german) == "2026")
+        #expect(HistoryPage.period(.all, language: .english) == "All years")
+        #expect(HistoryPage.period(.all, language: .german) == "Alle Jahre")
         #expect(HistoryPage.caption(.expenses, language: .german) == "ausgegeben")
         #expect(HistoryPage.caption(.income, language: .english) == "received")
     }
@@ -147,7 +147,7 @@ struct HistoryPageTests {
         let (_, store) = try await T.store(Self.twoYears(), today: "2025-03-20")
         let page = store.historyPage(side: .expenses, year: nil, language: .english)
         #expect(page.years == [2025, 2024] && page.year == 2025 && page.lastMonth == "2025-03")
-        #expect(page.period == "January to March 2025")
+        #expect(page.period == "2025" && page.shown == .year(2025))
         // January 80.10, February 60.20 and the running March 10.
         #expect(page.total == "€150" && page.caption == "spent")
         let base = try #require(store.monthlyAverage(side: .expenses))
@@ -171,7 +171,7 @@ struct HistoryPageTests {
     @Test func anOlderYearHasItsOwnMonthsAverageAndLastMonth() async throws {
         let (_, store) = try await T.store(Self.twoYears(), today: "2025-03-20")
         let page = store.historyPage(side: .expenses, year: 2024, language: .german)
-        #expect(page.year == 2024 && page.period == "November bis Dezember 2024" && page.lastMonth == "2024-12")
+        #expect(page.year == 2024 && page.period == "2024" && page.lastMonth == "2024-12")
         #expect(page.total == "300\u{a0}€" && page.caption == "ausgegeben")
         #expect(page.average == "Ø 150\u{a0}€ im Monat")
         #expect(page.fixed == nil, "what runs now a month is not part of an older year")
@@ -180,6 +180,96 @@ struct HistoryPageTests {
         #expect(page.graph.chosen == store.chartIndex(ofMonth: "2024-12"))
         // A year that has no months any more shows the newest.
         #expect(store.historyPage(side: .expenses, year: 2019).year == 2025)
+    }
+
+    // MARK: - every year
+
+    @Test func allYearsAddUpEveryYearsMonths() {
+        let months = [T.month("2024-11"), T.month("2024-12"), T.month("2025-01"), T.month("2025-02", leftOut: true),
+                      T.month("2025-03"), T.month("2025-04", partial: true)]
+        let dashboard = Self.dashboard([
+            "2024-11": Self.data(expense: 100.10, ["Groceries": 100.10]),
+            "2024-12": Self.data(expense: 200.20, ["Rent": 150, "Groceries": 50.20]),
+            "2025-01": Self.data(expense: 50.30, ["Groceries": 50.30]),
+            "2025-02": Self.data(expense: 999, ["Groceries": 999]),
+            "2025-04": Self.data(expense: 10, ["Hobbies": 10]),
+        ], months: months)
+        let all = YearFigures(dashboard, period: .all, side: .expenses)
+        let years = YearFigures.years(dashboard).map { YearFigures(dashboard, year: $0, side: .expenses) }
+        #expect(all.months == years.reversed().flatMap(\.months), "every counted month with totals, oldest first")
+        #expect(all.months == ["2024-11", "2024-12", "2025-01", "2025-04"] && all.running == "2025-04")
+        #expect(all.totalCents == years.map(\.totalCents).reduce(0, +), "the sum of the years")
+        #expect(all.totalCents == 36_060)
+        for row in all.rows {
+            let perYear = years.compactMap { $0.rows.first { $0.name == row.name }?.cents }.reduce(0, +)
+            #expect(row.cents == perYear, "\(row.name): the sum of its years")
+        }
+        #expect(all.rows == [YearFigures.Row(name: "Groceries", cents: 20_060), YearFigures.Row(name: "Rent", cents: 15_000),
+                             YearFigures.Row(name: "Hobbies", cents: 1_000)])
+    }
+
+    @Test func allYearsAverageIsTheEnginesOwn() throws {
+        let months = [T.month("2024-12"), T.month("2025-01"), T.month("2025-02"), T.month("2025-03", partial: true)]
+        let dashboard = Self.dashboard([
+            "2024-12": Self.data(expense: 900, ["Groceries": 900]),
+            "2025-01": Self.data(expense: 100, ["Groceries": 100]),
+            "2025-02": Self.data(expense: 150, ["Groceries": 150]),
+            "2025-03": Self.data(expense: 999, ["Groceries": 999]),
+        ], months: months)
+        let base = MonthlyAverage(cents: 38_333, count: 3, first: "2024-12", last: "2025-02")
+        let all = YearFigures(dashboard, period: .all, side: .expenses)
+        let engine = try #require(all.average(base, in: dashboard))
+        #expect(engine.cents == base.cents && engine.count == base.count && engine.first == base.first
+                && engine.last == base.last)
+        #expect(all.average(nil, in: dashboard) == nil)
+        #expect(all.average(MonthlyAverage(cents: 100, count: 1, first: "2025-02", last: "2025-02"), in: dashboard) == nil,
+                "one month is not an average")
+        let gone = MonthlyAverage(cents: 1, count: 5, first: "2024-08", last: "2025-02")
+        #expect(all.average(gone, in: dashboard) == nil, "its months are not all there any more")
+        // A year keeps its own average over its own finished months.
+        let year = try #require(YearFigures(dashboard, year: 2025, side: .expenses).average(base, in: dashboard))
+        #expect(year.cents == 12_500 && year.count == 2)
+    }
+
+    @Test func theStoresAllYearsPage() async throws {
+        var payments = Self.twoYears()
+        payments.append(T.payment("trip", "2024-12-10", "-300.00", category: "groceries", name: "Fiktiv Reise"))
+        payments.append(T.payment("back", "2024-12-20", "64.00", category: "salary", name: "Fiktiv Freundin"))
+        let (_, store) = try await T.store(payments, today: "2025-03-20")
+        _ = try await store.setPayback(from: "back", to: "trip", amount: 64)
+        let page = store.historyPage(side: .expenses, period: .all, language: .english)
+        let years = [2025, 2024].map { store.historyPage(side: .expenses, year: $0, language: .english) }
+        #expect(page.shown == .all && page.year == nil && page.period == "All years")
+        #expect(page.periods == [.year(2025), .year(2024), .all])
+        // 2024: 100 + 200 + 300 - 64 paid back; 2025: 80.10 + 60.20 + 10.
+        #expect(years.map(\.total) == ["€150", "€536"] && page.total == "€686")
+        // The engine's average over the finished months, November to February (March still runs), counted by hand:
+        // 100 + (200 + 300 - 64) + (50.10 + 30) + 60.20 = 676.30 over 4 months, €169.08.
+        let base = try #require(store.monthlyAverage(side: .expenses))
+        #expect(base.count == 4 && base.first == "2024-11" && base.last == "2025-02")
+        #expect((16_907...16_908).contains(base.cents))
+        #expect(page.average == "Avg. €169 a month" && page.averageAmount == "€169")
+        #expect(page.payback == "excluding €64 paid back" && page.lastMonth == "2025-03")
+        let keys = page.graph.points.map { store.monthKey(atChartIndex: $0.index) }
+        #expect(keys == ["2024-11", "2024-12", "2025-01", "2025-02", "2025-03"])
+        let november = try #require(store.chartIndex(ofMonth: "2024-11"))
+        let january = try #require(store.chartIndex(ofMonth: "2025-01"))
+        #expect(page.graph.labels == [november: "2024", january: "2025"])
+        #expect(page.section.rows.allSatisfy { $0.route.month == "2025-03" }, "a category opens on the newest month")
+        let fixed = AverageLine.fixedCents(store.fixedCosts(side: .expenses))
+        #expect(page.fixedAmount == fixed.map { Money.total(Double($0) / 100, language: .english) })
+        // A year still has its own figures, and no year labels on its graph.
+        #expect(years[1].period == "2024" && years[1].graph.labels == nil && years[1].fixedAmount == nil)
+    }
+
+    @Test func allYearsWithOneYearIsThatYear() {
+        #expect(DashboardStore.historyPeriod(.all, in: [2025, 2024]) == .all)
+        #expect(DashboardStore.historyPeriod(.all, in: [2025]) == .year(2025))
+        #expect(DashboardStore.historyPeriod(.year(2019), in: [2025, 2024]) == .year(2025))
+        #expect(DashboardStore.historyPeriod(nil, in: [2025, 2024]) == .year(2025))
+        #expect(DashboardStore.historyPeriod(.all, in: []) == nil)
+        #expect(DashboardStore.yearLabels([(0, "2023-12"), (1, "2024-01"), (2, "2024-02"), (3, nil), (4, "2025-01")])
+                == [0: "2023", 1: "2024", 4: "2025"])
     }
 
     @Test func theIncomeSideCountsTheIncomeSources() async throws {
@@ -255,6 +345,53 @@ struct HistoryPageTests {
             #expect(cash.kind == .cash && cash.route == store.cashRoute(.overview))
             #expect(cash.detail == "€150.00 without receipts", "every month's, as the page it opens")
         }
+    }
+
+    @Test func allYearsCountsTheRegularIncomeAndTheFixedCosts() async throws {
+        var payments = Self.twoYears()
+        for (id, day) in [("r11", "2024-11-02"), ("r12", "2024-12-02"), ("r1", "2025-01-02"), ("r2", "2025-02-02"),
+                          ("r3", "2025-03-02")] {
+            payments.append(T.payment(id, day, "-800.00", category: "groceries", name: "Fiktiv Vermieter"))
+        }
+        let (_, store) = try await T.store(payments, today: "2025-03-20")
+        let income = store.historyPage(side: .income, period: .all, language: .english)
+        // Five salaries of €1,000 (November 2024 to March 2025).
+        #expect(income.shown == .all && income.total == "€5,000" && income.caption == "received")
+        #expect(income.section.rows.map(\.amount) == ["€5,000"] && income.section.rows.map(\.share) == ["100%"])
+        // Counted by hand, not by the store's own list: the salary every month, the rent every month.
+        #expect(income.fixedAmount == "€1,000")
+        #expect(store.historyPage(side: .expenses, period: .all, language: .english).fixedAmount == "€800")
+    }
+
+    @Test func moneyPaidBackInTheNextYearCountsOnceOverAllYears() async throws {
+        var payments = Self.twoYears()
+        payments.append(T.payment("trip", "2024-12-10", "-300.00", category: "groceries", name: "Fiktiv Reise"))
+        payments.append(T.payment("back", "2025-01-20", "64.00", category: "salary", name: "Fiktiv Freundin"))
+        let (_, store) = try await T.store(payments, today: "2025-03-20")
+        _ = try await store.setPayback(from: "back", to: "trip", amount: 64)
+        let page = store.historyPage(side: .expenses, period: .all, language: .english)
+        // 100 + 200 + 300 + 50.10 + 30 + 60.20 + 10, less the 64 paid back once, whichever year holds it.
+        #expect(page.total == "€686" && page.payback == "excluding €64 paid back")
+        // The 64 comes off the trip it pays back, in December 2024: that year carries the note and is the less for it
+        // (100 + 200 + 300 - 64); 2025 has no note and its whole spend (50.10 + 30 + 60.20 + 10).
+        let years = [2025, 2024].map { store.historyPage(side: .expenses, year: $0, language: .english) }
+        #expect(years[0].payback == nil && years[0].total == "€150")
+        #expect(years[1].payback == "excluding €64 paid back" && years[1].total == "€536")
+    }
+
+    @Test func allYearsLabelsNeverTouch() {
+        // December 2023 to December 2025: 2023's one month lies beside 2024's first; the newer year keeps its label.
+        #expect(ChartAxis.spaced([0: "2023", 1: "2024", 13: "2025"], from: 0, to: 24, width: 300, label: { _ in 28 })
+                == [1, 13])
+        #expect(ChartAxis.spaced([0: "2023", 12: "2024", 24: "2025"], from: 0, to: 24, width: 300, label: { _ in 28 })
+                == [0, 12, 24])
+        // Seven years on a narrow chart: the shown labels keep their room, the newest among them.
+        let many = Dictionary(uniqueKeysWithValues: (0..<7).map { ($0 * 12, String(2019 + $0)) })
+        let shown = ChartAxis.spaced(many, from: 0, to: 72, width: 120, label: { _ in 28 }).sorted()
+        let xs = shown.map { CGFloat($0) / 72 * 120 }
+        #expect(shown == [0, 24, 48, 72] && zip(xs, xs.dropFirst()).allSatisfy { $1 - $0 >= 36 })
+        // The page's own labels pass through unchanged where they fit.
+        #expect(DashboardStore.yearLabels([(0, "2024-11"), (1, "2024-12"), (2, "2025-01")]) == [0: "2024", 2: "2025"])
     }
 
     // MARK: - made-up data

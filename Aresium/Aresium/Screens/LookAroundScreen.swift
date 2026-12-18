@@ -85,12 +85,7 @@ private struct LookAroundShell<Header: View>: View {
                                                       openHistory: { tabs.tab = .history }, band: nil),
                             leave: tour.end)
         } history: {
-            StartScreen(store: world.dashboard, palette: palette, current: .constant(false),
-                        side: $tabs.places.history.side, layout: tour.layout, graphMoves: tour.graphMoves,
-                        band: band, picksRange: false, openGuide: { tour.showsGuide = true },
-                        openDay: { tabs.place.day = $0 }, openCategories: openCategories) {
-                tabs.open($0, in: .history)
-            }
+            EmptyView()                                         // History is the shell's own screen
         } bottom: {
             // "Not available with sample data" from the import button.
             ImportFeedback(store: world.imports, palette: palette) { tour.showsGuide = true }

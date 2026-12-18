@@ -11,13 +11,13 @@ struct GuideImport {
 /// A quiet link to the guide: on the first screen, under an empty dashboard page, at the tour's import step.
 struct GuideLink: View {
     /// The screen's second ink (Aresium's palette on the dashboard, `Ink` in sheets).
-    var tint: Color = Ink.secondary
+    var tint = AresiumColor.ink2
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Text("How do I get my file?").font(AppFont.text(13.5, weight: .semibold))
+                Text("How do I get my file?").font(Font.system(.footnote, weight: .semibold))
                 Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
             }
             .foregroundStyle(tint)
@@ -43,8 +43,9 @@ struct BankGuideSheet: View {
             BankGuideList(importing: importing, outbox: outbox)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button { dismiss() } label: { Text("Done", tableName: "Shared") }
+                        Button { dismiss() } label: { Text("Done", tableName: "Shared").fontWeight(.semibold) }
                     }
+                    .sharedBackgroundVisibility(.hidden)            // a plain word, as Settings' Done
                 }
                 #if DEBUG
                 .navigationDestination(item: $shown) { id in
@@ -54,8 +55,9 @@ struct BankGuideSheet: View {
                 }
                 #endif
         }
-        .tint(Ink.primary)
-        .presentationBackground(Ink.background)
+        .settingsRowsOnWall()                           // its lists as rows on the wall, as in Settings
+        .tint(AresiumColor.ink)
+        .presentationBackground(AresiumColor.ground)
         .tourCard()
     }
 }
@@ -97,11 +99,9 @@ struct BankGuideList: View {
                                         row(bank, guide: guide)
                                     }
                                 }
-                                .glassCard()
                                 .padding(.top, 14)
                                 ForEach(found.filter(\.isOther)) { other in
                                     VStack(spacing: 0) { row(other, guide: guide) }
-                                        .glassCard()
                                         .padding(.top, 22)
                                 }
                             }
@@ -122,7 +122,7 @@ struct BankGuideList: View {
             }
             if unknown != nil, let importing { ChooseFileBar(importing: importing) }
         }
-        .background { Ink.background.ignoresSafeArea() }
+        .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
         .navigationTitle(Text("File from your bank"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -141,16 +141,16 @@ struct BankGuideList: View {
     /// The search: a field in a glass card, like the category picker's own-name row.
     private var searchField: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(Ink.muted)
+            Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(AresiumColor.muted)
                 .accessibilityHidden(true)
-            TextField("", text: $query, prompt: Text("Your bank").foregroundStyle(Ink.muted))
-                .font(AppFont.text(15)).foregroundStyle(Ink.primary)
+            TextField("", text: $query, prompt: Text("Your bank").foregroundStyle(AresiumColor.muted))
+                .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .submitLabel(.search)
                 .accessibilityLabel(Text("Your bank"))
             if !query.isEmpty {
                 Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(Ink.muted)
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(AresiumColor.muted)
                         .frame(minWidth: 32, minHeight: 32)
                 }
                 .buttonStyle(.plain)
@@ -158,7 +158,6 @@ struct BankGuideList: View {
             }
         }
         .padding(.horizontal, 16).frame(minHeight: 52)
-        .glassCard()
     }
 
     /// A bank: its name and where the file can be had (website, app or both).
@@ -231,7 +230,7 @@ struct BankGuidePage: View {
             }
             if let importing { ChooseFileBar(importing: importing) }
         }
-        .background { Ink.background.ignoresSafeArea() }
+        .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
         .navigationTitle(Text(verbatim: bank.title()))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -248,17 +247,21 @@ struct BankGuideSteps: View {
     var marksEnd = true
     /// The ways opened beyond the usual one.
     @State private var opened: Set<BankGuide.Way.Key> = []
+    @Namespace private var placeSwitch
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let end = "guide-page-end"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if bank.placesWithSteps.count > 1 {
-                Picker(selection: $kind) {
-                    Text("Website").tag(BankGuide.PlaceKind.website)
-                    Text("App").tag(BankGuide.PlaceKind.app)
-                } label: { Text("Where") }
-                .pickerStyle(.segmented)
+                // Website | App as a month's page switches its sides.
+                SwitchTabs<BankGuide.PlaceKind>(
+                    tabs: [.init(side: .website, title: String(localized: "Website")), .init(side: .app, title: String(localized: "App"))],
+                    chosen: kind, namespace: placeSwitch, reduceMotion: reduceMotion, identifier: "place",
+                    label: String(localized: "Where")) { place in
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { kind = place }
+                }
                 .padding(.top, 16)
             } else if let line = bank.otherPlaceLine() {
                 PlaceLine(text: line).padding(.top, 16)
@@ -277,7 +280,7 @@ struct BankGuideSteps: View {
             SettingsSection(String(localized: "Which file")) { fileType }
             if !bank.limits().isEmpty {
                 SettingsSection(String(localized: "Good to know")) {
-                    Text(verbatim: bank.limits()).font(AppFont.text(14)).foregroundStyle(Ink.secondary).lineSpacing(3)
+                    Text(verbatim: bank.limits()).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16).padding(.vertical, 14)
@@ -296,7 +299,7 @@ struct BankGuideSteps: View {
                 HStack(spacing: 8) { chips(labels) }
                 VStack(alignment: .leading, spacing: 8) { chips(labels) }
             }
-            Text(verbatim: bank.fileType.why()).font(AppFont.text(13.5)).foregroundStyle(Ink.secondary).lineSpacing(3)
+            Text(verbatim: bank.fileType.why()).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -306,11 +309,9 @@ struct BankGuideSteps: View {
 
     private func chips(_ labels: [String]) -> some View {
         ForEach(labels, id: \.self) { label in
-            Text(verbatim: label).font(AppFont.text(13.5, weight: .semibold)).foregroundStyle(Ink.primary)
+            Text(verbatim: label).font(Font.system(.footnote, weight: .semibold)).foregroundStyle(AresiumColor.steel)
                 .lineLimit(1)
-                .padding(.horizontal, 11).frame(minHeight: 32)
-                .background(Ink.field, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Ink.line))
+                .frame(minHeight: 24)
                 .fixedSize()
         }
     }
@@ -362,15 +363,14 @@ private struct PlaceLine: View {
     let text: String
 
     var body: some View {
-        Text(verbatim: text).font(AppFont.text(14.5, weight: .medium)).foregroundStyle(Ink.secondary).lineSpacing(2)
+        Text(verbatim: text).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
     }
 }
 
-/// One numbered step: its number in a day tile (`DayTile`'s metrics, in `Ink`, which the
-/// sheets use), the sentence beside it.
+/// One numbered step: its number in steel, the sentence beside it.
 private struct NumberedStep: View {
     let number: Int
     let text: String
@@ -378,7 +378,7 @@ private struct NumberedStep: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             tile
-            Text(verbatim: text).font(AppFont.text(14.5, weight: .medium)).foregroundStyle(Ink.primary).lineSpacing(2)
+            Text(verbatim: text).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink).lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 9)
@@ -388,10 +388,8 @@ private struct NumberedStep: View {
     }
 
     private var tile: some View {
-        Text(verbatim: String(number)).font(AppFont.amount(15)).foregroundStyle(Ink.secondary)
-            .frame(width: 38, height: 38)
-            .background(Ink.card2, in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.line))
+        Text(verbatim: String(number)).font(Font.system(.subheadline, weight: .semibold).monospacedDigit()).foregroundStyle(AresiumColor.ink2)
+            .frame(width: 28, height: 38, alignment: .leading)
     }
 }
 
@@ -407,10 +405,10 @@ private struct WayBlock: View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: toggle) {
                 HStack(spacing: 10) {
-                    Text(verbatim: title).font(AppFont.text(14.5, weight: .semibold)).foregroundStyle(Ink.primary)
+                    Text(verbatim: title).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Ink.muted).accessibilityHidden(true)
+                        .foregroundStyle(AresiumColor.muted).accessibilityHidden(true)
                 }
                 .frame(minHeight: 48).padding(.horizontal, 16)
                 .contentShape(Rectangle())
@@ -422,15 +420,15 @@ private struct WayBlock: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(way.steps().enumerated()), id: \.offset) { index, step in
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(verbatim: String(index + 1)).font(AppFont.amount(12.5)).foregroundStyle(Ink.muted)
+                            Text(verbatim: String(index + 1)).font(Font.system(.footnote, weight: .semibold).monospacedDigit()).foregroundStyle(AresiumColor.muted)
                                 .frame(minWidth: 14, alignment: .leading)
-                            Text(verbatim: step).font(AppFont.text(13.5)).foregroundStyle(Ink.secondary).lineSpacing(2)
+                            Text(verbatim: step).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .accessibilityElement(children: .combine)
                     }
                     if let also = way.also() {
-                        Text(verbatim: also).font(AppFont.text(12.5)).foregroundStyle(Ink.muted).lineSpacing(2)
+                        Text(verbatim: also).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted).lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 2)
                     }

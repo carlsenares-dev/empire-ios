@@ -85,3 +85,10 @@ nonisolated struct EdgeLine<Base: Shape>: Shape {
         shape.path(in: rect).subtracting(shape.path(in: rect.offsetBy(dx: 0, dy: shift)))
     }
 }
+
+/// The system's Liquid Glass as the new look's moving parts take it (the own tab bar's pill, the chosen month's
+/// capsule): the regular glass with a faint cool tint, so on the black wall it reads as clear glass rather than a warm
+/// grey; it answers a touch.
+enum LookGlass {
+    static var pill: Glass { .regular.tint(Color(red: 0.72, green: 0.80, blue: 0.94).opacity(0.14)).interactive() }
+}

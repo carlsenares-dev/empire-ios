@@ -78,27 +78,16 @@ struct TourScreen<Header: View>: View {
                 DashboardStack(store: world.dashboard, palette: palette, place: place, layout: tour.layout,
                                graphMoves: tour.graphMoves, band: band, shortcuts: !tour.holdsTheScreen,
                                rowShortcuts: tour.rowShortcuts) { route in
-                    // The new look's Month screen has its own buttons at the top.
-                    if route != nil || !tour.newLook { header(route) { tour.openSettings() } }
+                    // The Month screen has its own buttons at the top; a pushed page has the chrome header.
+                    if let route { header(route) { tour.openSettings() } }
                 } root: {
-                    if tour.newLook {
-                        monthRoot(world)
-                    } else {
-                        StartScreen(store: world.dashboard, palette: palette, current: place.current, side: place.side,
-                                    layout: tour.layout, graphMoves: tour.graphMoves, band: band,
-                                    openDay: { place.wrappedValue.day = $0 }) {
-                            place.wrappedValue.path.append($0)
-                        }
-                    }
+                    monthRoot(world)
                 }
                 .dashboardWindows(store: world.dashboard, palette: palette, shown: place, every: .one(place),
                                   rows: tour.rowShortcuts)
                 .tourCard()
             } else {
-                VStack(spacing: 0) {
-                    header(nil) {}
-                    state
-                }
+                state
             }
         }
         .environment(\.tour, tour)
@@ -136,19 +125,19 @@ struct TourScreen<Header: View>: View {
         VStack(spacing: 0) {
             Spacer()
             if case .failed = tour.phase {
-                Text("The tour could not start.").font(AppFont.text(17, weight: .semibold)).foregroundStyle(palette.ink)
+                Text("The tour could not start.").font(Font.system(.body, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                     .multilineTextAlignment(.center)
             } else {
-                ProgressView().tint(palette.secondary)
-                Text("Making up sample data…").font(AppFont.text(14)).foregroundStyle(palette.secondary)
+                ProgressView().tint(AresiumColor.ink2)
+                Text("Making up sample data…").font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                     .multilineTextAlignment(.center).padding(.top, 14)
             }
             Spacer()
             Button { tour.end() } label: {
-                Text("End tour").font(AppFont.text(15, weight: .semibold)).foregroundStyle(palette.ink)
+                Text("End tour").font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                     .padding(.horizontal, 24).frame(minHeight: 44)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(palette.line))
+                    .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AresiumColor.rowLine))
                     .contentShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
@@ -201,7 +190,7 @@ struct TourSettingsSheet: View {
             }
             .scrollIndicators(.hidden)
             .tourScrollsToTarget()
-            .background { Ink.background.ignoresSafeArea() }
+            .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
             .tourSpotlight()
             // The card on the list itself (and on the picker pushed from it), above the veil: there its inset is room to
             // scroll, so the last sections rise above it (on the NavigationStack the list ran on under the card, and
@@ -222,10 +211,10 @@ struct TourSettingsSheet: View {
                 .tourCard()
             }
         }
-        .tint(Ink.primary)
+        .tint(AresiumColor.ink)
         // The pictures' switches as Settings draws them (`SettingsScreen` gives its own the same style).
         .toggleStyle(EmpireSwitchStyle(accent: Palette.appAccent))
-        .presentationBackground(Ink.background)
+        .presentationBackground(AresiumColor.ground)
     }
 
     /// Your data on this iPhone: Categories (the picker, on the made-up store) and Own names, a picture of the tour's
@@ -269,8 +258,8 @@ struct TourSettingsSheet: View {
                 VStack(spacing: 0) {
                     Toggle(isOn: .constant(false)) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Lock with Face ID").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
-                            Text("Or the iPhone's code").font(AppFont.text(12)).foregroundStyle(Ink.muted)
+                            Text("Lock with Face ID").font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
+                            Text("Or the iPhone's code").font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.muted)
                         }
                     }
                     .allowsHitTesting(false)
