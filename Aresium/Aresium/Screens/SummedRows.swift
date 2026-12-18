@@ -57,8 +57,9 @@ struct SummedPaymentGroup: View {
                 Rectangle().fill(AresiumColor.rowLine).frame(height: 1).padding(.horizontal, 12)
                     .transition(.opacity).accessibilityHidden(true)
                 ForEach(sum.rows) { row in
+                    // No day headings inside the card: each payment's line starts with its day.
                     PaymentRow(row: row, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
-                               allFrom: allFrom, open: open)
+                               allFrom: allFrom, dated: true, open: open)
                 }
                 .transition(.opacity)
             }

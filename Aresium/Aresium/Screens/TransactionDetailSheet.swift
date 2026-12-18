@@ -628,11 +628,12 @@ private struct PaymentDetailPage: View {
             if let error = store.saveError, !store.showsRecategorisation {
                 Text(error).lookFont(12.5).foregroundStyle(FormButtonStyle.dangerInk)
             }
-            HStack(spacing: 8) {
-                Button("Edit") { Task { await store.editReceipt() } }
-                Button("Unjoin") { Task { await store.unjoinReceipt() } }
+            // 44 pt to tap each, and apart, as Unjoin acts at once.
+            HStack(spacing: 24) {
+                Button { Task { await store.editReceipt() } } label: { Text("Edit").linkTapArea() }
+                Button { Task { await store.unjoinReceipt() } } label: { Text("Unjoin").linkTapArea() }
             }
-            .buttonStyle(.plain).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.steel).disabled(store.isSaving).padding(.top, 6)
+            .buttonStyle(.plain).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.steel).disabled(store.isSaving)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

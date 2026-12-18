@@ -133,7 +133,12 @@ struct NameMonthScreen: View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(rows) { row in
+                    // Each day over its first payment, as every payment list names them.
+                    let days = rows.map { String($0.transaction.date.prefix(10)) }
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        if let day = PaymentDays.heading(at: index, days: days) {
+                            PaymentDayHeading(date: day).padding(.top, index == 0 ? 0 : 16)
+                        }
                         PaymentRow(row: row, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
                                    allFrom: pick) {
                             opened = $0

@@ -15,8 +15,9 @@ struct DashboardTabBar: View {
     let search: DashboardSearchButton.Look?
     let choose: (DashboardTab) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The pill's centre while a finger holds the bar, along the row of tabs; nil at rest.
-    @State private var held: CGFloat?
+    /// The pill's centre while a finger holds the bar, along the row of tabs; nil at rest, and again when the system
+    /// cancels the drag.
+    @GestureState private var held: CGFloat?
     /// The row of tabs' width.
     @State private var width: CGFloat = 0
 
@@ -88,14 +89,14 @@ struct DashboardTabBar: View {
     /// A touch on the bar: the pill follows it; where it lets go, that tab is chosen (a tap: the tab tapped).
     private var drag: some Gesture {
         DragGesture(minimumDistance: 0)
-            .onChanged { value in
+            .updating($held) { value, state, _ in
                 guard step > 0 else { return }
-                held = min(max(value.location.x - Self.inset, step / 2), width - step / 2)
+                state = min(max(value.location.x - Self.inset, step / 2), width - step / 2)
             }
             .onEnded { value in
                 let tab = tab(at: min(max(value.location.x - Self.inset, 0), max(width - 1, 0)))
-                held = nil
-                choose(tab)
+                let moved = hypot(value.translation.width, value.translation.height)
+                if let choice = TabBarRelease.choice(released: tab, chosen: chosen, moved: moved) { choose(choice) }
             }
     }
 
@@ -118,6 +119,17 @@ struct DashboardTabBar: View {
             Image(systemName: tab.symbol)
             Text(verbatim: tab.title())
         }
+    }
+}
+
+/// What a finger let go over a tab of the own bar chooses: a tap that tab (on the tab shown, its pages back to the
+/// first, as the system's bar does); a drag only another tab, so a drag that comes back to the tab shown keeps its pages.
+enum TabBarRelease {
+    /// How far a finger may move and still tap.
+    static let tapSlop: CGFloat = 10
+
+    static func choice(released: DashboardTab, chosen: DashboardTab, moved: CGFloat) -> DashboardTab? {
+        moved <= tapSlop || released != chosen ? released : nil
     }
 }
 

@@ -77,7 +77,7 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
                 Tab("Search", systemImage: "magnifyingglass", value: DashboardTab.search, role: .search) {
                     stack(.search, bar: RootBar(title: String(localized: "Search"), openSettings: openSettings,
                                                 leave: leave)) {
-                        SearchScreen(store: store, palette: palette, band: band) { cover.open($0, in: .search) }
+                        SearchScreen(store: store, palette: palette, band: band, status: true) { cover.open($0, in: .search) }
                     }
                 }
             }

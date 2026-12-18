@@ -119,6 +119,8 @@ struct LockScreen: View {
     @State private var confirmsForgot = false
     @State private var forgetting = false
     @State private var forgotProblem: String?
+    /// The wordmark's height, as the Face ID button stands 44 pt under it.
+    @State private var markHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -147,7 +149,7 @@ struct LockScreen: View {
             VStack(spacing: 0) {
                 // The cover's band, in the middle of the room above the code.
                 Spacer(minLength: 24)
-                WordmarkBand(word: "Aresium", width: width)
+                mark(width: width)
                 Spacer(minLength: 28)
                 Text("Enter your code").font(Font.system(.body, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                     .multilineTextAlignment(.center)
@@ -242,9 +244,10 @@ struct LockScreen: View {
     /// The cover as it is (the band in the middle of the wall), with one Face ID button 44 pt under it; the button grows
     /// downwards at large text sizes, so the band stays where the cover has it.
     private func faceIDLayout(width: CGFloat, height: CGFloat) -> some View {
-        let band = WordmarkBand.height(of: "Aresium", width: width)
+        let band = markHeight
         return ZStack(alignment: .top) {
-            WordmarkBand(word: "Aresium", width: width)
+            mark(width: width)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { markHeight = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if lock.faceID {
                 Button { Task { await lock.unlockWithBiometrics() } } label: {
@@ -260,6 +263,14 @@ struct LockScreen: View {
             }
         }
         .frame(width: width, height: height)
+    }
+
+    /// The app switcher's cover wordmark (`PrivacyCover.aresium`): "ARESIUM" in Marcellus in the chrome, inside the
+    /// screen's margins.
+    private func mark(width: CGFloat) -> some View {
+        ChromeLetters(width: width).followsChromeChoices()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: "Aresium"))
     }
 
     // MARK: words and marks

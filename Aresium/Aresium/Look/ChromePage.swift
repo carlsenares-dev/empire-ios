@@ -61,6 +61,8 @@ struct ChromeHeader<Trailing: View>: View {
     /// The category's symbol before the name, always in steel.
     var symbol: String? = nil
     let back: () -> Void
+    /// The name is VoiceOver's drop point for files (`FileDropPoint`).
+    var dropPoint = false
     @ViewBuilder var trailing: Trailing
     @Environment(\.dynamicTypeSize) private var typeSize
     /// The end buttons' width, so the name keeps clear of them on both sides and stays centred.
@@ -113,6 +115,7 @@ struct ChromeHeader<Trailing: View>: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("pageTitle")
+            .modifier(FileDropPoint(on: dropPoint))
             if let subtitle {
                 Text(verbatim: subtitle).font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
                     .multilineTextAlignment(.center)

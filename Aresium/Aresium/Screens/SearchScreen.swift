@@ -4,6 +4,8 @@ struct SearchScreen: View {
     let store: DashboardStore
     let palette: Palette
     let band: AresiumBand
+    /// The dashboard's loading line and its error with Retry, where no page around shows them (the Search tab's root).
+    var status = false
     /// A name's page, pushed on the dashboard's stack.
     let pick: (DashboardRoute) -> Void
     #if DEBUG
@@ -20,6 +22,7 @@ struct SearchScreen: View {
         VStack(spacing: 0) {
             SearchField(text: $query, prompt: SearchPage.prompt(), palette: palette, focused: $focused)
                 .padding(.horizontal, LookSpace.margin - 8).padding(.top, 2).padding(.bottom, 8)
+            if status { LookStatus(store: store).padding(.horizontal, LookSpace.margin) }
             ScrollView {
                 content.padding(.top, 4)
             }

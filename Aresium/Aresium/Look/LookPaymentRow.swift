@@ -34,14 +34,16 @@ struct LookPaymentLabel: View {
     var lineCategory: String? = nil
     /// Listed here by a tag; its own category is another.
     var tagged = false
+    /// Where the list has no day headings (a summed row's payments): the line starts with the payment's day.
+    var dated = false
     let store: DashboardStore
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var symbolDrop: CGFloat = 6
 
     init(transaction: Transaction, icon: String, color: String?, lineCategory: String? = nil, tagged: Bool = false,
-         store: DashboardStore) {
+         dated: Bool = false, store: DashboardStore) {
         (self.transaction, self.icon, self.color) = (transaction, icon, color)
-        (self.lineCategory, self.tagged, self.store) = (lineCategory, tagged, store)
+        (self.lineCategory, self.tagged, self.dated, self.store) = (lineCategory, tagged, dated, store)
     }
 
     /// A row of a month's or a day's list, where categories mix.
@@ -52,10 +54,10 @@ struct LookPaymentLabel: View {
 
     /// A row of a list by category or by name: its own category's symbol (the one it is filed under, also when a tag
     /// lists it here), or the plain tag where its category is not known.
-    init(listed row: TransactionRow, store: DashboardStore) {
+    init(listed row: TransactionRow, store: DashboardStore, dated: Bool = false) {
         let category = store.categoryLook(named: row.transaction.categoryName)
         self.init(transaction: row.transaction, icon: category?.icon ?? "Tag", color: category?.color, tagged: row.tagged,
-                  store: store)
+                  dated: dated, store: store)
     }
 
     var body: some View {
@@ -86,11 +88,15 @@ struct LookPaymentLabel: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: PaymentRowSpeech.label(title: title, day: DayPageWording.title(String(transaction.date.prefix(10))),
-                                                                  line: line, marks: marks, amount: amount)))
+                                                                  line: listLine, marks: marks, amount: amount)))
     }
 
     private var title: String { ReceiptRowWording.title(transaction, movement: store.cashMovement(transaction.receiptId)) }
-    private var line: String { Self.line(transaction, category: lineCategory, store: store) }
+    /// The line as the list writes it; with `dated`, after the payment's day (VoiceOver reads the day once, as on every row).
+    private var listLine: String { Self.line(transaction, category: lineCategory, store: store) }
+    private var line: String {
+        dated ? MonthPagesWording.datedLine(String(transaction.date.prefix(10)), listLine: listLine) : listLine
+    }
     private var amount: String { PaybackWording.rowAmount(transaction) }
 
     private var words: some View {

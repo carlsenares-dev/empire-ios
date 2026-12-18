@@ -323,6 +323,17 @@ enum MonthPagesWording {
         format(date, language: language) { $0.day().month(.wide).year() } ?? date
     }
 
+    /// A payment's day in its row's line where the list has no day headings: "14 Dec".
+    static func shortDay(_ date: String, language: AppLanguage = .current) -> String {
+        format(date, language: language) { $0.day().month(.abbreviated) } ?? date
+    }
+
+    /// That row's line: the day, then what the line says.
+    static func datedLine(_ date: String, listLine: String, language: AppLanguage = .current) -> String {
+        let day = shortDay(date, language: language)
+        return listLine.isEmpty ? day : day + " · " + listLine
+    }
+
     /// A payment row's test and screenshot name: its side and id (a payment can be listed on both sides).
     static func paymentIdentifier(_ id: String, side: DashboardSide) -> String { "payment-\(side.rawValue)-\(id)" }
 

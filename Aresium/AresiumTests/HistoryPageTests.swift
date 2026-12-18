@@ -344,6 +344,50 @@ struct HistoryPageTests {
         }
     }
 
+    @Test func allYearsCountsTheRegularIncomeAndTheFixedCosts() async throws {
+        var payments = Self.twoYears()
+        for (id, day) in [("r11", "2024-11-02"), ("r12", "2024-12-02"), ("r1", "2025-01-02"), ("r2", "2025-02-02"),
+                          ("r3", "2025-03-02")] {
+            payments.append(T.payment(id, day, "-800.00", category: "groceries", name: "Fiktiv Vermieter"))
+        }
+        let (_, store) = try await T.store(payments, today: "2025-03-20")
+        let income = store.historyPage(side: .income, period: .all, language: .english)
+        // Five salaries of €1,000 (November 2024 to March 2025).
+        #expect(income.shown == .all && income.total == "€5,000" && income.caption == "received")
+        #expect(income.section.rows.map(\.amount) == ["€5,000"] && income.section.rows.map(\.share) == ["100%"])
+        // Counted by hand, not by the store's own list: the salary every month, the rent every month.
+        #expect(income.fixedAmount == "€1,000")
+        #expect(store.historyPage(side: .expenses, period: .all, language: .english).fixedAmount == "€800")
+    }
+
+    @Test func moneyPaidBackInTheNextYearCountsOnceOverAllYears() async throws {
+        var payments = Self.twoYears()
+        payments.append(T.payment("trip", "2024-12-10", "-300.00", category: "groceries", name: "Fiktiv Reise"))
+        payments.append(T.payment("back", "2025-01-20", "64.00", category: "salary", name: "Fiktiv Freundin"))
+        let (_, store) = try await T.store(payments, today: "2025-03-20")
+        _ = try await store.setPayback(from: "back", to: "trip", amount: 64)
+        let page = store.historyPage(side: .expenses, period: .all, language: .english)
+        // 100 + 200 + 300 + 50.10 + 30 + 60.20 + 10, less the 64 paid back once, whichever year holds it.
+        #expect(page.total == "€686" && page.payback == "excluding €64 paid back")
+        let years = [2025, 2024].map { store.historyPage(side: .expenses, year: $0, language: .english) }
+        #expect(years.compactMap(\.payback) == ["excluding €64 paid back"])
+    }
+
+    @Test func allYearsLabelsNeverTouch() {
+        // December 2023 to December 2025: 2023's one month lies beside 2024's first; the newer year keeps its label.
+        #expect(ChartAxis.spaced([0: "2023", 1: "2024", 13: "2025"], from: 0, to: 24, width: 300, label: { _ in 28 })
+                == [1, 13])
+        #expect(ChartAxis.spaced([0: "2023", 12: "2024", 24: "2025"], from: 0, to: 24, width: 300, label: { _ in 28 })
+                == [0, 12, 24])
+        // Seven years on a narrow chart: the shown labels keep their room, the newest among them.
+        let many = Dictionary(uniqueKeysWithValues: (0..<7).map { ($0 * 12, String(2019 + $0)) })
+        let shown = ChartAxis.spaced(many, from: 0, to: 72, width: 120, label: { _ in 28 }).sorted()
+        let xs = shown.map { CGFloat($0) / 72 * 120 }
+        #expect(shown == [0, 24, 48, 72] && zip(xs, xs.dropFirst()).allSatisfy { $1 - $0 >= 36 })
+        // The page's own labels pass through unchanged where they fit.
+        #expect(DashboardStore.yearLabels([(0, "2024-11"), (1, "2024-12"), (2, "2025-01")]) == [0: "2024", 2: "2025"])
+    }
+
     // MARK: - made-up data
 
     /// Two years: November and December 2024, January to March 2025 (March runs on the 20th).

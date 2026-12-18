@@ -12,6 +12,14 @@ struct PaymentRowLookTests {
         #expect(expense == "Rent, 1 December, Waiting, −800.00 €")
     }
 
+    @MainActor @Test func aRowWithoutDayHeadingsStartsItsLineWithItsDay() {
+        let day = MonthPagesWording.shortDay("2026-12-14", language: .english)
+        #expect(day.contains("14") && day.contains("Dec") && !day.contains("2026"), "\(day)")
+        #expect(MonthPagesWording.datedLine("2026-12-14", listLine: "Card payment", language: .english)
+                == day + " · Card payment")
+        #expect(MonthPagesWording.datedLine("2026-12-14", listLine: "", language: .english) == day)
+    }
+
     @Test func aListNamesEachDayOnceOverItsFirstRow() {
         let days = ["2026-12-14", "2026-12-14", "2026-12-12", "2026-12-01", "2026-12-01"]
         let headings = days.indices.map { PaymentDays.heading(at: $0, days: days) }

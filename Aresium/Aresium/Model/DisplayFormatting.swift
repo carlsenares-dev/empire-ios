@@ -35,6 +35,22 @@ enum ChartAxis {
         return shown.map { points[$0].index }
     }
 
+    /// Labels at given places (each year at its first month) on an axis from `first` to `last` drawn `width` wide: from
+    /// the newest back, a label shows only where it keeps clear of the one shown after it, so a year that starts a month
+    /// before the next gives way to it.
+    static func spaced(_ labels: [Int: String], from first: Int, to last: Int, width: CGFloat, gap: CGFloat = 8,
+                       label: (String) -> CGFloat) -> Set<Int> {
+        guard last > first else { return Set(labels.keys) }
+        func x(_ index: Int) -> CGFloat { width * CGFloat(index - first) / CGFloat(last - first) }
+        var shown: [Int] = []
+        for index in labels.keys.sorted(by: >) {
+            if let after = shown.last, let word = labels[index], let next = labels[after],
+               x(after) - x(index) < (label(word) + label(next)) / 2 + gap { continue }
+            shown.append(index)
+        }
+        return Set(shown)
+    }
+
     static func values(_ values: [Double]) -> (domain: ClosedRange<Double>, ticks: [Double]) {
         let highest = max(values.filter(\.isFinite).max() ?? 0, 0)
         let lowest = min(values.filter(\.isFinite).min() ?? 0, 0)

@@ -368,13 +368,15 @@ struct AllMonthsScreen: View {
     var body: some View {
         let years = store.allMonths()
         let chosen = store.currentMonth?.key
+        let keys = years.flatMap { $0.months.map(\.key) }
         LookPage(title: String(localized: "All months"), store: store, back: back) {
             VStack(alignment: .leading, spacing: 24) {
                 ForEach(years) { year in
                     VStack(alignment: .leading, spacing: 6) {
                         LookSectionHead(String(year.year))
+                        // A drag chooses where it lets go, as the page closes then; VoiceOver steps across the years.
                         MonthList(months: year.months, chosen: chosen, namespace: chosenMonth,
-                                  identifier: "monthList-\(year.year)") { key in
+                                  identifier: "monthList-\(year.year)", stepKeys: keys, choosesWhileHeld: false) { key in
                             store.showCurrent(month: key)
                             back()
                         }

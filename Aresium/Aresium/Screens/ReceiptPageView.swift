@@ -149,7 +149,7 @@ struct ReceiptPageView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Button { choosingSource = true } label: {
-                            BusyLabel(text: Text("Change"), busy: model.working == .paidFrom)
+                            BusyLabel(text: Text("Change"), busy: model.working == .paidFrom).linkTapArea()
                         }
                         .buttonStyle(.plain).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.steel)
                         .whileWorking(model.isWorking, tapped: model.working == .paidFrom)
@@ -167,7 +167,7 @@ struct ReceiptPageView: View {
                                 ForEach(model.choices) { choice in Text(verbatim: choice.name).tag(choice.id) }
                             }
                         } label: {
-                            BusyLabel(text: Text("Change"), busy: model.working == .category)
+                            BusyLabel(text: Text("Change"), busy: model.working == .category).linkTapArea()
                         }
                         .buttonStyle(.plain).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.steel)
                         .whileWorking(model.isWorking, tapped: model.working == .category)
@@ -186,7 +186,7 @@ struct ReceiptPageView: View {
                                         .joined(separator: " · "))
                             .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         Button { Task { await model.unjoin() } } label: {
-                            BusyLabel(text: Text("Unjoin"), busy: model.working == .unjoin)
+                            BusyLabel(text: Text("Unjoin"), busy: model.working == .unjoin).linkTapArea()
                         }
                         .buttonStyle(.plain).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.steel)
                         .whileWorking(model.isWorking, tapped: model.working == .unjoin)
@@ -483,5 +483,12 @@ struct CoveredReceiptsSheet: View {
         }
         .tint(AresiumColor.ink)
         .presentationBackground(AresiumColor.ground)
+    }
+}
+
+extension View {
+    /// A text action's tap area: at least 44 points each way, its words where they stand.
+    func linkTapArea() -> some View {
+        frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(Rectangle())
     }
 }

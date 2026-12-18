@@ -1163,10 +1163,16 @@ struct ContentView: View {
             if route.foreignCurrency { return ForeignCurrencyRow.title() }
             return route.name?.title ?? (route.cash ? String(localized: "Cash") : CategoryName.shown(route.category))
         } ?? "Aresium"
+        let leaveRed: () -> Void = {
+            guard !theme.isAnimating, theme.red else { return }
+            bandLanding = nil
+            theme.send(.header, reduceMotion: reduceMotion)           // the X: back to light or dark
+        }
         if let route, redesign {
-            // A pushed page: the chrome header, its buttons plain symbols (Select, Add up), no glass.
+            // A pushed page: the chrome header, its buttons plain symbols (Select, Add up, Wine's X, Settings), no glass;
+            // the name is VoiceOver's drop point for files, as in the old header.
             ChromeHeader(title: title, subtitle: subtitle, symbol: category.map { CategorySymbol.name(for: $0.icon) },
-                         back: { back(route) }) {
+                         back: { back(route) }, dropPoint: dropPoint) {
                 if let select = selectIcon(route, in: store) {
                     ChromeIconButton(symbol: "checkmark.circle", label: String(localized: "Select"), action: select)
                         .tourAnchor(.selectIcon)
@@ -1177,6 +1183,12 @@ struct ContentView: View {
                         .tourAnchor(.sumIcon)
                         .transition(.opacity)
                 }
+                if palette.red, tour == nil {
+                    ChromeIconButton(symbol: "xmark", label: String(localized: "Exit Aresium mode"), action: leaveRed)
+                }
+                ChromeIconButton(symbol: "gearshape", label: String(localized: "Settings"),
+                                 action: openSettings ?? { cover.showsSettings = true })
+                    .tourAnchor(.settings)
             }
         } else {
         ScreenHeader(title: title, subtitle: subtitle,
@@ -1188,11 +1200,8 @@ struct ContentView: View {
                             imports: imports,
                             dropPoint: dropPoint,
                             chooseLayout: chooseLayout,
-                            leaveRed: tour != nil ? nil : {
-            guard !theme.isAnimating, theme.red else { return }
-            bandLanding = nil
-            theme.send(.header, reduceMotion: reduceMotion)           // the X: back to light or dark
-        }, openSettings: openSettings ?? { cover.showsSettings = true })
+                            leaveRed: tour != nil ? nil : leaveRed,
+                            openSettings: openSettings ?? { cover.showsSettings = true })
         }
     }
 
