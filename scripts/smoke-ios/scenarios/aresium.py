@@ -26,7 +26,7 @@ def run(r):
     r.expect(id='heroResult')
     r.screenshot('month')
     pick_month(r)
-    all_months(r)
+    older_year(r)
     expenses = r.wait_for(id='expensesCard')[0]['AXLabel']
     open_expenses(r)
     before = source_row(r)
@@ -91,27 +91,34 @@ def pick_month(r):
     r.require(shown == first, f'The newest month is shown again: {shown!r}, first {first!r}')
 
 
-def all_months(r):
-    """All months lists every month by year; the oldest chosen there shows on the Month screen above the list."""
-    r.scroll_to(id='allMonths', bottom=760)
-    r.tap(id='allMonths')
-    r.wait_for('All months', type='Heading')
-    r.screenshot('all-months')
+def older_year(r):
+    """The months are listed by year, the chosen month's year open; a tap on the year before shows its months in place
+    (the open year closes), and its oldest chosen there shows on the Month screen; the newest year and month again
+    bring the first back."""
+    newest = min(month_rows(r), key=lambda e: e['frame']['y'])
+    year = int(newest['AXUniqueId'][len('month-'):][:4])
+    r.scroll_to(id=f'year-{year - 1}', bottom=760)
+    r.tap(id=f'year-{year - 1}')
+    r.still()
+    shown_ids = [e['AXUniqueId'] for e in month_rows(r)]
+    r.require(bool(shown_ids) and all(i.startswith(f'month-{year - 1}-') for i in shown_ids),
+              f'Only {year - 1} is open: {shown_ids}')
+    r.screenshot('older-year')
     r.scroll_to(id=oldest_on_page(r), bottom=760)
     oldest = oldest_on_page(r)
     label = next(e for e in month_rows(r) if e['AXUniqueId'] == oldest)
     r.tap(id=oldest)
-    r.expect('All months', type='Heading', present=False)
     shown = r.wait_for(id='heroMonth')[0]['AXLabel']
-    r.require(is_shown(label, shown), f'The month chosen in All months is shown: {shown!r}, chosen {label["AXLabel"]!r}')
-    r.require(month_rows(r)[0]['AXUniqueId'] == oldest, f'It heads the list: {[e["AXUniqueId"] for e in month_rows(r)]}')
-    newest = month_rows(r)[1]
+    r.require(is_shown(label, shown), f'The month chosen in {year - 1} is shown: {shown!r}, chosen {label["AXLabel"]!r}')
+    r.scroll_to(id=f'year-{year}', bottom=760)
+    r.tap(id=f'year-{year}')
+    r.still()
     r.tap(id=newest['AXUniqueId'])
     r.expect(id=oldest, present=False)
 
 
 def oldest_on_page(r):
-    """The lowest month row All months shows at the moment, after the screen has settled."""
+    """The lowest month row the list shows at the moment, after the screen has settled."""
     r.still()
     rows = month_rows(r)
     r.require(bool(rows), 'All months lists months')
@@ -140,7 +147,7 @@ def open_payment(r, row):
     r.tap(id='paymentsLink')
     r.wait_for(id='selectPayments')
     payments = [e['AXLabel'] for e in r.visible() if e.get('type') == 'Button'
-                and 'NIMBO Supermarkt GmbH' in (e.get('AXLabel') or '')]
+                and 'NIMBO Supermarkt' in (e.get('AXLabel') or '')]
     r.require(bool(payments), 'The month shows a fictional NIMBO payment')
     payment = payments[0]
     amount = cents(payment, r.language)

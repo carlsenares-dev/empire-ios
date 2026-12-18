@@ -17,13 +17,13 @@ struct CategoryPageTests {
         let page = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-09", language: .english))
         #expect(page.name == "Groceries" && page.title == "Groceries" && page.side == .expenses)
         #expect(page.symbol == CategorySymbol.name(for: try #require(store.category("Groceries", side: .expenses)).icon))
-        #expect(page.subtitle == "Expenses per month")
+        #expect(page.subtitle == "Expenses")
         #expect(page.month == "2025-09" && page.monthName == "September 2025")
         #expect(page.amount == "€130")
         #expect(page.amount == Money.total(store.categoryAmount("Groceries", side: .expenses, month: "2025-09"),
                                            language: .english))
         // June to September count (October runs): (100 + 150 + 120 + 130) / 4.
-        #expect(page.average == "Avg. €125 a month")
+        #expect(page.average == "Ø\u{a0}€125" && page.averageSpoken == "Average €125")
         #expect(store.categoryAverage("Groceries", side: .expenses)?.cents == 12_500)
         #expect(page.payments == 1 && page.payments == store.transactions(category: "Groceries", month: "2025-09",
                                                                            side: .expenses).count)
@@ -48,10 +48,89 @@ struct CategoryPageTests {
         let running = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-10", language: .english))
         #expect(running.amount == "€40" && running.monthName == "October so far")
         #expect(running.graph.chosen == store.chartIndex(ofMonth: "2025-10"))
-        #expect(running.average == "Avg. €125 a month", "the average stays the category's")
+        #expect(running.average == "Ø\u{a0}€125", "the average stays the category's")
         let july = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-07", language: .german))
-        #expect(july.amount == "150\u{a0}€" && july.monthName == "Juli 2025" && july.average == "Ø 125\u{a0}€ im Monat")
-        #expect(july.subtitle == "Ausgaben pro Monat")
+        #expect(july.amount == "150\u{a0}€" && july.monthName == "Juli 2025" && july.average == "Ø\u{a0}125\u{a0}€")
+        #expect(july.subtitle == "Ausgaben")
+    }
+
+    @Test func fromHistoryThePageCountsThePeriod() async throws {
+        let (_, store) = try await T.store(AverageData.payments())
+        // Groceries in the months History counts in 2025, June to the running October, added up by hand:
+        // €100 + €150 + €120 + €130 + €40 = €540.
+        let year = try #require(store.categoryPage("Groceries", side: .expenses, month: nil, period: .year(2025),
+                                                   language: .english))
+        #expect(year.amount == "€540" && year.monthName == "2025" && year.period == .year(2025))
+        #expect(year.month == nil && year.graph.chosen == nil)
+        #expect(year.payments == 0 && year.paymentsRoute == nil && year.payback == nil)
+        // The average's months, June to September, all lie in 2025: (100 + 150 + 120 + 130) / 4.
+        #expect(year.average == "Ø\u{a0}€125")
+        // Every year, with one year only: that year, the same €540.
+        let all = try #require(store.categoryPage("Groceries", side: .expenses, month: nil, period: .all,
+                                                  language: .german))
+        #expect(all.amount == "540\u{a0}€" && all.monthName == "2025" && all.average == "Ø\u{a0}125\u{a0}€")
+        // A month chosen on the page: that month, as opened from a month's page.
+        let july = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-07", period: .year(2025),
+                                                   language: .english))
+        #expect(july.amount == "€150" && july.monthName == "July 2025" && july.period == nil && july.month == "2025-07")
+    }
+
+    /// Two years, November 2024 to March 2025, every month finished; Hobbies only from January 2025 on.
+    private static func twoYears() -> [LedgerPayment] {
+        [
+            NumbersTest.payment("p11", "2024-11-05", "1000.00", category: "salary", name: "Fiktiv Werke"),
+            NumbersTest.payment("g11", "2024-11-06", "-100.00", category: "groceries", name: "Fiktiv Markt"),
+            NumbersTest.payment("p12", "2024-12-01", "1000.00", category: "salary", name: "Fiktiv Werke"),
+            NumbersTest.payment("g12", "2024-12-03", "-200.00", category: "groceries", name: "Fiktiv Markt"),
+            NumbersTest.payment("p1", "2025-01-01", "1000.00", category: "salary", name: "Fiktiv Werke"),
+            NumbersTest.payment("g1", "2025-01-03", "-90.00", category: "groceries", name: "Fiktiv Markt"),
+            NumbersTest.payment("h1", "2025-01-10", "-60.00", category: "hobbies", name: "Fiktiv Hobby"),
+            NumbersTest.payment("p2", "2025-02-01", "1000.00", category: "salary", name: "Fiktiv Werke"),
+            NumbersTest.payment("g2", "2025-02-03", "-120.00", category: "groceries", name: "Fiktiv Markt"),
+            NumbersTest.payment("h2", "2025-02-12", "-30.00", category: "hobbies", name: "Fiktiv Hobby"),
+            NumbersTest.payment("p3", "2025-03-01", "1000.00", category: "salary", name: "Fiktiv Werke"),
+            NumbersTest.payment("g3", "2025-03-02", "-90.00", category: "groceries", name: "Fiktiv Markt"),
+        ]
+    }
+
+    @Test func overAPeriodTheAverageCountsThePeriodsMonths() async throws {
+        let (_, store) = try await T.store(Self.twoYears())
+        // The expenses' average counts every month, November 2024 to March 2025.
+        let side = try #require(store.monthlyAverage(side: .expenses))
+        #expect(side.first == "2024-11" && side.last == "2025-03" && side.count == 5)
+        // 2025: January to March, (60 + 30 + 0) / 3 = 30, beside the year's 60 + 30 + 0 = 90.
+        let year = try #require(store.categoryPage("Hobbies", side: .expenses, month: nil, period: .year(2025),
+                                                   language: .english))
+        #expect(year.amount == "€90" && year.average == "Ø\u{a0}€30" && year.averageSpoken == "Average €30")
+        // 2024: November and December, neither with Hobbies: 0.
+        let before = try #require(store.categoryPage("Hobbies", side: .expenses, month: nil, period: .year(2024),
+                                                     language: .english))
+        #expect(before.amount == "€0" && before.average == "Ø\u{a0}€0")
+        // Every year: the category's own average, (0 + 0 + 60 + 30 + 0) / 5 = 18, beside 90.
+        let all = try #require(store.categoryPage("Hobbies", side: .expenses, month: nil, period: .all,
+                                                  language: .english))
+        #expect(all.amount == "€90" && all.average == "Ø\u{a0}€18" && all.averageSpoken == "Average €18")
+        // Groceries: 2024 (100 + 200) / 2 = 150 beside 300; 2025 (90 + 120 + 90) / 3 = 100 beside 300.
+        let groceries2024 = try #require(store.categoryPage("Groceries", side: .expenses, month: nil,
+                                                            period: .year(2024), language: .english))
+        #expect(groceries2024.amount == "€300" && groceries2024.average == "Ø\u{a0}€150")
+        let groceries2025 = try #require(store.categoryPage("Groceries", side: .expenses, month: nil,
+                                                            period: .year(2025), language: .german))
+        #expect(groceries2025.amount == "300\u{a0}€" && groceries2025.average == "Ø\u{a0}100\u{a0}€")
+    }
+
+    @Test func onAMonthTheAverageIsTheCategorysOwn() async throws {
+        let (_, store) = try await T.store(Self.twoYears())
+        // (0 + 0 + 60 + 30 + 0) / 5 = 18, whichever month is chosen, also with History's year passed along.
+        #expect(store.categoryAverage("Hobbies", side: .expenses)?.cents == 1_800)
+        let february = try #require(store.categoryPage("Hobbies", side: .expenses, month: "2025-02", language: .english))
+        #expect(february.amount == "€30" && february.average == "Ø\u{a0}€18" && february.period == nil)
+        let january = try #require(store.categoryPage("Hobbies", side: .expenses, month: "2025-01", period: .year(2025),
+                                                      language: .english))
+        #expect(january.amount == "€60" && january.average == "Ø\u{a0}€18" && january.averageSpoken == "Average €18")
+        let november = try #require(store.categoryPage("Groceries", side: .expenses, month: "2024-11",
+                                                       language: .english))
+        #expect(november.amount == "€100" && november.average == "Ø\u{a0}€120", "(100 + 200 + 90 + 120 + 90) / 5")
     }
 
     @Test func aMonthThatCannotBeChosenOpensTheMonthShown() async throws {
@@ -67,7 +146,7 @@ struct CategoryPageTests {
         let (_, store) = try await T.store(AverageData.payments())
         let page = try #require(store.categoryPage("Hobbies", side: .expenses, month: "2025-09", language: .english))
         #expect(page.amount == "€0" && page.payments == 0 && page.paymentsRoute == nil)
-        #expect(page.average == "Avg. €15 a month", "June, August and September count at €0")
+        #expect(page.average == "Ø\u{a0}€15", "June, August and September count at €0")
         #expect(page.months.map(\.result) == ["€0", "€0", "€0", "€60", "€0"])
     }
 
@@ -82,10 +161,10 @@ struct CategoryPageTests {
         let (_, store) = try await T.store(AverageData.payments())
         let salary = try #require(store.rows(side: .income, scope: .month("2025-09")).first?.category.name)
         let page = try #require(store.categoryPage(salary, side: .income, month: "2025-09", language: .english))
-        #expect(page.subtitle == "Income per month" && page.amount == "€1,000", "no sign on either side")
-        #expect(page.average == "Avg. €1,000 a month")
+        #expect(page.subtitle == "Income" && page.amount == "€1,000", "no sign on either side")
+        #expect(page.average == "Ø\u{a0}€1,000")
         #expect(page.paymentsRoute?.side == .income)
-        #expect(CategoryPage.subtitle(.income, language: .german) == "Einnahmen pro Monat")
+        #expect(CategoryPage.subtitle(.income, language: .german) == "Einnahmen")
     }
 
     @Test func aCategoryThatIsNotThereHasNoPage() async throws {

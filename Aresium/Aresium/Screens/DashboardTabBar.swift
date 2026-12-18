@@ -5,7 +5,7 @@ import SwiftUI
 /// (`LookGlass.pill`) with its symbol and name in the chrome, the others plain; Search beside the bar
 /// (`DashboardSearchButton`). The pill can be held and dragged along the bar: it follows the finger, the tab under it
 /// lights up (one selection tick per tab crossed), and that tab is chosen when the finger lets go; a tap chooses the tab
-/// tapped. The pill glides to the tab chosen, with Reduce Motion it jumps. Fixed sizes, as the system's bar: at the
+/// tapped. The pill glides to the tab chosen; with Reduce Motion it jumps, also from tab to tab while held. Fixed sizes, as the system's bar: at the
 /// accessibility text sizes a long press shows the tab in the large content viewer instead. The bar and Search are one
 /// tab bar for VoiceOver, as the system's: each tab with its name, whether it is chosen and where it stands ("Tab, 1 of
 /// 4"), chosen by activating it.
@@ -57,13 +57,14 @@ struct DashboardTabBar: View {
         .frame(height: Self.height)
         .glassEffect(.regular, in: Capsule())
         .contentShape(Capsule())
-        .gesture(drag)
+        .gesture(touch)
     }
 
-    /// Where the pill stands: under the finger while held, else on the tab chosen (none while Search shows).
+    /// Where the pill stands: under the finger while held (with Reduce Motion on the tab under it), else on the tab
+    /// chosen (none while Search shows).
     private var pillCentre: CGFloat? {
-        if let held { return held }
-        return Self.tabs.firstIndex(of: chosen).map { (CGFloat($0) + 0.5) * step }
+        if let held, !reduceMotion { return held }
+        return Self.tabs.firstIndex(of: lit).map { (CGFloat($0) + 0.5) * step }
     }
 
     @ViewBuilder private var pill: some View {
@@ -86,18 +87,30 @@ struct DashboardTabBar: View {
         return Self.tabs[min(max(index, 0), Self.tabs.count - 1)]
     }
 
-    /// A finger drawn along the bar: once it has moved far enough to be a drag, the pill follows it; where it lets go,
-    /// `TabBarTouch.drag` decides. A tap is each tab's own (`item`).
-    private var drag: some Gesture {
+    /// The bar's one gesture, which tells a drag from a tap: a finger that moves far enough is a drag, and the pill
+    /// follows it; where it lets go, `TabBarTouch.drag` decides. A finger lifted before that is a tap on the tab under it
+    /// (`TabBarTouch.tap`). No tab has a gesture of its own, so none can win over the drag.
+    private var touch: some Gesture {
         DragGesture(minimumDistance: TabBarTouch.dragDistance)
             .updating($held) { value, state, _ in
                 guard step > 0 else { return }
                 state = min(max(value.location.x - Self.inset, step / 2), width - step / 2)
             }
             .onEnded { value in
-                let tab = tab(at: min(max(value.location.x - Self.inset, 0), max(width - 1, 0)))
-                if let choice = TabBarTouch.drag.choice(released: tab, chosen: chosen) { choose(choice) }
+                if let choice = TabBarTouch.drag.choice(released: tab(along: value.location.x), chosen: chosen) {
+                    choose(choice)
+                }
             }
+            .exclusively(before: SpatialTapGesture().onEnded { value in
+                if let choice = TabBarTouch.tap.choice(released: tab(along: value.location.x), chosen: chosen) {
+                    choose(choice)
+                }
+            })
+    }
+
+    /// The tab under a finger at `x` across the bar, its inset included.
+    private func tab(along x: CGFloat) -> DashboardTab {
+        tab(at: min(max(x - Self.inset, 0), max(width - 1, 0)))
     }
 
     private func item(_ tab: DashboardTab) -> some View {
@@ -111,9 +124,6 @@ struct DashboardTabBar: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
-        .onTapGesture {
-            if let choice = TabBarTouch.tap.choice(released: tab, chosen: chosen) { choose(choice) }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: tab.title()))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)

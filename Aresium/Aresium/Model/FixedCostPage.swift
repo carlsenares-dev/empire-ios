@@ -89,8 +89,9 @@ nonisolated struct FixedCostPage {
         let line = parts.joined(separator: " · ")
         let share = entry.cadence == .monthly ? nil : FixedCostWords.share(entry.monthlyCents, language: language)
         // Commas for VoiceOver, where the screen's middle dots would be read out or run together.
-        let spoken = ([entry.name, amount] + parts + [share].compactMap { $0 }).joined(separator: ", ")
-        return Row(entry: entry, name: entry.name, amount: amount, line: line, share: share,
+        let name = MerchantNameRule.shown(entry.name, of: entry.newest)
+        let spoken = ([name, amount] + parts + [share].compactMap { $0 }).joined(separator: ", ")
+        return Row(entry: entry, name: name, amount: amount, line: line, share: share,
                    quiet: !entry.running || entry.notFixed, change: change, spoken: spoken)
     }
 }

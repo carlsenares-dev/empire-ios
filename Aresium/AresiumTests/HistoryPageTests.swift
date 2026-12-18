@@ -152,7 +152,7 @@ struct HistoryPageTests {
         #expect(page.total == "€150" && page.caption == "spent")
         let base = try #require(store.monthlyAverage(side: .expenses))
         #expect(base.eligible(in: try #require(store.dashboard).barMonths)?.map(\.key).contains("2025-03") == false)
-        #expect(page.average == "Avg. €70 a month" && page.averageAmount == "€70", "(80.10 + 60.20) / 2")
+        #expect(page.average == "Ø\u{a0}€70" && page.averageAmount == "€70", "(80.10 + 60.20) / 2")
         // The graph: the year's months by their place among every month, the newest finished one marked.
         #expect(page.graph.points.map { store.monthKey(atChartIndex: $0.index) } == ["2025-01", "2025-02", "2025-03"])
         #expect(page.graph.points.map { ($0.value * 100).rounded() } == [8_010, 6_020, 1_000])
@@ -162,8 +162,9 @@ struct HistoryPageTests {
         let rows = page.section.rows
         #expect(rows.map(\.name) == ["Groceries", "Hobbies"])
         #expect(rows.map(\.amount) == ["€120", "€30"] && rows.map(\.share) == ["80%", "20%"])
-        #expect(rows.map(\.route) == [store.categoryRoute("Groceries", side: .expenses, month: "2025-03"),
-                                      store.categoryRoute("Hobbies", side: .expenses, month: "2025-03")])
+        #expect(rows.map(\.route) == [store.categoryRoute("Groceries", side: .expenses, month: "2025-03", period: page.shown),
+                                      store.categoryRoute("Hobbies", side: .expenses, month: "2025-03", period: page.shown)])
+        #expect(page.shown != nil && rows.first?.route.period == page.shown, "the page counts History's period")
         #expect(rows.first?.route.monthScreenPage == .category && rows.first?.route.month == "2025-03")
         #expect(page.section.note == nil && page.section.empty == nil && page.payback == nil)
     }
@@ -173,7 +174,7 @@ struct HistoryPageTests {
         let page = store.historyPage(side: .expenses, year: 2024, language: .german)
         #expect(page.year == 2024 && page.period == "2024" && page.lastMonth == "2024-12")
         #expect(page.total == "300\u{a0}€" && page.caption == "ausgegeben")
-        #expect(page.average == "Ø 150\u{a0}€ im Monat")
+        #expect(page.average == "Ø\u{a0}150\u{a0}€")
         #expect(page.fixed == nil, "what runs now a month is not part of an older year")
         #expect(page.section.rows.map(\.route.month) == ["2024-12"])
         #expect(page.graph.points.map { store.monthKey(atChartIndex: $0.index) } == ["2024-11", "2024-12"])
@@ -248,7 +249,7 @@ struct HistoryPageTests {
         let base = try #require(store.monthlyAverage(side: .expenses))
         #expect(base.count == 4 && base.first == "2024-11" && base.last == "2025-02")
         #expect((16_907...16_908).contains(base.cents))
-        #expect(page.average == "Avg. €169 a month" && page.averageAmount == "€169")
+        #expect(page.average == "Ø\u{a0}€169" && page.averageAmount == "€169")
         #expect(page.payback == "excluding €64 paid back" && page.lastMonth == "2025-03")
         let keys = page.graph.points.map { store.monthKey(atChartIndex: $0.index) }
         #expect(keys == ["2024-11", "2024-12", "2025-01", "2025-02", "2025-03"])
@@ -276,7 +277,7 @@ struct HistoryPageTests {
         let (_, store) = try await T.store(Self.twoYears(), today: "2025-03-20")
         let page = store.historyPage(side: .income, year: nil, language: .english)
         #expect(page.total == "€3,000" && page.caption == "received")
-        #expect(page.average == "Avg. €1,000 a month")
+        #expect(page.average == "Ø\u{a0}€1,000")
         #expect(page.section.rows.map(\.amount) == ["€3,000"] && page.section.rows.map(\.share) == ["100%"])
         #expect(page.section.rows.allSatisfy { $0.route.side == .income })
         #expect(page.graph.points.map(\.value) == [1_000, 1_000, 1_000])

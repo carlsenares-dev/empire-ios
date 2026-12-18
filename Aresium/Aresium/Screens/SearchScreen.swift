@@ -122,9 +122,11 @@ struct SearchField: View {
     }
 }
 
-/// A result of the search: the newest payment's category's tile, the shown name with its money out (and in, under it),
-/// a quiet line with the count, the newest day and the category, and when it was found by another of its names, that
-/// name in a second quiet line ("Bank's name: …", "Your name: …"). A chevron, as every row that opens a page.
+/// A result of the search, as every payment row (a long name on two lines): the newest payment's category's symbol, the shop's name
+/// (`MerchantNameRule`; a name of one's own as it is), how many payments ("12×") and one figure, money in less money out
+/// over them all, signed (in the second ink where none of them counts). Where it was found by another of its names, that
+/// name stands under it ("Bank's name: …"), so the match is seen. A chevron, as every row that opens a page. VoiceOver
+/// also reads the newest day and the category.
 private struct NameResultRow: View {
     let result: NameSearchResult
     let store: DashboardStore
@@ -132,45 +134,49 @@ private struct NameResultRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let lines = SearchPage.Row(result, group: store.dashboard?.nameGroups?[result.key])
+        let group = store.dashboard?.nameGroups?[result.key]
+        let match = SearchPage.Row(result, group: group).match
         let category = store.categoryLook(named: result.categoryName)
-        HStack(spacing: 12) {
-            CategoryTile(icon: category?.icon ?? "Tag", color: category?.color, palette: palette)
-            VStack(alignment: .leading, spacing: 2) {
-                RowColumns(alignment: .firstTextBaseline, spacing: 8) {
-                    WholeWords(lines.title).aresiumType(.body).lineLimit(typeSize.lines(1))
-                } amount: {
-                    amount(lines.moneyOut ?? lines.moneyIn, income: lines.moneyOut == nil)
-                    if let nothing = lines.nothing {
-                        WholeWords(nothing).aresiumType(.bodyStrong).foregroundStyle(AresiumColor.ink2)
+        // Named as the payment rows name it, by its newest payment (a transfer's, a receipt's or one's own name stays).
+        let newest = group?.newestPayment
+        let name = newest.map { MerchantNameRule.shown(result.shownName, of: $0) }
+            ?? MerchantNameRule.shown(result.shownName, ownName: result.key.hasPrefix("own:"))
+        let figure = SearchPage.figure(result)
+        let count = "\(result.count)×"
+        let large = typeSize.isAccessibilitySize
+        HStack(alignment: .center, spacing: 12) {
+            LookSymbol(name: CategorySymbol.name(for: category?.icon ?? "Tag"), color: category?.color)
+            VStack(alignment: .leading, spacing: 1) {
+                LookText(name).lineLimit(large ? nil : 2)
+                // The name it was found by, whole: two lines rather than cut off where the match may be.
+                if let match { LookText(match, .note, ink: AresiumColor.ink2).lineLimit(2) }
+                if large {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        LookText(count, .note, ink: AresiumColor.ink2)
+                        LookText(figure, .bodyStrong, ink: figureInk)
                     }
                 }
-                RowColumns(alignment: .firstTextBaseline, spacing: 8) {
-                    // Two lines rather than a cut category beside a second amount ("… · Savings & investing").
-                    Text(verbatim: lines.line).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
-                        .lineLimit(typeSize.lines(2)).fixedSize(horizontal: false, vertical: true)
-                } amount: {
-                    if lines.moneyOut != nil { amount(lines.moneyIn, income: true) }
-                }
-                // The name it was found by, whole: two lines rather than cut off where the match may be.
-                if let match = lines.match {
-                    Text(verbatim: match).aresiumType(.note).foregroundStyle(AresiumColor.ink2).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !large {
+                LookText(count, .note, ink: AresiumColor.ink2).fixedSize()
+                LookText(figure, .bodyStrong, ink: figureInk).fixedSize()
             }
             Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(AresiumColor.ink2)
                 .accessibilityHidden(true)
         }
-        .foregroundStyle(AresiumColor.ink).padding(.vertical, 10)
+        .padding(.vertical, 6)
+        .frame(minHeight: 48)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: lines.spoken))
+        .accessibilityLabel(Text(verbatim: spoken(name: name, match: match, figure: figure)))
     }
 
-    @ViewBuilder private func amount(_ text: String?, income: Bool) -> some View {
-        if let text {
-            WholeWords(text).aresiumType(.bodyStrong)
-                .foregroundStyle(result.notCounted ? AresiumColor.ink2 : AresiumColor.ink)
-        }
+    private var figureInk: LookColor { result.notCounted ? AresiumColor.ink2 : AresiumColor.ink }
+
+    /// VoiceOver: the name, how many payments with the newest day and the category, the name it was found by, the figure.
+    private func spoken(name: String, match: String?, figure: String) -> String {
+        let line = SearchPage.line(count: result.count, newestDate: result.newestDate, category: result.categoryName)
+        return [name, line, match ?? "", figure].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

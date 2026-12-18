@@ -24,6 +24,23 @@ struct MonthRootTests {
 
     // MARK: a month
 
+    /// November and December 2024, January 2025: each year with its months, its result their results added up.
+    @Test func theYearsWithTheirResults() async throws {
+        let (_, store) = try await T.store([
+            T.payment("pay11", "2024-11-01", "1000.00", category: "salary", name: "Fiktiv Werke"),
+            T.payment("food11", "2024-11-05", "-250.40", category: "groceries", name: "Fiktiv Markt"),
+            T.payment("food12", "2024-12-05", "-300.30", category: "groceries", name: "Fiktiv Markt"),
+            T.payment("pay1", "2025-01-02", "1000.00", category: "salary", name: "Fiktiv Werke"),
+            T.payment("food1", "2025-01-05", "-1200.00", category: "groceries", name: "Fiktiv Markt"),
+        ], today: "2025-01-30")
+        let root = store.monthRoot(language: .english)
+        #expect(root.years.map(\.year) == [2025, 2024])
+        #expect(root.years.map { $0.months.map(\.key) } == [["2025-01"], ["2024-12", "2024-11"]])
+        // 2025: 1,000 − 1,200; 2024: 749.60 − 300.30 = 449.30.
+        #expect(root.years.map(\.total) == ["−€200", "+€449"])
+        #expect(store.monthRoot(language: .german).years.map(\.total) == ["−200\u{a0}€", "+449\u{a0}€"])
+    }
+
     @Test func aFinishedMonth() async throws {
         let (_, store) = try await T.store(Self.twoMonths)
         store.showCurrent(month: "2025-09")
@@ -36,9 +53,10 @@ struct MonthRootTests {
         // The cards: each side's total without a sign.
         #expect(root.cards.map(\.side) == [.income, .expenses])
         #expect(root.cards.map(\.title) == ["Income", "Expenses"] && root.cards.map(\.amount) == ["€2,000", "€400"])
+        #expect(root.cards.map(\.value) == [2000, 400] && root.cards.map(\.short.text) == ["€2,000", "€400"])
         #expect(root.cards.map(\.identifier) == ["incomeCard", "expensesCard"])
-        // The list newest first, the running month "so far", the chosen one marked; no more to choose.
-        #expect(root.months.map(\.key) == ["2025-10", "2025-09"] && root.chosen == "2025-09" && !root.hasMoreMonths)
+        // The list newest first, the running month "so far", the chosen one marked.
+        #expect(root.months.map(\.key) == ["2025-10", "2025-09"] && root.chosen == "2025-09")
         #expect(root.months.map(\.name) == ["October so far", "September"])
         #expect(root.months.map(\.running) == [true, false])
         #expect(root.months.last?.result == "+€1,600" && root.months.last?.spoken == "September, result plus €1,600")
@@ -135,7 +153,6 @@ struct MonthRootTests {
         let (_, store) = try await T.store(Self.twoMonths.filter { $0.bookingDate.hasPrefix("2025-10") })
         let root = store.monthRoot(language: .english)
         #expect(root.key == "2025-10" && root.months.map(\.key) == ["2025-10"] && root.chosen == "2025-10")
-        #expect(!root.hasMoreMonths)
     }
 
     @Test func twoMonthsOfDataNewestFirst() async throws {
@@ -165,7 +182,7 @@ struct MonthRootTests {
         #expect(MonthRoot.listed(Array(months.suffix(3)), chosen: "2025-01").map(\.key) == ["2025-03", "2025-02", "2025-01"])
     }
 
-    /// Eight months of data: the screen lists six and offers All months; choosing an older month puts it above them.
+    /// Eight months of data: the list shows six and the year list all eight; choosing an older month puts it above them.
     @Test func moreMonthsThanTheListShows() async throws {
         let payments = (3...10).flatMap { month in
             [T.payment("pay\(month)", String(format: "2025-%02d-01", month), "2000.00", category: "salary"),
@@ -174,7 +191,7 @@ struct MonthRootTests {
         let (_, store) = try await T.store(payments)
         let root = store.monthRoot(language: .english)
         #expect(root.months.map(\.key) == ["2025-10", "2025-09", "2025-08", "2025-07", "2025-06", "2025-05"])
-        #expect(root.hasMoreMonths && root.chosen == "2025-10")
+        #expect(root.chosen == "2025-10")
         // Each result is the month's own, in whole euros with its sign.
         for month in root.months {
             let value = try #require(store.monthResult(month: month.key)).value
@@ -184,15 +201,15 @@ struct MonthRootTests {
         store.showCurrent(month: "2025-03")
         let older = store.monthRoot(language: .english)
         #expect(older.months.map(\.key) == ["2025-03", "2025-10", "2025-09", "2025-08", "2025-07", "2025-06", "2025-05"])
-        #expect(older.chosen == "2025-03" && older.hasMoreMonths, "2025-04 is still only on All months")
-        // All months: every month, one year here, newest first.
+        #expect(older.chosen == "2025-03")
+        // The year list: every month, one year here, newest first.
         let years = store.allMonths(language: .english)
         #expect(years.map(\.year) == [2025] && years[0].months.count == 8)
         #expect(years[0].months.map(\.key) == store.listMonths(language: .english).map(\.key))
     }
 
-    /// Across a new year: the list names another year's months with their year; All months has a part per year, its
-    /// months named without it.
+    /// Across a new year: the list names another year's months with their year; the year list has a part per year,
+    /// its months named without it.
     @Test func monthsOfAnotherYearCarryTheirYear() async throws {
         let (_, store) = try await T.store([
             T.payment("pay11", "2024-11-01", "1000.00", category: "salary"),
@@ -310,10 +327,6 @@ struct MonthRootTests {
         closed.closeMonths(gone: gone)
         #expect(closed.path == [category, .account("vr", month: "2025-09")],
                 "the category's and the account's pages choose a month they have; the month's page goes with all over it")
-        var days = DashboardPlace()
-        days.path = [.allMonths, .dayPage("2025-09-03")]
-        days.closeMonths(gone: gone)
-        #expect(days.path == [.allMonths])
         // A category's page keeps its place; its month's payments go.
         var list = DashboardPlace()
         list.path = [category, store.route(category: "Groceries", side: .expenses, scope: .month("2025-09"))]
@@ -404,7 +417,7 @@ struct MonthRootTests {
         #expect(single.map(\.singleMonth) == Array(repeating: month, count: single.count))
         let none: [DashboardRoute] = [
             .accounts(month: month), .account("vr", month: month),
-            .categoryPage("Groceries", side: .expenses, month: month, id: nil), .allMonths,
+            .categoryPage("Groceries", side: .expenses, month: month, id: nil),
             DashboardRoute(category: "Groceries", side: .expenses),                         // the category over the months
             DashboardRoute(category: "", side: .expenses, cash: true), DashboardRoute(name: name),
             .overview(), .search, DashboardRoute(category: "", side: .expenses, fixedCosts: true)]
@@ -623,8 +636,6 @@ struct MonthRootTests {
         #expect(routes[4].category == "Groceries" && routes[4].categoryID == "groceries")
         #expect(DashboardRoute.categoryPage("Groceries", side: .expenses, month: nil, id: nil).monthScreenPage == .category)
         #expect(routes[3].side == .income && routes[3] != .monthCategories(month: "2025-10", side: .expenses))
-        #expect(DashboardRoute.allMonths.monthScreenPage == .allMonths && !DashboardRoute.allMonths.isCategoryList)
-        #expect(DashboardRoute.allMonths.month == nil)
         #expect(DashboardRoute(category: "Groceries", side: .expenses, month: "2025-10").isCategoryList)
         #expect(Set(routes).count == 5 && routes[1] != .dayPage("2025-10-06"))
     }
@@ -822,5 +833,17 @@ struct MonthRootTests {
         var day: String
         init(_ day: String) { self.day = day }
         var now: Date { ReceiptDay.date(day)! }
+    }
+}
+
+extension MonthRootTests {
+    @Test func anAmountUnderOneEuroShowsItsCents() {
+        #expect(Money.totalOrCents(0.12, language: .english) == "€0.12")
+        #expect(Money.totalOrCents(0.12, language: .german) == "0,12\u{a0}€")
+        #expect(Money.totalOrCents(0.6, language: .english) == "€0.60", "never rounded up to €1")
+        #expect(Money.totalOrCents(1, language: .english) == "€1")
+        #expect(Money.totalOrCents(130.4, language: .english) == "€130")
+        #expect(Money.totalOrCents(0, language: .english) == "€0")
+        #expect(Money.totalOrCents(0.004, language: .english) == "€0", "under half a cent is nothing")
     }
 }

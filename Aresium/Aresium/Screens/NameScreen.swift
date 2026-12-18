@@ -135,9 +135,12 @@ struct NameMonthScreen: View {
                 LazyVStack(spacing: 0) {
                     // Each day over its first payment, as every payment list names them.
                     let days = rows.map { String($0.transaction.date.prefix(10)) }
+                    let totals = PaymentDays.totals(rows.map { (day: String($0.transaction.date.prefix(10)),
+                                                                amount: $0.transaction.listedAmount) })
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         if let day = PaymentDays.heading(at: index, days: days) {
-                            PaymentDayHeading(date: day).padding(.top, index == 0 ? 0 : 16)
+                            PaymentDayHeading(date: day, total: PaymentDays.totalText(totals[day] ?? 0))
+                                .padding(.top, index == 0 ? 0 : 16)
                         }
                         PaymentRow(row: row, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
                                    allFrom: pick) {

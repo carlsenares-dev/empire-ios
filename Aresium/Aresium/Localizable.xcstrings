@@ -2140,16 +2140,6 @@
         }
       }
     },
-    "All months" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Monate"
-          }
-        }
-      }
-    },
     "All payments" : {
       "localizations" : {
         "de" : {
@@ -3108,6 +3098,16 @@
         }
       }
     },
+    "Average %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durchschnitt %@"
+          }
+        }
+      }
+    },
     "Average of the finished months: %@ a month" : {
       "localizations" : {
         "de" : {
@@ -3364,6 +3364,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Karte"
+          }
+        }
+      }
+    },
+    "Card amount: billions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mrd."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "B"
+          }
+        }
+      }
+    },
+    "Card amount: millions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mio."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "M"
+          }
+        }
+      }
+    },
+    "Card amount: thousands" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tsd."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "K"
           }
         }
       }
@@ -4529,16 +4577,6 @@
         }
       }
     },
-    "Expenses per month" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausgaben pro Monat"
-          }
-        }
-      }
-    },
     "Export" : {
       "localizations" : {
         "de" : {
@@ -5427,16 +5465,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einnahmen"
-          }
-        }
-      }
-    },
-    "Income per month" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einnahmen pro Monat"
           }
         }
       }
@@ -7119,6 +7147,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ZIP- und Excel-Dateien öffnen"
+          }
+        }
+      }
+    },
+    "Opens the month's income and expenses." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet die Einnahmen und Ausgaben des Monats."
           }
         }
       }
@@ -10897,6 +10935,17 @@
         }
       }
     },
+    "closed" : {
+      "comment" : "VoiceOver: a year's months are hidden",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "geschlossen"
+          }
+        }
+      }
+    },
     "current" : {
       "localizations" : {
         "de" : {
@@ -11023,6 +11072,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "am %@"
+          }
+        }
+      }
+    },
+    "open" : {
+      "comment" : "VoiceOver: a year's months are shown",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "geöffnet"
           }
         }
       }

@@ -32,6 +32,11 @@ extension NameSearch {
 
 /// What the search page says (pure, so tests pin it).
 nonisolated enum SearchPage {
+    /// A result's one figure: money in less money out over every payment found, signed; a zero without a sign.
+    static func figure(_ result: NameSearchResult, language: AppLanguage = .current) -> String {
+        PaymentDays.totalText(result.moneyIn - result.moneyOut, language: language)
+    }
+
     /// How many of the newest names show before anything is typed.
     static let latestCount = 8
 

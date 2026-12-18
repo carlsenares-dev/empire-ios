@@ -17,8 +17,8 @@ struct MonthRootActions {
 }
 
 /// The Month screen: the gear, the name and the import at the top; the month's result as the big chrome number with
-/// the month's name under it; the cards for Income and Expenses; the notices; the months to choose from, the chosen one
-/// on a clear glass capsule, and All months; the band at the very end. Every figure comes from
+/// the month's name under it; the cards for Income and Expenses; the notices; the months to choose from by year, the chosen one
+/// on a clear glass capsule; the band at the very end. Every figure comes from
 /// `DashboardStore.monthRoot`.
 struct MonthRootScreen: View {
     let store: DashboardStore
@@ -131,7 +131,7 @@ struct MonthRootScreen: View {
         .accessibilityIdentifier("overviewLink")
     }
 
-    /// "Months" with "Overview ›" (where it leads somewhere), the list, and "All months ›" where more can be chosen.
+    /// "Months" with "Overview ›" (where it leads somewhere) and every month by year.
     private func months(_ root: MonthRoot) -> some View {
         VStack(spacing: 0) {
             Group {
@@ -154,26 +154,19 @@ struct MonthRootScreen: View {
                 }
             }
             .padding(.horizontal, 36).padding(.bottom, 8)
-            MonthList(months: root.months, chosen: root.chosen, namespace: chosenMonth) { key in
-                withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
-                    store.showCurrent(month: key)
-                }
-            }
-            .padding(.top, 6).padding(.horizontal, 20)
-            if root.hasMoreMonths {
-                Button { actions.open(.allMonths) } label: {
-                    HStack(spacing: 12) {
-                        Text("All months").font(.system(.body)).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
-                            .accessibilityHidden(true)
-                    }
-                    .foregroundStyle(AresiumColor.more)
-                    .padding(.horizontal, 36).frame(minHeight: 50)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("allMonths")
+            monthRows(root)
+                .padding(.top, 6).padding(.horizontal, 20)
+        }
+    }
+
+    /// Every month by year (`YearList`): a tap on the chosen month opens its page on Expenses, as the Expenses card does.
+    private func monthRows(_ root: MonthRoot) -> some View {
+        YearList(years: root.years, chosen: root.chosen, namespace: chosenMonth,
+                 openChosen: root.cards.isEmpty ? nil : { key in
+                     actions.open(.monthCategories(month: key, side: .expenses))
+                 }) { key in
+            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
+                store.showCurrent(month: key)
             }
         }
     }
@@ -341,34 +334,34 @@ private struct MonthHero: View {
 
 // MARK: - The cards
 
-/// Income and Expenses side by side (stacked where they do not fit), each opening the month's categories on its side.
+/// Income and Expenses side by side, both always the same size, each opening the month's categories on its side.
+/// VoiceOver reads each card's exact total.
 private struct MonthCards: View {
     let cards: [MonthRoot.Card]
     let open: (DashboardSide) -> Void
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { row(fills: true) }
-            VStack(spacing: 12) { row(fills: false) }
+        HStack(spacing: 12) {
+            ForEach(cards) { card in
+                Button { open(card.side) } label: { MonthCard(card: card) }
+                    .buttonStyle(MonthCardStyle())
+                    .accessibilityLabel(Text(verbatim: card.title))
+                    .accessibilityValue(Text(verbatim: card.amount))
+                    .accessibilityIdentifier(card.identifier)
+                    .tourAnchor(card.side == .expenses ? .expensesCard : nil)
+            }
         }
-    }
-
-    @ViewBuilder private func row(fills: Bool) -> some View {
-        ForEach(cards) { card in
-            Button { open(card.side) } label: { MonthCard(card: card) }
-                .buttonStyle(MonthCardStyle())
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier(card.identifier)
-                .tourAnchor(card.side == .expenses ? .expensesCard : nil)
-        }
+        .fixedSize(horizontal: false, vertical: true)       // both as high as the higher
     }
 }
 
-/// A card: its side's name with a chevron, its total in the small chrome. At the largest text sizes the name stops
-/// growing first, so the total always reads larger than it.
+/// A card: its side's name with a chevron, its total in the short form (`ShortAmount`) at 27 pt in the small chrome,
+/// the unit in smaller type. Its name stops growing at the largest text sizes and shrinks to fit its line rather than
+/// break inside the word; the amount shrinks to fit too, so a card never grows wider than its half.
 private struct MonthCard: View {
     let card: MonthRoot.Card
     @ScaledMetric(relativeTo: .largeTitle) private var valueSize: CGFloat = 27
+    @ScaledMetric(relativeTo: .title3) private var unitSize: CGFloat = 16
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -376,24 +369,32 @@ private struct MonthCard: View {
             HStack(spacing: 8) {
                 Text(verbatim: card.title).font(.system(.subheadline, weight: .semibold))
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    .lineLimit(1).minimumScaleFactor(0.5).allowsTightening(true)
                     .foregroundStyle(AresiumColor.card.label)
-                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
                     .foregroundStyle(AresiumColor.chevron)
                     .accessibilityHidden(true)
             }
-            Text(verbatim: card.amount).font(.system(size: min(valueSize, 27 * 1.9), weight: .semibold))
-                .monospacedDigit()
-                .tracking(-0.3)
-                .contentTransition(reduceMotion ? .opacity : .numericText())
-                .chromeText(\.small)
-                .fixedSize()
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                if !card.short.lead.isEmpty { unit(card.short.lead) }
+                Text(verbatim: card.short.number).font(.system(size: min(valueSize, 27 * 1.9), weight: .semibold))
+                    .monospacedDigit()
+                    .tracking(-0.3)
+                    .contentTransition(reduceMotion ? .opacity : .numericText())
+                    .chromeText(\.small)
+                if !card.short.unit.isEmpty { unit(card.short.unit) }
+            }
+            .lineLimit(1).minimumScaleFactor(0.5)
         }
         .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 17)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background { CardSurface() }
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private func unit(_ text: String) -> some View {
+        Text(verbatim: text).font(.system(size: min(unitSize, 16 * 1.9), weight: .semibold)).chromeText(\.small)
     }
 }
 
@@ -480,25 +481,26 @@ struct QuietLink: View {
 
 // MARK: - The months
 
-/// Months to choose from, one row each: the name, the result; the chosen one in the small chrome on a capsule of the
-/// system's glass (`LookGlass.pill`), the running month quieter than the others. The capsule moves to the month tapped
-/// (with Reduce Motion it jumps there), and it can be held and dragged along the list: it follows the finger, one
-/// selection tick per row it crosses, and settles on its row when let go (with Reduce Motion at once). The Month screen
-/// chooses each month as the capsule crosses it, the page following as on a tap; All months, which closes once a month
-/// is chosen, chooses where the finger lets go. A drag the system cancels leaves the capsule on the month chosen. A drag
-/// that starts off the capsule scrolls the page. VoiceOver: each row is a button; the chosen one is adjustable too
-/// (swipe up: the newer month, swipe down: the older).
+/// Months to choose from, one row each: the name, the result; the chosen one in the small chrome on a clear glass
+/// capsule (`ClearGlass`), the running month quieter than the others. The capsule moves to the month tapped
+/// (with Reduce Motion it jumps there), and it can be held and dragged along the list: it follows the finger, the row
+/// under it lights up with one selection tick per row crossed, and where the finger lets go it settles on the nearest
+/// row (with Reduce Motion at once) and that month is chosen. Nothing is chosen while the finger is down, so nothing on
+/// the page changes under it; the finger is measured on the screen, from where it took hold. A drag the system cancels
+/// leaves the capsule on the month chosen. A drag that starts off the capsule scrolls the page. A tap on the chosen month
+/// opens it where the list can (`openChosen`). VoiceOver: each row is a button, the chosen one's opening it there; the
+/// chosen one is adjustable too (swipe up: the newer month, swipe down: the older).
 struct MonthList: View {
     let months: [MonthRoot.ListMonth]
     let chosen: String?
     let namespace: Namespace.ID
-    /// The list's test name: the Month screen's own, All months' per year.
+    /// The list's test name (in the year list, one per year).
     var identifier = "monthList"
-    /// The months VoiceOver's swipe on the chosen row steps through: All months' every year, so December steps on to the
-    /// next January; nil: this list's.
+    /// The months VoiceOver's swipe on the chosen row steps through: the year list's every year, so December steps on to
+    /// the next January; nil: this list's.
     var stepKeys: [String]? = nil
-    /// The month under the held capsule is chosen as it crosses each row (true), or only where the finger lets go.
-    var choosesWhileHeld = true
+    /// A tap on the chosen month (VoiceOver: activating its row) opens it; nil: the tap chooses it again.
+    var openChosen: ((String) -> Void)? = nil
     let choose: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Each row's frame in the list.
@@ -506,6 +508,8 @@ struct MonthList: View {
     /// The held capsule: its centre in the list and the row nearest to it; nil at rest, and again when the system
     /// cancels the drag.
     @GestureState private var held: Held?
+    /// The months the list had when the finger took hold (`MonthDrag`).
+    @State private var heldKeys: [String]?
 
     private struct Held: Equatable {
         let y: CGFloat
@@ -517,9 +521,10 @@ struct MonthList: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(months) { month in
-                MonthListRow(month: month, chosen: month.key == (held?.key ?? chosen),
+                MonthListRow(month: month, chosen: month.key == chosen, lit: month.key == (liveHeld?.key ?? chosen),
+                             opens: month.key == chosen && openChosen != nil,
                              step: { step(from: month.key, newer: $0) }) {
-                    choose(month.key)
+                    tap(month.key)
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frames[month.key] = $0 }
             }
@@ -528,17 +533,21 @@ struct MonthList: View {
         .overlay(alignment: .topLeading) { handle }
         .coordinateSpace(.named(Self.space))
         .sensoryFeedback(.selection, trigger: held?.key) { old, new in old != nil && new != nil }
-        .onChange(of: held?.key) { _, key in
-            if choosesWhileHeld, let key, key != chosen { choose(key) }
-        }
+        .onChange(of: held == nil) { _, free in if !free { heldKeys = months.map(\.key) } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
+    }
+
+    /// The held capsule while the list still has the months it had when the finger took hold; a change under the finger
+    /// cancels the drag: the capsule goes back to the chosen month and the release chooses nothing.
+    private var liveHeld: Held? {
+        MonthDrag.isCurrent(keysAtStart: heldKeys, keysNow: months.map(\.key)) ? held : nil
     }
 
     /// Where the capsule stands: on the chosen row, or centred on the finger while held.
     private var capsuleFrame: CGRect? {
         guard let chosen, let row = frames[chosen] else { return nil }
-        guard let held else { return row }
+        guard let held = liveHeld else { return row }
         return CGRect(x: row.minX, y: held.y - row.height / 2, width: row.width, height: row.height)
     }
 
@@ -546,8 +555,7 @@ struct MonthList: View {
     /// on a tap too.
     @ViewBuilder private var capsule: some View {
         if let frame = capsuleFrame {
-            let glass = Capsule().fill(.clear)
-                .glassEffect(LookGlass.pill, in: Capsule())
+            let glass = ClearGlass(shape: Capsule())
                 .frame(width: frame.width, height: max(0, frame.height - 4))
             Group {
                 if reduceMotion {
@@ -557,37 +565,46 @@ struct MonthList: View {
                 }
             }
             .padding(.leading, frame.minX).padding(.top, frame.minY + 2)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: held == nil)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: liveHeld == nil)
             .transaction { if reduceMotion { $0.animation = nil } }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
     }
 
-    /// What a finger takes hold of: the capsule's place, over the chosen row.
+    /// What a finger takes hold of: the chosen row's place (it stays there while the capsule follows the finger).
     @ViewBuilder private var handle: some View {
-        if let frame = capsuleFrame {
+        if let chosen, let frame = frames[chosen] {
             Color.clear
                 .frame(width: frame.width, height: frame.height)
                 .contentShape(Capsule())
                 .gesture(drag)
-                .simultaneousGesture(TapGesture().onEnded { if let chosen { choose(chosen) } })   // the row under it, as a tap chooses it
+                .simultaneousGesture(TapGesture().onEnded { tap(chosen) })   // as a tap on the row under it
                 .padding(.leading, frame.minX).padding(.top, frame.minY)
                 .accessibilityHidden(true)
         }
     }
 
-    /// The held capsule follows the finger between the first and the last row; the row nearest to it lights up (and is
-    /// chosen at once where the list chooses while held, else where the finger lets go).
+    /// The held capsule follows the finger between the first and the last row, moved by as much as the finger has moved
+    /// on the screen since it took hold of the chosen row (so a list that moves under it cannot move the capsule); the
+    /// row nearest to it lights up, and is chosen where the finger lets go.
     private var drag: some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($held) { value, state, _ in
-                if let row = nearestRow(to: value.location.y) { state = row }
+                if let row = heldRow(moved: value.translation.height) { state = row }
             }
             .onEnded { value in
-                guard !choosesWhileHeld, let row = nearestRow(to: value.location.y), row.key != chosen else { return }
-                choose(row.key)
+                if let key = MonthDrag.release(target: heldRow(moved: value.translation.height)?.key, chosen: chosen,
+                                               keysAtStart: heldKeys, keysNow: months.map(\.key)) {
+                    choose(key)
+                }
             }
+    }
+
+    /// The held capsule for a finger moved by `moved` from the chosen row's middle.
+    private func heldRow(moved: CGFloat) -> Held? {
+        guard let chosen, let start = frames[chosen] else { return nil }
+        return nearestRow(to: start.midY + moved)
     }
 
     /// The capsule's centre for a finger at `y`, kept between the first and the last row, and the row nearest to it.
@@ -599,6 +616,11 @@ struct MonthList: View {
         return Held(y: y, key: nearest.key)
     }
 
+    /// A tap on a row: the chosen month opens where the list can open it, any other month is chosen.
+    private func tap(_ key: String) {
+        if key == chosen, let openChosen { openChosen(key) } else { choose(key) }
+    }
+
     /// The month next to `key` in time, the newer one or the older, chosen as a tap chooses it.
     private func step(from key: String, newer: Bool) {
         let keys = (stepKeys ?? months.map(\.key)).sorted()
@@ -608,9 +630,132 @@ struct MonthList: View {
     }
 }
 
+/// Every month that can be chosen by year, newest first: a row per year with its result and a chevron, and under the
+/// open year its months (`MonthList`, with the capsule). The chosen month's year is open at first and again whenever
+/// another month is chosen; a tap on a year opens it and closes the one open, a tap on the open year closes it. With
+/// Reduce Motion the months show and hide at once. A year opened by a tap scrolls to the top of what shows (at once with
+/// Reduce Motion), as closing a year above it would move it out of sight. VoiceOver: a year row is a button saying the year, its result and
+/// whether it is open; the swipe on the chosen month steps on into the next or the last year.
+private struct YearList: View {
+    let years: [MonthRoot.ListYear]
+    let chosen: String?
+    let namespace: Namespace.ID
+    let openChosen: ((String) -> Void)?
+    let choose: (String) -> Void
+    /// The year a tap opened; 0: every year closed; nil: the chosen month's (or the newest).
+    @State private var opened: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var openYear: Int? { opened ?? chosen.flatMap { Int($0.prefix(4)) } ?? years.first?.year }
+
+    var body: some View {
+        ScrollViewReader { proxy in rows(proxy) }
+    }
+
+    @ViewBuilder private func rows(_ proxy: ScrollViewProxy) -> some View {
+        let keys = years.flatMap { $0.months.map(\.key) }
+        VStack(spacing: 0) {
+            ForEach(years) { year in
+                let open = openYear == year.year
+                Button { show(open ? 0 : year.year, scrolling: proxy) } label: { YearRow(year: year, open: open) }
+                    .buttonStyle(.plain)
+                    .id(Self.rowID(year.year))
+                    .accessibilityLabel(Text(verbatim: [String(year.year), year.total].compactMap { $0 }.joined(separator: ", ")))
+                    .accessibilityValue(open ? Text("open", comment: "VoiceOver: a year's months are shown")
+                        : Text("closed", comment: "VoiceOver: a year's months are hidden"))
+                    .accessibilityIdentifier("year-\(year.year)")
+                if open {
+                    MonthList(months: year.months, chosen: year.months.contains { $0.key == chosen } ? chosen : nil,
+                              namespace: namespace, stepKeys: keys, openChosen: openChosen, choose: choose)
+                        .padding(.leading, 12).padding(.bottom, 8)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .onChange(of: chosen) { show(nil) }
+        .onChange(of: years.map(\.year)) { _, now in opened = YearListOpen.kept(opened, years: now) }
+        // Reduce Motion: a month chosen in another year opens that year at once, as a tap on a year does.
+        .transaction { if reduceMotion { $0.animation = nil } }
+    }
+
+    /// Opens `year` (0: none; nil: the chosen month's), the months sliding into place unless Reduce Motion is on. With
+    /// `proxy`, an opened year's row then scrolls to the top of what shows, in the same animation (none with Reduce
+    /// Motion), once the rows have their new places.
+    private func show(_ year: Int?, scrolling proxy: ScrollViewProxy? = nil) {
+        guard year != opened else { return }
+        var transaction = SwiftUI.Transaction(animation: reduceMotion ? nil : .snappy(duration: 0.3))
+        transaction.disablesAnimations = reduceMotion
+        withTransaction(transaction) { opened = year }
+        guard let proxy, let year, year != 0 else { return }
+        Task { @MainActor in
+            withTransaction(transaction) { proxy.scrollTo(Self.rowID(year), anchor: .top) }
+        }
+    }
+
+    private static func rowID(_ year: Int) -> String { "yearListRow-\(year)" }
+}
+
+/// A year's row: the year, its result and a chevron pointing down, up while the year is open. At accessibility sizes
+/// the result goes on a line of its own under the year (the chevron beside the year), so neither is ever broken.
+private struct YearRow: View {
+    let year: MonthRoot.ListYear
+    let open: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        name
+                        Spacer(minLength: 12)
+                        chevron
+                    }
+                    if let total = year.total { result(total) }
+                }
+                .padding(.vertical, 10)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    name
+                    Spacer(minLength: 12)
+                    if let total = year.total { result(total) }
+                    chevron
+                }
+            }
+        }
+        .padding(.horizontal, 16).frame(minHeight: 52)
+        .contentShape(Rectangle())
+    }
+
+    private var name: some View {
+        Text(verbatim: String(year.year)).font(.system(.title3, weight: .semibold))
+            .foregroundStyle(open ? AresiumColor.ink : AresiumColor.muted)
+            .fixedSize()
+    }
+
+    /// On one line: smaller rather than broken where even its own line is too narrow.
+    private func result(_ total: String) -> some View {
+        Text(verbatim: total).font(.system(.body, weight: .medium)).monospacedDigit()
+            .foregroundStyle(AresiumColor.muted)
+            .lineLimit(1).minimumScaleFactor(0.5)
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(AresiumColor.muted)
+            .rotationEffect(.degrees(open ? 180 : 0))
+    }
+}
+
 private struct MonthListRow: View {
     let month: MonthRoot.ListMonth
+    /// The month chosen: VoiceOver's selected row, its words in the heavier weight.
     let chosen: Bool
+    /// Its words in the chrome: the month chosen, or while the capsule is held the one under it (only the ink changes,
+    /// so no row changes its size under the finger).
+    let lit: Bool
+    /// Activating the row opens its month (VoiceOver says so).
+    let opens: Bool
     /// VoiceOver's swipe on the chosen row: true for the newer month.
     let step: (Bool) -> Void
     let choose: () -> Void
@@ -643,6 +788,7 @@ private struct MonthListRow: View {
         // The button stays the element (its label in place of the row's texts), so VoiceOver's activation chooses it.
         .accessibilityLabel(Text(verbatim: month.spoken))
         .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityHint(opens ? Text("Opens the month's income and expenses.") : Text(verbatim: ""))
         .modifier(MonthStep(on: chosen, step: step))
         .accessibilityIdentifier("month-\(month.key)")
     }
@@ -652,13 +798,13 @@ private struct MonthListRow: View {
     @ViewBuilder private var name: some View {
         let text = Text(verbatim: month.name).font(.system(.body, weight: chosen ? .semibold : .regular))
             .fixedSize(horizontal: false, vertical: true)
-        if chosen { text.chromeText(\.small) } else { text.foregroundStyle(ink) }
+        if lit { text.chromeText(\.small) } else { text.foregroundStyle(ink) }
     }
 
     @ViewBuilder private func value(_ result: String) -> some View {
         let text = Text(verbatim: result).font(.system(.body, weight: chosen ? .semibold : .medium)).monospacedDigit()
             .fixedSize()
-        if chosen { text.chromeText(\.small) } else { text.foregroundStyle(ink) }
+        if lit { text.chromeText(\.small) } else { text.foregroundStyle(ink) }
     }
 }
 
@@ -713,5 +859,25 @@ struct ChromeLetters: View {
         }
         .frame(width: inner)
         .accessibilityElement(children: .ignore)
+    }
+}
+
+/// A held month list's release: the month under the capsule is chosen only while the list has the months it had when
+/// the finger took hold (nil: not known yet); a list that changed under the finger chooses nothing.
+nonisolated enum MonthDrag {
+    static func isCurrent(keysAtStart: [String]?, keysNow: [String]) -> Bool { keysAtStart.map { $0 == keysNow } ?? true }
+
+    static func release(target: String?, chosen: String?, keysAtStart: [String]?, keysNow: [String]) -> String? {
+        guard let target, target != chosen, isCurrent(keysAtStart: keysAtStart, keysNow: keysNow) else { return nil }
+        return target
+    }
+}
+
+/// The year a tap opened, kept while the list still has it (0, every year closed, is kept too); a year that is gone (its
+/// imports removed) gives way to the chosen month's.
+nonisolated enum YearListOpen {
+    static func kept(_ opened: Int?, years: [Int]) -> Int? {
+        guard let opened, opened != 0, !years.contains(opened) else { return opened }
+        return nil
     }
 }

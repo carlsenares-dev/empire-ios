@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// The tab bar the dashboard shows: the system's own (`TabView`'s bar), or the app's (`DashboardTabBar`) on the
+/// system's glass with a pill that can be dragged.
+nonisolated enum TabBarStyle: String, CaseIterable, Sendable {
+    case system, own
+}
+
 // The chrome on screen: the person's choices (Settings → Display), the style they and the window's look give
 // (`ChromeStyle`, in the environment for every view), and text filled with a chrome part.
 
@@ -26,9 +32,9 @@ nonisolated enum ChromeChoice {
     static func icons(_ stored: String?) -> CategoryIconStyle {
         stored.flatMap(CategoryIconStyle.init(rawValue:)) ?? .steel
     }
-    /// The stored tab bar, the system's when nothing is stored; a DEBUG launch argument overrides it.
+    /// The stored tab bar, the app's own when nothing (or nothing known) is stored.
     static func tabBar(_ stored: String?) -> TabBarStyle {
-        LookVersions.tabBarOverride ?? stored.flatMap(TabBarStyle.init(rawValue:)) ?? .system
+        stored.flatMap(TabBarStyle.init(rawValue:)) ?? .own
     }
 }
 

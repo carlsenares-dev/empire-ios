@@ -67,6 +67,9 @@ nonisolated struct StatementFigures: Equatable {
     /// Income and expenses without a sign (the Month screen's cards), with cents where all three show them.
     let incomeAmount: String
     let expensesAmount: String
+    /// The same two totals as numbers, euros with cents, without a sign.
+    let incomeValue: Double
+    let expensesValue: Double
     /// Whole euros would not add up, so all three show cents.
     let withCents: Bool
     /// The running month: its numbers can still change.
@@ -81,6 +84,8 @@ nonisolated struct StatementFigures: Equatable {
         self.result = Cents.signed(result, withCents: withCents, language: language)
         incomeAmount = Cents.unsigned(income, withCents: withCents, language: language)
         expensesAmount = Cents.unsigned(expenses, withCents: withCents, language: language)
+        incomeValue = Double(income) / 100
+        expensesValue = Double(expenses) / 100
         soFar = month.soFar
     }
 }
@@ -91,5 +96,14 @@ extension DashboardStore {
     func statement(_ scope: DashboardScope, language: AppLanguage = .current) -> StatementFigures? {
         guard scope.isMonth else { return nil }
         return result(scope).map { StatementFigures($0, language: language) }
+    }
+}
+
+extension Money {
+    /// Whole euros as `total` shows them, except an amount under €1 that is not nothing: with its cents ("€0.12"), so a
+    /// small category never reads "€0".
+    nonisolated static func totalOrCents(_ value: Double, language: AppLanguage = .current) -> String {
+        let cents = Cents.of(value)
+        return cents != 0 && cents.magnitude < 100 ? precise(value, language: language) : total(value, language: language)
     }
 }

@@ -333,13 +333,14 @@ final class DashboardStore {
         return categoryRoute(name, side: .expenses, month: currentMonth?.key)
     }
 
-    /// A category's page on `side`, opening on `month`, with the category's stable id where the phone's list has one.
-    func categoryRoute(_ name: String, side: DashboardSide, month: String?) -> DashboardRoute {
+    /// A category's page on `side`, opening on `month` (from History: counting `period` until a month is chosen), with
+    /// the category's stable id where the phone's list has one.
+    func categoryRoute(_ name: String, side: DashboardSide, month: String?, period: HistoryPeriod? = nil) -> DashboardRoute {
         var id: String?
         if let phone, let catalog = phone.catalog {
             id = PhoneCategoryList(catalog: catalog, chosen: phone.summary.chosen).id(named: name)
         }
-        return .categoryPage(name, side: side, month: month, id: id)
+        return .categoryPage(name, side: side, month: month, id: id, period: period)
     }
 
     /// Where a tap on a category in the start screen leads (`CategoryRoute`).

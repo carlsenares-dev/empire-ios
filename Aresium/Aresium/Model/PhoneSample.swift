@@ -96,6 +96,15 @@ enum PhoneSample {
             files.append(ImportFile(name: "Umsaetze-Verkauf.csv", data: Data(line(monthsBack: 1, "Fiktiv Autohaus", 250_000).utf8)))
             files.append(ImportFile(name: "Umsaetze-Kauf.csv", data: Data(line(monthsBack: 1, "Fiktiv Baugesellschaft", -132_700).utf8)))
         }
+        if LaunchArguments.current.contains("-sampleYears") {
+            files.append(ImportFile(name: "Umsaetze-Archiv.csv", data: Data(yearsLines(now: .now).utf8)))
+        }
+        if LaunchArguments.current.contains("-sampleBankTexts") {
+            files.append(ImportFile(name: "Umsaetze-Karte.csv", data: Data(bankTextLines(now: .now).utf8)))
+        }
+        if let euros = LaunchArguments.value("-sampleBig").flatMap(Int.init) {
+            files.append(ImportFile(name: "Umsaetze-Grundstueck.csv", data: Data(bigLines(euros: euros, now: .now).utf8)))
+        }
         let sharedBill = LaunchArguments.current.contains("-sampleSharedBill")
         if sharedBill {
             files.append(ImportFile(name: "Umsaetze-Mietstudio.csv", data: Data(SharedBill.lines(now: .now).utf8)))

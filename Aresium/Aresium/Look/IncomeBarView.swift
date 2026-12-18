@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The month page's bar (`IncomeBar`): its pieces side by side with a small gap, the first rounded at the start and the
-/// last at the end, then the empty part that is left; the words under it. Steel: each piece in the chrome's bar metal
+/// The month page's bar (`IncomeBar`): its pieces side by side with a small gap, each at its true width (one too narrow
+/// to see is not drawn), the first rounded at the start and the last at the end, then the empty part that is left; a
+/// thin ink line where the income ends when more than it was spent; the words under it. Steel: each piece in the chrome's bar metal
 /// (darker by rank, the rest darker still) with one soft light across the used part; Colour: each category in its own
 /// colour, the rest flat grey, no light. Every piece has a fine light top edge and a dark bottom edge.
 struct IncomeBarView: View {
@@ -10,12 +11,12 @@ struct IncomeBarView: View {
     @Environment(\.categoryIcons) private var icons
     @Environment(\.windowLook) private var look
 
-    /// The bar's height, the gap between pieces, the outer and inner corners, and the narrowest piece.
+    /// The bar's height, the gap between pieces, the outer and inner corners, and the width of the income's mark.
     static let height: CGFloat = 30
     static let gap: CGFloat = 2
     static let outer: CGFloat = 9
     static let inner: CGFloat = 4
-    static let least: CGFloat = 3
+    static let mark: CGFloat = 2
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -34,22 +35,36 @@ struct IncomeBarView: View {
 
     // MARK: - the pieces
 
+    /// A piece as drawn: its segment, its width and whether it is the first or last part drawn.
+    private struct Piece: Identifiable {
+        let segment: IncomeBar.Segment
+        let width: CGFloat
+        let first: Bool
+        let last: Bool
+        var id: IncomeBar.Part { segment.part }
+    }
+
     private func pieces(width: CGFloat) -> some View {
-        let widths = bar.widths(in: width, gap: Self.gap, least: Self.least)
-        let hasEmpty = bar.empty > 0 || bar.segments.isEmpty
-        let used = widths.segments.reduce(0, +) + Self.gap * CGFloat(max(widths.segments.count - 1, 0))
+        let layout = bar.layout(in: width, gap: Self.gap)
+        let hasEmpty = layout.empty > 0
+        let drawn = bar.segments.indices.filter { layout.segments[$0] > 0 }
+        let pieces = drawn.enumerated().map { place, index in
+            Piece(segment: bar.segments[index], width: CGFloat(layout.segments[index]), first: place == 0,
+                  last: place == drawn.count - 1 && !hasEmpty)
+        }
+        let used = pieces.reduce(CGFloat(0)) { $0 + $1.width } + Self.gap * CGFloat(max(pieces.count - 1, 0))
         return HStack(spacing: Self.gap) {
-            ForEach(Array(bar.segments.enumerated()), id: \.element.id) { index, segment in
-                let shape = corners(first: index == 0, last: index == bar.segments.count - 1 && !hasEmpty)
-                shape.fill(fill(segment, size: CGSize(width: widths.segments[index], height: Self.height)))
+            ForEach(pieces) { piece in
+                let shape = corners(first: piece.first, last: piece.last)
+                shape.fill(fill(piece.segment, size: CGSize(width: piece.width, height: Self.height)))
                     .overlay { edges.clipShape(shape) }
-                    .frame(width: widths.segments[index])
+                    .frame(width: piece.width)
             }
             if hasEmpty {
-                let shape = corners(first: bar.segments.isEmpty, last: true)
+                let shape = corners(first: pieces.isEmpty, last: true)
                 shape.fill(chrome.barEmpty.color)
                     .overlay { shape.strokeBorder(chrome.barEmptyEdge.color, lineWidth: 0.5) }
-                    .frame(width: widths.empty)
+                    .frame(width: CGFloat(layout.empty))
             }
         }
         .frame(width: width, alignment: .leading)
@@ -61,12 +76,20 @@ struct IncomeBarView: View {
                     .frame(width: used)
                     .mask(alignment: .leading) {
                         HStack(spacing: Self.gap) {
-                            ForEach(Array(bar.segments.enumerated()), id: \.element.id) { index, _ in
-                                corners(first: index == 0, last: index == bar.segments.count - 1 && !hasEmpty)
-                                    .frame(width: widths.segments[index])
+                            ForEach(pieces) { piece in
+                                corners(first: piece.first, last: piece.last).frame(width: piece.width)
                             }
                         }
                     }
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .leading) {
+            if let end = layout.incomeEnd {
+                // Where the income ends: a thin line in ink, a little taller than the bar.
+                Capsule().fill(AresiumColor.ink.color(look))
+                    .frame(width: Self.mark, height: Self.height + 8)
+                    .offset(x: CGFloat(end) - Self.mark / 2)
                     .allowsHitTesting(false)
             }
         }

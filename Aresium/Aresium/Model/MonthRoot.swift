@@ -5,7 +5,7 @@ import Foundation
 /// Every figure comes from the store and its number types (`StatementFigures`, `MonthResult`); nothing is added up here
 /// or in the screen.
 struct MonthRoot {
-    /// A month in the Month screen's list (and on All months): its name and its result.
+    /// A month in the Month screen's list (and in its year list): its name and its result.
     struct ListMonth: Identifiable, Equatable {
         let key: String
         /// "December so far", "November", "December 2025" (another year than the newest month's), "Oct 2026 · Left out".
@@ -19,10 +19,12 @@ struct MonthRoot {
         var id: String { key }
     }
 
-    /// The months of one year on All months, newest first.
+    /// The months of one year in the year list, newest first.
     struct ListYear: Identifiable, Equatable {
         let year: Int
         let months: [ListMonth]
+        /// The year's result: its months' results added up, signed, in whole euros ("+€3,200"); nil while none has one.
+        var total: String? = nil
         var id: Int { year }
     }
 
@@ -32,7 +34,20 @@ struct MonthRoot {
         let title: String
         /// The side's total without a sign, in whole euros unless the statement shows cents.
         let amount: String
+        /// The side's total as a number, euros with cents, without a sign.
+        let value: Double
+        /// The total as the Month screen's card shows it (`ShortAmount`).
+        let short: ShortAmount.Parts
         var id: DashboardSide { side }
+
+        init(side: DashboardSide, title: String, amount: String, value: Double, language: AppLanguage = .current) {
+            self.side = side
+            self.title = title
+            self.amount = amount
+            self.value = value
+            short = ShortAmount.parts(value, language: language)
+        }
+
         /// The card's test and screenshot name.
         var identifier: String { side == .income ? "incomeCard" : "expensesCard" }
     }
@@ -185,8 +200,8 @@ struct MonthRoot {
     let months: [ListMonth]
     /// The chosen month's key, as the list marks it.
     let chosen: String?
-    /// "All months ›": more months can be chosen than the list shows.
-    let hasMoreMonths: Bool
+    /// The Month screen's list: every month that can be chosen by year, newest first, each year with its result.
+    let years: [ListYear]
 
     /// How many months the list shows.
     static let listed = 6
@@ -311,7 +326,8 @@ extension DashboardStore {
         }
     }
 
-    /// All months: every month that can be chosen, by year, newest first; each year's months named without it.
+    /// Every month that can be chosen, by year, newest first; each year's months named without it, each year's result
+    /// its months' results added up in cents.
     func allMonths(language: AppLanguage = .current) -> [MonthRoot.ListYear] {
         let rows = listMonths(byYear: true, language: language)
         var years: [MonthRoot.ListYear] = []
@@ -323,7 +339,11 @@ extension DashboardStore {
                 years.append(MonthRoot.ListYear(year: year, months: [row]))
             }
         }
-        return years
+        return years.map { year in
+            let results = year.months.compactMap { monthResult(month: $0.key).map { Cents.of($0.value) } }
+            return MonthRoot.ListYear(year: year.year, months: year.months, total: results.isEmpty ? nil
+                : Money.signedTotal(Double(MonthRoot.yearCents(results)) / 100, language: language))
+        }
     }
 
     private func buildMonthRoot(language: AppLanguage) -> MonthRoot {
@@ -334,17 +354,20 @@ extension DashboardStore {
             // (every import left out), the months that can still be chosen stay in the list, as Numbers lists them.
             return MonthRoot(key: nil, title: dashboard == nil ? "" : language.string("No payments"),
                              emptyMessage: dashboard == nil ? nil : emptyMessage(language: language), statement: nil,
-                             running: false, cards: [], notices: [], months: all, chosen: nil, hasMoreMonths: false)
+                             running: false, cards: [], notices: [], months: all, chosen: nil,
+                             years: allMonths(language: language))
         }
         let statement = statement(scope, language: language)
         let cards = statement.map { figures in
-            [MonthRoot.Card(side: .income, title: language.string("Income"), amount: figures.incomeAmount),
-             MonthRoot.Card(side: .expenses, title: language.string("Expenses"), amount: figures.expensesAmount)]
+            [MonthRoot.Card(side: .income, title: language.string("Income"), amount: figures.incomeAmount,
+                           value: figures.incomeValue, language: language),
+             MonthRoot.Card(side: .expenses, title: language.string("Expenses"), amount: figures.expensesAmount,
+                           value: figures.expensesValue, language: language)]
         } ?? []
         let listed = MonthRoot.listed(all, chosen: key)
         return MonthRoot(key: key, title: MonthRoot.pageTitle(month, language: language), emptyMessage: nil,
                          statement: statement, running: month.partial, cards: cards, notices: [], months: listed,
-                         chosen: key, hasMoreMonths: all.contains { row in !listed.contains { $0.key == row.key } })
+                         chosen: key, years: allMonths(language: language))
     }
 
     private func emptyMessage(language: AppLanguage) -> String {
@@ -359,9 +382,11 @@ extension DashboardStore {
             MonthRoot.PaybackLine(side: side, text: MonthRoot.paybackLine($0, language: language))
         }
         let statement = statement(scope, language: language)
-        let tabs = [MonthRoot.Card(side: .income, title: language.string("Income"), amount: statement?.incomeAmount ?? ""),
+        let tabs = [MonthRoot.Card(side: .income, title: language.string("Income"), amount: statement?.incomeAmount ?? "",
+                                   value: statement?.incomeValue ?? 0, language: language),
                     MonthRoot.Card(side: .expenses, title: language.string("Expenses"),
-                                   amount: statement?.expensesAmount ?? "")]
+                                   amount: statement?.expensesAmount ?? "",
+                                   value: statement?.expensesValue ?? 0, language: language)]
         return MonthCategories(key: key,
                                title: shown.map { MonthRoot.pageTitle($0, language: language) }
                                    ?? MonthRoot.title(key, language: language),
@@ -403,7 +428,7 @@ extension DashboardStore {
                                  name: CategoryName.shown(name, language: language),
                                  detail: notSorted ? MonthRoot.paymentsThisMonth(count, language: language) : nil,
                                  share: shares?.shares.indices.contains(index) == true ? shares?.shares[index].label : nil,
-                                 amount: Money.total(row.total, language: language), route: route)
+                                 amount: Money.totalOrCents(row.total, language: language), route: route)
         }
         if side == .expenses, hasCash {
             shown.append(MonthRoot.Row(id: .cash, kind: .cash, symbol: "wallet.bifold", color: nil,
@@ -417,5 +442,13 @@ extension DashboardStore {
         return MonthRoot.Section(side: side, rows: shown,
                                  note: shares?.addsAboveWhole == true ? ExpenseShares.note(language: language) : nil,
                                  empty: empty)
+    }
+}
+
+extension MonthRoot {
+    /// A year's result in cents: its months' results added up in `Int128`, so a year of huge months cannot overflow;
+    /// it becomes euros only where it is written.
+    nonisolated static func yearCents(_ months: [Int]) -> Int128 {
+        months.reduce(Int128(0)) { $0 + Int128($1) }
     }
 }

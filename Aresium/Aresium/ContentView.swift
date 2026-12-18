@@ -218,12 +218,21 @@ struct ContentView: View {
                 place.current = false
                 place.path = [DashboardRoute(monthPage: month, side: .expenses)]
             }
+            if let month = LaunchArguments.value("-openAllPayments") {
+                place.current = false
+                place.path = [.allPayments(month: month)]
+            }
             if let month = LaunchArguments.value("-openAccounts") { place.path = [.accounts(month: month)] }
             // `-openMonthSide <YYYY-MM>`: that month's page on the side (`-sampleIncome`: Income); `-openCategory <name>`:
-            // the category's page on that side, on `-sampleMonth <YYYY-MM>` where given, after the month's page if any.
+            // the category's page on that side, on `-sampleMonth <YYYY-MM>` where given, after the month's page if any;
+            // `-categoryPeriod <YYYY|all>`: counting that period, as History opens it.
             if let month = LaunchArguments.value("-openMonthSide") { place.path = [.monthCategories(month: month, side: side)] }
             if let name = LaunchArguments.value("-openCategory") {
-                let page = DashboardRoute.categoryPage(name, side: side, month: LaunchArguments.value("-sampleMonth"), id: nil)
+                let period: HistoryPeriod? = LaunchArguments.value("-categoryPeriod").flatMap { value in
+                    value == "all" ? .all : Int(value).map(HistoryPeriod.year)
+                }
+                let page = DashboardRoute.categoryPage(name, side: side, month: LaunchArguments.value("-sampleMonth"), id: nil,
+                                                       period: period)
                 place.path = (LaunchArguments.value("-openMonthSide") == nil ? [] : place.path) + [page]
             }
             if let day = LaunchArguments.value("-openDay") {
@@ -1161,7 +1170,8 @@ struct ContentView: View {
             if let month = route.monthPage { return store.monthTitle(month) }
             if route.overview { return String(localized: "Overview") }
             if route.foreignCurrency { return ForeignCurrencyRow.title() }
-            return route.name?.title ?? (route.cash ? String(localized: "Cash") : CategoryName.shown(route.category))
+            if let name = route.name { return name.shownTitle(newest: store.dashboard?.nameGroups?[name.key]?.newestPayment) }
+            return route.cash ? String(localized: "Cash") : CategoryName.shown(route.category)
         } ?? "Aresium"
         let leaveRed: () -> Void = {
             guard !theme.isAnimating, theme.red else { return }

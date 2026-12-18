@@ -334,7 +334,7 @@ struct SideRow: View {
     }
 }
 
-/// A quiet link on a line of its own at the page's margin: its words and a chevron, as the Month screen's "All months ›".
+/// A quiet link on a line of its own at the page's margin: its words and a chevron ("All payments ›").
 struct MoreLink: View {
     let title: String
     let action: () -> Void
@@ -353,38 +353,6 @@ struct MoreLink: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isLink)
-    }
-}
-
-// MARK: - All months
-
-/// Every month that can be chosen, by year, newest first, in the Month screen's rows; a tap chooses the month for the
-/// Month screen and goes back to it.
-struct AllMonthsScreen: View {
-    let store: DashboardStore
-    let back: () -> Void
-    @Namespace private var chosenMonth
-
-    var body: some View {
-        let years = store.allMonths()
-        let chosen = store.currentMonth?.key
-        let keys = years.flatMap { $0.months.map(\.key) }
-        LookPage(title: String(localized: "All months"), store: store, back: back) {
-            VStack(alignment: .leading, spacing: 24) {
-                ForEach(years) { year in
-                    VStack(alignment: .leading, spacing: 6) {
-                        LookSectionHead(String(year.year))
-                        // A drag chooses where it lets go, as the page closes then; VoiceOver steps across the years.
-                        MonthList(months: year.months, chosen: chosen, namespace: chosenMonth,
-                                  identifier: "monthList-\(year.year)", stepKeys: keys, choosesWhileHeld: false) { key in
-                            store.showCurrent(month: key)
-                            back()
-                        }
-                        .padding(.horizontal, -4)
-                    }
-                }
-            }
-        }
     }
 }
 

@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// A category's page (`DashboardStore.categoryPage`): its steel symbol and name at the top with what it counts under
-/// them; the chosen month's money in it as a smaller chrome number with the month's name; the category's average month
-/// and the link to that month's payments; the chrome graph over the months with the chosen one marked; and the months to
-/// choose from. Choosing a month (in the list or on the graph) changes the page in place.
+/// them; the chosen month's money in it (from History: its money over History's period) as a smaller chrome number with
+/// one line, the month's or the period's name; the chrome graph over the months with the chosen one marked; under it the
+/// category's average month and the link to that month's payments; and the months to choose from. Choosing a month (in the list or on the graph) changes the page in place.
 struct CategoryPageScreen: View {
     let route: DashboardRoute
     let store: DashboardStore
@@ -15,8 +15,6 @@ struct CategoryPageScreen: View {
     @Namespace private var chosenMonth
     /// The payments link's chevron, growing with its words.
     @ScaledMetric(relativeTo: .subheadline) private var chevron: CGFloat = 10
-    /// The height of a line of the average and the payments link.
-    @ScaledMetric(relativeTo: .subheadline) private var linkLine: CGFloat = 20
 
     init(route: DashboardRoute, store: DashboardStore, open: @escaping (DashboardRoute) -> Void,
          back: @escaping () -> Void) {
@@ -24,11 +22,12 @@ struct CategoryPageScreen: View {
         self.store = store
         self.open = open
         self.back = back
-        _month = State(initialValue: route.month)
+        // From History the page counts History's period until a month is chosen on it.
+        _month = State(initialValue: route.period == nil ? route.month : nil)
     }
 
     var body: some View {
-        if let page = store.categoryPage(route.category, side: route.side, month: month) {
+        if let page = store.categoryPage(route.category, side: route.side, month: month, period: route.period) {
             ChromePage(title: page.title, subtitle: page.subtitle, symbol: page.symbol, store: store, back: back) {
                 content(page)
             }
@@ -42,27 +41,28 @@ struct CategoryPageScreen: View {
         }
     }
 
+    /// The money and its one line, then the graph; under it, as History has them, the average and the month's payments,
+    /// then what was paid back; then the months.
     private func content(_ page: CategoryPage) -> some View {
         VStack(spacing: 0) {
             CategoryFigure(page: page, reduceMotion: reduceMotion).padding(.top, 16)
-            // The link keeps its 44 pt tap height without spacing the lines apart: the room it adds round its words
-            // overlaps what is above and under it.
-            let room = max(0, (44 - linkLine) / 2)
-            figuresLine(page).padding(.top, 4 - room).padding(.bottom, 2 - room).padding(.horizontal, 20)
-            if let payback = page.payback {
-                Text(verbatim: payback).font(.system(.caption)).foregroundStyle(AresiumColor.dim)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 20).padding(.top, 4)
-                    .accessibilityIdentifier("paybackNote")
-            }
             if !page.graph.points.isEmpty {
                 ChromeGraph(graph: page.graph) { index in
                     if let key = store.monthKey(atChartIndex: index), page.months.contains(where: { $0.key == key }) {
                         choose(key)
                     }
                 }
-                .padding(.horizontal, 20).padding(.top, 18)
+                .padding(.horizontal, 20).padding(.top, 22)
+            }
+            figuresLine(page)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20).padding(.top, 6)
+            if let payback = page.payback {
+                Text(verbatim: payback).font(.system(.footnote)).foregroundStyle(AresiumColor.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20).padding(.top, 2)
+                    .accessibilityIdentifier("paybackNote")
             }
             if !page.months.isEmpty {
                 Text("Months").font(.system(.title2, weight: .bold)).tracking(-0.2)
@@ -76,7 +76,7 @@ struct CategoryPageScreen: View {
         }
     }
 
-    /// "Avg. €369 a month · 9 payments ›": the average where there is one, and the link to the month's payments where
+    /// "Ø €369 · 9 payments ›": the average where there is one, and the link to the month's payments where
     /// it has any; under each other where they do not fit on one line.
     @ViewBuilder private func figuresLine(_ page: CategoryPage) -> some View {
         let link = page.paymentsRoute.map { route in
@@ -97,7 +97,9 @@ struct CategoryPageScreen: View {
             .tourAnchor(.paymentsLink)
         }
         let average = page.average.map { average in
-            Text(verbatim: average).foregroundStyle(AresiumColor.muted).accessibilityIdentifier("categoryAverage")
+            Text(verbatim: average).foregroundStyle(AresiumColor.muted)
+                .accessibilityLabel(Text(verbatim: page.averageSpoken ?? average))
+                .accessibilityIdentifier("categoryAverage")
         }
         Group {
             if let average, let link {
@@ -107,14 +109,14 @@ struct CategoryPageScreen: View {
                         Text(verbatim: " · ").foregroundStyle(AresiumColor.muted).accessibilityHidden(true).fixedSize()
                         link.fixedSize()
                     }
-                    VStack(spacing: 0) {
-                        average.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 0) {
+                        average.fixedSize(horizontal: false, vertical: true)
                             .frame(minHeight: 44)
                         link
                     }
                 }
             } else if let average {
-                average.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                average.fixedSize(horizontal: false, vertical: true)
                     .frame(minHeight: 44)
             } else if let link {
                 link

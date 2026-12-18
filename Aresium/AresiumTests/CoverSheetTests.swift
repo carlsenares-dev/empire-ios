@@ -9,6 +9,15 @@ import UniformTypeIdentifiers
 struct CoverSheetTests {
     nonisolated static let links: [AresiumURL] = [.category("Groceries"), .review("2025-08"), .importData]
 
+    /// NIMBO's rows, as the payment lists show its name (`MerchantNameRule` drops the "GmbH"); its page and the
+    /// "All from" line keep the bank's text.
+    private let nimboRow = "NIMBO Supermarkt"
+
+    /// The payment row showing `amount`, not the day heading above it, which shows the day's total.
+    private func row(_ amount: String, in app: ShownApp) -> NSObject? {
+        app.controls(amount).first { !$0.accessibilityTraits.contains(.header) }
+    }
+
     /// Somewhere no link leads.
     private func somewhere(in app: ShownApp) {
         app.store.showCurrent(month: "2025-09")
@@ -68,12 +77,12 @@ struct CoverSheetTests {
                 app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses)
                 try await app.wait("the day's page") { app.windows.count == 1 }
             }
-            try await app.tap("NIMBO Supermarkt GmbH")
+            try await app.tap(nimboRow)
             try await app.tap("Rename")
             try await app.type("Corner shop")
             return { app.field?.text == "Corner shop" }
         case .category:
-            try await app.hold("NIMBO Supermarkt GmbH", then: "Change category")
+            try await app.hold(nimboRow, then: "Change category")
             let isPicked = { app.control("Eating out")?.accessibilityTraits.contains(.selected) == true }
             try await app.tap("Eating out")
             try await Task.sleep(for: .milliseconds(300))
@@ -215,7 +224,7 @@ struct CoverSheetTests {
         defer { app.close() }
         somewhere(in: app)
         if overDay { app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses) }
-        try await app.tap("NIMBO Supermarkt GmbH")
+        try await app.tap(nimboRow)
         try await app.tap("All from NIMBO Supermarkt GmbH")
         if late { try await app.wait("the page on its way out") { app.cover.place.day == nil && app.cover.place.payment == nil } }
         app.receive(.category("Groceries"))
@@ -243,11 +252,11 @@ struct CoverSheetTests {
             let key = try #require(app.store.dashboard?.transactions.first { $0.place == "NIMBO Supermarkt GmbH" }?.nameKey)
             app.cover.place.path = [DashboardRoute(name: PaymentNameRoute(key: key, title: "NIMBO Supermarkt GmbH"), month: "2025-09")]
         }
-        try await app.wait("the row") { app.rests && app.control("60.00") != nil }
+        try await app.wait("the row") { app.rests && row("60.00", in: app) != nil }
         #expect(!app.cover.windows.areOpen)
         switch asked {
         case .day: app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses)
-        case .payment, .paymentOfAName: _ = app.control("60.00")?.accessibilityActivate()
+        case .payment, .paymentOfAName: _ = row("60.00", in: app)?.accessibilityActivate()
         case .quickSort: app.cover.place.quickSort = QuickSortFlow(store: app.store)
         }
         #expect(app.windows.isEmpty && app.cover.windows.areOpen, "asked for, not there yet")
@@ -269,7 +278,7 @@ struct CoverSheetTests {
         defer { app.close() }
         somewhere(in: app)
         if overDay { app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses) }
-        try await app.tap("NIMBO Supermarkt GmbH")
+        try await app.tap(nimboRow)
         try await app.tap("All from NIMBO Supermarkt GmbH")
         try await app.until("the windows closed", { !app.cover.windows.areOpen }) { await Task.yield() }
         #expect(app.cover.place.path.last?.name?.title == "NIMBO Supermarkt GmbH")
@@ -280,7 +289,7 @@ struct CoverSheetTests {
         let app = try await ShownApp()
         defer { app.close() }
         somewhere(in: app)
-        try await app.tap("NIMBO Supermarkt GmbH")
+        try await app.tap(nimboRow)
         try await app.wait("its page") { app.windows.count == 1 && app.rests }
         app.cover.place.path = []
         try await app.wait("its end") { app.windows.isEmpty && app.rests }
@@ -804,8 +813,8 @@ struct CoverSheetTests {
         app.cover.places.month.path = [try name(in: app, month: "2025-09")]
         app.cover.places.history.path = [try name(in: app), try name(in: app, month: "2025-10")]
         app.cover.places.search.path = [try name(in: app)]
-        try await app.wait("the name's month") { app.rests && app.control("60.00") != nil }
-        try await app.tap("60.00")
+        try await app.wait("the name's month") { app.rests && row("60.00", in: app) != nil }
+        _ = row("60.00", in: app)?.accessibilityActivate()
         try await app.tap("Rename")
         try await app.type("Corner shop")
         try await app.tap("Save")
@@ -830,8 +839,8 @@ struct CoverSheetTests {
         app.cover.places.month.path = [groceries]
         app.cover.places.history.path = [try name(in: app), try name(in: app, month: "2025-09")]
         app.cover.places.search.path = [try name(in: app)]
-        try await app.wait("the category's list") { app.rests && app.control("NIMBO Supermarkt GmbH") != nil }
-        try await app.tap("NIMBO Supermarkt GmbH")
+        try await app.wait("the category's list") { app.rests && app.control(nimboRow) != nil }
+        try await app.tap(nimboRow)
         try await app.tap("Rename")
         try await app.type("Corner shop")
         try await app.tap("Save")
@@ -847,7 +856,7 @@ struct CoverSheetTests {
         }
         #expect(app.cover.places.month.path == [groceries] && app.cover.tab == .month)
         app.cover.tab = .search
-        try await app.wait("Search's page") { app.rests && app.control(all ? "Corner shop" : "NIMBO Supermarkt GmbH") != nil }
+        try await app.wait("Search's page") { app.rests && app.control(all ? "Corner shop" : nimboRow) != nil }
         #expect(app.control("No payments with this name any more.") == nil)
     }
 

@@ -144,7 +144,7 @@ struct MonthLookTests {
     // MARK: choosing a month
 
     /// A month in the list chosen: the big number, its name and the cards follow; "Overview" leads to the History tab;
-    /// All months chooses an older month and comes back with it above the list.
+    /// the year's row closes and opens its months, and the oldest is chosen there.
     @Test func theListChoosesTheMonthAndOverviewLeadsToHistory() async throws {
         // Nine months of made-up payments: more than the list's six.
         let app = try await ShownApp(arguments: ["-redesignLook"], payments: (1...9).flatMap { month -> [(String, String, String, Int)] in
@@ -156,38 +156,33 @@ struct MonthLookTests {
         try await app.wait("the Month screen") { app.rests && !app.identifiers("month-").isEmpty }
         let months = app.store.listMonths().map(\.key)
         #expect(months.count > 6, "the made-up data has more months than the list")
-        let shown = app.store.monthRoot().months.map(\.key)
-        #expect(shown == Array(months.prefix(6)) && app.identifiers("month-") == shown.map { "month-\($0)" })
-        let other = shown[2]
+        let year = try #require(app.store.monthRoot().years.first)
+        #expect(app.identifiers("month-") == year.months.map { "month-\($0.key)" }, "the chosen month's year open")
+        let other = year.months[2].key
         _ = app.control(id: "month-\(other)")?.accessibilityActivate()
         try await app.wait("the month chosen") { app.store.currentMonth?.key == other && app.rests }
         let statement = try #require(app.store.statement(.month(other)))
         try await app.wait("the number follows") { app.control(id: "heroResult")?.accessibilityValue == statement.result }
         #expect(app.control(id: "month-\(other)")?.accessibilityTraits.contains(.selected) == true)
-        #expect(app.control(id: "incomeCard")?.accessibilityLabel?.contains(statement.incomeAmount) == true)
+        #expect(app.control(id: "incomeCard")?.accessibilityValue == statement.incomeAmount)
 
         _ = app.control(id: "overviewLink")?.accessibilityActivate()
         try await app.wait("the History tab") { app.cover.tab == .history && app.rests }
         app.cover.tab = .month
-        try await app.wait("the Month screen again") { app.rests && app.control(id: "allMonths") != nil }
+        let row = "year-\(year.year)"
+        try await app.wait("the Month screen again") { app.rests && app.control(id: row) != nil }
 
-        _ = app.control(id: "allMonths")?.accessibilityActivate()
-        try await app.wait("All months") { app.cover.places.month.path == [.allMonths] && app.rests }
-        let oldest = try #require(months.last)
-        try await app.wait("the oldest month's row") { app.rests && app.control(id: "month-\(oldest)") != nil }
+        // The year's row closes its months and opens them again; the oldest month is chosen from there.
+        #expect(app.control(id: row)?.accessibilityValue == "open")
+        #expect(try #require(app.control(id: row)).accessibilityActivate())
+        try await app.wait("the year closed") { app.rests && app.identifiers("month-").isEmpty }
+        #expect(app.control(id: row)?.accessibilityValue == "closed")
+        #expect(try #require(app.control(id: row)).accessibilityActivate())
+        try await app.wait("the year open") { app.rests && app.identifiers("month-").count == year.months.count }
+        let oldest = try #require(year.months.last?.key)
         #expect(try #require(app.control(id: "month-\(oldest)")).accessibilityActivate())
-        do {
-            try await app.wait("back with the oldest month") {
-                app.cover.places.month.path.isEmpty && app.store.currentMonth?.key == oldest && app.rests
-            }
-        } catch {
-            Issue.record("path \(app.cover.places.month.path), chosen \(String(describing: app.store.currentMonth?.key))")
-            throw error
-        }
-        try await app.wait("the oldest month above the list's six") {
-            app.rests && app.identifiers("month-").first == "month-\(oldest)"
-        }
-        #expect(app.identifiers("month-").count == 7)
+        try await app.wait("the oldest month chosen") { app.store.currentMonth?.key == oldest && app.rests }
+        #expect(app.identifiers("month-").count == year.months.count, "its year stays open")
     }
 
     /// The Month screen's cards and links push its pages on the Month tab's place, each card on its side, and their
@@ -272,7 +267,6 @@ struct MonthLookTests {
             (.monthCategories(month: month, side: .expenses), app.store.monthCategories(month: month, side: .expenses).title,
              "row-"),
             (.categoryPage(category, side: .expenses, month: month, id: nil), CategoryName.shown(category), "month-"),
-            (.allMonths, String(localized: "All months"), "month-"),
         ]
         for page in pages {
             app.cover.places.month.open(page.route)
