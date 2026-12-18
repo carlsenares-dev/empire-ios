@@ -12,11 +12,14 @@ struct TabBarChoiceTests {
 
     @MainActor @Test func aDragChoosesOnlyAnotherTabATapAlsoTheOneShown() {
         // A tap chooses the tab tapped; on the tab shown that takes its pages back to the first (`DashboardCover.choose`).
-        #expect(TabBarRelease.choice(released: .history, chosen: .month, moved: 0) == .history)
-        #expect(TabBarRelease.choice(released: .month, chosen: .month, moved: 4) == .month)
-        // A drag let go over another tab chooses it; back over the tab shown it changes nothing.
-        #expect(TabBarRelease.choice(released: .history, chosen: .month, moved: 80) == .history)
-        #expect(TabBarRelease.choice(released: .month, chosen: .month, moved: 80) == nil)
+        #expect(TabBarTouch.tap.choice(released: .history, chosen: .month) == .history)
+        #expect(TabBarTouch.tap.choice(released: .month, chosen: .month) == .month)
+        // A drag let go over another tab chooses it.
+        #expect(TabBarTouch.drag.choice(released: .history, chosen: .month) == .history)
+        // A drag let go over the tab shown changes nothing: one that went out to History and came back to Month, ending
+        // a few points from where it began, is still a drag and keeps Month's pages.
+        #expect(TabBarTouch.drag.choice(released: .month, chosen: .month) == nil)
+        #expect(TabBarTouch.dragDistance > 0, "a touch that has not moved is a tap, not a drag")
     }
 
     @Test func theDisplayRowOffersBothBarsUnderTheirNames() {

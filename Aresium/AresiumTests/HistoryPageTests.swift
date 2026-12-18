@@ -243,9 +243,12 @@ struct HistoryPageTests {
         #expect(page.periods == [.year(2025), .year(2024), .all])
         // 2024: 100 + 200 + 300 - 64 paid back; 2025: 80.10 + 60.20 + 10.
         #expect(years.map(\.total) == ["€150", "€536"] && page.total == "€686")
+        // The engine's average over the finished months, November to February (March still runs), counted by hand:
+        // 100 + (200 + 300 - 64) + (50.10 + 30) + 60.20 = 676.30 over 4 months, €169.08.
         let base = try #require(store.monthlyAverage(side: .expenses))
-        #expect(page.average == CategoryPage.average(base, language: .english), "the engine's average over every month")
-        #expect(page.averageAmount == Money.total(base.amount, language: .english))
+        #expect(base.count == 4 && base.first == "2024-11" && base.last == "2025-02")
+        #expect((16_907...16_908).contains(base.cents))
+        #expect(page.average == "Avg. €169 a month" && page.averageAmount == "€169")
         #expect(page.payback == "excluding €64 paid back" && page.lastMonth == "2025-03")
         let keys = page.graph.points.map { store.monthKey(atChartIndex: $0.index) }
         #expect(keys == ["2024-11", "2024-12", "2025-01", "2025-02", "2025-03"])
@@ -369,8 +372,11 @@ struct HistoryPageTests {
         let page = store.historyPage(side: .expenses, period: .all, language: .english)
         // 100 + 200 + 300 + 50.10 + 30 + 60.20 + 10, less the 64 paid back once, whichever year holds it.
         #expect(page.total == "€686" && page.payback == "excluding €64 paid back")
+        // The 64 comes off the trip it pays back, in December 2024: that year carries the note and is the less for it
+        // (100 + 200 + 300 - 64); 2025 has no note and its whole spend (50.10 + 30 + 60.20 + 10).
         let years = [2025, 2024].map { store.historyPage(side: .expenses, year: $0, language: .english) }
-        #expect(years.compactMap(\.payback) == ["excluding €64 paid back"])
+        #expect(years[0].payback == nil && years[0].total == "€150")
+        #expect(years[1].payback == "excluding €64 paid back" && years[1].total == "€536")
     }
 
     @Test func allYearsLabelsNeverTouch() {

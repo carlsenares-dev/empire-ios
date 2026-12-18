@@ -86,17 +86,17 @@ struct DashboardTabBar: View {
         return Self.tabs[min(max(index, 0), Self.tabs.count - 1)]
     }
 
-    /// A touch on the bar: the pill follows it; where it lets go, that tab is chosen (a tap: the tab tapped).
+    /// A finger drawn along the bar: once it has moved far enough to be a drag, the pill follows it; where it lets go,
+    /// `TabBarTouch.drag` decides. A tap is each tab's own (`item`).
     private var drag: some Gesture {
-        DragGesture(minimumDistance: 0)
+        DragGesture(minimumDistance: TabBarTouch.dragDistance)
             .updating($held) { value, state, _ in
                 guard step > 0 else { return }
                 state = min(max(value.location.x - Self.inset, step / 2), width - step / 2)
             }
             .onEnded { value in
                 let tab = tab(at: min(max(value.location.x - Self.inset, 0), max(width - 1, 0)))
-                let moved = hypot(value.translation.width, value.translation.height)
-                if let choice = TabBarRelease.choice(released: tab, chosen: chosen, moved: moved) { choose(choice) }
+                if let choice = TabBarTouch.drag.choice(released: tab, chosen: chosen) { choose(choice) }
             }
     }
 
@@ -107,9 +107,13 @@ struct DashboardTabBar: View {
             Text(verbatim: tab.title()).font(.system(size: 10.5, weight: .semibold))
                 .lineLimit(1)
                 .tabItemStyle(chosen: tab == lit)
+                .accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
+        .onTapGesture {
+            if let choice = TabBarTouch.tap.choice(released: tab, chosen: chosen) { choose(choice) }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: tab.title()))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
@@ -122,14 +126,21 @@ struct DashboardTabBar: View {
     }
 }
 
-/// What a finger let go over a tab of the own bar chooses: a tap that tab (on the tab shown, its pages back to the
-/// first, as the system's bar does); a drag only another tab, so a drag that comes back to the tab shown keeps its pages.
-enum TabBarRelease {
-    /// How far a finger may move and still tap.
-    static let tapSlop: CGFloat = 10
+/// What a finger on the own bar chooses, by the kind of touch the bar recognised. A tap chooses the tab tapped; on the
+/// tab shown that takes its pages back to the first (`DashboardCover.choose`), as the system's bar does. A drag chooses
+/// only another tab: let go over the tab shown it changes nothing, wherever it went on the way and however close to
+/// where it began it ends.
+enum TabBarTouch {
+    case tap, drag
 
-    static func choice(released: DashboardTab, chosen: DashboardTab, moved: CGFloat) -> DashboardTab? {
-        moved <= tapSlop || released != chosen ? released : nil
+    /// How far a finger moves before the bar takes it for a drag.
+    static let dragDistance: CGFloat = 10
+
+    func choice(released: DashboardTab, chosen: DashboardTab) -> DashboardTab? {
+        switch self {
+        case .tap: released
+        case .drag: released == chosen ? nil : released
+        }
     }
 }
 

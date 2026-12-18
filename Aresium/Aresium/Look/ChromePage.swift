@@ -67,6 +67,12 @@ struct ChromeHeader<Trailing: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// The end buttons' width, so the name keeps clear of them on both sides and stays centred.
     @State private var trailingWidth: CGFloat = 0
+    /// The header's width, to tell whether a centred name still has room.
+    @State private var width: CGFloat = 0
+    /// The back button's side: its width and the space to the name.
+    private static var leadingClear: CGFloat { 54 }
+    /// The least width a centred name keeps; below it the name keeps clear of each side's own buttons only.
+    private static var nameMinimum: CGFloat { 150 }
 
     var body: some View {
         Group {
@@ -76,18 +82,31 @@ struct ChromeHeader<Trailing: View>: View {
                     name(stacked: true).padding(.horizontal, 20)
                 }
             } else {
-                // The name in the middle, clear of the buttons on either side, so it stays centred on the screen.
+                // The name in the middle, clear of the buttons on either side, so it stays centred on the screen; with
+                // so many end buttons that a centred name would keep too little width, it keeps clear of each side's
+                // own and wraps there.
                 ZStack(alignment: .top) {
                     name(stacked: false)
                         .frame(minHeight: 44)
                         .frame(maxWidth: .infinity)
-                        .padding(.horizontal, max(54, trailingWidth + 20))
+                        .padding(.leading, nameClear.leading)
+                        .padding(.trailing, nameClear.trailing)
                     buttons
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }
         }
         .padding(.top, 4).padding(.bottom, 8)
         .foregroundStyle(AresiumColor.ink)
+    }
+
+    /// The space the name keeps from each edge: the wider side's on both, so it stays centred, unless that leaves it
+    /// less than `nameMinimum`; then each side's own.
+    private var nameClear: (leading: CGFloat, trailing: CGFloat) {
+        let trailing = max(Self.leadingClear, trailingWidth + 20)
+        let centred = max(Self.leadingClear, trailing)
+        guard width > 0, width - 2 * centred < Self.nameMinimum else { return (centred, centred) }
+        return (Self.leadingClear, trailing)
     }
 
     private var buttons: some View {
