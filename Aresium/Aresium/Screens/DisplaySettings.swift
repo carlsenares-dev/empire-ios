@@ -34,7 +34,7 @@ struct DisplayChoices: Equatable {
     var scope = ChromeScope.everything
     var level = ChromeLevel.strong
     var icons = CategoryIconStyle.steel
-    var tabBar = TabBarStyle.system
+    var tabBar = TabBarStyle.own
 }
 
 /// Settings → Display's rows (one place for their words and look): the accent's swatches, Accent on, Chrome, Category
@@ -73,7 +73,7 @@ struct DisplaySettingsRows: View {
         SettingsDivider()
         choiceRow(String(localized: "Tab bar"), value: choices.tabBar.name, id: "tabBarStyle") {
             DisplayChoiceScreen(title: String(localized: "Tab bar"), key: ChromeChoice.tabBarKey,
-                                fallback: TabBarStyle.system, name: \.name, id: "tabBarStyle",
+                                fallback: TabBarStyle.own, name: \.name, id: "tabBarStyle",
                                 note: String(localized: "Apple's own bar, or Aresium's with a pill you can drag from tab to tab."))
         }
         if let sumsEverywhere {

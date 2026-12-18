@@ -1,7 +1,7 @@
 import Foundation
 
-/// A category's page: its name and symbol, the chosen month's money in it with the month's name, the category's average
-/// month and the chosen month's payments, that month's paid-back note for the category, the graph over the months with
+/// A category's page: its name and symbol, the chosen month's money in it with the month's name (or, from History, its
+/// money over History's period with the period's name), the category's average month and the chosen month's payments, that month's paid-back note for the category, the graph over the months with
 /// the chosen one marked, and the months to choose from. Every figure is the store's own; the page chooses a month in
 /// place (`DashboardStore.categoryPage`).
 struct CategoryPage {
@@ -11,16 +11,23 @@ struct CategoryPage {
     let title: String
     let symbol: String
     let side: DashboardSide
-    /// "Expenses per month", "Income per month".
+    /// "Expenses", "Income": the side the page counts.
     let subtitle: String
-    /// The chosen month (`YYYY-MM`); nil without a month to choose.
+    /// The chosen month (`YYYY-MM`); nil without a month to choose, and while the page counts a period.
     let month: String?
-    /// The category's money in the chosen month, whole euros without a sign; nil for a month without totals.
+    /// The period the page counts while no month is chosen on it (History's year, or every year); nil on a month.
+    let period: HistoryPeriod?
+    /// The category's money in the chosen month or over the period, whole euros (cents under €1) without a sign; nil
+    /// for a month without totals.
     let amount: String?
-    /// "November 2026", "December so far", "… · Left out"; empty without a month.
+    /// The line under the money: "November 2026", "December so far", "… · Left out"; the period ("2026", "All years");
+    /// empty without either.
     let monthName: String
-    /// "Avg. €369 a month": the category's average month by the engine's rule (`categoryAverage`); nil without one.
+    /// "Ø €369": the category's average month; on a month by the engine's rule (`categoryAverage`), over a period by
+    /// History's (`YearFigures.average(category:_:in:)`), so it belongs to the period's total; nil without one.
     let average: String?
+    /// The average as VoiceOver reads it: "Average €369".
+    let averageSpoken: String?
     /// How many payments the category has in the chosen month, and their list.
     let payments: Int
     let paymentsRoute: DashboardRoute?
@@ -34,7 +41,7 @@ struct CategoryPage {
 extension CategoryPage {
     /// Under the title: what the page counts.
     static func subtitle(_ side: DashboardSide, language: AppLanguage = .current) -> String {
-        side == .income ? language.string("Income per month") : language.string("Expenses per month")
+        side == .income ? language.string("Income") : language.string("Expenses")
     }
 
     /// "9 payments", the link to the month's list.
@@ -43,41 +50,64 @@ extension CategoryPage {
             : language.string(LocalizedStringResource("%lld payments of the month", defaultValue: "\(count) payments"))
     }
 
-    /// "Avg. €369 a month".
+    /// "Ø €369", the sign kept with the amount.
     static func average(_ average: MonthlyAverage, language: AppLanguage = .current) -> String {
-        language.string("Avg. \(Money.total(average.amount, language: language)) a month")
+        "Ø\u{a0}" + Money.total(average.amount, language: language)
+    }
+
+    /// "Average €369".
+    static func averageSpoken(_ average: MonthlyAverage, language: AppLanguage = .current) -> String {
+        language.string("Average \(Money.total(average.amount, language: language))")
     }
 }
 
 extension DashboardStore {
-    /// The page of the category `name` on `side`, on `month` where it can be chosen (else the month Current shows, else
-    /// the newest); nil when the dashboard has no such category.
-    func categoryPage(_ name: String, side: DashboardSide, month: String?,
+    /// The page of the category `name` on `side`: on `month` where it can be chosen; else over `period` (History's year,
+    /// or every year) where History has it, with the category's total over the months History counts (`YearFigures`);
+    /// else on the month Current shows, else the newest. nil when the dashboard has no such category.
+    func categoryPage(_ name: String, side: DashboardSide, month: String?, period: HistoryPeriod? = nil,
                       language: AppLanguage = .current) -> CategoryPage? {
         guard let dashboard, let category = category(name, side: side) else { return nil }
         let selectable = dashboard.selectableMonths
-        let key = [month, currentMonth?.key, selectable.last?.key].compactMap { $0 }
+        let asked = month.flatMap { key in selectable.contains { $0.key == key } ? key : nil }
+        let counted = asked == nil ? period.flatMap { Self.historyPeriod($0, in: YearFigures.years(dashboard)) } : nil
+        let key: String? = counted != nil ? nil : [month, currentMonth?.key, selectable.last?.key].compactMap { $0 }
             .first { key in selectable.contains { $0.key == key } }
         let chosen = key.flatMap { key in selectable.first { $0.key == key } }
         let payments = key.map { transactions(category: name, month: $0, side: side).count } ?? 0
         let newestYear = selectable.last.flatMap { Int($0.key.prefix(4)) }
         let months: [MonthRoot.ListMonth] = selectable.reversed().map { month in
             let amount = totals(.month(month.key)).map { _ in
-                Money.total(categoryAmount(name, side: side, month: month.key), language: language)
+                Money.totalOrCents(categoryAmount(name, side: side, month: month.key), language: language)
             }
             let shown = MonthRoot.listName(month, listYear: newestYear, language: language)
             return MonthRoot.ListMonth(key: month.key, name: shown, result: amount, running: month.partial,
                                        spoken: amount.map { "\(shown), \($0)" } ?? shown)
         }
+        let figures = counted.map { YearFigures(dashboard, period: $0, side: side) }
+        let amount: String? = if let figures {
+            Money.totalOrCents(Double(figures.rows.first { $0.name == name }?.cents ?? 0) / 100, language: language)
+        } else {
+            key.flatMap { key in
+                totals(.month(key)).map { _ in
+                    Money.totalOrCents(categoryAmount(name, side: side, month: key), language: language)
+                }
+            }
+        }
+        let average: MonthlyAverage? = if let figures {
+            figures.average(category: name, categoryAverage(name, side: side), in: dashboard)
+        } else {
+            categoryAverage(name, side: side)
+        }
         return CategoryPage(
             name: name, title: CategoryName.shown(name, language: language),
             symbol: CategorySymbol.name(for: category.icon), side: side,
-            subtitle: CategoryPage.subtitle(side, language: language), month: key,
-            amount: key.flatMap { key in
-                totals(.month(key)).map { _ in Money.total(categoryAmount(name, side: side, month: key), language: language) }
-            },
-            monthName: chosen.map { MonthRoot.pageTitle($0, language: language) } ?? "",
-            average: categoryAverage(name, side: side).map { CategoryPage.average($0, language: language) },
+            subtitle: CategoryPage.subtitle(side, language: language), month: key, period: counted,
+            amount: amount,
+            monthName: counted.map { HistoryPage.period($0, language: language) }
+                ?? chosen.map { MonthRoot.pageTitle($0, language: language) } ?? "",
+            average: average.map { CategoryPage.average($0, language: language) },
+            averageSpoken: average.map { CategoryPage.averageSpoken($0, language: language) },
             payments: payments,
             paymentsRoute: key.flatMap { payments > 0 ? route(category: name, side: side, scope: .month($0)) : nil },
             payback: key.flatMap { paybackNote(side: side, scope: .month($0), category: name) }

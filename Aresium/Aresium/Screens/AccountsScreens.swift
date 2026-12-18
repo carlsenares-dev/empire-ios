@@ -206,8 +206,11 @@ struct AccountPageScreen: View {
                 ChromeGraph(graph: page.graph, choose: { index in
                     if page.keys.indices.contains(index) { choose(page.keys[index]) }
                 }, identifier: "accountGraph")
-                .padding(.horizontal, 20).padding(.top, 18)
+                .padding(.horizontal, 20).padding(.top, 22)
             }
+            sourceLine(page)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20).padding(.top, 8)
             if !page.months.isEmpty {
                 Text("Months").font(.system(.title2, weight: .bold)).tracking(-0.2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -222,13 +225,39 @@ struct AccountPageScreen: View {
         }
     }
 
+    /// Under the graph, one quiet line: the month's change and where the balance comes from ("+€897 in November · From
+    /// the file, 30 November"); under each other where they do not fit.
+    @ViewBuilder private func sourceLine(_ page: BankAccountPage) -> some View {
+        let change = page.change.map { Text(verbatim: $0).accessibilityIdentifier("accountChange") }
+        let source = page.source.map { Text(verbatim: $0).accessibilityIdentifier("accountSource") }
+        Group {
+            if let change, let source {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        change.fixedSize()
+                        Text(verbatim: " · ").accessibilityHidden(true).fixedSize()
+                        source.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        change.fixedSize(horizontal: false, vertical: true)
+                        source.fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } else if let line = change ?? source {
+                line.fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
+        .wrapsBetweenWords()
+    }
+
     private func choose(_ key: String) {
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { month = key }
     }
 }
 
-/// The chosen month's balance as a smaller chrome number (no sign above 0), when it is ("End of November 2026",
-/// "Today"), the month's change and where the balance comes from; without a balance, that there is none.
+/// The chosen month's balance as a smaller chrome number (no sign above 0) and one line, when it is ("End of November
+/// 2026", "Today"); without a balance, that there is none.
 private struct AccountFigure: View {
     let page: BankAccountPage
     let reduceMotion: Bool
@@ -259,19 +288,6 @@ private struct AccountFigure: View {
                 .wrapsBetweenWords()
                 .padding(.horizontal, 20).padding(.top, 6)
                 .accessibilityHidden(true)
-            VStack(spacing: 2) {
-                if let change = page.change {
-                    Text(verbatim: change).font(.system(.subheadline)).foregroundStyle(AresiumColor.muted)
-                        .accessibilityIdentifier("accountChange")
-                }
-                if let source = page.source {
-                    Text(verbatim: source).font(.system(.caption)).foregroundStyle(AresiumColor.dim)
-                        .accessibilityIdentifier("accountSource")
-                }
-            }
-            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            .wrapsBetweenWords()
-            .padding(.horizontal, 20)
         }
     }
 }

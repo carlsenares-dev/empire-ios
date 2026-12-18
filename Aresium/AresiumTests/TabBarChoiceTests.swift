@@ -4,10 +4,10 @@ import Testing
 
 struct TabBarChoiceTests {
     @Test func theStoredChoicePicksTheBar() {
-        #expect(ChromeChoice.tabBar(nil) == .system)
+        #expect(ChromeChoice.tabBar(nil) == .own)
         #expect(ChromeChoice.tabBar(TabBarStyle.system.rawValue) == .system)
         #expect(ChromeChoice.tabBar(TabBarStyle.own.rawValue) == .own)
-        #expect(ChromeChoice.tabBar("unknown") == .system)
+        #expect(ChromeChoice.tabBar("unknown") == .own)
     }
 
     @MainActor @Test func aDragChoosesOnlyAnotherTabATapAlsoTheOneShown() {
@@ -26,6 +26,6 @@ struct TabBarChoiceTests {
         #expect(TabBarStyle.allCases == [.system, .own])
         #expect(TabBarStyle.system.name == "Apple")
         #expect(TabBarStyle.own.name == "Aresium")
-        #expect(DisplayChoices().tabBar == .system)
+        #expect(DisplayChoices().tabBar == .own)
     }
 }

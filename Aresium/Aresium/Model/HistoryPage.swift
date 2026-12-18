@@ -84,12 +84,28 @@ nonisolated struct YearFigures: Equatable {
     /// months, each with the side's total (one without money as 0). Every year: the engine's average itself. nil
     /// without the engine's average, when its months are not all there any more, and below two such months.
     func average(_ base: MonthlyAverage?, in dashboard: Dashboard) -> MonthlyAverage? {
+        average(base, in: dashboard) { key in
+            dashboard.byMonth[key].map { side == .income ? $0.income : $0.expense } ?? 0
+        }
+    }
+
+    /// A category's (or income bucket's) average month over the period by the same rule. `base` is its average by the
+    /// engine's rule (`DashboardStore.categoryAverage`), which every year uses as it is; a year counts the months the
+    /// side's average counts inside it, each with the category's total (one without it as 0).
+    func average(category name: String, _ base: MonthlyAverage?, in dashboard: Dashboard) -> MonthlyAverage? {
+        average(base, in: dashboard) { key in
+            dashboard.byMonth[key].flatMap { month in
+                (side == .income ? month.incomeBuckets : month.categories).first { $0.name == name }?.total
+            } ?? 0
+        }
+    }
+
+    private func average(_ base: MonthlyAverage?, in dashboard: Dashboard,
+                         total: (String) -> Double) -> MonthlyAverage? {
         guard let base, let counted = base.eligible(in: dashboard.barMonths) else { return nil }
         guard case .year = period else { return base.count >= 2 ? base : nil }
         let keys = counted.map(\.key).filter { months.contains($0) }
-        return MonthlyAverage.of(months: keys) { key in
-            dashboard.byMonth[key].map { side == .income ? $0.income : $0.expense } ?? 0
-        }
+        return MonthlyAverage.of(months: keys, total: total)
     }
 }
 
@@ -111,7 +127,8 @@ struct HistoryPage {
     let total: String?
     /// What the total counts: "spent", "received" (VoiceOver's words after it; the side's tab says it on screen).
     let caption: String
-    /// "Avg. €1,565 a month": the period's average month (`YearFigures.average`); nil below two counted months.
+    /// "Ø €1,565": the period's average month (`YearFigures.average`), as a category page writes it
+    /// (`CategoryPage.average`); nil below two counted months.
     let average: String?
     /// The money in `average` ("€1,565").
     let averageAmount: String?
@@ -264,8 +281,9 @@ extension DashboardStore {
                                  symbol: CategorySymbol.name(for: category.icon), color: category.color,
                                  name: CategoryName.shown(row.name, language: language), detail: nil,
                                  share: shares.shares.indices.contains(index) ? shares.shares[index].label : nil,
-                                 amount: Money.total(Double(row.cents) / 100, language: language),
-                                 route: categoryRoute(row.name, side: side, month: figures.months.last))
+                                 amount: Money.totalOrCents(Double(row.cents) / 100, language: language),
+                                 route: categoryRoute(row.name, side: side, month: figures.months.last,
+                                                      period: figures.period))
         }
         let empty = rows.isEmpty ? HistoryPage.nothing(side, language: language) : nil
         if let cash = historyCashRow(side: side, language: language) { rows.append(cash) }

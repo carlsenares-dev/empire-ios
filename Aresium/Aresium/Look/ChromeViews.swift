@@ -26,9 +26,9 @@ nonisolated enum ChromeChoice {
     static func icons(_ stored: String?) -> CategoryIconStyle {
         stored.flatMap(CategoryIconStyle.init(rawValue:)) ?? .steel
     }
-    /// The stored tab bar, the system's when nothing is stored; a DEBUG launch argument overrides it.
+    /// The stored tab bar, the app's own when nothing (or nothing known) is stored; a DEBUG launch argument overrides it.
     static func tabBar(_ stored: String?) -> TabBarStyle {
-        LookVersions.tabBarOverride ?? stored.flatMap(TabBarStyle.init(rawValue:)) ?? .system
+        LookVersions.tabBarOverride ?? stored.flatMap(TabBarStyle.init(rawValue:)) ?? .own
     }
 }
 

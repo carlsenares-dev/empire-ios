@@ -104,7 +104,7 @@ nonisolated enum AresiumColor {
     /// A quiet link beside a section's head ("Overview ›").
     static let link = LookColor(light: Color(hex: 0x6B7380), dark: Color(hex: 0xEBEBF5, opacity: 0.6),
                                 extra: Color(hex: 0xFFD6DA, opacity: 0.62))
-    /// A row that leads on at the end of a list ("All months ›").
+    /// A quiet link that leads on from a page ("All payments ›").
     static let more = LookColor(light: Color(hex: 0x6B7380), dark: Color(hex: 0x9AA1AD),
                                 extra: Color(hex: 0xFFD6DA, opacity: 0.62))
     /// A row's chevron: a mark only.

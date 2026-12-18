@@ -377,7 +377,9 @@ final class TourModel {
         guard place.path.isEmpty, let dashboard = world?.dashboard else { return nil }
         if newLook {
             let root = dashboard.monthRoot()
-            let rows = root.months.filter { $0.key != root.chosen }
+            // Among the open year's months, the ones the list shows.
+            let open = root.years.first { year in year.months.contains { $0.key == root.chosen } }?.months ?? root.months
+            let rows = open.filter { $0.key != root.chosen }
             return (rows.first { !$0.running } ?? rows.first)?.key
         }
         guard let months = dashboard.resultMonths else { return nil }

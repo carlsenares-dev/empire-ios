@@ -153,7 +153,7 @@ struct SummedRowLabel: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             LookSymbol(name: "square.stack").alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + drop }
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(Text(verbatim: sum.title).foregroundStyle(AresiumColor.ink)) \(Text(verbatim: SumWording.count(sum.count)).foregroundStyle(AresiumColor.ink2))")
+                Text("\(Text(verbatim: MerchantNameRule.shown(sum.title, of: sum.newest)).foregroundStyle(AresiumColor.ink)) \(Text(verbatim: SumWording.count(sum.count)).foregroundStyle(AresiumColor.ink2))")
                     .aresiumType(.body).fixedSize(horizontal: false, vertical: true)
                 if !line.isEmpty { LookText(line, .note, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true) }
             }

@@ -26,7 +26,9 @@ struct AllPaymentsScreen: View {
             }
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(payments.days.enumerated()), id: \.element.date) { index, day in
-                    DayHeading(date: day.date) { open(.dayPage(day.date)) }
+                    DayHeading(date: day.date, total: PaymentDays.totalText(day.income.total - day.expenses.total)) {
+                        open(.dayPage(day.date))
+                    }
                         .padding(.top, index == 0 ? 0 : 24)
                     ForEach(DashboardSide.allCases, id: \.self) { side in
                         ForEach(day[side].rows) { row in
@@ -46,23 +48,19 @@ struct AllPaymentsScreen: View {
     }
 }
 
-/// A day's heading on All payments: the day, and "›" in steel; a tap opens its page.
+/// A day's heading on All payments (`PaymentDayLine`): the day in small capitals with "›" in steel, and the day's
+/// total; a tap opens its page.
 private struct DayHeading: View {
     let date: String
+    let total: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 0) {
-                Text("\(Text(verbatim: MonthPagesWording.dayHeading(date)).foregroundStyle(AresiumColor.ink))\(Text(verbatim: "\u{00A0}›").foregroundStyle(AresiumColor.steel))")
-                    .aresiumType(.bodyStrong)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .frame(minHeight: 44)
+            PaymentDayLine(date: date, total: total, opens: true)
         }
         .buttonStyle(LookPressStyle())
-        .accessibilityLabel(Text(verbatim: DayPageWording.title(date)))   // the whole date, year included
+        .accessibilityLabel(Text(verbatim: PaymentDayLine.spoken(date, total: total)))   // the whole date, year included
         .accessibilityAddTraits([.isHeader, .isLink])
         .accessibilityIdentifier("day-\(date)")
     }
