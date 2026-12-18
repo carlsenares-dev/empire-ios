@@ -147,7 +147,7 @@ def open_payment(r, row):
     r.tap(id='paymentsLink')
     r.wait_for(id='selectPayments')
     payments = [e['AXLabel'] for e in r.visible() if e.get('type') == 'Button'
-                and 'NIMBO Supermarkt GmbH' in (e.get('AXLabel') or '')]
+                and 'NIMBO Supermarkt' in (e.get('AXLabel') or '')]
     r.require(bool(payments), 'The month shows a fictional NIMBO payment')
     payment = payments[0]
     amount = cents(payment, r.language)
