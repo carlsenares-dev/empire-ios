@@ -19,8 +19,12 @@ struct ChromeGraph: View {
     /// The month a held finger reads; nil while none does.
     @State private var reading: Int?
     @State private var width: CGFloat = 0
+    /// The widest grid value as drawn (at the text size, capped), so its column never cuts one.
+    @State private var widestValue: CGFloat = 0
     /// The reading chip's size, to keep it inside the graph.
     @State private var chipSize = CGSize.zero
+    /// The plot's frame in the graph's own space (`space`), as the chart lays it out.
+    @State private var plotFrame = CGRect.zero
 
     /// The plot's height and its room above (the dot), and the room the grid values take at the end.
     static let plotHeight: CGFloat = 110
@@ -31,15 +35,22 @@ struct ChromeGraph: View {
     static let values: CGFloat = 52
     /// The series' name of each line and area (each segment's own, never shown).
     private static let part = "part"
+    /// The graph's own coordinate space: the plot, its months' initials under it and the values' column.
+    private static let space = "chromeGraph"
 
     var body: some View {
         chart
             .frame(height: Self.plotHeight + Self.above)
             .padding(.bottom, Self.labels)
+            .background { gridValuesMeasure }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)          // the axes' labels must stay on their line
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .accessibilityChartDescriptor(MonthGraphDescriptor(graph: graph))
             .accessibilityIdentifier(identifier)
+            // Over the chart and the initials under it, outside the chart's own frame: a tap on an initial chooses its
+            // month as a tap on the plot does, and VoiceOver finds each month's column there.
+            .overlay(alignment: .topLeading) { touches }
+            .coordinateSpace(.named(Self.space))
             .sensoryFeedback(.selection, trigger: reading) { _, new in new != nil }
             #if DEBUG
             .task(id: graph.points.count) {
@@ -50,11 +61,27 @@ struct ChromeGraph: View {
             #endif
     }
 
+    /// The room at the end for the grid's values: at least `values`, else the widest value and its spacing.
+    private var valuesWidth: CGFloat { max(Self.values, ceil(widestValue) + 6) }
+
+    private func gridValue(_ number: Double) -> some View {
+        Text(verbatim: graph.gridLabel(number)).scaledFont(11, cap: 1.3, tabularDigits: true)
+    }
+
+    /// The grid's values, hidden, as the axis draws them: the widest sets `widestValue`.
+    private var gridValuesMeasure: some View {
+        ZStack {
+            ForEach(graph.grid, id: \.self) { number in gridValue(number).fixedSize() }
+        }
+        .hidden()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widestValue = $0 }
+    }
+
     private var chart: some View {
         let points = graph.points
         let shown = reading ?? graph.chosen
         let inked = reading ?? graph.marked
-        let plot = max(width - Self.values - 2 * Self.inset, 1)
+        let plot = max(width - valuesWidth - 2 * Self.inset, 1)
         // All years' labels, as the months': only those that keep clear of each other.
         let ticks = graph.labels.map {
             ChartAxis.spaced($0, from: graph.axis.first?.index ?? 0, to: graph.axis.last?.index ?? 0, width: plot,
@@ -79,9 +106,7 @@ struct ChromeGraph: View {
                              series: .value(Self.part, "running \(part.id)"))
                         .foregroundStyle(chrome.graphDash.color)
                         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, dash: [3, 4]))
-                        // Its first point is the finished stretch's last, read there already.
-                        .accessibilityHidden(point.index != running.last?.index)
-                        .accessibilityLabel(point.title).accessibilityValue(MonthGraph.amount(point.value))
+                        .accessibilityHidden(true)                  // read in the overlay (`monthElement`)
                 }
                 if done.count > 1 {
                     ForEach(done) { point in
@@ -97,7 +122,7 @@ struct ChromeGraph: View {
                                  series: .value(Self.part, "wire \(part.id)"))
                             .foregroundStyle(chrome.wire.style(in: CGSize(width: max(width, 1), height: Self.plotHeight)))
                             .lineStyle(StrokeStyle(lineWidth: 3.4, lineCap: .round, lineJoin: .round))
-                            .accessibilityLabel(point.title).accessibilityValue(MonthGraph.amount(point.value))
+                            .accessibilityHidden(true)
                     }
                     ForEach(done) { point in
                         LineMark(x: .value("Month", point.index), y: .value("EUR", point.value),
@@ -111,7 +136,7 @@ struct ChromeGraph: View {
                     // A month alone between gaps: a short stem of wire, so it still shows.
                     PointMark(x: .value("Month", point.index), y: .value("EUR", point.value))
                         .symbol { Circle().fill(chrome.wire.style(in: CGSize(width: 5, height: 5))).frame(width: 5) }
-                        .accessibilityLabel(point.title).accessibilityValue(MonthGraph.amount(point.value))
+                        .accessibilityHidden(true)
                 }
             }
             if let shown, let point = points.first(where: { $0.index == shown }) {
@@ -129,11 +154,10 @@ struct ChromeGraph: View {
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 1)).foregroundStyle(chrome.graphGrid.color)
                 AxisValueLabel(horizontalSpacing: 6) {
                     if let number = value.as(Double.self) {
-                        // One line: a five-digit balance ("20.000 €") narrows a little rather than wrapping.
-                        Text(verbatim: graph.gridLabel(number)).font(.system(size: 11)).monospacedDigit()
-                            .foregroundStyle(chrome.graphLabel.color)
-                            .lineLimit(1).minimumScaleFactor(0.75)
-                            .frame(width: Self.values - 6, alignment: .trailing)
+                        // One line in a column as wide as the widest value ("10.000 €" at the largest text).
+                        gridValue(number).foregroundStyle(chrome.graphLabel.color)
+                            .lineLimit(1)
+                            .frame(width: valuesWidth - 6, alignment: .trailing)
                     }
                 }
             }
@@ -142,27 +166,30 @@ struct ChromeGraph: View {
             GeometryReader { geometry in
                 let frame = proxy.plotFrame.map { geometry[$0] } ?? .zero
                 ZStack(alignment: .topLeading) {
-                    Rectangle().fill(.clear).contentShape(Rectangle())
-                        .gesture(ChartHold { location in read(location, proxy: proxy, plot: frame) })
-                        .gesture(SpatialTapGesture().onEnded { event in
-                            guard let choose, reading == nil,
-                                  let index = index(at: event.location, proxy: proxy, plot: frame) else { return }
-                            choose(index)
-                        }, isEnabled: choose != nil)
+                    // The plot's frame for the touches over the whole graph (`touches`).
+                    Color.clear
+                        .onGeometryChange(for: CGRect.self) { space in
+                            let origin = space.frame(in: .named(Self.space)).origin
+                            return (proxy.plotFrame.map { space[$0] } ?? .zero).offsetBy(dx: origin.x, dy: origin.y)
+                        } action: { plotFrame = $0 }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                     ForEach(graph.axis.filter { ticks.contains($0.index) }) { point in
                         if let x = proxy.position(forX: point.index) {
-                            Text(verbatim: graph.labels?[point.index] ?? point.label).font(.system(size: 11, weight: .medium))
+                            Text(verbatim: graph.labels?[point.index] ?? point.label).scaledFont(11, weight: .medium, cap: 1.3)
                                 .foregroundStyle(point.index == inked ? chrome.graphChosenLabel.color
                                                     : chrome.graphLabel.color)
                                 .fixedSize()
                                 .position(x: frame.minX + x, y: frame.maxY + 18)
                                 .allowsHitTesting(false)
+                                .accessibilityHidden(true)
                         }
                     }
                     if let reading, let point = points.first(where: { $0.index == reading }),
                        let x = proxy.position(forX: point.index), let y = proxy.position(forY: point.value) {
                         // Moved by an offset, which leaves the layout under it alone where it reaches above the graph.
                         chip(point)
+                            .accessibilityHidden(true)
                             .onGeometryChange(for: CGSize.self) { $0.size } action: { chipSize = $0 }
                             .offset(chipCorner(over: CGPoint(x: frame.minX + x, y: frame.minY + y),
                                                in: geometry.size.width))
@@ -170,7 +197,6 @@ struct ChromeGraph: View {
                     }
                 }
             }
-            .accessibilityHidden(true)
         }
         // With Reduce Motion the dot and the labels change in place.
         .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: graph)
@@ -186,15 +212,56 @@ struct ChromeGraph: View {
         return first...last
     }
 
-    /// The month nearest to a place in the overlay, along the plot (`ChartReading.nearest`).
-    private func index(at location: CGPoint, proxy: ChartProxy, plot: CGRect) -> Int? {
-        guard !plot.isEmpty, let x: Double = proxy.value(atX: location.x - plot.minX) else { return nil }
+    /// The touches over the whole graph: a hold reads the month under the finger, a tap chooses it (on the plot or on
+    /// its initial), and VoiceOver gets each month with a point as an element of its own.
+    private var touches: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(.clear).contentShape(Rectangle())
+                .gesture(ChartHold { location in read(location) })
+                .gesture(SpatialTapGesture(coordinateSpace: .named(Self.space)).onEnded { event in
+                    guard let choose, reading == nil, let index = index(at: event.location) else { return }
+                    choose(index)
+                }, isEnabled: choose != nil)
+                .accessibilityHidden(true)
+            ForEach(graph.points) { point in monthElement(point) }
+        }
+    }
+
+    /// Where a month stands along the graph: the chart's x scale (`xDomain` over the plot, `inset` in from each end).
+    private func position(of index: Int) -> CGFloat {
+        let domain = xDomain, span = plotFrame.width - 2 * Self.inset
+        return plotFrame.minX + Self.inset + span * CGFloat(index - domain.lowerBound) / CGFloat(domain.upperBound - domain.lowerBound)
+    }
+
+    /// A month for VoiceOver: its column of the plot with its initial under it, centred on its point, read with its
+    /// amount; activated, it chooses the month.
+    private func monthElement(_ point: ChartPoint) -> some View {
+        let column = max(plotFrame.width / CGFloat(max(graph.axis.count, 1)), 1)
+        // The element is the column itself, placed afterwards, so its frame is the column's.
+        return Rectangle().fill(.clear)
+            .frame(width: column, height: plotFrame.height + Self.labels)
+            .accessibilityElement()
+            .accessibilityLabel(Text(verbatim: point.title))
+            .accessibilityValue(Text(verbatim: MonthGraph.amount(point.value)))
+            .accessibilityAddTraits(choose == nil ? [] : .isButton)
+            .accessibilityAction { choose?(point.index) }
+            .accessibilityHidden(plotFrame.isEmpty)
+            .position(x: position(of: point.index), y: plotFrame.minY + (plotFrame.height + Self.labels) / 2)
+            .allowsHitTesting(false)
+    }
+
+    /// The month nearest to a place in the graph's space, along the plot (`ChartReading.nearest`).
+    private func index(at location: CGPoint) -> Int? {
+        let domain = xDomain, span = plotFrame.width - 2 * Self.inset
+        guard !plotFrame.isEmpty, span > 0 else { return nil }
+        let x = Double(domain.lowerBound)
+            + Double((location.x - plotFrame.minX - Self.inset) / span) * Double(domain.upperBound - domain.lowerBound)
         return ChartReading.nearest(to: x, in: graph.points)?.index
     }
 
     /// The finger held, moved or let go (nil): the month it reads, set only when it changes.
-    private func read(_ location: CGPoint?, proxy: ChartProxy, plot: CGRect) {
-        let index = location.flatMap { index(at: $0, proxy: proxy, plot: plot) }
+    private func read(_ location: CGPoint?) {
+        let index = location.flatMap { index(at: $0) }
         guard index != reading else { return }
         reading = index
         #if DEBUG
@@ -214,10 +281,10 @@ struct ChromeGraph: View {
     /// The read month's name and amount.
     private func chip(_ point: ChartPoint) -> some View {
         let text = (title: point.title, amount: MonthGraph.preciseAmount(point.value))
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.small, style: .continuous)
         return HStack(spacing: 7) {
-            Text(verbatim: text.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(AresiumColor.muted)
-            Text(verbatim: text.amount).font(.system(size: 12.5, weight: .semibold)).monospacedDigit()
+            Text(verbatim: text.title).scaledFont(11, weight: .semibold).foregroundStyle(AresiumColor.muted)
+            Text(verbatim: text.amount).scaledFont(12.5, weight: .semibold, tabularDigits: true)
                 .foregroundStyle(AresiumColor.ink)
         }
         .lineLimit(1)

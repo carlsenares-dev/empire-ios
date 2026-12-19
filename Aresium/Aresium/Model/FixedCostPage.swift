@@ -45,7 +45,7 @@ nonisolated struct FixedCostPage {
         let entry: FixedCostEntry
         let name: String
         let amount: String
-        /// "monthly · next 2 Dec", "monthly · last 10 Jul".
+        /// "monthly, next 2 Dec", "monthly, last 10 Jul".
         let line: String
         let share: String?
         /// Ended or taken out: drawn quieter, its amount in the muted ink.
@@ -57,7 +57,7 @@ nonisolated struct FixedCostPage {
         /// the old one moved (one list holds the three sections, and a lazy list kept the old row's look).
         var id: String { "\(section)\u{1F}\(entry.id)" }
         private var section: String { change == .countAgain ? "takenOut" : quiet ? "ended" : "running" }
-        var oneLine: String { ([line] + (share.map { [$0] } ?? [])).joined(separator: " · ") }
+        var oneLine: String { ([line] + (share.map { [$0] } ?? [])).joined(separator: ", ") }
     }
 
     let side: DashboardSide
@@ -86,9 +86,9 @@ nonisolated struct FixedCostPage {
         let signed = side == .expenses ? -entry.amount : entry.amount
         let amount = Money.transaction(signed, language: language)
         let parts = FixedCostWords.lineParts(entry, today: today, language: language)
-        let line = parts.joined(separator: " · ")
+        let line = parts.joined(separator: ", ")
         let share = entry.cadence == .monthly ? nil : FixedCostWords.share(entry.monthlyCents, language: language)
-        // Commas for VoiceOver, where the screen's middle dots would be read out or run together.
+        // VoiceOver reads the name and the amount first, then the line.
         let name = MerchantNameRule.shown(entry.name, of: entry.newest)
         let spoken = ([name, amount] + parts + [share].compactMap { $0 }).joined(separator: ", ")
         return Row(entry: entry, name: name, amount: amount, line: line, share: share,

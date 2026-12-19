@@ -25,7 +25,14 @@ nonisolated struct PaymentRenameInfo: Equatable, Sendable {
     var keepsBankName: Bool { paymentOwnName != nil && ownName == nil }
     /// Newest non-card bank line that itself names the shop; nil when none qualifies. Independent of Own names.
     var shopBankName: String? = nil
-    var bankDisplayName: String { shopBankName ?? bankName }
+    /// The payment's bank text, which names the shop for a payment through a payment service.
+    var bankText: String? = nil
+    var bankDisplayName: String {
+        PaymentNames.bankSideName(payee: bankName, text: bankText, merchant: merchantKey, shopLine: shopBankName)
+    }
+    /// The shop as its rows write it without a name of one's own (`bankDisplayName` made clean): what the questions
+    /// about the shop's other payments call it.
+    var shownBankName: String { MerchantNameRule.shown(bankDisplayName, ownName: false) }
     var shopIdentity: String = ""
     var canRename: Bool { true } // Only produced for a stored bank/PayPal payment.
     var canRenameShop: Bool { !merchantKey.isEmpty }
@@ -72,6 +79,18 @@ nonisolated enum PaymentNames {
         return newest.mapValues(\.place)
     }
 
+    /// The name a stored payment shows from the bank's side, before a name of one's own: its shop's newest bank line
+    /// (`bankNames`, given as `shopLine`), else its payee. A payment service's own line ("Klarna Bank AB (publ)") shows
+    /// the service's short name ("Klarna"). A payment whose payee is a payment service shows the shop its text names
+    /// only where the engine keys it by that shop (`merchant` a shop, not a service: a German PayPal purchase), else the
+    /// service's short name, so a row never shows a shop other than the one it adds up under.
+    static func bankSideName(payee: String, text: String?, merchant: String, shopLine: String?) -> String {
+        let line = merchant.isEmpty ? nil : shopLine.map { MerchantNameRule.service($0) ?? $0 }
+        guard let service = MerchantNameRule.service(payee) else { return line ?? payee }
+        guard !merchant.isEmpty, MerchantNameRule.service(merchant) == nil else { return service }
+        return line ?? MerchantNameRule.paidThrough(payee: payee, text: text) ?? service
+    }
+
     /// After the engine has finished counting: names never enter its sorting, receipt matching or cash allocation.
     static func apply(to dashboard: inout Dashboard, payments: [LedgerPayment], paymentKeys: [String], bankLineIdentities: [String],
                       receipts: [LedgerReceipt], receiptKeys: [String], rules: [String: String], identities: ShopIdentities, enabled: Bool) {
@@ -90,10 +109,12 @@ nonisolated enum PaymentNames {
                 row.ledgerSequence = payment.sequence
                 row.fixedCostKey = key(ownName: nil, merchant: merchant, bankName: payment.place)
                 let own = enabled ? shown(payment: payment.ownName, shop: rules[merchant], bankName: payment.place) : nil
-                row.place = own ?? (merchant.isEmpty ? nil : bankNames[identities.identity(merchant)]) ?? payment.place
+                let line = merchant.isEmpty ? nil : bankNames[identities.identity(merchant)]
+                row.place = own ?? bankSideName(payee: payment.place, text: payment.text, merchant: merchant, shopLine: line)
                 row.bankName = row.place == payment.place ? nil : payment.place
                 row.isOwnName = own != nil
                 row.ownNameSource = own == nil ? nil : payment.ownName == own ? .payment : .shop
+                // By the engine's shop identity only; `bankSideName` shows a shop only where the engine keys by it.
                 row.nameKey = key(ownName: own, merchant: identities.identity(merchant), bankName: payment.place)
             }
             dashboard.transactions[index] = row
@@ -103,7 +124,9 @@ nonisolated enum PaymentNames {
                 let movement = cash.movements[index]
                 guard movement.kind == .withdrawal, let (payment, merchant) = bank[movement.id] else { continue }
                 let own = enabled ? shown(payment: payment.ownName, shop: rules[merchant], bankName: payment.place) : nil
-                cash.movements[index].place = own ?? (merchant.isEmpty ? nil : bankNames[identities.identity(merchant)]) ?? payment.place
+                let line = merchant.isEmpty ? nil : bankNames[identities.identity(merchant)]
+                cash.movements[index].place = own
+                    ?? bankSideName(payee: payment.place, text: payment.text, merchant: merchant, shopLine: line)
             }
             dashboard.cash = cash
         }
@@ -162,6 +185,22 @@ nonisolated enum PaymentNames {
     }
 }
 
+nonisolated extension ShopSnapshot {
+    /// Each shop's newest bank line that names it, by shop identity (`PaymentNames.bankNames`).
+    func shopLines() -> [String: String] {
+        PaymentNames.bankNames(payments: payments, keys: paymentKeys, bankLineIdentities: bankLineIdentities, identities: shops)
+    }
+
+    /// The shop of the payment at `index` as its row writes it without a name of one's own (`PaymentNames.bankSideName`
+    /// made clean): what a question about the shop's other payments calls it. `lines` is `shopLines()`.
+    func shownShop(at index: Int, lines: [String: String]) -> String {
+        let payment = payments[index], key = paymentKeys[index]
+        let name = PaymentNames.bankSideName(payee: payment.place, text: payment.text, merchant: key,
+                                             shopLine: key.isEmpty ? nil : lines[shops.identity(key)])
+        return MerchantNameRule.shown(name, ownName: false)
+    }
+}
+
 extension PhoneLedger {
     func namedDetail(id: String, engine: AresiumEngine, catalog: CategoryCatalog,
                      language: AppLanguage, enabled: Bool) async throws -> TransactionDetail {
@@ -198,8 +237,10 @@ extension PhoneLedger {
         let merchant = snapshot.paymentKeys[index]
         let identity = snapshot.shops.identity(merchant)
         let rule = snapshot.shops.rules(snapshot.names)[merchant]
+        // A key without a shop identity is its own shop (`ShopIdentities.ruleIdentity`), as its rule is.
+        let shop = snapshot.shops.ruleIdentity(merchant)
         let count = merchant.isEmpty ? 0 : zip(snapshot.payments, snapshot.paymentKeys).filter {
-            $0.0.id != id && snapshot.shops.identity($0.1) == identity
+            $0.0.id != id && !$0.1.isEmpty && snapshot.shops.ruleIdentity($0.1) == shop
         }.count
         let indices = snapshot.payments.indices.filter { counted.ids.contains(snapshot.payments[$0].id) }
         let shopName = PaymentNames.bankNames(payments: indices.map { snapshot.payments[$0] },
@@ -208,7 +249,8 @@ extension PhoneLedger {
                                               identities: snapshot.shops)[identity]
         return PaymentRenameInfo(bankName: payment.place, merchantKey: merchant, paymentOwnName: payment.ownName,
                                  shopOwnName: rule, otherPaymentCount: count,
-                                 shopBankName: merchant.isEmpty ? nil : shopName, shopIdentity: identity)
+                                 shopBankName: merchant.isEmpty ? nil : shopName, bankText: payment.text,
+                                 shopIdentity: identity)
     }
 
     /// Engine revisions can shorten foreign-card keys. Keep absent shops, and move only obsolete name keys to
@@ -278,9 +320,9 @@ extension PhoneLedger {
             guard let index = snapshot.payments.firstIndex(where: { $0.id == id }) else { throw LedgerError.notFound }
             let merchant = snapshot.paymentKeys[index]
             guard !merchant.isEmpty else { throw LedgerError.notFound }
-            let identity = snapshot.shops.identity(merchant)
+            let identity = snapshot.shops.ruleIdentity(merchant)
             let rules = try fetch(FetchDescriptor<StoredPaymentName>())
-            for rule in rules where rule.merchant != merchant && snapshot.shops.identity(rule.merchant) == identity {
+            for rule in rules where rule.merchant != merchant && snapshot.shops.ruleIdentity(rule.merchant) == identity {
                 modelContext.delete(rule)
             }
             let stored = rules.first { $0.merchant == merchant }

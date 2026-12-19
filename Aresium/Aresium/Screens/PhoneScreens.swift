@@ -48,7 +48,7 @@ struct StoreStatusScreen: View {
     private func state(symbol: String, title: Text, text: Text) -> some View {
         ScrollView {
             VStack(spacing: 0) {
-                Image(systemName: symbol).font(.system(size: 34, weight: .light)).foregroundStyle(AresiumColor.steel)
+                Image(systemName: symbol).scaledFont(34, weight: .light).foregroundStyle(AresiumColor.steel)
                 .frame(width: 64, height: 64)
                 .accessibilityHidden(true)
                 title.font(Font.system(.title3, weight: .bold)).foregroundStyle(AresiumColor.ink)
@@ -102,14 +102,14 @@ struct PhoneFirstScreen: View {
 
     private var content: some View {
         VStack(spacing: 0) {
-            Image(systemName: "tray").font(.system(size: 34, weight: .light)).foregroundStyle(AresiumColor.steel)
+            Image(systemName: "tray").scaledFont(34, weight: .light).foregroundStyle(AresiumColor.steel)
             .frame(width: 64, height: 64)
             .accessibilityHidden(true)
             Text("No data yet").font(Font.system(.title3, weight: .bold)).foregroundStyle(AresiumColor.ink)
                 .multilineTextAlignment(.center).padding(.top, 22)
                 .accessibilityAddTraits(.isHeader)
                 .modifier(FileDropPoint(on: true))
-            Text("Aresium sorts the payments from your bank's file into categories and adds them up. Everything stays on this iPhone.")
+            Text("Aresium sorts the payments from your bank’s file into categories and adds them up. Everything stays on this iPhone.")
                 .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
@@ -159,13 +159,15 @@ struct CategoryPickerScreen: View {
 
     /// What the picker is for; with numbers on the rows, also what they mean.
     private var note: String {
-        let note = String(localized: "Tick the categories you use. Aresium sorts payments only into these; what fits none of them waits as Not sorted.")
+        let note = String(localized: "Tick the categories you use. Aresium sorts payments only into these; what fits none of them goes to Not sorted.")
         guard model.showsCounts else { return note }
         return note + " " + String(localized: "The number by a category is how many of your payments it has, or would get once ticked.")
     }
 
     var body: some View {
         list
+        // Its rows on the wall without cards, wherever it opens (Settings, after an import, the tour), as Settings has them.
+        .settingsRowsOnWall()
         .safeAreaBar(edge: .top, spacing: 0) {
             SearchField(text: Binding(get: { model.query }, set: { model.search($0) }), prompt: CategorySearch.prompt(),
                         palette: Palette(theme: colorScheme == .dark ? .dark : .light), focused: $searching)
@@ -211,8 +213,11 @@ struct CategoryPickerScreen: View {
             let fitting = model.fitting.count
             if fitting > 0 {
                 Button { Task { await model.tickFitting() } } label: {
-                    Text(verbatim: ChooseCategoriesWording.useFitting(fitting))
-                        .lineLimit(nil).minimumScaleFactor(1).multilineTextAlignment(.center).padding(.vertical, 8)
+                    // A tick symbol before the words, as the rows below tick: an action, not a line of text.
+                    Label { Text(verbatim: ChooseCategoriesWording.useFitting(fitting)) } icon: {
+                        Image(systemName: "checkmark.circle").accessibilityHidden(true)
+                    }
+                    .lineLimit(nil).minimumScaleFactor(1).multilineTextAlignment(.center).padding(.vertical, 8)
                 }
                 .buttonStyle(LookWordButtonStyle())
                 .padding(.top, 14)
@@ -318,10 +323,10 @@ struct CategoryPickerScreen: View {
     private var addRow: some View {
         let canAdd = !model.newName.trimmingCharacters(in: .whitespaces).isEmpty && !model.isWorking
         return HStack(spacing: 12) {
-            Image(systemName: "plus").font(.system(size: 16, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+            Image(systemName: "plus").scaledFont(16, weight: .medium).foregroundStyle(AresiumColor.ink2)
                 .frame(width: 38, height: 38)
-                .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(AresiumColor.rowLine))
+                .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: AresiumRadius.small))
+                .overlay(RoundedRectangle(cornerRadius: AresiumRadius.small).stroke(AresiumColor.rowLine))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 TextField("", text: $model.newName, prompt: Text("A category of your own").foregroundStyle(AresiumColor.muted))
@@ -362,7 +367,7 @@ private struct SideLine: View {
                 HStack(spacing: 4) {
                     Text(verbatim: line)
                     if index == 0 {
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .semibold))
+                        Image(systemName: "chevron.up.chevron.down").scaledFont(8.5, weight: .semibold)
                     }
                 }
             }
@@ -496,7 +501,7 @@ private struct CategoryPickerRow: View, Equatable {
             .frame(maxWidth: .infinity, alignment: .leading)
             if !typeSize.isAccessibilitySize, let count { countLabel(count) }
             Image(systemName: item.chosen ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 21, weight: .regular))
+                .scaledFont(21)
                 .foregroundStyle(item.chosen && !item.isAlwaysThere ? AresiumColor.ink : AresiumColor.muted)
                 .contentTransition(.symbolEffect(.replace))
                 .accessibilityHidden(true)
@@ -626,8 +631,8 @@ private struct UntickSheet: View {
 
 // MARK: - Settings → Aresium
 
-/// Aresium's own section in Settings, : Categories, Export, Restore from an export, a line on where the data
-/// is kept, and "Delete Aresium data on this iPhone" apart in the soft red.
+/// Settings → Data: Categories, Receipts, Imports, Export, Restore, a line on where the data is kept, and Delete all
+/// data apart in the soft red.
 struct PhoneSettingsSection: View {
     let holder: PhoneStoreHolder
     @State var data: PhoneDataModel
@@ -648,7 +653,7 @@ struct PhoneSettingsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsSection(String(localized: "Your data on this iPhone")) {
+            SettingsSection(String(localized: "Data")) {
                 if let phone = holder.phone {
                     Button { openCategories() } label: {
                         SettingsRow(symbol: "square.grid.2x2", title: String(localized: "Categories"), value: String(phone.summary.tickedCategories))
@@ -661,18 +666,13 @@ struct PhoneSettingsSection: View {
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()
                     Button { showsImports = true } label: {
-                        SettingsRow(symbol: "tray.and.arrow.down", title: String(localized: "Imports"), value: String(phone.summary.imports))
+                        SettingsRow(symbol: ImportSymbol.name, title: String(localized: "Imports"), value: String(phone.summary.imports))
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()
-                    OwnNamesSetting(dashboard: holder.dashboard)
-                    SettingsDivider()
-                    SubtractPaybacksSetting(dashboard: holder.dashboard)
-                    SettingsDivider()
                 }
                 Button { Task { await data.export() } } label: {
-                    SettingsRow(symbol: "square.and.arrow.up", title: String(localized: "Export"),
-                                subtitle: String(localized: "All your Aresium data as one file"), trailing: .none)
+                    SettingsRow(symbol: "square.and.arrow.up", title: String(localized: "Export"), trailing: .none)
                         .overlay(alignment: .trailing) {
                             if data.isWorking { ProgressView().tint(AresiumColor.ink2).padding(.trailing, 16) }
                         }
@@ -681,20 +681,18 @@ struct PhoneSettingsSection: View {
                 .disabled(data.isWorking || holder.phone == nil)
                 SettingsDivider()
                 Button { pickingExport = true } label: {
-                    SettingsRow(symbol: "arrow.counterclockwise", title: String(localized: "Restore from an export"),
-                                subtitle: data.canRestore ? String(localized: "A file you exported from Aresium before")
-                                    : String(localized: "Only while Aresium has no data on this iPhone"),
-                                trailing: .none)
+                    SettingsRow(symbol: "arrow.counterclockwise", title: String(localized: "Restore"),
+                                subtitle: data.canRestore ? nil : String(localized: "Only while empty"), trailing: .none)
                         .opacity(data.canRestore ? 1 : 0.5)
                 }
                 .buttonStyle(SettingsRowStyle())
                 .disabled(data.isWorking || !data.canRestore)
             }
-            FormNote(text: String(localized: "Your payments are kept only on this iPhone and in its backup. An export is a copy you keep yourself."))
+            FormNote(text: String(localized: "Kept only on this iPhone and in its backup."))
                 .padding(.top, 10)
             VStack(spacing: 0) {
                 Button { confirmsDelete = true } label: {
-                    SettingsRow(title: String(localized: "Delete Aresium data on this iPhone"), trailing: .none,
+                    SettingsRow(title: String(localized: "Delete all data"), trailing: .none,
                                 tint: FormButtonStyle.dangerInk)
                 }
                 .buttonStyle(SettingsRowStyle())
@@ -727,12 +725,9 @@ struct PhoneSettingsSection: View {
             data.opensImports = false
             showsImports = true
         }
-        .confirmationDialog(Text("Delete Aresium data on this iPhone?"), isPresented: $confirmsDelete,
-                            titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { Task { await data.deleteAll() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your payments, receipts, categories and learned sorting on this iPhone go for good. Export them first to keep a copy.")
+        .deleteQuestion(Text("Delete Aresium data on this iPhone?"), isPresented: $confirmsDelete, delete: Text("Delete"),
+                        message: Text("Your payments, receipts, categories and learned sorting on this iPhone go for good. Export them first to keep a copy.")) {
+            Task { await data.deleteAll() }
         }
         .sheet(item: Binding(get: { data.exportFile }, set: { if $0 == nil { data.exportClosed() } })) { file in
             ShareSheet(url: file.url) { data.exportClosed() }
@@ -765,7 +760,7 @@ struct OwnNamesRow: View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Own names").font(.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
-                Text("Off: the banks' names show. Yours are kept.").font(.system(.caption)).foregroundStyle(AresiumColor.muted)
+                Text("Off: the banks’ names").font(.system(.caption)).foregroundStyle(AresiumColor.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -783,7 +778,7 @@ struct SubtractPaybacksSetting: View {
                              set: { on in Task { await dashboard.setSubtractPaybacks(on) } })) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Take off money paid back").font(.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
-                Text("Off counts linked payments as the bank booked them.").font(.system(.caption))
+                Text("Off: both payments count in full").font(.system(.caption))
                     .foregroundStyle(AresiumColor.muted).fixedSize(horizontal: false, vertical: true)
             }
         }

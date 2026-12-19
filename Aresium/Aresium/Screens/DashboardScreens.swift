@@ -19,6 +19,10 @@ struct DashboardRoute: Hashable {
     var monthScreenPage: MonthScreenPage? = nil
     /// A category's page from History: the period it counts until a month is chosen on it.
     var period: HistoryPeriod? = nil
+    /// A name's page over the months opened from that name's payments in one month: the month it marks in its graph and
+    /// its list of months, as a category's page marks the month it shows. A category's page opened from its payments in
+    /// one month: that list is the page underneath.
+    var fromMonth: String? = nil
 }
 
 /// The Month screen's own pages: its month's categories on one side, one category over the months, its month's payments
@@ -86,6 +90,29 @@ extension DashboardRoute {
         }
     }
 
+    /// The one month a list of payments shows (a category's, Not sorted's, Not counted's or another currency's payments
+    /// in a month, cash in a month, a month's payments by day, a day's): a link from it to a name opens the name in that
+    /// month (`NameLink`). nil on pages of more than one month and on a name's own pages, whose links open every month.
+    var paymentsMonth: String? {
+        guard name == nil, !search, !fixedCosts, !overview, accountsMonth == nil, monthPage == nil else { return nil }
+        switch monthScreenPage {
+        case .allPayments: return month
+        case let .day(date): return String(date.prefix(7))
+        case .categories, .category, .accounts, .account: return nil
+        case nil: return month
+        }
+    }
+
+    /// The Month screen's page the route opens: its own `monthScreenPage`, and for a category with nothing else (no
+    /// month, name or other page: `DashboardRoute(category:side:)`) the category's page over every month, as
+    /// `categoryPage` without a month opens it.
+    var screenPage: MonthScreenPage? {
+        if let monthScreenPage { return monthScreenPage }
+        let other = category.isEmpty || month != nil || cash || name != nil || monthPage != nil || accountsMonth != nil
+            || search || fixedCosts || overview || notCounted || foreignCurrency
+        return other ? nil : .category
+    }
+
     /// An account's page (its id in the projection), opening on `month` (nil: today's).
     static func account(_ id: String, month: String? = nil) -> DashboardRoute {
         DashboardRoute(category: "", side: .expenses, month: month, monthScreenPage: .account(id))
@@ -98,6 +125,11 @@ extension DashboardRoute {
         DashboardRoute(category: name, side: side, month: month, categoryID: id, monthScreenPage: .category,
                        period: period)
     }
+}
+
+extension EnvironmentValues {
+    /// The month of the list of payments on screen (`DashboardRoute.paymentsMonth`), which its links to a name keep.
+    @Entry var paymentsMonth: String? = nil
 }
 
 struct DashboardPlace {
@@ -146,7 +178,7 @@ struct DashboardPlace {
     /// the new name in its place.
     mutating func follow(_ old: PaymentNameRoute, to new: PaymentNameRoute) {
         for index in path.indices where path[index].name?.key == old.key {
-            path[index] = path[index].month.map { DashboardRoute(name: new, month: $0) } ?? DashboardRoute(name: new)
+            path[index] = path[index].month.map { DashboardRoute(name: new, month: $0) } ?? DashboardRoute(name: new, from: path[index].fromMonth)
         }
     }
 
@@ -268,9 +300,10 @@ struct DashboardStack<Top: View, Root: View>: View {
     var body: some View {
         NavigationStack(path: $place.path) {
             rootPage
+                .clearsTabBar()
                 .navigationDestination(for: DashboardRoute.self) { route in
                     Group {
-                        if let screenPage = route.monthScreenPage {
+                        if let screenPage = route.screenPage {
                             // Before every page that reads `month`: a Month screen's page never falls through to a list.
                             monthScreenPage(screenPage, of: route)
                                 .toolbar(.hidden, for: .navigationBar)
@@ -280,6 +313,8 @@ struct DashboardStack<Top: View, Root: View>: View {
                             page(route)
                         }
                     }
+                    .clearsTabBar()
+                    .environment(\.paymentsMonth, route.paymentsMonth)
                     // A link that leads here again opens its page anew (`DashboardPlace.links`).
                     .id(place.links)
                 }
@@ -356,21 +391,20 @@ struct DashboardStack<Top: View, Root: View>: View {
             NameMonthScreen(route: name, month: month, store: store, palette: palette, band: band,
                             shortcuts: rows, pick: open)
         } else if let name = route.name {
-            NameScreen(route: name, store: store, palette: palette, band: band,
+            NameScreen(route: name, month: route.fromMonth, store: store, palette: palette, band: band,
                        showsGraph: layout.showsMonthsGraph, shortcuts: rows, pick: open)
         } else if route.cash, let month = route.month {
             CashScreen(month: month, store: store, palette: palette, band: band, shortcuts: rows,
                        pick: open)
         } else if route.cash {
             CashMonthsScreen(store: store, palette: palette, band: band, pick: open)
-        } else if route.month != nil {
+        } else {
+            // A category's payments in a month, or Not counted's, another currency's: a category without a month is
+            // its page (`screenPage`).
             TransactionsScreen(route: route, store: store, palette: palette, band: band,
                                selection: $place.payment, selecting: $place.selection, rowMenus: rows,
                                pick: open, quickSort: { place.quickSort = QuickSortFlow(store: store) },
                                openCategories: { place.choosesCategories = true })
-        } else {
-            CategoryScreen(route: route, store: store, palette: palette, graph: layout.showsMonthsGraph,
-                           graphMoves: layout.graphMoves(setting: graphMoves), band: band, pick: open)
         }
     }
 
@@ -810,48 +844,6 @@ struct SideTotal: View {
     }
 }
 
-struct CategorySummaryView: View {
-    let summary: CategorySummary
-    let palette: Palette
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        Group {
-            if let average = summary.average {
-                if typeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 14) { month; stat(CategorySummary.averageTitle(), average, palette.secondary) }
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: 0) {
-                            month.frame(maxWidth: .infinity, alignment: .leading)
-                            stat(CategorySummary.averageTitle(), average, palette.secondary)
-                                .padding(.leading, 16).frame(maxWidth: .infinity, alignment: .leading)
-                                .overlay(alignment: .leading) { Rectangle().fill(palette.line).frame(width: 1) }
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                        VStack(alignment: .leading, spacing: 14) { month; stat(CategorySummary.averageTitle(), average, palette.secondary) }
-                    }
-                }
-            } else {
-                month
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: summary.spoken))
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    private var month: some View { stat(summary.month, summary.total, palette.ink) }
-
-    private func stat(_ title: String, _ amount: String, _ ink: Color) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            CapsLabel(text: title, color: palette.secondary)
-            WholeWords(amount).font(TypeScale.figure).tracking(-0.5).foregroundStyle(ink)
-        }
-    }
-}
-
 extension EnvironmentValues {
     @Entry var showsSplitBar: Bool = SplitBarSetting.shownByDefault
 }
@@ -1075,87 +1067,17 @@ enum GraphMotion {
     }
 }
 
-struct CategoryScreen: View {
-    let route: DashboardRoute
-    let store: DashboardStore
-    let palette: Palette
-    /// The graph above the months (`DashboardLayout.showsMonthsGraph`).
-    let graph: Bool
-    let graphMoves: Bool
-    let band: AresiumBand
-    let pick: (DashboardRoute) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-    private var category: Category? { store.category(route.category, side: route.side) }
-    private var months: [MonthRow] { store.months(category: route.category, side: route.side) }
-
-    var body: some View {
-        let category = category
-        let months = months
-        let showsChart = graph && category != nil && !months.isEmpty
-        // The top and the graph stand together: above the list while the graph stays, at the list's top while it moves.
-        let headStays = showsChart && !graphMoves
-        let summary = months.isEmpty ? nil : store.categorySummary(route.category, side: route.side)
-        VStack(spacing: 0) {
-            DashboardStatus(store: store, palette: palette)
-            if headStays { head(summary, chart: true) }
-            WordmarkScrollView {
-                if category != nil {
-                    VStack(spacing: 0) {
-                        if !headStays { head(summary, chart: showsChart) }
-                        if let note = store.paybackNote(side: route.side, scope: .overview, category: route.category) {
-                            PaybackNoteLine(note: note, palette: palette).padding(.horizontal, Spacing.wall).padding(.top, 8)
-                        }
-                        if months.isEmpty {
-                            EmptyMessage(text: store.emptyNumbersMessage, palette: palette)
-                        } else {
-                            // Newest first, as Numbers' months, so the latest stand right under the top; on one card
-
-                            let amountWidth = ValueRow.amountWidth(months.map(\.total), at: typeSize)
-                            CardHeading(title: String(localized: "Months"), palette: palette)
-                                .padding(.top, 18).padding(.bottom, Spacing.tight)
-                            VStack(spacing: 0) {
-                                ForEach(Array(months.reversed().enumerated()), id: \.element.id) { offset, row in
-                                    if offset > 0 { CardDivider(palette: palette) }
-                                    Button { open(row.month.key) } label: {
-                                        ValueRow(title: row.month.title(), category: nil, total: row.total, palette: palette,
-                                                 quiet: row.month.partial, amountWidth: amountWidth)
-                                    }.buttonStyle(.plain)
-                                }
-                            }
-                            .insetCard(palette)
-                        }
-                    }
-                } else { EmptyMessage(text: String(localized: "This category is no longer available."), palette: palette) }
-            } band: { _ in band }
-            .refreshable { await store.reload() }.scrollBounceBehavior(.always)
-        }
-    }
-
-    @ViewBuilder private func head(_ summary: CategorySummary?, chart shows: Bool) -> some View {
-        if let summary {
-            CategorySummaryView(summary: summary, palette: palette).padding(.horizontal, Spacing.wall).padding(.top, 14)
-                .padding(.bottom, shows ? 4 : 6)
-        }
-        if shows { chart(marking: summary == nil ? nil : store.monthKey(.current)) }
-    }
-
-    private func chart(marking month: String?) -> some View {
-        SeriesChart(points: store.categoryChart(route.category, side: route.side),
-                    color: palette.categoryLine(category?.color), palette: palette,
-                    xTitle: String(localized: "Month"),
-                    onPick: { index in if let month = store.monthKey(atChartIndex: index) { open(month) } },
-                    marked: month.flatMap(store.chartIndex(ofMonth:)), showsXTitle: false)
-        .frame(height: SeriesChart.dashboardHeight)
-    }
-
-    /// A month of this category: its payments.
-    private func open(_ month: String) {
-        pick(DashboardRoute(category: route.category, side: route.side, month: month, categoryID: route.categoryID))
-    }
-}
-
 struct TransactionsScreen: View {
     let route: DashboardRoute
+    /// A category's payments in a month: its page over every month, opening on that month (nil for the lists of no
+    /// category: Not counted, other currencies, cash).
+    private var allMonthsRoute: DashboardRoute? {
+        guard let month = route.month, !route.category.isEmpty, !route.notCounted, !route.foreignCurrency, !route.cash,
+              route.name == nil, store.category(route.category, side: route.side) != nil else { return nil }
+        var link = store.categoryRoute(route.category, side: route.side, month: month)
+        link.fromMonth = month                              // its link to this month's payments goes back to this list
+        return link
+    }
     let store: DashboardStore
     let palette: Palette
     let band: AresiumBand
@@ -1173,6 +1095,8 @@ struct TransactionsScreen: View {
     @State private var renaming: SelectionRename?
     @State private var paybackReady = false
     @State private var openingPayback = false
+    /// The read behind Paid back while it runs; it ends when selecting ends.
+    @State private var paybackTask: Task<Void, Never>?
     @State private var paybackWindow: PaybackWindow?
     /// What an action on the selection did, with Undo (`UndoBar`); or a line saying why it could not.
     @State private var undo: UndoOffer?
@@ -1198,6 +1122,13 @@ struct TransactionsScreen: View {
                 let ticking = listSelection
                 let shortcuts = rowMenus && ticking == nil
                 LazyVStack(spacing: 0) {
+                    // A category's month opens with its figure, as the month's other pages do. A list of payments that
+                    // count on no side (Not counted, other currencies) has no figure: it says how many it lists.
+                    if route.notCounted || route.foreignCurrency {
+                        if list.rows.count > 1 { PaymentListCount(payments: list.rows.count).padding(.bottom, 16) }
+                    } else if route.month != nil, let total = list.total {
+                        PaymentListTotal(total: total).padding(.bottom, 16)
+                    }
                     if let quickSort, store.offersQuickSort(on: route) {
                         QuickSortListCard(tally: store.quickSortTally, palette: palette, open: quickSort)
                             .opacity(ticking == nil ? 1 : SelectionLook.unavailable)
@@ -1216,10 +1147,11 @@ struct TransactionsScreen: View {
                     let days = list.entries.map(\.listDay)
                     let totals = list.dayTotals
                     ForEach(Array(list.entries.enumerated()), id: \.element.id) { index, entry in
-                        // The day over its first row, as the month's list of payments groups them; its total only
-                        // while no row adds up payments of several days (`PaymentList.dayTotals`).
-                        if let day = PaymentDays.heading(at: index, days: days) {
-                            PaymentDayHeading(date: day, total: totals.map { PaymentDays.totalText($0[day] ?? 0) })
+                        // The day over its first row, as the month's list of payments groups them, and its total on a
+                        // day of two or more payments; none while a row adds up payments of several days: then each
+                        // row shows its own day (`PaymentList.headsDays`).
+                        if list.headsDays, let day = PaymentDays.heading(at: index, days: days) {
+                            PaymentDayHeading(date: day, total: totals?[day].map { PaymentDays.totalText($0) })
                                 .padding(.top, index == 0 ? 0 : 16)
                         }
                         let mark = ticking.map { SelectionMark(ticked: $0.isTicked(entry, in: store), palette: palette) }
@@ -1227,7 +1159,8 @@ struct TransactionsScreen: View {
                         case let .payment(row, addsUp):
                             PaymentRow(row: row, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
                                        allFrom: pick, addUp: addsUp && store.offersSums ? { addUp(row) } : nil,
-                                       shownAt: swiped?.id == row.id ? swiped?.points : nil, selection: mark) {
+                                       shownAt: swiped?.id == row.id ? swiped?.points : nil, selection: mark,
+                                       dated: !list.headsDays) {
                                 if ticking != nil { tick(entry) } else { selection = $0 }
                             }
                             .slideRow(entry.id, in: slide)
@@ -1244,7 +1177,12 @@ struct TransactionsScreen: View {
                         }
                     }
                     if list.rows.isEmpty {
-                        EmptyMessage(text: String(localized: "No transactions this month."), palette: palette)
+                        EmptyMessage(text: String(localized: "No payments this month."), palette: palette)
+                    }
+                    if let link = allMonthsRoute, ticking == nil {
+                        AllMonthsLink(title: CategoryPage.allMonthsLink(CategoryName.shown(route.category))) { pick(link) }
+                            .padding(.top, 20)
+                            .accessibilityIdentifier("categoryMonthsLink")
                     }
                 }
                 .padding(.horizontal, LookSpace.margin).padding(.top, 8)
@@ -1291,7 +1229,10 @@ struct TransactionsScreen: View {
         }
         // Selecting starts: a row swiped open closes and summed rows close, each standing for its payments.
         .onChange(of: listSelection != nil) { _, selecting in
-            guard selecting else { return }
+            guard selecting else {
+                paybackTask?.cancel()                   // Paid back's window opens for no selection that has ended
+                return
+            }
             menu.openRow = nil
             withAnimation(SelectionMotion.animation(reduceMotion: reduceMotion)) { menu.openSums = [] }
         }
@@ -1356,8 +1297,9 @@ struct TransactionsScreen: View {
                 .map { ($0.id, store.selectionIDs(for: $0)) }
         }
         slide.ticked = {
+            // What is ticked of the list as it is now, as the bar's actions take it: never a payment that left it.
             guard let selection = selecting.wrappedValue, selection.belongs(to: route) else { return nil }
-            return selection.ids
+            return selection.live(in: store)
         }
         slide.tick = { ids in
             guard selecting.wrappedValue?.belongs(to: route) == true else { return }
@@ -1394,13 +1336,18 @@ struct TransactionsScreen: View {
         guard let ticking = listSelection, !openingPayback else { return }
         let ids = ticking.live(in: store)
         openingPayback = true
-        Task {
-            defer { openingPayback = false }
+        paybackTask = Task {
+            defer {
+                openingPayback = false
+                paybackTask = nil
+            }
             do {
                 guard let group = try await store.paybackGroup(ids: ids) else {
                     paybackReady = false
                     return
                 }
+                // Only for the selection it was asked for: not once the ticks changed or selecting ended meanwhile.
+                guard !Task.isCancelled, PaymentSelection.stillAsks(ids, now: listSelection?.live(in: store)) else { return }
                 paybackWindow = PaybackWindow(store: store, group: group) { message, batch in
                     paybackWindow = nil
                     ended(.done(message: message, undo: batch))
@@ -1558,7 +1505,7 @@ struct DashboardSettingsRows: View {
         if layout.offersGraphMotion {
             SettingsDivider()
             Toggle(isOn: $graphMoves) {
-                Text("Graph moves away when scrolling").font(AppFont.text(15, weight: .medium))
+                Text("Graph moves away").font(AppFont.text(15, weight: .medium))
                     .foregroundStyle(Ink.primary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 58)
@@ -1580,7 +1527,7 @@ struct DashboardSettingsRows: View {
         Toggle(isOn: $splitBar) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Split bar").font(TypeScale.rowTitle).foregroundStyle(Ink.primary)
-                Text("Show each category’s share in a bar").font(AppFont.text(12))
+                Text("Category shares").font(AppFont.text(12))
                     .foregroundStyle(Ink.muted)
             }
             .fixedSize(horizontal: false, vertical: true)

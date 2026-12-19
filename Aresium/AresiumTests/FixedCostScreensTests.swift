@@ -101,15 +101,15 @@ struct FixedCostScreensTests {
         #expect(page.total == "€842" && page.year == "€10,098 a year")
         #expect(page.running.map(\.name) == ["Hausverwaltung Fiktiv", "Fiktiv Versicherung"])
         let rent = page.running[0], insurance = page.running[1]
-        #expect(rent.amount == "−800.00" && rent.line == "monthly · next 3 Nov" && rent.share == nil)
-        #expect(rent.oneLine == "monthly · next 3 Nov" && !rent.quiet && rent.change == .takeOut)
-        #expect(rent.spoken == "Hausverwaltung Fiktiv, −800.00, monthly, next 3 Nov")
-        #expect(insurance.line == "yearly · next 15 Oct 2026" && insurance.share == "€41.50 a month")
-        #expect(insurance.oneLine == "yearly · next 15 Oct 2026 · €41.50 a month")
-        #expect(insurance.spoken == "Fiktiv Versicherung, −498.00, yearly, next 15 Oct 2026, €41.50 a month")
+        #expect(rent.amount == "−800.00" && rent.line == "monthly, next 3\u{a0}Nov" && rent.share == nil)
+        #expect(rent.oneLine == "monthly, next 3\u{a0}Nov" && !rent.quiet && rent.change == .takeOut)
+        #expect(rent.spoken == "Hausverwaltung Fiktiv, −800.00, monthly, next 3\u{a0}Nov")
+        #expect(insurance.line == "yearly, next 15\u{a0}Oct\u{a0}2026" && insurance.share == "€41.50 a month")
+        #expect(insurance.oneLine == "yearly, next 15\u{a0}Oct\u{a0}2026, €41.50 a month")
+        #expect(insurance.spoken == "Fiktiv Versicherung, −498.00, yearly, next 15\u{a0}Oct\u{a0}2026, €41.50 a month")
         let gym = try #require(page.ended.first)
         #expect(page.ended.count == 1 && gym.name == "Fiktiv Fitness" && gym.quiet && gym.change == .takeOut)
-        #expect(gym.line == "monthly · last 10 Jun")
+        #expect(gym.line == "monthly, last 10\u{a0}Jun")
         #expect(page.takenOut.isEmpty)
         #expect(FixedCostWords.title(.expenses, language: .english) == "Fixed costs")
         #expect(FixedCostWords.endedHeading(language: .english) == "Ended")
@@ -127,9 +127,9 @@ struct FixedCostScreensTests {
         let page = FixedCostPage(list: try await list(.expenses), side: .expenses, today: today, language: .german)
         #expect(page.total == "842\u{a0}€" && page.year == "10.098\u{a0}€ im Jahr")
         let insurance = page.running[1]
-        #expect(insurance.amount == "−498,00" && insurance.line == "jährlich · nächste am 15. Okt. 2026")
+        #expect(insurance.amount == "−498,00" && insurance.line == "jährlich, nächste am 15.\u{a0}Okt.\u{a0}2026")
         #expect(insurance.share == "41,50\u{a0}€ im Monat")
-        #expect(page.ended.first?.line == "monatlich · zuletzt am 10. Juni")
+        #expect(page.ended.first?.line == "monatlich, zuletzt am 10.\u{a0}Juni")
         #expect(FixedCostWords.title(.expenses, language: .german) == "Fixkosten")
         #expect(FixedCostWords.title(.income, language: .german) == "Regelmäßige Einnahmen")
         #expect(FixedCostWords.perMonth(language: .german) == "im Monat")
@@ -148,9 +148,9 @@ struct FixedCostScreensTests {
         #expect(FixedCostWords.empty(.expenses, language: .german).hasPrefix("Noch keine Fixkosten gefunden."))
         #expect(FixedCostWords.empty(.income, language: .german).hasPrefix("Noch keine regelmäßigen Einnahmen gefunden."))
         #expect(FixedCostWords.empty(.income, language: .english).hasPrefix("No regular income found yet."))
-        #expect(FixedCostWording.last("2025-08-03", referenceDay: today, language: .english) == "last 3 Aug")
-        #expect(FixedCostWording.last("2025-08-03", referenceDay: today, language: .german) == "zuletzt am 3. Aug.")
-        #expect(FixedCostWording.last("2024-08-03", referenceDay: today, language: .english) == "last 3 Aug 2024")
+        #expect(FixedCostWording.last("2025-08-03", referenceDay: today, language: .english) == "last 3\u{a0}Aug")
+        #expect(FixedCostWording.last("2025-08-03", referenceDay: today, language: .german) == "zuletzt am 3.\u{a0}Aug.")
+        #expect(FixedCostWording.last("2024-08-03", referenceDay: today, language: .english) == "last 3\u{a0}Aug\u{a0}2024")
     }
 
     @Test func takenOutRowsCountAgainIncomeSideAndEmptyPage() async throws {
@@ -159,12 +159,12 @@ struct FixedCostScreensTests {
         #expect(page.running.map(\.name) == ["Hausverwaltung Fiktiv"] && page.total == "€800")
         let out = try #require(page.takenOut.first)
         #expect(out.name == "Fiktiv Versicherung" && out.quiet && out.change == .countAgain)
-        #expect(out.line == "yearly · next 15 Oct 2026")              // still running: its next day due
+        #expect(out.line == "yearly, next 15\u{a0}Oct\u{a0}2026")              // still running: its next day due
         // A row moved to another section is another row (its identity names the section).
         let before = FixedCostPage(list: try await list(.expenses), side: .expenses, today: today, language: .english)
         #expect(before.running[1].entry.id == out.entry.id && before.running[1].id != out.id)
         let income = FixedCostPage(list: try await list(.income), side: .income, today: today, language: .english)
-        #expect(income.running.first?.amount == "+2,450.00" && income.running.first?.line == "monthly · last 1 Oct")
+        #expect(income.running.first?.amount == "+2,450.00" && income.running.first?.line == "monthly, last 1\u{a0}Oct")
         let empty = FixedCostPage(list: try await engine.fixedCostList([], side: .income), side: .income)
         #expect(empty.isEmpty)
     }
@@ -184,20 +184,20 @@ struct FixedCostScreensTests {
     @Test func overdueRunningAndTakenOutRowsSayLastInBothLanguages() async throws {
         // The ledger reference keeps the rent running. The wall clock changes only the next/last wording.
         for language in [AppLanguage.english, .german] {
-            let expectedLast = language == .english ? "monthly · last 3 Oct" : "monatlich · zuletzt am 3. Okt."
+            let expectedLast = language == .english ? "monthly, last 3\u{a0}Oct" : "monatlich, zuletzt am 3.\u{a0}Okt."
             let running = FixedCostPage(list: try await list(.expenses), side: .expenses, today: "2025-11-04", language: language)
             let rent = try #require(running.running.first)
             #expect(rent.line == expectedLast && rent.entry.running && !rent.quiet)
-            #expect(rent.spoken.contains(language == .english ? "last 3 Oct" : "zuletzt am 3. Okt."))
+            #expect(rent.spoken.contains(language == .english ? "last 3\u{a0}Oct" : "zuletzt am 3.\u{a0}Okt."))
             let out = FixedCostPage(list: try await list(.expenses, takingOut: "Hausverwaltung Fiktiv"), side: .expenses,
                                     today: "2025-11-04", language: language)
             #expect(out.takenOut.first?.line == expectedLast)
             let dueToday = FixedCostPage(list: try await list(.expenses), side: .expenses, today: "2025-11-03", language: language)
             #expect(dueToday.running.first?.line == (language == .english
-                ? "monthly · next 3 Nov" : "monatlich · nächste am 3. Nov."))
+                ? "monthly, next 3\u{a0}Nov" : "monatlich, nächste am 3.\u{a0}Nov."))
             let oldImport = FixedCostPage(list: try await list(.income), side: .income, today: "2026-01-01", language: language)
             #expect(oldImport.running.first?.line == (language == .english
-                ? "monthly · last 1 Oct 2025" : "monatlich · zuletzt am 1. Okt. 2025"))
+                ? "monthly, last 1\u{a0}Oct\u{a0}2025" : "monatlich, zuletzt am 1.\u{a0}Okt.\u{a0}2025"))
         }
     }
 
@@ -218,10 +218,10 @@ struct FixedCostScreensTests {
         phone.today = { "2025-11-03" }
         let store = DashboardStore(phone: phone)
         await store.reload()
-        #expect(store.fixedCostPage(side: .expenses, language: .english)?.running.first?.line == "monthly · next 3 Nov")
+        #expect(store.fixedCostPage(side: .expenses, language: .english)?.running.first?.line == "monthly, next 3\u{a0}Nov")
         phone.today = { "2025-11-04" }
         // No import or reference-day change: the page reads the dashboard clock when it builds its rows.
-        #expect(store.fixedCostPage(side: .expenses, language: .english)?.running.first?.line == "monthly · last 3 Oct")
+        #expect(store.fixedCostPage(side: .expenses, language: .english)?.running.first?.line == "monthly, last 3\u{a0}Oct")
         func line() -> AverageLine? {
             AverageLine(average: store.monthlyAverage(side: .expenses), fixedCosts: store.fixedCosts(side: .expenses),
                         side: .expenses, scope: .overview, language: .english)

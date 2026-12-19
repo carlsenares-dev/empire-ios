@@ -110,7 +110,7 @@ private struct MonthCard: View {
     let palette: Palette
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Spacing.radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: card.heading).font(TypeScale.heading).foregroundStyle(palette.ink).padding(.bottom, 4)
                 .accessibilityAddTraits(.isHeader)

@@ -314,7 +314,7 @@ struct AccountPageFrame<Content: View, Actions: View>: View {
     }
 }
 
-/// The page's explanation in a glass card: what happens, then (quieter) what stays.
+/// The page's explanation in a glass card: what happens, then (quieter) what stays, in the app's text face.
 struct AccountExplanation: View {
     let main: String
     let rest: String
@@ -322,8 +322,8 @@ struct AccountExplanation: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(main).font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary).lineSpacing(3)
-            Text(rest).font(AppFont.text(13.5)).foregroundStyle(Ink.secondary).lineSpacing(3)
+            Text(main).lookFont(15, weight: .medium).foregroundStyle(Ink.primary).lineSpacing(3)
+            Text(rest).lookFont(13.5).foregroundStyle(Ink.secondary).lineSpacing(3)
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)

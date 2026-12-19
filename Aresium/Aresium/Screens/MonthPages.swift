@@ -24,9 +24,12 @@ struct AllPaymentsScreen: View {
             if payments.isEmpty && store.dashboard != nil {
                 LookText(String(localized: "No payments this month."), ink: AresiumColor.ink2)
             }
+            if let total = payments.total { PaymentListTotal(total: total).padding(.bottom, 20) }
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(payments.days.enumerated()), id: \.element.date) { index, day in
-                    DayHeading(date: day.date, total: PaymentDays.totalText(day.income.total - day.expenses.total)) {
+                    let total = PaymentDays.shownTotal(day.income.total - day.expenses.total,
+                                                       payments: day.income.rows.count + day.expenses.rows.count)
+                    DayHeading(date: day.date, total: total.map { PaymentDays.totalText($0) }) {
                         open(.dayPage(day.date))
                     }
                         .padding(.top, index == 0 ? 0 : 24)
@@ -48,11 +51,11 @@ struct AllPaymentsScreen: View {
     }
 }
 
-/// A day's heading on All payments (`PaymentDayLine`): the day in small capitals with "›" in steel, and the day's
-/// total; a tap opens its page.
+/// A day's heading on All payments (`PaymentDayLine`): the day, the day's total on a day of two or more payments, and
+/// a row's chevron at the right end; a tap anywhere on it opens the day's page.
 private struct DayHeading: View {
     let date: String
-    let total: String
+    let total: String?
     let action: () -> Void
 
     var body: some View {
@@ -101,7 +104,8 @@ struct DayPageScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             LookSectionHead(title: side == .income ? String(localized: "Income") : String(localized: "Expenses")) {
                 if !day[side].rows.isEmpty {    // an empty side says so in words, not as €0.00
-                    LookText(Money.precise(day[side].total), .bodyStrong, ink: AresiumColor.ink2)
+                    // One word: at the largest sizes it gets smaller rather than break.
+                    WholeWords(Money.precise(day[side].total)).aresiumType(.bodyStrong).foregroundStyle(AresiumColor.ink2)
                 }
             }
             .padding(.bottom, 4)
@@ -146,7 +150,7 @@ struct MonthAccounts: View {
     let store: DashboardStore
     let typeBalance: (_ accountID: String, _ purpose: TypedBalanceModel.Purpose) -> Void
 
-    /// Under the title: the month's name, "December so far" while it runs, "… · Left out" when left out.
+    /// Under the title: the month's name, "December so far" while it runs, "…, left out" when left out.
     static func subtitle(_ month: String, store: DashboardStore) -> String {
         guard let shown = store.dashboard?.months.first(where: { $0.key == month }), shown.partial || shown.isLeftOut else {
             return MonthRoot.title(month)
@@ -308,7 +312,8 @@ private struct SumLine: View {
 enum MonthPagesWording {
     /// A day's heading on All payments, whose month the page names: "Monday 14 December".
     static func dayHeading(_ date: String, language: AppLanguage = .current) -> String {
-        format(date, language: language) { $0.weekday(.wide).day().month(.wide) } ?? date
+        guard let heading = format(date, language: language, { $0.weekday(.wide).day().month(.wide) }) else { return date }
+        return DayWording.unbroken(format(date, language: language, { $0.day().month(.wide) }) ?? "", in: heading)
     }
 
     /// A day's page title: its weekday ("Monday").
@@ -318,18 +323,18 @@ enum MonthPagesWording {
 
     /// Under the day page's title: the date ("14 December 2026").
     static func date(_ date: String, language: AppLanguage = .current) -> String {
-        format(date, language: language) { $0.day().month(.wide).year() } ?? date
+        format(date, language: language, { $0.day().month(.wide).year() }).map { DayWording.unbroken($0) } ?? date
     }
 
     /// A payment's day in its row's line where the list has no day headings: "14 Dec".
     static func shortDay(_ date: String, language: AppLanguage = .current) -> String {
-        format(date, language: language) { $0.day().month(.abbreviated) } ?? date
+        format(date, language: language, { $0.day().month(.abbreviated) }).map { DayWording.unbroken($0) } ?? date
     }
 
     /// That row's line: the day, then what the line says.
     static func datedLine(_ date: String, listLine: String, language: AppLanguage = .current) -> String {
         let day = shortDay(date, language: language)
-        return listLine.isEmpty ? day : day + " · " + listLine
+        return listLine.isEmpty ? day : day + ", " + listLine
     }
 
     /// A payment row's test and screenshot name: its side and id (a payment can be listed on both sides).

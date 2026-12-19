@@ -9,8 +9,8 @@ import UniformTypeIdentifiers
 struct CoverSheetTests {
     nonisolated static let links: [AresiumURL] = [.category("Groceries"), .review("2025-08"), .importData]
 
-    /// NIMBO's rows, as the payment lists show its name (`MerchantNameRule` drops the "GmbH"); its page and the
-    /// "All from" line keep the bank's text.
+    /// NIMBO's rows, as the payment lists show its name (`MerchantNameRule` drops the "GmbH"); its page's header and the
+    /// payment page's "All from" line name it the same way.
     private let nimboRow = "NIMBO Supermarkt"
 
     /// The payment row showing `amount`, not the day heading above it, which shows the day's total.
@@ -63,7 +63,7 @@ struct CoverSheetTests {
     /// The bank guide, a page over Settings' first one.
     private func openGuide(in app: ShownApp) async throws {
         app.cover.showsSettings = true
-        try await app.tap("Get the file from your bank")
+        try await app.tap("File from your bank")
         try await app.wait("the guide") { app.field != nil && app.rests }
     }
 
@@ -225,7 +225,7 @@ struct CoverSheetTests {
         somewhere(in: app)
         if overDay { app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses) }
         try await app.tap(nimboRow)
-        try await app.tap("All from NIMBO Supermarkt GmbH")
+        try await app.tap("All from NIMBO Supermarkt")
         if late { try await app.wait("the page on its way out") { app.cover.place.day == nil && app.cover.place.payment == nil } }
         app.receive(.category("Groceries"))
         var pages: Set<String> = []
@@ -279,7 +279,10 @@ struct CoverSheetTests {
         somewhere(in: app)
         if overDay { app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses) }
         try await app.tap(nimboRow)
-        try await app.tap("All from NIMBO Supermarkt GmbH")
+        // The line names the shop as its rows and the page it opens do, not by the bank's text.
+        try await app.wait("the All from line") { app.control("All from NIMBO Supermarkt") != nil }
+        #expect(app.controls("All from NIMBO Supermarkt GmbH").isEmpty)
+        try await app.tap("All from NIMBO Supermarkt")
         try await app.until("the windows closed", { !app.cover.windows.areOpen }) { await Task.yield() }
         #expect(app.cover.place.path.last?.name?.title == "NIMBO Supermarkt GmbH")
     }
@@ -447,7 +450,7 @@ struct CoverSheetTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(app.cover.link != nil && app.cover.showsSettings)
         try await app.goBack()
-        try await app.tap("Look around with sample data")
+        try await app.tap("Sample data")
         try await app.endLookAround()
         try await Task.sleep(for: .milliseconds(300))
         #expect(app.cover.link == nil && app.cover.place.path.isEmpty && app.windows.isEmpty)
@@ -545,7 +548,7 @@ struct CoverSheetTests {
         try await app.phone.ledger.addReceipt(other)
         try await app.phone.join(receipt: other, to: taken)
 
-        try await app.tap(hasAnother ? "27 Oct 2025" : "47.65")
+        try await app.tap(hasAnother ? "27\u{a0}Oct\u{a0}2025" : "47.65")
         if hasAnother {
             try await app.wait("the refusal in the same question") {
                 app.control("That payment belongs to another receipt now. Choose another one.") != nil
@@ -553,7 +556,7 @@ struct CoverSheetTests {
             #expect(app.windows == window)
             let next = try #require(app.phone.receiptQuestions.first)
             #expect(next.options.map(\.id) == question.options.dropFirst().map(\.id))
-            try await app.tap("28 Oct 2025")
+            try await app.tap("28\u{a0}Oct\u{a0}2025")
             try await app.wait("the question closes") { app.windows.isEmpty && app.rests }
             #expect(try await app.phone.receipt(question.id)?.paymentID == next.options.first?.id)
         } else {
@@ -611,10 +614,11 @@ struct CoverSheetTests {
         return month.map { DashboardRoute(name: name, month: $0) } ?? DashboardRoute(name: name)
     }
 
-    /// What the page open in a tab (`pagesInEveryTab`) says under its title.
+    /// What the page open in a tab (`pagesInEveryTab`) shows and no other page does: under its title, or for the month's
+    /// category in a month, whose subtitle is the month alone as the month's own page's title is, its link to every month.
     private func page(_ tab: DashboardTab) -> String {
         switch tab {
-        case .month: "· payments"
+        case .month: "Groceries in every month"
         case .history: "Expenses and income"
         case .accounts: "Friday"
         case .search: "All payments"
@@ -804,6 +808,92 @@ struct CoverSheetTests {
         await app.store.reloadAfterTransactionChange()
         try await app.wait("the removed payment leaves the selection") { app.cover.places.history.selection?.ids.count == 1 }
         #expect(app.cover.places.history.selection?.ids == [kept], "the payment of the import kept stays selected")
+    }
+
+    /// Payments of an import left out leave the selection of a tab that does not show, as deleting takes them, and do
+    /// not come back ticked when the import is included again.
+    @Test func paymentsOfAnImportLeftOutLeaveASelectionAndComeBackUnticked() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let kiosk = ImportAttempt(file: PhoneTest.vrBank([("12.09.2025", "NIMBO Supermarkt GmbH", "NIMBO Kiosk", -300)]))
+        _ = try await app.phone.importFiles(attempts: [kiosk])
+        await app.store.reloadAfterImport()
+        let groceries = DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09", categoryID: "groceries")
+        let rows = app.store.transactions(category: "Groceries", month: "2025-09", side: .expenses).map(\.transaction)
+        let ids = Set(rows.map(\.id))
+        let kept = try #require(rows.first { $0.amount == -60 }?.id)
+        #expect(ids.count == 2)
+        app.cover.places.history.path = [groceries]
+        app.cover.places.history.selection = PaymentSelection(route: groceries, ids: ids)
+        try await app.wait("the dashboard") { app.rests }
+        try await app.phone.setImportLeftOut(kiosk.id, to: true)
+        await app.store.reloadAfterTransactionChange()
+        try await app.wait("the import's payment leaves the selection") { app.cover.places.history.selection?.ids.count == 1 }
+        #expect(app.cover.places.history.selection?.ids == [kept])
+        try await app.phone.setImportLeftOut(kiosk.id, to: false)
+        await app.store.reloadAfterTransactionChange()
+        try await app.wait("the import back") { app.store.transactions(category: "Groceries", month: "2025-09", side: .expenses).count == 2 }
+        #expect(app.cover.places.history.selection?.ids == [kept], "it comes back unticked")
+    }
+
+    /// Settings' "Delete all data" asks first, in the alert as shown: Cancel and an alert closed without an answer leave
+    /// every payment; only Delete deletes.
+    @Test func settingsDeleteAllDataDeletesOnlyOnDelete() async throws {
+        let app = try await ShownApp()
+        defer { app.close() }
+        let payments = try #require(app.store.dashboard?.transactions.count)
+        #expect(payments > 0)
+        app.cover.showsSettings = true
+        try await app.wait("Settings") { app.windows.count == 1 && app.rests && app.control("Delete all data") != nil }
+        try await app.tap("Delete all data")
+        try await app.wait("the question") { app.windows.last is UIAlertController && app.rests }
+        try await app.tap("Cancel")
+        try await app.wait("the question closed") { app.windows.count == 1 && app.rests }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.store.dashboard?.transactions.count == payments, "Cancel leaves every payment")
+        try await app.tap("Delete all data")
+        try await app.wait("the question again") { app.windows.last is UIAlertController && app.rests }
+        app.windows.last?.presentingViewController?.dismiss(animated: false)            // closed without an answer
+        try await app.wait("the question closed") { app.windows.count == 1 && app.rests }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.store.dashboard?.transactions.count == payments, "closing it leaves every payment")
+        try await app.tap("Delete all data")
+        try await app.wait("the question a third time") { app.windows.last is UIAlertController && app.rests }
+        try await app.tap("Delete")
+        // The dashboard goes before the store is deleted: wait for the store opened again, then read it.
+        try await app.wait("the data deleted") {
+            app.models.holder.phone.map { $0 !== app.phone } == true && app.store.dashboard?.transactions.isEmpty == true
+        }
+        let reopened = try #require(app.models.holder.phone)
+        #expect(try await reopened.ledger.allStoredPayments().isEmpty, "the store holds no payment")
+    }
+
+    /// The lock screen's "Forgot the code?" asks first, in the alert as shown: Cancel and an alert closed without an
+    /// answer leave every payment and the code; only "Delete Aresium data" deletes them.
+    @Test func forgotTheCodeDeletesOnlyOnDelete() async throws {
+        let app = try await ShownApp(code: "123456")
+        defer { app.close() }
+        #expect(app.lock.isLocked)
+        let payments = try #require(app.store.dashboard?.transactions.count)
+        app.looksAtLock = true
+        try await app.tap("Forgot the code?")
+        try await app.wait("the question") { app.windows.last is UIAlertController && app.rests }
+        try await app.tap("Cancel")
+        try await app.wait("the question closed") { app.windows.isEmpty && app.rests }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.lock.isLocked && app.lock.hasCode && app.store.dashboard?.transactions.count == payments, "Cancel")
+        try await app.tap("Forgot the code?")
+        try await app.wait("the question again") { app.windows.last is UIAlertController && app.rests }
+        app.windows.last?.presentingViewController?.dismiss(animated: false)            // closed without an answer
+        try await app.wait("the question closed") { app.windows.isEmpty && app.rests }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.lock.isLocked && app.lock.hasCode && app.store.dashboard?.transactions.count == payments, "closed")
+        try await app.tap("Forgot the code?")
+        try await app.wait("the question a third time") { app.windows.last is UIAlertController && app.rests }
+        try await app.tap("Delete Aresium data")
+        try await app.wait("the data and the code deleted") {
+            !app.lock.hasCode && (app.store.dashboard?.transactions.isEmpty ?? true)
+        }
     }
 
     /// A name renamed from one tab's page follows on the name's pages in the other tabs.

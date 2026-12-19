@@ -56,7 +56,7 @@ struct LookSampler: View {
             UndoBar(message: FixedCostWords.done(.takeOut, name: "Streamflix", side: .expenses),
                     accent: Palette.appAccent, undo: {})
                 .padding(.horizontal, -18)
-            TourCard(count: String(localized: "Tour · \(3) of \(22)"), text: Text(TourStep.welcome.text(in: .standard)),
+            TourCard(count: String(localized: "Step \(3) of \(22)"), text: Text(TourStep.welcome.text(in: .standard)),
                      step: 3, leave: Text("End tour"), main: Text("Next"), onLeave: {}, onMain: {}) { EmptyView() }
                 .padding(.horizontal, -12)
         }
@@ -115,8 +115,8 @@ private struct ColourTokens: View {
                   alignment: .leading, spacing: 12) {
             ForEach(tokens, id: \.0) { name, token in
                 HStack(spacing: 10) {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(token)
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(AresiumColor.ink3))
+                    RoundedRectangle(cornerRadius: AresiumRadius.small, style: .continuous).fill(token)
+                        .overlay(RoundedRectangle(cornerRadius: AresiumRadius.small, style: .continuous).strokeBorder(AresiumColor.ink3))
                         .frame(width: 36, height: 36)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(verbatim: name).aresiumType(.note)

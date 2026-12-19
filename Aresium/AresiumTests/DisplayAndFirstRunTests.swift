@@ -190,9 +190,12 @@ struct DisplayAndFirstRunTests {
         let app = try await LookedApp(arguments: arguments, payments: true)
         defer { app.close() }
         app.cover.showsSettings = true
-        try await app.wait("Settings") { app.windows.count == 1 && app.rests && app.identified("accent-silver") != nil }
-        #expect(app.identified("sumEverywhere") != nil, "Add up same names, moved here")
-        #expect(app.control("Display") != nil, "the new look's Settings headings are not in capitals")
+        try await app.wait("Settings") { app.windows.count == 1 && app.rests && app.identified("settingsLook") != nil }
+        #expect(app.identified("settingsLists") != nil && app.identified("accent-silver") == nil)
+        try await app.tap(id: "settingsLook")
+        try await app.wait("Look") { app.rests && app.identified("accent-silver") != nil }
+        #expect(app.identified("sumEverywhere") == nil, "Add up same names is on Lists")
+        #expect(app.control("Style") != nil, "the new look's Settings headings are not in capitals")
         for gone in ["layout", "graphMoves", "splitBar", "silverLight"] { #expect(app.identified(gone) == nil, "\(gone)") }
         #expect(app.control("DASHBOARD") == nil && app.control("Dashboard") == nil)
         // Six swatches, Silver chosen; each choice's row says its default.
@@ -201,18 +204,29 @@ struct DisplayAndFirstRunTests {
             #expect(swatch.accessibilityTraits.contains(.selected) == (finish == .silver), "\(finish)")
         }
         #expect(app.identified("accent-gold")?.accessibilityLabel == "Gold")
-        for (id, words) in [("accentScope", ["Accent on", "Everything"]), ("chromeLevel", ["Chrome", "Strong"]),
-                            ("categoryIconStyle", ["Category icons", "Steel"])] {
+        for (id, words) in [("accentScope", ["Accent on", "Number and name"]),
+                            ("chromeLevel", ["Chrome", "Number and graph"]),
+                            ("categoryIconStyle", ["Category icons", "Colour"])] {
             let label = try #require(app.identified(id)?.accessibilityLabel, "\(id)")
             #expect(words.allSatisfy(label.contains), "\(label)")
         }
+        func stack(_ controller: UIViewController) -> UINavigationController? {
+            controller as? UINavigationController ?? controller.children.lazy.compactMap(stack).first
+        }
+        _ = app.windows.last.flatMap(stack)?.popViewController(animated: true)
+        try await app.wait("Settings again") { app.rests && app.identified("settingsLists") != nil }
+        try await app.tap(id: "settingsLists")
+        try await app.wait("Lists") { app.rests && app.identified("sumEverywhere") != nil }
+        #expect(app.identified("ownNames") != nil && app.identified("subtractPaybacks") != nil)
     }
 
     @Test func todaysLookKeepsTheDashboardSection() async throws {
         let app = try await LookedApp(payments: true, todaysLook: true)
         defer { app.close() }
         app.cover.showsSettings = true
-        try await app.wait("Settings") { app.windows.count == 1 && app.rests && app.identified("layout") != nil }
+        try await app.wait("Settings") { app.windows.count == 1 && app.rests && app.identified("settingsLists") != nil }
+        try await app.tap(id: "settingsLists")
+        try await app.wait("Lists") { app.rests && app.identified("layout") != nil }
         #expect(app.identified("sumEverywhere") != nil && app.identified("splitBar") != nil)
         #expect(app.control("DASHBOARD") != nil)
         #expect(app.identified("accent-silver") == nil && app.control("DISPLAY") == nil)
@@ -227,6 +241,7 @@ struct DisplayAndFirstRunTests {
             #expect(app.defaults.object(forKey: key) == nil, "\(key)")
         }
         app.cover.showsSettings = true
+        try await app.tap(id: "settingsLook")
         try await app.tap(id: "accent-gold")
         try await app.wait("gold stored") { app.defaults.string(forKey: ChromeChoice.finishKey) == "gold" }
         try await app.wait("gold marked") {
@@ -237,9 +252,9 @@ struct DisplayAndFirstRunTests {
             controller as? UINavigationController ?? controller.children.lazy.compactMap(stack).first
         }
         for (row, first, other, stored, name) in [
-            ("accentScope", "everything", "numberAndName", ChromeChoice.scopeKey, "Number and name"),
-            ("chromeLevel", "strong", "subtle", ChromeChoice.levelKey, "Subtle"),
-            ("categoryIconStyle", "steel", "colour", ChromeChoice.iconsKey, "Colour"),
+            ("accentScope", "numberAndName", "everything", ChromeChoice.scopeKey, "Everything"),
+            ("chromeLevel", "numberAndGraph", "subtle", ChromeChoice.levelKey, "Subtle"),
+            ("categoryIconStyle", "colour", "steel", ChromeChoice.iconsKey, "Steel"),
         ] {
             try await app.tap(id: row)
             try await app.wait("\(row)'s page") { app.rests && app.identified("\(row)-\(other)") != nil }
@@ -273,7 +288,7 @@ struct DisplayAndFirstRunTests {
 
         // VoiceOver: the title first, then Import, then the rest.
         let labels = app.elements.compactMap(\.accessibilityLabel)
-        let title = try #require(labels.firstIndex { $0.contains("Start with your bank's file") })
+        let title = try #require(labels.firstIndex { $0.contains("Start with your bank’s file") })
         let importing = try #require(labels.firstIndex(of: "Import"))
         let others = ["How do I get my file?", "Look around with sample data", "Restore from an export", "Settings"]
             .compactMap { labels.firstIndex(of: $0) }
@@ -396,8 +411,8 @@ struct DisplayAndFirstRunTests {
         })
     }
 
-    /// The tour's Settings has the section the person's Settings has in that look: Display in the new one (the choices as
-    /// the person made them), Dashboard in today's (nil). Its rows only point: tapping Display writes no choice.
+    /// The tour's Settings opens as the person's Settings does in that look: Look and Lists in the new one, Dashboard in
+    /// today's (nil). Its rows only point: tapping Look and Lists writes no choice.
     @Test(arguments: [
         nil, [], ["-sampleData"], ["-redesignLook"], ["-lookSampler"],
         ["-redesignLook", "-sampleData"], ["-lookSampler", "-sampleData"],
@@ -409,28 +424,27 @@ struct DisplayAndFirstRunTests {
         defer { close() }
         #expect(tour.phase == .running)
         tour.openSettings()
-        let section = redesign ? "Display" : "DASHBOARD"       // the new look's headings are not in capitals
+        let section = redesign ? "Lists" : "DASHBOARD"         // the new look's card has no heading: its row's name
         try await screen.wait("the tour's Settings") {
             screen.windows.count == 1 && screen.rests && screen.control(section) != nil
         }
-        let chrome = screen.control("Category icons")
         if redesign {
-            let row = try #require(chrome)
-            #expect(row.accessibilityLabel?.contains("Strong") == true, "\(row.accessibilityLabel ?? "")")
-            #expect(screen.control("DASHBOARD") == nil && screen.control("Dashboard") == nil)
+            let row = try #require(screen.control("Lists"))
+            #expect(row.accessibilityLabel?.contains("Look") == true, "\(row.accessibilityLabel ?? "")")
+            #expect(screen.control("DASHBOARD") == nil && screen.control("Display") == nil)
             _ = row.accessibilityActivate()
             try await Task.sleep(for: .milliseconds(300))
         } else {
-            #expect(chrome == nil && screen.control("DISPLAY") == nil)
+            #expect(screen.control("Lists") == nil && screen.control("DISPLAY") == nil)
         }
         for key in [ChromeChoice.finishKey, ChromeChoice.scopeKey, ChromeChoice.levelKey, ChromeChoice.iconsKey] {
             #expect(defaults.object(forKey: key) == nil, "the tour never writes the person's \(key)")
         }
     }
 
-    /// At the step that points at Display, with the person's chrome on Subtle: the rows show Subtle, a tap on them only
-    /// moves the tour on (to Contact & support), and the person's choice stays Subtle.
-    @Test func theToursDisplayRowsOnlyPoint() async throws {
+    /// At the step that points at Look and Lists, with the person's chrome on Subtle: a tap on them only moves the tour
+    /// on (to Contact & support), and the person's choice stays Subtle.
+    @Test func theToursLookRowsOnlyPoint() async throws {
         let defaults = PhoneTest.defaults()
         defaults.set(ChromeLevel.subtle.rawValue, forKey: ChromeChoice.levelKey)
         let (tour, screen, close) = try await hostedTour([], defaults: defaults, at: .dashboardSettings)
@@ -438,10 +452,9 @@ struct DisplayAndFirstRunTests {
         #expect(tour.phase == .running && tour.step == .dashboardSettings)
         tour.openSettings()
         try await screen.wait("the tour's Settings") {
-            screen.windows.count == 1 && screen.rests && screen.control("Category icons") != nil
+            screen.windows.count == 1 && screen.rests && screen.control("Lists") != nil
         }
-        let row = try #require(screen.control("Category icons"))
-        #expect(row.accessibilityLabel?.contains("Subtle") == true, "\(row.accessibilityLabel ?? "")")
+        let row = try #require(screen.control("Lists"))
         _ = row.accessibilityActivate()
         try await screen.wait("the next step") { tour.step == .contact }
         try await Task.sleep(for: .milliseconds(300))

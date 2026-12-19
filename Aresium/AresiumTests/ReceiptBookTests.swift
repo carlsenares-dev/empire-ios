@@ -4,6 +4,16 @@ import Testing
 
 @MainActor
 struct ReceiptBookTests {
+    /// Settings' Receipts row counts what Settings → Receipts lists: kept receipts and cash entries alike.
+    @Test func settingsReceiptsCountIsWhatTheListShows() async throws {
+        let phone = try await PhoneSample.backend(empty: false, storage: PhoneTest.storage()).backend
+        try await PhoneSample.addReceipts(phone)
+        try await PhoneSample.addCash(phone)
+        let listed = try await phone.receipts()
+        #expect(listed.count > 1)
+        #expect(phone.summary.receipts == listed.count)
+    }
+
     // MARK: helpers
 
     private func phone(_ rows: [(String, String, String, Int)] = [],
@@ -181,8 +191,8 @@ struct ReceiptBookTests {
         ])])
         let files = results
         #expect(files.map(\.receiptsJoined) == [1])
-        #expect(ImportWording.summary(results).hasSuffix("· 1 receipt joined"))
-        #expect(ImportWording.summary(files, language: .german).hasSuffix("· 1 Beleg verbunden"))
+        #expect(ImportWording.summary(results).hasSuffix(", 1 receipt joined"))
+        #expect(ImportWording.summary(files, language: .german).hasSuffix(", 1 Beleg verbunden"))
         #expect(phone.receiptQuestions.map { $0.receipt.shop } == ["Pizzeria Fiktiva"])
         #expect(phone.receiptQuestions.first?.options.count == 2)
         let joined = try await phone.receipts().first { $0.shop == "MUSTERMARKT LINDE" }
@@ -431,5 +441,18 @@ struct ReceiptBookTests {
         #expect(reading.shop?.localizedCaseInsensitiveContains("Mustermarkt") == true)
         #expect(reading.rows.contains { $0.contains("SUMME") })
         print("MADE-UP READING", reading)
+    }
+
+    @Test func aReceiptsPageNamesACashPaymentOnce() {
+        func receipt(_ method: ReceiptMethod, kind: ReceiptKind = .receipt) -> LedgerReceipt {
+            LedgerReceipt(id: "r", date: "2025-10-03", time: nil, shop: "Fictional Cafe", total: "4.00", currency: "EUR",
+                          euroAmount: nil, method: method, category: nil, categorySource: .none, rows: [], from: "text",
+                          paymentID: nil, created: Date(timeIntervalSince1970: 1), direction: .out, kind: kind)
+        }
+        #expect(ReceiptPageWording.methodNote(receipt(.cash), language: .english) == nil, "Paid by: Cash says it")
+        let card = receipt(.card)
+        #expect(ReceiptPageWording.methodNote(card, language: .german) == ReceiptWording.state(card.state, language: .german))
+        #expect(ReceiptPageWording.methodNote(receipt(.cash, kind: .manual), language: .german)
+                == AppLanguage.german.string("Entered by hand"))
     }
 }

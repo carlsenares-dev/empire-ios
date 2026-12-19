@@ -33,6 +33,7 @@ struct FileCheckSheet: View {
                     }
                     .disabled(model.isSaving || model.columns?.isSaving == true)
                 }
+                .sharedBackgroundVisibility(.hidden)                // a plain word, as the other sheets' Cancel
             }
         }
         .tint(AresiumColor.ink)
@@ -56,7 +57,7 @@ struct FileCheckSheet: View {
                 VStack(alignment: .leading, spacing: 0) {
                     FileCheckFileRow(name: model.request.file.name, palette: palette)
                         .padding(.top, 16)
-                    Text("Aresium doesn't know this bank yet. This is how your payments would look:")
+                    Text("Aresium doesn’t know this bank yet. This is how your payments would look:")
                         .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 14).padding(.horizontal, 4)
@@ -89,7 +90,7 @@ struct FileCheckSheet: View {
                 Label {
                     Text(verbatim: change)
                 } icon: {
-                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 11, weight: .semibold))
+                    Image(systemName: "arrow.left.arrow.right").scaledFont(11, weight: .semibold)
                         .foregroundStyle(AresiumColor.muted)
                 }
                 .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
@@ -191,7 +192,7 @@ struct FileCheckFileRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "doc.text").font(.system(size: 20, weight: .regular)).foregroundStyle(AresiumColor.steel)
+            Image(systemName: "doc.text").scaledFont(20).foregroundStyle(AresiumColor.steel)
                 .frame(width: 28).accessibilityHidden(true)
             Text(verbatim: name).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                 .lineLimit(2).truncationMode(.middle)
@@ -218,7 +219,7 @@ struct FileCheckPaymentRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: payment.title).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                     .lineLimit(large ? 3 : 1)
-                Text(verbatim: ([payment.date] + [payment.detail].compactMap { $0 }).joined(separator: " · "))
+                Text(verbatim: ([payment.date] + [payment.detail].compactMap { $0 }).joined(separator: ", "))
                     .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted).lineLimit(large ? 4 : 1)
                 if large { amount.padding(.top, 2) }
             }

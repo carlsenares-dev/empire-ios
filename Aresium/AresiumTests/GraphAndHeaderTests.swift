@@ -147,7 +147,7 @@ struct MonthPageTests {
         #expect(store.totals(.overview)?.income == dashboard.total.income)
         #expect(store.rangeLabel(.overview) == "August 2025 – October 2025")
         #expect(store.route(category: "Groceries", side: .expenses, scope: .overview)
-                == DashboardRoute(category: "Groceries", side: .expenses))
+                == .categoryPage("Groceries", side: .expenses, month: nil, id: nil))
         #expect(store.route(category: "Groceries", side: .expenses, scope: .current).month == "2025-10")
         #expect(store.startChart(side: .income, scope: .overview).map(\.value) == dashboard.overview.income)
         #expect(DashboardScope(current: true) == .current && DashboardScope(current: false) == .overview)
@@ -263,5 +263,33 @@ struct GraphMotionSettingTests {
         #expect(GraphMotion.follow(restingAt: 100, away: 100, graph: height) == nil, "already there")
         #expect(GraphMotion.follow(restingAt: 50, away: 0, graph: height) == 0, "back at the top: the graph is back")
         #expect(GraphMotion.leastContent(visible: 600, graph: height) == 835)
+    }
+}
+
+@MainActor
+struct MonthGraphSpanTests {
+    private func months(_ values: [Double]) -> [ChartPoint] {
+        values.enumerated().map { ChartPoint(index: $0.offset, label: "M", value: $0.element) }
+    }
+
+    /// Index 0 is January 2017.
+    private func key(_ index: Int) -> String? {
+        String(format: "%04d-%02d", 2017 + index / 12, index % 12 + 1)
+    }
+
+    @Test func aGraphStartsAtItsFirstMonthWithMoney() {
+        #expect(MonthGraph.fromFirstMoney(months([0, 0, 0, 12, 0, 30])).map(\.index) == [3, 4, 5])
+        #expect(MonthGraph.fromFirstMoney(months([0, 0])).map(\.index) == [0, 1], "no money at all: every month")
+        #expect(MonthGraph.fromFirstMoney(months([5, 0])).map(\.index) == [0, 1])
+    }
+
+    @Test func overTwoYearsTheAxisNamesYearsAtTheirFirstMonth() {
+        #expect(MonthGraph.labels(months(Array(repeating: 1, count: 24)), month: key) == nil, "two years: month names")
+        let tenYears = Array(months(Array(repeating: 1, count: 120)).dropFirst(2))     // March 2017 to December 2026
+        let labels = MonthGraph.labels(tenYears, month: key)
+        #expect(labels?[2] == "2017", "the first year at the axis's first month")
+        #expect(labels?[24] == "2019")
+        #expect(labels?[12] == nil, "every second year of ten")
+        #expect(labels?.count == 5)
     }
 }

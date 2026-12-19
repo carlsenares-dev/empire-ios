@@ -109,7 +109,7 @@ struct HistoryScreen: View {
             }
             ForEach(section.rows) { row in
                 SideRow(symbol: row.symbol, color: row.color, name: row.name, detail: row.detail, amount: row.amount,
-                        share: row.share) { open(row.route) }
+                        share: row.share, asks: row.kind == .notSorted ? String(localized: "Sort") : nil) { open(row.route) }
                     .accessibilityIdentifier("history-\(row.identifier)")
             }
             if let note = section.note {

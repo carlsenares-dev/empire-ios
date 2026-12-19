@@ -71,7 +71,7 @@ struct NumbersScreen: View {
                         }
                     }
                     if store.everyImportLeftOut, let openImports {
-                        ListCard(symbol: "tray.and.arrow.down", title: String(localized: "No bank payment counts"),
+                        ListCard(symbol: ImportSymbol.name, title: String(localized: "No bank payment counts"),
                                  line: String(localized: "Every import with bank payments is left out. Open Imports to take one back in."),
                                  palette: palette, open: openImports)
                             .accessibilityIdentifier("openImports")
@@ -126,7 +126,7 @@ private struct ImportsLink: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Text("Open Imports").font(AppFont.text(13.5, weight: .semibold))
-                Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+                Image(systemName: "arrow.right").scaledFont(11, weight: .semibold).accessibilityHidden(true)
             }
             .foregroundStyle(tint)
             .frame(minHeight: 44).contentShape(Rectangle())
@@ -170,7 +170,7 @@ private struct AccountsRow: View {
                     }
                 }
             }
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.muted)
+            Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(palette.muted)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, Spacing.inner).padding(.vertical, 13)
@@ -317,14 +317,14 @@ private struct SideCard: View {
     let open: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Spacing.radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous)
         Button(action: open) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Text(verbatim: side.title).font(AppFont.text(15, weight: .semibold))
                         .foregroundStyle(palette.sideName(income: side == .income))
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.muted)
+                    Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(palette.muted)
                 }
                 ZStack(alignment: .leading) {
                     ForEach(amounts, id: \.self) { number($0).lineLimit(1).hidden() }
@@ -453,7 +453,7 @@ private struct ResultRow: View {
     let show: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous)
         Button(action: show) {
             Group {
                 if let bars = columns.bars {

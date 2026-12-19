@@ -122,7 +122,7 @@ struct FileCheckTests {
             .dateFormat: "Day and month swapped", .debitCredit: "Money in and out swapped",
             .invertSign: "Money in and out swapped", .counterpartyText: "Name and payment text swapped",
             .sign: "Money in and out read another way", .amount: "Other amounts", .counterparty: "Other names",
-            .valueDate: "The file's other date",
+            .valueDate: "The file’s other date",
         ]
         let german: [ReadingReason: String] = [
             .dateFormat: "Tag und Monat getauscht", .debitCredit: "Einnahmen und Ausgaben getauscht",

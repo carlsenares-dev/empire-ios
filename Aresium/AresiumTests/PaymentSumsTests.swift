@@ -223,7 +223,7 @@ struct PaymentListTests {
         let german = SumWording.days(from: "2025-10-04", to: "2025-10-28", language: .german)
         #expect(english.contains("4") && english.contains("28") && english.contains("Oct"), "\(english)")
         #expect(german.contains("4.") && german.contains("28.") && german.contains("Okt"), "\(german)")
-        #expect(SumWording.days(from: "2025-10-04", to: "2025-10-04", language: .english).contains("4 Oct"))
+        #expect(SumWording.days(from: "2025-10-04", to: "2025-10-04", language: .english).contains("4\u{00A0}Oct"))
         #expect(SumWording.addUp(language: .german) == "Summieren" && SumWording.separate(language: .german) == "Auflösen")
         #expect(SumWording.addUp(language: .english) == "Add up" && SumWording.separate(language: .english) == "Separate")
     }

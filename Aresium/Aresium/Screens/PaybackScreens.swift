@@ -64,7 +64,7 @@ struct PaybackSection: View {
             } else {
                 Button { open(link.payment) } label: {
                     PaybackLinkCard(link: link, palette: palette)
-                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)
@@ -93,7 +93,7 @@ struct PaybackLinkCard: View {
     let palette: Palette
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous)
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: link.place).font(Font.system(.subheadline, weight: .semibold)).lineLimit(1)
@@ -103,7 +103,7 @@ struct PaybackLinkCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: Money.precise(link.linkedAmount)).font(Font.system(.subheadline, weight: .semibold).monospacedDigit()).fixedSize()
             if link.dormant != true {
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(AresiumColor.muted)
+                Image(systemName: "chevron.right").scaledFont(11, weight: .medium).foregroundStyle(AresiumColor.muted)
             }
         }
         .foregroundStyle(AresiumColor.ink)
@@ -181,8 +181,7 @@ private struct PaybackChoice: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: summary == nil || searching)
         .background { Wall(palette: palette) }
-        .navigationTitle(Text(verbatim: PaybackWording.windowTitle(direction: window.direction)))
-        .navigationBarTitleDisplayMode(.inline)
+        .sheetTitle(PaybackWording.windowTitle(direction: window.direction))
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .confirmationAction) { confirm }.sharedBackgroundVisibility(.hidden)
@@ -200,6 +199,7 @@ private struct PaybackChoice: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 4) {
+            SheetPageTitle(title: PaybackWording.windowTitle(direction: window.direction))
             Text(verbatim: window.heading.title).font(Font.system(.title3, weight: .bold))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -318,28 +318,43 @@ private struct PaybackChoice: View {
     #endif
 }
 
-/// A suggestion or result: its category's tile, its name, its day and what fits ("29 Oct · half"), what it has free when
-/// part of it is linked already, and its own amount signed as a payment row.
+/// A suggestion or result: its category's tile, its name, its day and what fits ("29 Oct, half"), what it has free when
+/// part of it is linked already, and its own amount signed as a payment row. At the accessibility sizes the amount stands
+/// under the words (`RowColumns`), the name and its line wrap in whole words and the tile stays by the name's first line.
 private struct PaybackChoiceRow: View {
     let suggestion: PaybackSuggestion
     let store: DashboardStore
     let palette: Palette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let transaction = suggestion.transaction
         let category = store.categoryLook(named: transaction.categoryName)
-        HStack(spacing: 12) {
+        let large = typeSize.isAccessibilitySize
+        HStack(alignment: large ? .top : .center, spacing: 12) {
             CategoryTile(icon: category?.icon ?? "Tag", color: category?.color, palette: palette)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: transaction.place).font(Font.system(.subheadline, weight: .semibold)).lineLimit(1)
-                line.font(Font.system(.footnote, weight: .medium)).lineLimit(1)
+            RowColumns {
+                VStack(alignment: .leading, spacing: 2) {
+                    WholeWords(transaction.place).font(Font.system(.subheadline, weight: .semibold))
+                        .lineLimit(typeSize.lines(1))
+                    line.font(Font.system(.footnote, weight: .medium)).lineLimit(typeSize.lines(1))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            } amount: {
+                let amount = Money.transaction(transaction.amount)
+                let font = Font.system(.subheadline, weight: .semibold).monospacedDigit()
+                // Under the words one word, which gets smaller rather than break inside the number; beside them whole.
+                if large {
+                    WholeWords(amount).font(font).foregroundStyle(AresiumColor.ink)
+                } else {
+                    Text(verbatim: amount).font(font).foregroundStyle(AresiumColor.ink).fixedSize()
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: Money.transaction(transaction.amount)).font(Font.system(.subheadline, weight: .semibold).monospacedDigit())
-                .foregroundStyle(AresiumColor.ink).fixedSize()
         }
         .foregroundStyle(AresiumColor.ink)
-        .padding(.horizontal, 12).padding(.vertical, 11)
+        // No trailing room of its own: the selection's look keeps the same room right of the amount as left of the
+        // circle (`selectionMark`).
+        .padding(.leading, 12).padding(.vertical, 11)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -352,8 +367,8 @@ private struct PaybackChoiceRow: View {
         let own = Paybacks.cents(abs(suggestion.transaction.amount)) ?? 0
         if Paybacks.cents(suggestion.state.rest) ?? 0 < own { strong.append(PaybackWording.free(suggestion.state.rest)) }
         guard !strong.isEmpty else { return Text(verbatim: day).foregroundStyle(AresiumColor.muted) }
-        let rest = Text(verbatim: strong.joined(separator: " · ")).foregroundStyle(AresiumColor.ink2)
-        return Text("\(Text(verbatim: day + " · ").foregroundStyle(AresiumColor.muted))\(rest)")
+        let rest = Text(verbatim: strong.joined(separator: ", ")).foregroundStyle(AresiumColor.ink2)
+        return Text("\(Text(verbatim: day + ", ").foregroundStyle(AresiumColor.muted))\(rest)")
     }
 }
 
@@ -509,7 +524,7 @@ private struct PaybackAmountStep: View {
             ?? window.group?.payments.first.map { PaybackParty(transaction: $0.transaction, store: store) }
         let other: PaybackParty? = PaybackParty(transaction: pick.other, store: store)
         let (incoming, expense) = window.direction == .moneyIn ? (this, other) : (other, this)
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous)
         return VStack(spacing: 0) {
             if let incoming { PaybackPartyRow(party: incoming, palette: palette) }
             Rectangle().fill(AresiumColor.rowLine).frame(height: 1).padding(.horizontal, 12).accessibilityHidden(true)
@@ -518,7 +533,7 @@ private struct PaybackAmountStep: View {
     }
 
     private var field: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous)
         return HStack(spacing: 8) {
             TextField(text: $window.amountText, prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(AresiumColor.muted)) {
                 Text("Amount")
@@ -588,7 +603,7 @@ struct PaybackNoteLine: View {
 
     var body: some View {
         // The link in the text's own line, so it stays at its first word where a larger text size wraps it.
-        Text("\(Text(Image(systemName: "link")).font(.system(size: 10, weight: .medium))) \(Text(verbatim: note.text()))")
+        Text("\(Text(Image(systemName: "link")).font(.system(.caption2, weight: .medium))) \(Text(verbatim: note.text()))")
         .fixedSize(horizontal: false, vertical: true)
         .font(Font.system(.footnote)).foregroundStyle(AresiumColor.ink2)
         .frame(maxWidth: .infinity, alignment: .leading)

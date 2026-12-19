@@ -43,7 +43,7 @@ struct EngineHostTests {
             #expect(error.localizedDescription == "The file is empty.")
         }
         #expect(EngineError.bankFile(code: "zip", message: "").localizedDescription
-                == "This ZIP file is damaged or packed in a way Aresium can't read.")
+                == "This ZIP file is damaged or packed in a way Aresium can’t read.")
         for code in ["empty", "noTable", "headerMismatch", "camt", "mt940", "unknown", "new-code", "zipLimit", "zipEncrypted",
                      "zipAccounts", "zipNoBankFile", "zipLayout", "xlsx", "xls"] {
             #expect(!ImportWording.bankFileProblem(code).isEmpty)

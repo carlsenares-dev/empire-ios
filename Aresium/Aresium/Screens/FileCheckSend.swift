@@ -97,8 +97,8 @@ struct BankFormatCardView: View {
             .submitLabel(.send).onSubmit(send)
             .focused($typing)
             .padding(.horizontal, 14).frame(minHeight: 50)
-            .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(AresiumColor.rowLine))
+            .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous).strokeBorder(AresiumColor.rowLine))
             .accessibilityLabel(Text("Name of the bank"))
     }
 
@@ -138,7 +138,7 @@ struct SharedFormatSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    FormNote(text: String(localized: "Only how your bank's file is laid out: its column names, what each one holds and how dates and amounts are written. Never a payment, an amount, an IBAN or a name."))
+                    FormNote(text: String(localized: "Only how your bank’s file is laid out: its column names, what each one holds and how dates and amounts are written. Never a payment, an amount, an IBAN or a name."))
                         .padding(.top, 16)
                     SettingsSection(String(localized: "Bank")) {
                         line(Text("Name"), value: shared.bank.isEmpty ? Text("Not typed yet") : Text(verbatim: shared.bank),
@@ -168,10 +168,11 @@ struct SharedFormatSheet: View {
             }
             .scrollIndicators(.hidden)
             .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
+            .settingsRowsOnWall()                               // its lines as rows on the wall, as in Settings
             .navigationTitle(Text("What is sent"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }.sharedBackgroundVisibility(.hidden)
             }
         }
         .tint(AresiumColor.ink)

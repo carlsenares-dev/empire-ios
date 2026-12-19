@@ -381,7 +381,7 @@ struct TourTests {
         let groceries = try #require(world.firstCategory)
         #expect(tour.step == .category && tour.target == .category(groceries) && tour.holdsTheScreen)
         #expect(tour.place.path == [.monthCategories(month: "2025-09", side: .expenses)], "the month's page")
-        #expect(tour.text == "Tap a category: its months, and the link to each month's payments.")
+        #expect(tour.text == "Tap a category: its months, and the link to each month’s payments.")
         place = tour.place
         let categoryPage = dashboard.categoryRoute(groceries, side: .expenses, month: "2025-09")
         place.open(categoryPage)                                                  // the row
@@ -654,7 +654,7 @@ struct TourTests {
                 == "Dein durchschnittlicher Monat und was davon fix ist. Tippe hier für Miete, Abos und Versicherungen und wann sie fällig sind.")
         #expect(TourStep.graph.text(.english, in: .graph) == "Hold the graph and slide to read each month. A tap opens the month, or the day where it shows days.")
         #expect(TourStep.graph.text(.german, in: .graph) == "Halte den Finger auf dem Diagramm und zieh: jeder Monat mit seiner Zahl. Antippen öffnet den Monat, zeigt es Tage, den Tag.")
-        #expect(TourStep.search.text(.english, in: .graph) == "Search a name, your own or the bank's. A tap shows all its payments.")
+        #expect(TourStep.search.text(.english, in: .graph) == "Search a name, your own or the bank’s. A tap shows all its payments.")
         #expect(TourStep.search.text(.german, in: .graph).contains("Namen") && TourStep.search.text(.german, in: .graph).contains("Bank"))
         #expect(TourStep.categories.text(.english, in: .graph) == "Choose categories and add your own. Hold a category to rename or delete it.")
         #expect(TourStep.categories.text(.german, in: .graph).contains("Umbenennen oder Löschen"))
@@ -665,7 +665,7 @@ struct TourTests {
                 == "Tippe hier, um mehrere Buchungen auszuwählen und auf einmal zu verschieben, umzubenennen oder zu verknüpfen.")
         #expect(TourStep.importFiles.text(.english, in: .graph) == "Files from your bank, receipts and cash come in here.")
         #expect(TourStep.quickSort.text(.english, in: .graph)
-                == "What an import leaves Not sorted, you go through here name by name. One tap sorts all of a name's payments.")
+                == "What an import leaves Not sorted, you go through here name by name. One tap sorts all of a name’s payments.")
         #expect(TourStep.quickSort.text(.german, in: .graph)
                 == "Was nach einem Import nicht sortiert ist, gehst du hier Name für Name durch. Einmal tippen sortiert alle Buchungen eines Namens.")
         #expect(TourStep.month.text(.english, in: .numbers) == "Tap a month: its numbers show above.")

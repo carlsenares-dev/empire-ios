@@ -206,12 +206,12 @@ struct MenuChip: View {
             Text(verbatim: text)
                 .font(mono ? Font.system(.footnote, weight: .medium).monospacedDigit() : Font.system(.footnote, weight: .semibold))
                 .foregroundStyle(quiet ? AresiumColor.muted : AresiumColor.ink).lineLimit(2)
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
+            Image(systemName: "chevron.up.chevron.down").scaledFont(10, weight: .semibold)
                 .foregroundStyle(AresiumColor.muted)
         }
         .padding(.horizontal, 11).padding(.vertical, 5).frame(minHeight: 32)
-        .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(AresiumColor.rowLine))
+        .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: AresiumRadius.small, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: AresiumRadius.small, style: .continuous).strokeBorder(AresiumColor.rowLine))
         .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -74,11 +74,11 @@ struct MonthRootTests {
         #expect(income.rows.map(\.amount) == today.map { Money.total($0.total, language: .english) })
         #expect(income.rows.map(\.amount).contains("€2,000"))
         #expect(income.rows.map(\.share) == ["100%"])
-        // Each row leads to its category's page, opening on the month.
+        // Each row opens its category's payments in the month.
         for row in expenses.section.rows + income.rows {
             let route = row.route
             #expect(route.month == "2025-09" && row.id == .category(route.category))
-            #expect(route.monthScreenPage == .category && !route.isCategoryList)
+            #expect(route.monthScreenPage == nil && route.isCategoryList)
         }
         #expect(expenses.section.rows.allSatisfy { $0.route.side == .expenses })
         #expect(income.rows.allSatisfy { $0.route.side == .income })
@@ -286,7 +286,7 @@ struct MonthRootTests {
         let root = store.monthRoot(language: .english)
         #expect(root.key == nil && root.emptyMessage == "No payments in the numbers.")
         #expect(root.months.map(\.key) == ["2025-09"], "the month with cash stays one tap away")
-        #expect(root.months.first?.name == "Sep 2025 · Left out")
+        #expect(root.months.first?.name == "Sep 2025, left out")
         store.showCurrent(month: "2025-09")
         let chosen = store.monthRoot(language: .english)
         #expect(chosen.key == "2025-09" && chosen.statement != nil && chosen.chosen == "2025-09")
@@ -452,8 +452,8 @@ struct MonthRootTests {
         let income = try #require(incomeRows.first { $0.kind == .notSorted })
         #expect(income.detail == "1 payment this month" && income.amount == "€30")
         #expect(income.route.side == .income)
-        #expect(MonthRoot.paymentsThisMonth(9, language: .german) == "9 Zahlungen diesen Monat")
-        #expect(MonthRoot.paymentsThisMonth(1, language: .german) == "1 Zahlung diesen Monat")
+        #expect(MonthRoot.paymentsThisMonth(9, language: .german) == "9 Buchungen diesen Monat")
+        #expect(MonthRoot.paymentsThisMonth(1, language: .german) == "1 Buchung diesen Monat")
     }
 
     @Test func overlappingCategoriesGiveTheOneNote() async throws {

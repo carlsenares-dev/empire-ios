@@ -130,7 +130,7 @@ struct PaybackTests {
         #expect(PaybackGroupWording.income(600, language: .english) == "€600.00 stays income.")
         #expect(PaybackWording.afterAmount(open: 0, income: 600, subtracted: false, language: .english) == "€600.00 not linked.")
         #expect(PaybackWording.summary(direction: .moneyOut, counted: -128, subtracted: false, language: .english)
-            == "Counts in full as spent: money paid back isn't taken off.")
+            == "Counts in full as spent: money paid back isn’t taken off.")
         #expect(PaybackWording.summary(direction: .moneyIn, counted: 64, subtracted: false, language: .german)
             == "Zählt voll als Einnahme: Rückzahlungen werden nicht abgezogen.")
     }

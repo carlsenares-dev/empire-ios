@@ -5,7 +5,7 @@ struct MessagesSettingsSection: View {
     let messages: AresiumMessages
     let lock: AppLock
     #if DEBUG
-    /// Screenshots: `-openMessages` opens Settings → Messages at once.
+    /// Screenshots: `-openMessages` opens Settings → Reminder and review at once.
     @State private var showsPage = LaunchArguments.current.contains("-openMessages")
     #else
     @State private var showsPage = false
@@ -45,7 +45,7 @@ struct MessagesSettingsScreen: View {
                     which.padding(.top, 16).transition(.opacity)
                     time.padding(.top, 16).transition(.opacity)
                 } else {
-                    FormNote(text: String(localized: "Aresium can remind you to import your bank's file and sum up each month."))
+                    FormNote(text: String(localized: "Aresium can remind you to import your bank’s file and sum up each month."))
                         .padding(.top, 10)
                         .transition(.opacity)
                 }
@@ -59,7 +59,7 @@ struct MessagesSettingsScreen: View {
         }
         .scrollIndicators(.hidden)
         .background { SettingsWall(accent: nil) }
-        .navigationTitle(Text("Messages"))
+        .navigationTitle(Text("Reminder and review"))   // the row's own name
         .navigationBarTitleDisplayMode(.inline)
         // iOS's answer may have changed in its Settings meanwhile (coming back to the app asks again too).
         .task { messages.refresh() }
@@ -87,14 +87,14 @@ struct MessagesSettingsScreen: View {
     private var which: some View {
         VStack(spacing: 0) {
             SwitchRow(title: Text("Import reminder"),
-                      line: Text("A reminder to import your bank's new file, counted from your last import."),
+                      line: Text("A reminder to import your bank’s new file, counted from your last import."),
                       isOn: binding(\.importReminder))
             if preferences.importReminder {
                 SettingsDivider()
                 howOften
             }
             SettingsDivider()
-            SwitchRow(title: Text("Month review"), line: Text("On the 3rd: last month's spending and income."),
+            SwitchRow(title: Text("Month review"), line: Text("On the 3rd: last month’s spending and income."),
                       isOn: binding(\.monthReview))
         }
         .glassCard()

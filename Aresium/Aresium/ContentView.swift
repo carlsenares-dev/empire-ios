@@ -201,7 +201,7 @@ struct ContentView: View {
             let side: DashboardSide = arguments.contains("-sampleIncome") ? .income : .expenses
             var place = DashboardPlace(current: !arguments.contains("-sampleOverview"), side: side)
             if let index = arguments.firstIndex(of: "-sampleCategory"), arguments.indices.contains(index + 1) {
-                place.path = [DashboardRoute(category: arguments[index + 1], side: side)]
+                place.path = [.categoryPage(arguments[index + 1], side: side, month: nil, id: nil)]
                 if let month = arguments.firstIndex(of: "-sampleMonth"), arguments.indices.contains(month + 1) {
                     var list = DashboardRoute(category: arguments[index + 1], side: side, month: arguments[month + 1])
                     list.notCounted = arguments.contains("-sampleNotCountedList")
@@ -262,13 +262,13 @@ struct ContentView: View {
             }
             if arguments.contains("-sampleImportFailed") { models.imports.seedDebugImportFailure() }
             if arguments.contains("-sampleImportResult") {
-                models.imports.show("12 new transactions imported · 1 skipped", success: true)
+                models.imports.show("12 new transactions imported, 1 skipped", success: true)
             }
             let side: DashboardSide = arguments.contains("-sampleIncome") ? .income : .expenses
             var place = DashboardPlace(current: !arguments.contains("-sampleOverview"), side: side)
             if let index = arguments.firstIndex(of: "-sampleCategory"), arguments.indices.contains(index + 1) {
                 let name = arguments[index + 1]
-                var routes = [DashboardRoute(category: name, side: side)]
+                var routes: [DashboardRoute] = [.categoryPage(name, side: side, month: nil, id: nil)]
                 if let index = arguments.firstIndex(of: "-sampleMonth"), arguments.indices.contains(index + 1) {
                     routes.append(DashboardRoute(category: name, side: side, month: arguments[index + 1]))
                 }
@@ -403,23 +403,21 @@ struct ContentView: View {
                 SettingsScreen(app: SettingsApp(name: "Aresium", accent: Palette.appAccent,
                                                 licences: [.marcellus(), .shopList(), .localPlaces()] + BundledLicence.enginePackages()),
                                identity: .aresium, sample: sampleActive) {
+                    // Look and Lists open their own pages; data, the lock and messages stay on the first page.
+                    SettingsPagesSection(holder: holder, sums: holder.phone != nil ? store.sums : nil, redesign: redesign) {
+                        DashboardSettingsSection(layout: layout, chooseLayout: { openChooser(from: .settings) },
+                                                 splitBar: splitBar)
+                    }
                     if holder.phone != nil { PhoneSettingsSection(holder: holder, data: phoneData, palette: palette) }
+                    LockSettingsSection(lock: lock).makesWay()
                     if holder.phone != nil, let messages = store.messages {
                         MessagesSettingsSection(messages: messages, lock: lock)
                     }
-                    LockSettingsSection(lock: lock).makesWay()
-                    if redesign {
-                        DisplaySettingsSection(sums: holder.phone != nil ? store.sums : nil)
-                    } else {
-                        DashboardSettingsSection(layout: layout, chooseLayout: { openChooser(from: .settings) },
-                                                 splitBar: splitBar, sums: holder.phone != nil ? store.sums : nil)
-                    }
-                    AppIconSettingsSection()
                 } help: {
                     NavigationLink {
                         BankGuideList(importing: guideImport { cover.showsSettings = false }, outbox: outbox)
                     } label: {
-                        SettingsRow(symbol: "building.columns", title: String(localized: "Get the file from your bank"))
+                        SettingsRow(symbol: "building.columns", title: String(localized: "File from your bank"))
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()
@@ -428,7 +426,7 @@ struct ContentView: View {
                             cover.showsSettings = false
                             startLookAround()
                         } label: {
-                            SettingsRow(symbol: "eye", title: String(localized: "Look around with sample data"), trailing: .none)
+                            SettingsRow(symbol: "eye", title: String(localized: "Sample data"), trailing: .none)
                         }
                         .buttonStyle(SettingsRowStyle())
                         .accessibilityIdentifier("settingsLookAround")
@@ -1158,8 +1156,8 @@ struct ContentView: View {
             // The Cash page: its month, or its months (Overview).
             if route.cash { return route.month.map { store.monthTitle($0) } ?? String(localized: "By month") }
             if let key = route.month {
-                let month = store.dashboard?.months.first { $0.key == key }?.title() ?? key
-                return String(localized: "\(month) · payments")
+                // The month alone: the page is a list of payments already.
+                return store.dashboard?.months.first { $0.key == key }?.title() ?? key
             }
             return route.side == .income ? String(localized: "Monthly income") : String(localized: "Monthly spend")
         }
@@ -1189,7 +1187,9 @@ struct ContentView: View {
                         .accessibilityIdentifier("selectPayments")
                 }
                 if let sums = sumsIcon(route, in: store) {
-                    SumCategoryButton(on: sums.on, palette: palette, action: sums.toggle)
+                    SumCategoryButton(on: sums.on, palette: palette,
+                                      label: route.name != nil ? Text("Add up in every category") : Text("Add up same names"),
+                                      action: sums.toggle)
                         .tourAnchor(.sumIcon)
                         .transition(.opacity)
                 }
@@ -1251,6 +1251,14 @@ struct ContentView: View {
     }
 
     private func sumsIcon(_ route: DashboardRoute, in store: DashboardStore) -> ScreenHeader.Sums? {
+        // A name's page: the sum sign adds the name up in every category's list, one row per month.
+        if let name = route.name, route.month == nil {
+            guard store.offersSums else { return nil }
+            return ScreenHeader.Sums(on: store.sums.choices.sumsName(name.key)) {
+                let on = store.sums.choices.sumsName(name.key)
+                withAnimation(SumMotion.animation(reduceMotion: reduceMotion)) { store.sums.setName(name.key, sums: !on) }
+            }
+        }
         guard store.offersSums, route.month != nil, !route.cash, route.name == nil else { return nil }
         let list = store.paymentList(route)
         guard list.canSum else { return nil }

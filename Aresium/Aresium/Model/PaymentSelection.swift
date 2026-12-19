@@ -31,6 +31,10 @@ struct PaymentSelection: Equatable {
         return Set(store.selectableRows(in: store.paymentList(route)).map(\.id))
     }
 
+    /// Whether a window asked for over the ticks `asked` still belongs to the list's selection: the same payments are
+    /// ticked `now` (nil: selecting has ended).
+    nonisolated static func stillAsks(_ asked: Set<String>, now: Set<String>?) -> Bool { now == asked }
+
     /// What is ticked of the list as it is now (a payment that left it meanwhile is not).
     func live(in store: DashboardStore) -> Set<String> { ids.intersection(selectable(in: store)) }
 
@@ -358,7 +362,7 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
             } catch {
                 // The selection's own change is saved: it is reported with its undo, and why the others were not moved.
                 guard let message = error.ledgerFailureMessage else { return }
-                finished(.done(message: SelectionWording.done(followUp.result) + " · " + message,
+                finished(.done(message: SelectionWording.done(followUp.result) + ". " + message,
                                undo: followUp.result.undo))
             }
         }

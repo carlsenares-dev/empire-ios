@@ -230,24 +230,24 @@ nonisolated enum QuickSortWording {
     static func goThrough(language: AppLanguage = .current) -> String { language.string("Go through") }
     static func later(language: AppLanguage = .current) -> String { language.string("Later") }
 
-    /// The card on Not sorted's list: "Sort name by name".
-    static func cardTitle(language: AppLanguage = .current) -> String { language.string("Sort name by name") }
+    /// The card on Not sorted's list: "Sort one name at a time".
+    static func cardTitle(language: AppLanguage = .current) -> String { language.string("Sort one name at a time") }
 
-    /// Its line: "12 names · 150 payments · all months".
+    /// Its line, a list of facts: "12 names, 150 payments, all months".
     static func cardLine(_ tally: QuickSortTally, language: AppLanguage = .current) -> String {
         [names(tally.names, language: language), SelectionWording.payments(tally.payments, language: language),
-         language.string("all months")].joined(separator: " · ")
+         language.string("all months")].joined(separator: ", ")
     }
 
     static func names(_ count: Int, language: AppLanguage = .current) -> String {
         language.string("\(count) names")
     }
 
-    /// The flow's progress under its title: "3 of 12 · 41 sorted".
+    /// The flow's progress under its title: "3 of 12, 41 sorted".
     static func progress(card: Int, of count: Int, sorted: Int, language: AppLanguage = .current) -> String {
         let place = language.string("\(card) of \(count)")
         guard sorted > 0 else { return place }
-        return place + " · " + language.string("\(sorted) sorted")
+        return place + ", " + language.string("\(sorted) sorted")
     }
 
     /// The card's direction: "Money out" / "Money in".
@@ -256,7 +256,7 @@ nonisolated enum QuickSortWording {
     }
 
     static func line(_ group: QuickSortGroup, language: AppLanguage = .current) -> String {
-        SelectionWording.payments(group.count, language: language) + " · "
+        SelectionWording.payments(group.count, language: language) + ", "
             + range(first: group.first, last: group.last, language: language)
     }
 
@@ -265,16 +265,10 @@ nonisolated enum QuickSortWording {
         language.string("A tap sorts all \(count) and Aresium remembers the name.")
     }
 
+    /// The months of a group's payments, as the other month ranges write them (`DayWording.months`).
     static func range(first: String, last: String, language: AppLanguage = .current) -> String {
-        guard let start = ReceiptDay.date(first), let end = ReceiptDay.date(last) else { return first }
-        let calendar = ReceiptDay.calendar
-        if first.prefix(7) == last.prefix(7) || end < start {
-            return end.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale,
-                                                  calendar: calendar, timeZone: calendar.timeZone)
-                .month(.abbreviated).year())
-        }
-        return (start..<end).formatted(Date.IntervalFormatStyle(locale: language.locale, calendar: calendar,
-                                                                timeZone: calendar.timeZone).month(.abbreviated).year())
+        guard ReceiptDay.date(first) != nil, ReceiptDay.date(last) != nil else { return first }
+        return DayWording.months(String(first.prefix(7)), String(last.prefix(7)), language: language)
     }
 
     /// VoiceOver reads a card as one: the name, the direction, how many, the money, the months and the example lines.
@@ -291,12 +285,12 @@ nonisolated enum QuickSortWording {
         payments == 0 ? language.string("Nothing sorted") : language.string("\(payments) payments sorted")
     }
 
-    /// The end's line: "From 9 names · 3 skipped"; "Everything is sorted." once nothing is left.
+    /// The end's line: "From 9 names, 3 skipped"; "Everything is sorted." once nothing is left.
     static func summaryLine(names: Int, skipped: Int, left: Int, language: AppLanguage = .current) -> String {
         var parts: [String] = []
         if names > 0 { parts.append(from(names, language: language)) }
         if skipped > 0 { parts.append(language.string("\(skipped) skipped")) }
-        var line = parts.joined(separator: " · ")
+        var line = parts.joined(separator: ", ")
         if left == 0 { line += (line.isEmpty ? "" : ". ") + language.string("Everything is sorted.") }
         return line
     }

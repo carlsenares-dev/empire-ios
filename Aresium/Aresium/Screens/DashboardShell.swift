@@ -6,9 +6,10 @@ import SwiftUI
 /// own); History's, Accounts' and Search's are under the navigation bar with the gear (in the new look History's and
 /// Accounts' under a large title, Settings on the Month screen's gear). Every pushed page has the app's
 /// header (`top`), in each tab. The new look shows the system's tab bar (`TabBarStyle.system`, Settings → Display's default), or hides it and draws its
-/// own (`DashboardTabBar`, `TabBarStyle.own`) at the bottom as a bar inset, with Search beside it; the tabs' content keeps
-/// clear of it and scrolls under it, blurred by the system's scroll edge, and it goes while the keyboard is up, which
-/// covers the system's bar. A tab chosen in either bar goes through `DashboardCover.choose`, so the tab shown goes back
+/// own (`DashboardTabBar`, `TabBarStyle.own`) at the bottom as a bar inset, with Search beside it; it goes while the
+/// keyboard is up, which covers the system's bar. The inset's room does not reach the pages inside the tabs' stacks (they
+/// keep only the home indicator's), so every page of a tab keeps clear of the own bar by itself (`clearsTabBar`, from
+/// `tabBarTop`) and scrolls under it. A tab chosen in either bar goes through `DashboardCover.choose`, so the tab shown goes back
 /// to its root. Look around shows the same tabs on its own
 /// cover, with its way out (`leave`) on each root.
 struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View {
@@ -37,6 +38,8 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
     @State private var ownBottom: CGFloat = 0
     /// The keyboard is up: the new look's bar goes, as the keyboard covers the system's.
     @State private var keyboardUp = false
+    /// Where the own bar's top stands on the screen (global), as last laid out.
+    @State private var barTop: CGFloat?
     @Environment(\.showsRedesign) private var redesign
     @Environment(\.chrome) private var chrome
 
@@ -86,9 +89,10 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { ownBottom = $0 }
         .overlay(alignment: .bottom) { bottom().padding(.bottom, tabBar) }
         .safeAreaBar(edge: .bottom, spacing: 0) {
-            if redesign, barStyle == .own, !keyboardUp {
+            if ownBarShows {
                 DashboardTabBar(chosen: cover.tab, search: showsSearch ? Self.searchLook : nil) { cover.choose($0) }
                     .padding(.bottom, Self.barDrop)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { barTop = $0 }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
@@ -120,7 +124,11 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
             .toolbar(redesign && barStyle == .own ? .hidden : .automatic, for: .tabBar)   // the own bar instead
             .background(SystemTabBarAccessibility(hidden: redesign && barStyle == .own))
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { tabBottoms[tab] = $0 }
+            .environment(\.tabBarTop, ownBarShows ? barTop : nil)
     }
+
+    /// The new look's own bar stands at the bottom: chosen in Settings, and the keyboard down.
+    private var ownBarShows: Bool { redesign && barStyle == .own && !keyboardUp }
 
     /// How far the new look's bar reaches down into the space kept for the home indicator, so it stands as low as the
     /// system's bar does.
@@ -137,6 +145,40 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
         case .accounts: $cover.places.accounts
         case .search: $cover.places.search
         }
+    }
+}
+
+extension EnvironmentValues {
+    /// Where the own tab bar's top stands on the screen (global) while it shows; nil with the system's bar and while the
+    /// keyboard is up.
+    @Entry var tabBarTop: CGFloat? = nil
+}
+
+extension View {
+    /// Keeps a tab's page clear of the own tab bar (`tabBarTop`): the page's safe area ends where the bar's fade starts
+    /// above the bar, so a list scrolled to its end shows its last row (and a page's end link) in full ink above both.
+    /// Nothing changes with the system's bar or the keyboard up.
+    func clearsTabBar() -> some View { modifier(ClearsTabBar()) }
+}
+
+private struct ClearsTabBar: ViewModifier {
+    @Environment(\.tabBarTop) private var barTop
+    @Environment(\.chrome) private var chrome
+    /// Where the page's safe area ends on the screen (global), without the room added here: the page's own bottom, as it
+    /// is laid out inside its safe area (the proxy's insets lie outside its frame).
+    @State private var safeEnd: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaPadding(.bottom, room)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { safeEnd = $0 }
+    }
+
+    /// The part of the page under the bar and its fade (`BarFade`, which starts `fadeAbove` over the bar's top) that its
+    /// safe area does not keep clear yet.
+    private var room: CGFloat {
+        guard let barTop, let safeEnd else { return 0 }
+        return max(0, safeEnd - (barTop - CGFloat(chrome.tabBar.fadeAbove)))
     }
 }
 

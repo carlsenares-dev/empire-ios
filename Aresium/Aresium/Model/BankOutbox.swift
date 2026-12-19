@@ -75,7 +75,7 @@ nonisolated enum BankSubmission: Equatable, Sendable {
 
     /// The plain line under the name when it looks like personal data (it is not sent).
     static func personalLine(language: AppLanguage = .current) -> String {
-        language.string("Only the bank's name, please: no account number, IBAN, email, date or amount.")
+        language.string("Only the bank’s name, please: no account number, IBAN, email, date or amount.")
     }
 }
 

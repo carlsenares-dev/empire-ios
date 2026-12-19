@@ -22,7 +22,7 @@ struct TypedBalanceSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     title.padding(.top, 8)
-                    Text("Type the booked balance at the end of that day, without pending payments. Aresium counts on from it with the account’s payments.")
+                    Text("Type the booked balance at the end of that day, without pending payments. From it and the account’s payments, Aresium works out the balance.")
                         .font(.system(.subheadline)).foregroundStyle(AresiumColor.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 6)
@@ -173,14 +173,15 @@ struct TypedBalanceSheet: View {
 
     /// The day as the language writes it in full ("17. Dezember 2026").
     private var day: String {
-        model.date.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: AppLanguage.current.locale))
+        DayWording.unbroken(model.date.formatted(Date.FormatStyle(date: .long, time: .omitted,
+                                                                  locale: AppLanguage.current.locale)))
     }
 
     /// Why it can't save yet, or the store's refusal.
     @ViewBuilder private var status: some View {
         if let problem = model.problem {
             FormProblem(text: problem)
-        } else if model.loaded, let missing = model.missing {
+        } else if model.loaded, let missing = model.hint {
             Label { Text(verbatim: missing) } icon: { Image(systemName: "exclamationmark.circle") }
                 .font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -201,7 +202,7 @@ struct TypedBalanceSheet: View {
             if model.working == .save {
                 ProgressView().tint(AresiumColor.ink)
             } else {
-                Text("Save").font(.system(size: 17, weight: .semibold))
+                Text("Save").scaledFont(17, weight: .semibold)
                     .foregroundStyle(model.canSave ? AresiumColor.ink : AresiumColor.dim)
             }
         }

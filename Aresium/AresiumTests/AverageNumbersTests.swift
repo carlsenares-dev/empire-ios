@@ -73,7 +73,8 @@ struct BaselineTests {
         #expect(side.cents == 14_000 && side.count == 4 && side.first == "2025-06" && side.last == "2025-09",
                 "June starts on day 5, so it counts; October runs")
         #expect(store.categoryAverage("Groceries", side: .expenses)?.cents == 12_500)
-        #expect(store.categoryAverage("Hobbies", side: .expenses)?.cents == 1_500, "June, August and September at €0")
+        #expect(store.categoryAverage("Hobbies", side: .expenses)?.cents == 2_000,
+                "from July, its first month with money; August and September at €0")
         let hobby = try AverageData.key(store, payment: "h7"), market = try AverageData.key(store, payment: "g9")
         let work = try AverageData.key(store, payment: "p9")
         #expect(store.nameAverage(hobby, side: .expenses)?.cents == 1_500)
@@ -363,7 +364,8 @@ struct DifferenceRowsTests {
         #expect(groceries.rows.map(\.stroke) == [nil, 0.2, -0.2, 1, -1])
         #expect(groceries.rows.first?.amountText == "€40" && groceries.rows.first?.running == true)
         let hobbies = store.differenceRows(category: "Hobbies", side: .expenses, language: .english)
-        #expect(hobbies.rows.map(\.differenceCents) == [nil, -1_500, -1_500, 4_500, -1_500], "months with €0 are rows")
+        #expect(hobbies.rows.map(\.differenceCents) == [nil, -2_000, -2_000, 4_000, nil],
+                "months with €0 after July, its first month with money, are rows; June before it has no difference")
         let months = store.differenceRows(side: .expenses, language: .english)
         #expect(months.rows.map(\.differenceCents) == [nil, -1_000, -2_000, 7_000, -4_000])
         let market = try AverageData.key(store, payment: "g9")
@@ -386,7 +388,7 @@ struct CategorySummaryMonthTests {
         #expect(september.comparison?.words == "€5 over the average of €125")
         #expect(september.spoken == "September 2025, €130 spent, €5 over the average of €125")
         let hobby = try #require(store.categorySummary("Hobbies", side: .expenses, month: "2025-08", language: .german))
-        #expect(hobby.total == "0\u{a0}€" && hobby.comparison?.words == "15\u{a0}€ unter dem Durchschnitt von 15\u{a0}€")
+        #expect(hobby.total == "0\u{a0}€" && hobby.comparison?.words == "20\u{a0}€ unter dem Durchschnitt von 20\u{a0}€")
         #expect(store.categorySummary("Groceries", side: .expenses, month: "2020-01") == nil)
     }
 
@@ -398,8 +400,6 @@ struct CategorySummaryMonthTests {
         #expect(october.average == "€125")
         #expect(store.categorySummary("Groceries", side: .expenses, month: "2025-10", language: .german)?.month
                 == "Oktober bisher")
-        // Today's summary of Current keeps working as before.
-        #expect(store.categorySummary("Groceries", side: .expenses)?.comparison == nil)
     }
 
     @Test func theRunningMonthsFirstDays() async throws {

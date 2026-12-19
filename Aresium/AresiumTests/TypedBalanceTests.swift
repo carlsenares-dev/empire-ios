@@ -48,9 +48,10 @@ struct TypedBalanceTests {
         let model = Self.sheet(store, accountID, .enter(day: nil))
         await model.load()
         #expect(model.existing == nil && model.day == "2025-10-30" && !model.canSave)
-        #expect(model.missing == "Type the balance.")
+        #expect(model.missing == "Type the balance." && model.hint == nil)   // the greyed Save says it
         model.amountText = "12a"
         #expect(model.missing == "Type the balance as a number." && !model.canSave)
+        #expect(model.hint == "Type the balance as a number.")
         model.amountText = "12 34"
         #expect(model.missing == "Type the balance as a number." && !model.canSave)
         model.amountText = "107,67"
@@ -198,9 +199,9 @@ struct TypedBalanceTests {
     @Test func theReplaceQuestionNamesTheSavedBalance() {
         let saved = TypedBalance(day: "2025-10-01", cents: -4_110)
         #expect(TypedBalanceModel.replaceQuestion(saved, language: .english)
-                == "Replace the balance of 1 October 2025 (−€41.10)?")
+                == "Replace the balance of 1\u{a0}October\u{a0}2025 (−€41.10)?")
         #expect(TypedBalanceModel.replaceQuestion(saved, language: .german)
-                == "Den Kontostand vom 1. Oktober 2025 (−41,10\u{a0}€) ersetzen?")
+                == "Den Kontostand vom 1.\u{a0}Oktober\u{a0}2025 (−41,10\u{a0}€) ersetzen?")
     }
 
     @Test func aStaleRevisionIsRefusedNotOverwrittenAndTheSecondSaveGoesThrough() async throws {

@@ -74,7 +74,8 @@ struct LookPaymentLabel: View {
                     VStack(alignment: .leading, spacing: 4) {
                         nameLine
                         if dated { LookText(day, .note, ink: AresiumColor.ink2) }
-                        LookText(amount, .bodyStrong, ink: amountInk)
+                        // One word: it gets smaller rather than break inside the number.
+                        WholeWords(amount).aresiumType(.bodyStrong).foregroundStyle(amountInk)
                     }
                     Spacer(minLength: 0)
                 }
@@ -90,7 +91,7 @@ struct LookPaymentLabel: View {
             }
         }
         .frame(minHeight: 48)
-        .background(AresiumColor.ground)            // the swipe slides the row over its actions
+        .rowGround()            // the swipe slides the row over its actions
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: PaymentRowSpeech.label(title: name, day: DayPageWording.title(String(transaction.date.prefix(10))),
@@ -108,9 +109,9 @@ struct LookPaymentLabel: View {
 
     private var nameLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            LookText(name).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            LookName(name).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
             ForEach(Self.markSymbols(transaction, tagged: tagged, transfers: store.dashboard?.transferNames), id: \.self) { mark in
-                Image(systemName: mark).font(.system(size: 12, weight: .semibold))
+                Image(systemName: mark).scaledFont(12, weight: .semibold)
                     .foregroundStyle(AresiumColor.ink2)
             }
         }
@@ -178,10 +179,19 @@ nonisolated enum PaymentDays {
         return index == 0 || days[index - 1] != days[index] ? days[index] : nil
     }
 
-    /// Each listed day's total, money in less money out: the amounts under its heading added up as the rows show them.
-    static func totals(_ amounts: [(day: String, amount: Double)]) -> [String: Double] {
-        amounts.reduce(into: [:]) { $0[$1.day, default: 0] += $1.amount }
+    /// Each listed day's total, money in less money out: the amounts under its heading added up as the rows show them;
+    /// only for days of two or more payments (`shownTotal`) of which at least one counts. A day whose payments all count
+    /// on no side (each amount nil, `Transaction.listedAmount`) has none: a zero over them would read as a wrong sum.
+    static func totals(_ amounts: [(day: String, amount: Double?)]) -> [String: Double] {
+        Dictionary(grouping: amounts, by: \.day).compactMapValues { day in
+            let counted = day.compactMap(\.amount)
+            return counted.isEmpty ? nil : shownTotal(counted.reduce(0, +), payments: day.count)
+        }
     }
+
+    /// A day's total as its heading shows it: none for a day of one payment, whose row right under the heading already
+    /// shows the same amount.
+    static func shownTotal(_ total: Double, payments: Int) -> Double? { payments > 1 ? total : nil }
 
     /// A day's total as its heading writes it: with its sign, a zero without one.
     static func totalText(_ total: Double, language: AppLanguage = .current) -> String {
@@ -199,9 +209,10 @@ extension PaymentListEntry {
         }
     }
 
-    /// What the entry adds to its days' totals: its payment's amount as the row counts it (`Transaction.listedAmount`),
-    /// or a summed row's payments each on its own day, never the sum the row shows (which adds up transfers too).
-    var dayAmounts: [(day: String, amount: Double)] {
+    /// What the entry adds to its days' totals: its payment's amount as the row counts it (`Transaction.listedAmount`, nil
+    /// where it counts on no side), or a summed row's payments each on its own day, never the sum the row shows (which
+    /// adds up transfers too).
+    var dayAmounts: [(day: String, amount: Double?)] {
         switch self {
         case let .payment(row, _): [(day: String(row.transaction.date.prefix(10)), amount: row.transaction.listedAmount)]
         case let .summed(sum):
@@ -211,22 +222,23 @@ extension PaymentListEntry {
 }
 
 extension PaymentList {
-    /// The totals its day headings show, or nil while a row adds up a name's payments: such a row spans several days
-    /// and stands at its newest one, so no heading's total could match the rows under it; the headings show the day alone.
-    var dayTotals: [String: Double]? {
-        let summed = entries.contains { if case .summed = $0 { true } else { false } }
-        return summed ? nil : PaymentDays.totals(entries.flatMap(\.dayAmounts))
-    }
+    /// Whether the list names each day over its first row: not while a row adds up a name's payments, which spans
+    /// several days and stands at its newest one, so a single day over it would say less than the row; then every row
+    /// carries its own day, a summed row its days.
+    var headsDays: Bool { !entries.contains { if case .summed = $0 { true } else { false } } }
+
+    /// The totals its day headings show (days of two or more payments), or nil while it names no days (`headsDays`).
+    var dayTotals: [String: Double]? { headsDays ? PaymentDays.totals(entries.flatMap(\.dayAmounts)) : nil }
 }
 
 extension Transaction {
-    /// What a payment's row adds to its day's total: the amount as it counts; nothing for a transfer between one's own
-    /// accounts or an amount in a currency left uncounted.
-    var listedAmount: Double { countsOnNoSide || uncountedCurrency != nil ? 0 : countedAmount }
+    /// What a payment's row adds to its day's total: the amount as it counts; nil for a payment that counts on no side
+    /// (a transfer between one's own accounts, an amount in a currency left uncounted).
+    var listedAmount: Double? { countsOnNoSide || uncountedCurrency != nil ? nil : countedAmount }
 }
 
-/// A day's heading in a payment list, as All payments writes it (`PaymentDayLine`): the day in small capitals and, where
-/// the list gives one, the day's total; a heading for VoiceOver with the whole date.
+/// A day's heading in a payment list, as All payments writes it (`PaymentDayLine`): the day and, where the list gives
+/// one, the day's total; a heading for VoiceOver with the whole date.
 struct PaymentDayHeading: View {
     let date: String
     var total: String? = nil
@@ -239,9 +251,9 @@ struct PaymentDayHeading: View {
     }
 }
 
-/// A payment list's day heading: the day in capitals, small and spaced, in the second ink ("›" in steel after it where
-/// the heading opens the day's page), and at the end the day's total, money in less money out, where the list gives one.
-/// At accessibility sizes the total stands under the day, so neither breaks inside a word.
+/// A payment list's day heading: the day as written ("Friday, 18 December"), semibold in ink, and at the end the day's
+/// total, money in less money out, where the list gives one; where the heading opens the day's page, a row's chevron at
+/// its right end. At accessibility sizes the total stands under the day, so neither breaks inside a word.
 struct PaymentDayLine: View {
     let date: String
     var total: String? = nil
@@ -249,36 +261,71 @@ struct PaymentDayLine: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        if typeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 2) {
-                day
-                if let total { amount(total) }
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    day
+                    if let total { amount(total) }
+                }
+                Spacer(minLength: 0)
+            } else {
                 day
                 Spacer(minLength: 0)
                 if let total { amount(total) }
             }
-            .frame(minHeight: 44)
+            if opens {
+                Image(systemName: "chevron.right").scaledFont(11, weight: .bold)
+                    .foregroundStyle(AresiumColor.rowChevron)
+                    .accessibilityHidden(true)
+            }
         }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private var day: some View {
-        Text("\(Text(verbatim: MonthPagesWording.dayHeading(date).uppercased(with: AppLanguage.current.locale)).foregroundStyle(AresiumColor.ink2))\(Text(verbatim: opens ? "\u{00A0}›" : "").foregroundStyle(AresiumColor.steel))")
-            .font(.system(.footnote, weight: .semibold)).tracking(0.8)
+        Text(verbatim: MonthPagesWording.dayHeading(date))
+            .font(.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
             .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The day's total, on one line.
     private func amount(_ total: String) -> some View {
-        Text(verbatim: total).font(.system(.footnote, weight: .semibold)).monospacedDigit()
+        Text(verbatim: total).font(.system(.subheadline, weight: .semibold)).monospacedDigit()
             .foregroundStyle(AresiumColor.ink2).lineLimit(1).fixedSize()
     }
 
     /// What VoiceOver reads: the whole date, year included, then the day's total.
     static func spoken(_ date: String, total: String?) -> String {
         ([DayPageWording.title(date)] + [total].compactMap { $0 }).joined(separator: ", ")
+    }
+}
+
+/// A payment list's figure at its top (`ListTotal`), as the other pages open with theirs (`ChromeTotal`): the amount,
+/// signed, in the big chrome and how many payments it adds up after it in grey. VoiceOver reads it as one.
+struct PaymentListTotal: View {
+    let total: ListTotal
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ChromeTotal(amount: PaymentDays.totalText(total.amount), caption: String(localized: "\(total.payments) payments"),
+                    reduceMotion: reduceMotion)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("listTotal")
+    }
+}
+
+/// The top of a list whose payments all count on no side (Not counted, other currencies): no figure adds them up, so it
+/// says how many it lists, as a figure's caption would ("2 payments, not counted").
+struct PaymentListCount: View {
+    let payments: Int
+
+    var body: some View {
+        Text(verbatim: ListTotal.notCounted(payments))
+            .font(.system(.body)).foregroundStyle(AresiumColor.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("listCount")
     }
 }

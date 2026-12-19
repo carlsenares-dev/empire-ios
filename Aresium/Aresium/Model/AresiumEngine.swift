@@ -17,9 +17,9 @@ nonisolated enum EngineError: LocalizedError, Equatable {
 
     func description(language: AppLanguage) -> String {
         switch self {
-        case .missingBundle: language.string("Aresium's engine is missing from the app.")
+        case .missingBundle: language.string("Aresium’s engine is missing from the app.")
         case let .bankFile(code, _): ImportWording.bankFileProblem(code, language: language)
-        case .javascript, .invalidAnswer: language.string("Aresium's engine could not do this.")
+        case .javascript, .invalidAnswer: language.string("Aresium’s engine could not do this.")
         }
     }
 }

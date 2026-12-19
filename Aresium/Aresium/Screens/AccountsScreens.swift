@@ -50,6 +50,13 @@ struct AccountsScreen: View {
                 .wrapsBetweenWords()
             if let total = tab.total {
                 ChromeTotal(amount: total, reduceMotion: reduceMotion)
+            } else if let known = tab.known {
+                // Some balances known: no total (the engine gives none), said in words rather than drawn as a
+                // number, and how many are known under it.
+                Text("No total yet").font(.system(.title2, weight: .semibold)).foregroundStyle(AresiumColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: known).font(.system(.subheadline)).foregroundStyle(AresiumColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("No balance").font(.system(.title2, weight: .semibold)).foregroundStyle(AresiumColor.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -57,7 +64,9 @@ struct AccountsScreen: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Today on your accounts"))
-        .accessibilityValue(Text(verbatim: [tab.total ?? String(localized: "No balance"), tab.day].joined(separator: ", ")))
+        .accessibilityValue(Text(verbatim: [tab.total ?? (tab.known == nil ? String(localized: "No balance")
+                                                                         : String(localized: "No total yet")),
+                                            tab.known, tab.day].compactMap { $0 }.joined(separator: ", ")))
         .accessibilityIdentifier("accountsTotal")
         .padding(.horizontal, 20).padding(.top, 12)
         if !tab.graph.points.isEmpty {
@@ -105,7 +114,7 @@ private struct AccountRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+            Image(systemName: "chevron.right").scaledFont(11, weight: .bold)
                 .foregroundStyle(AresiumColor.rowChevron)
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
@@ -225,23 +234,16 @@ struct AccountPageScreen: View {
         }
     }
 
-    /// Under the graph, one quiet line: the month's change and where the balance comes from ("+€897 in November · From
-    /// the file, 30 November"); under each other where they do not fit.
+    /// Under the graph, quietly: the month's change ("+€897 in November") and, on its own line, where the balance comes
+    /// from ("From the file, 30 November").
     @ViewBuilder private func sourceLine(_ page: BankAccountPage) -> some View {
         let change = page.change.map { Text(verbatim: $0).accessibilityIdentifier("accountChange") }
         let source = page.source.map { Text(verbatim: $0).accessibilityIdentifier("accountSource") }
         Group {
             if let change, let source {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        change.fixedSize()
-                        Text(verbatim: " · ").accessibilityHidden(true).fixedSize()
-                        source.fixedSize()
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        change.fixedSize(horizontal: false, vertical: true)
-                        source.fixedSize(horizontal: false, vertical: true)
-                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    change.fixedSize(horizontal: false, vertical: true)
+                    source.fixedSize(horizontal: false, vertical: true)
                 }
             } else if let line = change ?? source {
                 line.fixedSize(horizontal: false, vertical: true)

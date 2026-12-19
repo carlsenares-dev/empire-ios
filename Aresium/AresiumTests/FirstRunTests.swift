@@ -337,9 +337,6 @@ struct FirstRunTests {
     @Test func theWordsInBothLanguages() {
         #expect(AppLanguage.english.string("Close") == "Close")
         #expect(AppLanguage.german.string("Close") == "Schließen")
-        // A month's payments say payments, as everywhere else.
-        #expect(AppLanguage.english.string("\("Oct 2025") · payments") == "Oct 2025 · payments")
-        #expect(AppLanguage.german.string("\("Okt. 2025") · payments") == "Okt. 2025 · Buchungen")
         #expect(AppLanguage.english.string("No payments") == "No payments")
         #expect(AppLanguage.german.string("No payments") == "Keine Buchungen")
         #expect(AppLanguage.german.string("No payments recorded.") == "Keine Buchungen erfasst.")

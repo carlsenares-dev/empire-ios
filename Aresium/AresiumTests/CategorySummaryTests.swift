@@ -39,6 +39,5 @@ struct CategorySummaryTests {
         #expect(german.month == "November 2025")
         #expect(german.total == "422\u{a0}€")
         #expect(german.average == "371\u{a0}€")
-        #expect(CategorySummary.averageTitle(language: .german) == "Durchschnitt")
     }
 }

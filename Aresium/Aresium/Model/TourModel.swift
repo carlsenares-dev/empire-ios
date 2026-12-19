@@ -41,9 +41,9 @@ nonisolated enum TourStep: Int, CaseIterable, Sendable {
             layout.showsGraph(.current)
                 ? language.string("Hold the graph and slide to read each month. A tap opens the month, or the day where it shows days.")
                 : language.string("Hold the graph and slide to read each month. A tap opens the month.")
-        case .search: language.string("Search a name, your own or the bank's. A tap shows all its payments.")
+        case .search: language.string("Search a name, your own or the bank’s. A tap shows all its payments.")
         case .cards: language.string("Tap Expenses: the month by category.")
-        case .category: language.string("Tap a category: the month's payments.")
+        case .category: language.string("Tap a category: the month’s payments.")
         case .payment: language.string("Every payment in detail.")
         case .rename: language.string("Tap the name to rename it, for this payment or all from this shop.")
         case .switchCategory: language.string("Sorted wrong? Tap the category. If asked, choose whether Aresium remembers the shop.")
@@ -61,7 +61,7 @@ nonisolated enum TourStep: Int, CaseIterable, Sendable {
         case .contact: language.string("Questions, ideas, problems? Write to us here.")
         case .importFiles: language.string("Files from your bank, receipts and cash come in here.")
         case .quickSort:
-            language.string("What an import leaves Not sorted, you go through here name by name. One tap sorts all of a name's payments.")
+            language.string("What an import leaves Not sorted, you go through here name by name. One tap sorts all of a name’s payments.")
         case .done: language.string("Done. Now with your own data.")
         }
     }
@@ -70,7 +70,7 @@ nonisolated enum TourStep: Int, CaseIterable, Sendable {
     /// chrome's choices.
     private func newLookText(_ language: AppLanguage) -> String? {
         switch self {
-        case .category: language.string("Tap a category: its months, and the link to each month's payments.")
+        case .category: language.string("Tap a category: its months, and the link to each month’s payments.")
         case .dashboardSettings:
             language.string("Choose the accent and the chrome here, and add up same names in every list.")
         default: nil
@@ -109,8 +109,8 @@ nonisolated enum TourTarget: Hashable, Sendable {
     case sumIcon
     case selectIcon
     case quickSortCard
-    /// The tour's Settings: Your data on this iPhone (Categories and Own names), Messages, the Lock section, Display's
-    /// rows and Contact & support.
+    /// The tour's Settings: Data's Categories, Messages, the Lock section, Look and Lists (the old look: Dashboard's
+    /// rows) and Contact & support.
     case dataRows, messagesRow, lockRow, dashboardRows, contactRow
 }
 
@@ -119,6 +119,8 @@ nonisolated enum TourTarget: Hashable, Sendable {
 /// the app's tabs over the same made-up world, with a tab and stacks of its own (`tabs`).
 @MainActor @Observable
 final class TourModel {
+    /// Where the step's card begins on screen (global), as it is drawn (`TourGuide.cardTop`).
+    var cardTop: CGFloat?
     enum Phase: Equatable {
         /// The made-up store is being filled.
         case preparing
@@ -171,7 +173,7 @@ final class TourModel {
         TourModel(layout: .standard, graphMoves: GraphMotionSetting.movesByDefault, guided: false, makeWorld: makeWorld)
     }
 
-    /// How many steps this tour shows, and the current one's place among them (the card's "Tour · 3 of 18").
+    /// How many steps this tour shows, and the current one's place among them (the card's "Step 3 of 18").
     var count: Int { steps.count }
     var number: Int { (steps.firstIndex(of: step) ?? 0) + 1 }
 

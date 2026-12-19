@@ -255,14 +255,16 @@ extension PhoneLedger {
                                       cashEntries: selected.receipts.filter { $0.kind == .manual }.count)
                 let normalized = PaymentNames.normalized(name)
                 let own = normalized.isEmpty ? nil : normalized
-                var merchants: [String: String] = [:] // identity -> one selected exact key, deterministic ledger order
+                // Rule identity -> one selected exact key, deterministic ledger order. A key without a shop identity is its
+                // own (`ShopIdentities.ruleIdentity`), so such keys never share one rule or remove each other's.
+                var merchants: [ShopIdentities.RuleIdentity: String] = [:]
                 if let snapshot {
                     for (payment, key) in zip(snapshot.payments, snapshot.paymentKeys)
                         where ids.contains(payment.id) && !key.isEmpty {
-                        merchants[snapshot.shops.identity(key)] = key
+                        merchants[snapshot.shops.ruleIdentity(key)] = key
                     }
                     let rules = try fetch(FetchDescriptor<StoredPaymentName>())
-                    for rule in rules where merchants[snapshot.shops.identity(rule.merchant)] != nil {
+                    for rule in rules where merchants[snapshot.shops.ruleIdentity(rule.merchant)] != nil {
                         modelContext.delete(rule)
                     }
                     if let own {
@@ -316,10 +318,11 @@ extension PhoneLedger {
         var movingShops = Set<ShopIdentities.RuleIdentity>(), titles: [ShopIdentities.RuleIdentity: String] = [:]
         let keys = snapshot.shops.ruleKeys(for: identities)
         var conflicting = keys.contains { key in snapshot.learned[key].map { $0 != target } ?? false }
-        for (payment, key) in zip(snapshot.payments, snapshot.paymentKeys) {
+        let lines = snapshot.shopLines()
+        for (index, (payment, key)) in zip(snapshot.payments, snapshot.paymentKeys).enumerated() {
             let identity = snapshot.shops.ruleIdentity(key)
             guard !key.isEmpty, identities.contains(identity) else { continue }
-            titles[identity] = payment.place
+            titles[identity] = snapshot.shownShop(at: index, lines: lines)
             guard !selected.contains(payment.id) else { continue }
             if (payment.categorySource == .manual || payment.categorySource == .single),
                payment.category != target { conflicting = true }
@@ -352,10 +355,11 @@ extension PhoneLedger {
             selected.contains(payment.id) && !key.isEmpty ? snapshot.shops.identity(key) : nil
         }.filter { !$0.isEmpty })
         var ids = Set<String>(), shops = Set<String>(), titles: [String: String] = [:]
-        for (payment, key) in zip(snapshot.payments, snapshot.paymentKeys) {
+        let lines = snapshot.shopLines()
+        for (index, (payment, key)) in zip(snapshot.payments, snapshot.paymentKeys).enumerated() {
             let identity = snapshot.shops.identity(key)
             guard !key.isEmpty, identities.contains(identity) else { continue }
-            titles[identity] = payment.place
+            titles[identity] = snapshot.shownShop(at: index, lines: lines)
             guard !selected.contains(payment.id), payment.category != CategoryCatalog.ownTransfers,
                   payment.categorySource != .structural else { continue }
             if added.contains(where: { $0 != payment.category && !payment.extraCategories.contains($0) })
@@ -377,10 +381,10 @@ extension PhoneLedger {
         let snapshot = try await shopSnapshot(engine: engine)
         guard observer.value == revision else { throw BatchChangeError.changed }
         let identities = Set(zip(snapshot.payments, snapshot.paymentKeys).compactMap { payment, key in
-            ids.contains(payment.id) && !key.isEmpty ? snapshot.shops.identity(key) : nil
-        }.filter { !$0.isEmpty })
+            ids.contains(payment.id) && !key.isEmpty ? snapshot.shops.ruleIdentity(key) : nil
+        })
         let other = zip(snapshot.payments, snapshot.paymentKeys).filter { payment, key in
-            !ids.contains(payment.id) && !key.isEmpty && identities.contains(snapshot.shops.identity(key))
+            !ids.contains(payment.id) && !key.isEmpty && identities.contains(snapshot.shops.ruleIdentity(key))
         }.count
         return BatchRenameInfo(bankPaymentCount: selected.payments.count, otherPaymentCount: other, shopCount: identities.count,
                                skipped: BatchCounts(receipts: selected.receipts.filter { $0.kind == .receipt }.count,

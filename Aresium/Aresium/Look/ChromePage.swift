@@ -32,7 +32,7 @@ struct ChromePage<Content: View>: View {
                 ChromeHeader(title: title, subtitle: subtitle, symbol: symbol, back: back) {
                     if let action {
                         Button(action: action.perform) {
-                            Text(verbatim: action.title).font(.system(size: 17, weight: .regular))
+                            Text(verbatim: action.title).scaledFont(17)
                                 .foregroundStyle(AresiumColor.steel)
                                 .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
                                 .contentShape(Rectangle())
@@ -120,16 +120,16 @@ struct ChromeHeader<Trailing: View>: View {
         .padding(.horizontal, 10)
     }
 
-    /// The name (with its symbol: before it, or over it where the name has a line of its own) and the line under it.
+    /// The name (with its symbol: before it, or over it where the name has a line of its own) and the line under it. They
+    /// stay at the top while the page scrolls, so they stop growing at the first accessibility size, where a long name
+    /// would otherwise take a third of the screen.
     private func name(stacked: Bool) -> some View {
         VStack(spacing: 2) {
             let layout = stacked ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 7))
             layout {
                 if let symbol { LookSymbol(name: symbol, drawn: .title) }
-                Text(verbatim: title).font(.system(.headline))
+                LongWords(title).font(.system(.headline))
                     .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .wrapsBetweenWords()
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
@@ -142,6 +142,7 @@ struct ChromeHeader<Trailing: View>: View {
                     .wrapsBetweenWords()
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
@@ -154,7 +155,7 @@ struct ChromeIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
+                .scaledFont(18, weight: .medium)
                 .foregroundStyle(AresiumColor.steel)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())

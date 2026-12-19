@@ -321,7 +321,7 @@ struct CategoryEditingTests {
         let own = CategoryRemoval(id: "custom-fake", name: "Hobby", count: 1)
         #expect(own.title(language: .english) == "Delete Hobby?")
         #expect(own.title(language: .german) == "Hobby löschen?")
-        #expect(own.message(language: .english) == "Its 1 payment is sorted again. Those Aresium can't sort go to Not sorted.")
+        #expect(own.message(language: .english) == "Its 1 payment is sorted again. Those Aresium can’t sort go to Not sorted.")
         #expect(own.message(language: .german) == "Die Buchung darin wird neu sortiert. Was Aresium nicht sortieren kann, kommt zu Nicht sortiert.")
         let standard = CategoryRemoval(id: "friends", name: "Freunde", count: 12)
         #expect(standard.title(language: .german) == "Freunde entfernen?")

@@ -40,8 +40,10 @@ nonisolated enum DashboardScope: Hashable {
 }
 
 enum CategoryRoute {
+    /// A month's scope opens the category's payments in that month; without a month (Overview, or before the dashboard
+    /// has one) the category's page over every month.
     static func route(category: String, side: DashboardSide, current: Bool, currentMonth: String?) -> DashboardRoute {
-        guard current, let currentMonth else { return DashboardRoute(category: category, side: side) }
+        guard current, let currentMonth else { return .categoryPage(category, side: side, month: nil, id: nil) }
         return DashboardRoute(category: category, side: side, month: currentMonth)
     }
 }
@@ -318,7 +320,7 @@ final class DashboardStore {
         if lastSuccessfulLoad.map({ now.timeIntervalSince($0) > 5 * 60 }) ?? true { await reload() }
     }
 
-    /// Widget category links carry a shown name and open the category's page on the month shown. An old name after
+    /// Widget category links carry a shown name and open the category's payments in the month shown. An old name after
     /// rename/removal opens the dashboard.
     func widgetCategoryRoute(_ name: String) -> DashboardRoute? {
         if let phone, let catalog = phone.catalog {
@@ -330,7 +332,7 @@ final class DashboardStore {
                       dashboard?.categories.contains(where: { $0.name == name }) == true else { return nil }
             }
         }
-        return categoryRoute(name, side: .expenses, month: currentMonth?.key)
+        return route(category: name, side: .expenses, scope: .current)
     }
 
     /// A category's page on `side`, opening on `month` (from History: counting `period` until a month is chosen), with

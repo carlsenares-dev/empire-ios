@@ -81,9 +81,9 @@ struct PaybackManyScreensTests {
         #expect(PaybackWording.free(30, language: .english) == "€30.00 left")
         #expect(PaybackWording.free(30, language: .german) == "30,00\u{a0}€ übrig")
         let full = PaybackAllocation(id: "e", amount: 48, rest: 0), open = PaybackAllocation(id: "e", amount: 16, rest: 24.15)
-        #expect(PaybackWording.planLine(full, date: "2025-10-03", now: Self.now, language: .english) == "3 Oct · in full")
+        #expect(PaybackWording.planLine(full, date: "2025-10-03", now: Self.now, language: .english) == "3\u{a0}Oct, in full")
         #expect(PaybackWording.planLine(open, date: "2025-10-15", now: Self.now, language: .german)
-                == "15. Okt. · 24,15\u{a0}€ noch offen")
+                == "15.\u{a0}Okt., 24,15\u{a0}€ noch offen")
         #expect(SelectionWording.paybackItem(side: .expenses, language: .english) == "Paid back")
         #expect(SelectionWording.paybackItem(side: .income, language: .german) == "Zahlt zurück")
         #expect(SelectionWording.paybackItem(side: .expenses, language: .german) == "Zurückgezahlt")
@@ -107,8 +107,8 @@ struct PaybackManyScreensTests {
                                      now: Self.now, language: .english)
         #expect(one.rows.map(\.name) == ["Fictional pizza", "Fictional grill", "Fictional cafe"], "oldest first")
         #expect(one.rows.map(\.amount) == [48, 36, 16])
-        #expect(one.rows.map(\.line) == ["3 Oct · in full", "10 Oct · in full", "15 Oct · €24.15 still open"])
-        #expect(one.rows[0].spoken == "Fictional pizza, 3 Oct · in full, €48.00 back")
+        #expect(one.rows.map(\.line) == ["3\u{a0}Oct, in full", "10\u{a0}Oct, in full", "15\u{a0}Oct, €24.15 still open"])
+        #expect(one.rows[0].spoken == "Fictional pizza, 3\u{a0}Oct, in full, €48.00 back")
         #expect(one.paidBack == "3 expenses, €100.00 paid back." && one.left == "€24.15 still open.")
         let fiona = candidate("fiona", 40, "2025-10-11")
         let both = PaybackPlanSummary(plan: try PaybackPlan(group: group, others: [felix, fiona]),
@@ -120,7 +120,7 @@ struct PaybackManyScreensTests {
         let little = PaybackPlanSummary(plan: try PaybackPlan(group: group, others: [candidate("small", 50, "2025-10-20")]),
                                         transactions: all, now: Self.now, language: .english)
         #expect(little.rows.map(\.amount) == [48, 2, 0])
-        #expect(little.rows.last?.line == "15 Oct · €40.15 still open" && little.left == "€74.15 still open.")
+        #expect(little.rows.last?.line == "15\u{a0}Oct, €40.15 still open" && little.left == "€74.15 still open.")
         #expect(little.paidBack == "2 expenses, €50.00 paid back.")
     }
 
@@ -175,7 +175,7 @@ struct PaybackManyScreensTests {
         #expect(store.dashboard?.total.expense == (before ?? 0) - 100)
         #expect(store.bankPayment("pizza").map { PaybackWording.rowAmount($0, language: .english) } == "0.00")
         #expect(store.bankPayment("cafe").flatMap { PaybackWording.rowLine($0, name: { _ in nil }, language: .english) }
-                == "€40.00 · €16.00 back")
+                == "€40.00, €16.00 back")
         #expect(try await phone.ledger.payment("felix")?.paysBack?.count == 3)
         let undone = try #require(done.undo)
         #expect(try await undone.perform() == .undone)
@@ -204,7 +204,7 @@ struct PaybackManyScreensTests {
         await window.search()
         #expect(window.choices?.contains { $0.id == "course" } == true, "a ticked result stays shown")
         let summary = try #require(window.summary)
-        #expect(summary.rows.map(\.line) == [PaybackWording.day("2025-10-08") + " · in full"])
+        #expect(summary.rows.map(\.line) == [PaybackWording.day("2025-10-08") + ", in full"])
         #expect(summary.left == "€50.00 stays income.")
         #expect(await window.link())
         #expect(done.message == "1 expense, €200.00 paid back. €50.00 stays income.")

@@ -37,7 +37,7 @@ struct LockSettingsSection: View {
                 .buttonStyle(SettingsRowStyle())
                 .navigationDestination(isPresented: $showsCode) { CodeSettingsScreen(lock: lock) }
             }
-            FormNote(text: String(localized: "Aresium locks when it opens and after more than 10 seconds away. While the lock is on, the widgets show no numbers."))
+            FormNote(text: String(localized: "While locked, widgets show no numbers."))
                 .padding(.top, 10)
         }
         .task { await lock.refreshAvailability() }
@@ -53,23 +53,24 @@ struct LockSettingsSection: View {
 
     private var lockWithBiometry: String {
         switch lock.biometry {
-        case .touchID: String(localized: "Lock with Touch ID")
-        case .opticID: String(localized: "Lock with Optic ID")
-        case .faceID, .none: String(localized: "Lock with Face ID")
+        case .touchID: "Touch ID"
+        case .opticID: "Optic ID"
+        case .faceID, .none: "Face ID"
         }
     }
 
     /// What else opens Aresium with the switch on, or why it cannot be turned on.
     private var faceIDLine: String? {
-        if !lock.faceID && !lock.canUseFaceID { return String(localized: "Needs a code on this iPhone") }
-        return lock.hasCode ? String(localized: "Or your own code") : String(localized: "Or the iPhone's code")
+        if !lock.faceID && !lock.canUseFaceID { return String(localized: "Needs an iPhone code") }
+        return lock.hasCode ? String(localized: "Or own code") : String(localized: "Or iPhone code")
     }
 }
 
 // MARK: - Own code
 
-/// Settings → Lock → Own code: what it does and the warning (a forgotten code cannot be reset), then Set code, or
-/// Change code and Remove code once there is one.
+/// Settings → Lock → Own code: what it does and the warning (a forgotten code cannot be reset), then the Set code
+/// button, or Change code and Remove code once there is one; each under the warning, scrolling with it, so at the
+/// largest text sizes nothing stands over it.
 struct CodeSettingsScreen: View {
     let lock: AppLock
     @State private var goal: LockCodeChange.Goal?
@@ -80,10 +81,14 @@ struct CodeSettingsScreen: View {
                 VStack(alignment: .leading, spacing: 0) {
                     AccountExplanation(
                         main: String(localized: "A code of 6 digits, only for Aresium."),
-                        rest: String(localized: "With it, Aresium opens with Face ID or this code, not with the iPhone's code."),
+                        rest: String(localized: "With it, Aresium opens with Face ID or this code, not with the iPhone’s code."),
                         accent: nil)
                     warning.padding(.top, 14)
-                    if lock.hasCode {
+                    if !lock.hasCode {
+                        Button { goal = .set } label: { Text("Set code") }
+                            .buttonStyle(FormButtonStyle(accent: nil))
+                            .padding(.top, 26)
+                    } else {
                         VStack(spacing: 0) {
                             Button { goal = .change } label: {
                                 SettingsRow(title: String(localized: "Change code"))
@@ -103,10 +108,7 @@ struct CodeSettingsScreen: View {
             }
             .scrollIndicators(.hidden)
         } actions: {
-            if !lock.hasCode {
-                Button { goal = .set } label: { Text("Set code") }
-                    .buttonStyle(LookWordButtonStyle())
-            }
+            EmptyView()
         }
         .navigationDestination(item: $goal) { goal in
             CodeEntryScreen(change: LockCodeChange(goal: goal, lock: lock))
@@ -123,7 +125,7 @@ struct CodeSettingsScreen: View {
     private var warning: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(FormProblem.ink).accessibilityHidden(true)
-            Text("A forgotten code can't be reset. Without it and without Face ID, the only way back is deleting Aresium's data on this iPhone, so export your data first.")
+            Text("A forgotten code can’t be reset. Without it and without Face ID, the only way back is deleting Aresium’s data on this iPhone, so export your data first.")
                 .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -143,7 +145,7 @@ struct CodeEntryScreen: View {
             ScrollView {
                 VStack(spacing: 0) {
                     prompt.font(Font.system(.body, weight: .semibold)).foregroundStyle(AresiumColor.ink)
-                        .multilineTextAlignment(.center).padding(.top, 36)
+                        .multilineTextAlignment(.center).padding(.top, 36).padding(.horizontal, LookSpace.margin)
                         .accessibilityAddTraits(.isHeader)
                     CodeDots(count: change.entry.digits.count, shake: reduceMotion ? 0 : change.shakes).padding(.top, 22)
                     line.font(Font.system(.footnote, weight: .medium)).multilineTextAlignment(.center)
@@ -185,7 +187,7 @@ struct CodeEntryScreen: View {
     @ViewBuilder private var line: some View {
         switch change.problem {
         case .wrongCurrent: Text("Wrong code").foregroundStyle(FormProblem.ink)
-        case .differ: Text("The codes didn't match. Enter a new code again.").foregroundStyle(FormProblem.ink)
+        case .differ: Text("The codes didn’t match. Enter a new code again.").foregroundStyle(FormProblem.ink)
         case .waiting: Text("Too many wrong codes. Try again later.").foregroundStyle(AresiumColor.ink2)
         case .notSaved(let message): Text(verbatim: message).foregroundStyle(FormProblem.ink)
         case nil:

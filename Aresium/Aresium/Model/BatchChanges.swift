@@ -44,7 +44,7 @@ nonisolated enum BatchChangeError: LocalizedError, Equatable {
         switch self {
         case .unavailable: String(localized: "This change is no longer available.")
         case .changed: String(localized: "The data changed. Select the payments again.")
-        case .invalidSelection: String(localized: "Select payments from one month's list.")
+        case .invalidSelection: String(localized: "Select payments from one month’s list.")
         }
     }
 }
@@ -153,7 +153,7 @@ nonisolated enum BatchWording {
         case .rename: line = language.string("Name changed for \(count) payments")
         }
         guard skipped.total > 0 else { return line }
-        return line + " · " + language.string("\(skipped.total) skipped")
+        return line + ", " + language.string("\(skipped.total) skipped")
     }
 
     static func question(count: Int, shops: Int, shop: String?, language: AppLanguage = .current) -> String {

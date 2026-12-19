@@ -78,8 +78,6 @@ struct ReadableTextTests {
                     let seen = contrast(mark, on: layers)
                     #expect(seen >= 3, "\(theme) \(hue) symbol on its square on \(place): \(seen)")
                 }
-                let line = contrast(palette.categoryLine(stored), on: [palette.background])
-                #expect(line >= 3, "\(theme) \(hue) graph line: \(line)")
             }
             #expect(contrast(palette.ink, on: tile) >= 4.5, "\(theme) name on its tile")
             #expect(contrast(palette.ink, on: picked) >= 4.5, "\(theme) picked name")

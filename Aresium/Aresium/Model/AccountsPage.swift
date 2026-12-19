@@ -260,7 +260,7 @@ nonisolated struct AccountsPage {
 
     private func cardHeading(_ key: String) -> String {
         let name = monthName(key)
-        if dashboardMonths[key]?.isLeftOut == true { return language.string("\(name) · Left out") }
+        if dashboardMonths[key]?.isLeftOut == true { return language.string("\(name), left out") }
         return key == runningKey ? language.string("\(name) so far") : name
     }
 
@@ -299,7 +299,7 @@ nonisolated struct AccountsPage {
         switch source {
         case let .file(day?): language.string("From the file, \(Self.day(day, language: language))")
         case .file(nil): language.string("From the file")
-        case .typed: language.string("Counted on from what you typed")
+        case .typed: language.string("Worked out from what you typed")
         case .unknown: language.string("Balance unknown")
         case .unnamed: nil
         }
@@ -310,7 +310,7 @@ nonisolated struct AccountsPage {
     }
 
     var investmentsNote: String {
-        language.string("What you paid in and out shows under \(savings) each month. Bank files don't say what it is worth today.")
+        language.string("What you paid in and out shows under \(savings) each month. Bank files don’t say what it is worth today.")
     }
 
     // MARK: - Numbers' Accounts row
@@ -392,13 +392,13 @@ nonisolated struct AccountsPage {
     /// A day as the page names it: "2 December" / "2. Dezember"; the text as given when it is no day.
     static func day(_ value: String, language: AppLanguage = .current) -> String {
         guard let date = WidgetFormatting.date(value) else { return value }
-        return written(date, language: language) { $0.day().month(.wide) }
+        return DayWording.unbroken(written(date, language: language) { $0.day().month(.wide) })
     }
 
     /// The same, shorter for Numbers' row: "2 Dec" / "2. Dez.".
     static func shortDay(_ value: String, language: AppLanguage = .current) -> String {
         guard let date = WidgetFormatting.date(value) else { return value }
-        return written(date, language: language) { $0.day().month(.abbreviated) }
+        return DayWording.unbroken(written(date, language: language) { $0.day().month(.abbreviated) })
     }
 
     // MARK: - amounts

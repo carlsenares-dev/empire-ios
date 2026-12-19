@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// The small heading over payments that count nowhere, in the small capitals of the app's other sections.
+/// The heading over payments that count nowhere, written as the list's day headings are, in the second ink.
 struct NotCountedHeading: View {
     let palette: Palette
 
     var body: some View {
-        Text(verbatim: String(localized: "Not counted").uppercased())
-            .font(Font.system(.caption2, weight: .semibold)).tracking(1.3).foregroundStyle(AresiumColor.muted)
+        Text(String(localized: "Not counted"))
+            .font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
             .accessibilityAddTraits(.isHeader)
@@ -74,7 +74,7 @@ private struct NotCountedRowLabel: View {
                     }
                 }
             }
-            Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(AresiumColor.muted)
+            Image(systemName: "chevron.right").scaledFont(11, weight: .medium).foregroundStyle(AresiumColor.muted)
                 .accessibilityHidden(true)
         }
         .foregroundStyle(AresiumColor.ink).padding(.horizontal, 12).padding(.vertical, 11)
@@ -105,7 +105,7 @@ struct NotCountedPaymentLabel: View {
         }
         .padding(.vertical, 8)
         .frame(minHeight: LookSpace.row)
-        .background(AresiumColor.ground)            // the swipe slides the row over its actions
+        .rowGround()            // the swipe slides the row over its actions
         .contentShape(Rectangle())
     }
 }

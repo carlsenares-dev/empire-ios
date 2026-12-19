@@ -11,7 +11,7 @@ struct ImportBanner: Identifiable {
     var isPDFOnly: Bool { !pdfNames.isEmpty && results.isEmpty && notice.isEmpty }
 
     static func pdfNotice(language: AppLanguage) -> String {
-        language.string("Aresium can't read a PDF. Your bank also offers a file it can read.")
+        language.string("Aresium can’t read a PDF. Your bank also offers a file it can read.")
     }
     var message: String { message(language: .current) }
     var files: [String] { files(language: .current) }

@@ -102,14 +102,14 @@ struct CategoryPageTests {
         let year = try #require(store.categoryPage("Hobbies", side: .expenses, month: nil, period: .year(2025),
                                                    language: .english))
         #expect(year.amount == "€90" && year.average == "Ø\u{a0}€30" && year.averageSpoken == "Average €30")
-        // 2024: November and December, neither with Hobbies: 0.
+        // 2024: November and December, before Hobbies' first month with money (January 2025): no average.
         let before = try #require(store.categoryPage("Hobbies", side: .expenses, month: nil, period: .year(2024),
                                                      language: .english))
-        #expect(before.amount == "€0" && before.average == "Ø\u{a0}€0")
-        // Every year: the category's own average, (0 + 0 + 60 + 30 + 0) / 5 = 18, beside 90.
+        #expect(before.amount == "€0" && before.average == nil && before.averageSpoken == nil)
+        // Every year: the category's own average from its first month with money, (60 + 30 + 0) / 3 = 30, beside 90.
         let all = try #require(store.categoryPage("Hobbies", side: .expenses, month: nil, period: .all,
                                                   language: .english))
-        #expect(all.amount == "€90" && all.average == "Ø\u{a0}€18" && all.averageSpoken == "Average €18")
+        #expect(all.amount == "€90" && all.average == "Ø\u{a0}€30" && all.averageSpoken == "Average €30")
         // Groceries: 2024 (100 + 200) / 2 = 150 beside 300; 2025 (90 + 120 + 90) / 3 = 100 beside 300.
         let groceries2024 = try #require(store.categoryPage("Groceries", side: .expenses, month: nil,
                                                             period: .year(2024), language: .english))
@@ -121,13 +121,14 @@ struct CategoryPageTests {
 
     @Test func onAMonthTheAverageIsTheCategorysOwn() async throws {
         let (_, store) = try await T.store(Self.twoYears())
-        // (0 + 0 + 60 + 30 + 0) / 5 = 18, whichever month is chosen, also with History's year passed along.
-        #expect(store.categoryAverage("Hobbies", side: .expenses)?.cents == 1_800)
+        // From January, its first month with money: (60 + 30 + 0) / 3 = 30, whichever month is chosen, also with
+        // History's year passed along.
+        #expect(store.categoryAverage("Hobbies", side: .expenses)?.cents == 3_000)
         let february = try #require(store.categoryPage("Hobbies", side: .expenses, month: "2025-02", language: .english))
-        #expect(february.amount == "€30" && february.average == "Ø\u{a0}€18" && february.period == nil)
+        #expect(february.amount == "€30" && february.average == "Ø\u{a0}€30" && february.period == nil)
         let january = try #require(store.categoryPage("Hobbies", side: .expenses, month: "2025-01", period: .year(2025),
                                                       language: .english))
-        #expect(january.amount == "€60" && january.average == "Ø\u{a0}€18" && january.averageSpoken == "Average €18")
+        #expect(january.amount == "€60" && january.average == "Ø\u{a0}€30" && january.averageSpoken == "Average €30")
         let november = try #require(store.categoryPage("Groceries", side: .expenses, month: "2024-11",
                                                        language: .english))
         #expect(november.amount == "€100" && november.average == "Ø\u{a0}€120", "(100 + 200 + 90 + 120 + 90) / 5")
@@ -146,7 +147,7 @@ struct CategoryPageTests {
         let (_, store) = try await T.store(AverageData.payments())
         let page = try #require(store.categoryPage("Hobbies", side: .expenses, month: "2025-09", language: .english))
         #expect(page.amount == "€0" && page.payments == 0 && page.paymentsRoute == nil)
-        #expect(page.average == "Ø\u{a0}€15", "June, August and September count at €0")
+        #expect(page.average == "Ø\u{a0}€20", "from July, its first month with money: August and September count at €0")
         #expect(page.months.map(\.result) == ["€0", "€0", "€0", "€60", "€0"])
     }
 
@@ -176,8 +177,8 @@ struct CategoryPageTests {
     @Test func thePaymentsLinksWords() {
         #expect(CategoryPage.paymentsLink(1, language: .english) == "1 payment")
         #expect(CategoryPage.paymentsLink(9, language: .english) == "9 payments")
-        #expect(CategoryPage.paymentsLink(1, language: .german) == "1 Zahlung")
-        #expect(CategoryPage.paymentsLink(9, language: .german) == "9 Zahlungen")
+        #expect(CategoryPage.paymentsLink(1, language: .german) == "1 Buchung")
+        #expect(CategoryPage.paymentsLink(9, language: .german) == "9 Buchungen")
     }
 
     // MARK: paid back
@@ -205,20 +206,21 @@ struct CategoryPageTests {
 
     // MARK: the routes
 
-    @Test func everyCategoryRowAndTheWidgetLandOnThePage() async throws {
+    @Test func everyCategoryRowAndTheWidgetOpenTheMonthsPayments() async throws {
         let (_, store) = try await T.store(AverageData.payments())
         let rows = store.monthCategories(month: "2025-09", side: .expenses, language: .english).section.rows
         let groceries = try #require(rows.first { $0.id == .category("Groceries") })
-        #expect(groceries.route == .categoryPage("Groceries", side: .expenses, month: "2025-09", id: "groceries"))
-        #expect(groceries.route.monthScreenPage == .category && !groceries.route.isCategoryList)
+        #expect(groceries.route == DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09",
+                                                  categoryID: "groceries"))
+        #expect(groceries.route.monthScreenPage == nil && groceries.route.isCategoryList)
         let income = store.monthCategories(month: "2025-09", side: .income, language: .english).section.rows
         let salary = try #require(income.first?.id)
         guard case let .category(name) = salary else { Issue.record("\(salary)"); return }
-        #expect(income.first?.route == store.categoryRoute(name, side: .income, month: "2025-09"))
-        #expect(income.first?.route.monthScreenPage == .category)
-        // The widget's link opens the page on the month shown.
+        #expect(income.first?.route == store.route(category: name, side: .income, scope: .month("2025-09")))
+        #expect(income.first?.route.isCategoryList == true && income.first?.route.month == "2025-09")
+        // The widget's link opens the category's payments in the month shown.
         let widget = try #require(store.widgetCategoryRoute("Groceries"))
-        #expect(widget.monthScreenPage == .category && widget.month == store.currentMonth?.key)
+        #expect(widget.isCategoryList && widget.month == store.currentMonth?.key)
         #expect(widget.category == "Groceries" && widget.categoryID == "groceries" && widget.side == .expenses)
     }
 

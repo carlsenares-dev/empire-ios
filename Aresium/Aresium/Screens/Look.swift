@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// The app's type scale: the big number (`BigNumber`, Numbers' result), a page's figure (a total at a page's top), a
-/// section's heading, a row's title with its amount, and secondary text. Nothing else on a dashboard screen.
+/// The app's type scale: the big number (`BigNumber`, Numbers' result), a section's heading, a row's title with its
+/// amount, and secondary text. Nothing else on a dashboard screen.
 enum TypeScale {
-    /// A total at the top of a page (a side's, a category's month, a name's, the accounts').
-    static let figure = Font.system(.title, weight: .bold).monospacedDigit()
     /// A section's heading above its card ("Months", "Details").
     static let heading = Font.system(.headline)
     /// A row's title on a card.
@@ -29,8 +27,6 @@ enum Spacing {
     static let tight: CGFloat = 8
     /// Between sections.
     static let section: CGFloat = 28
-    /// A card's corner.
-    static let radius: CGFloat = 18
     /// Where the words of an action row start (`ActionRow`: its 32 pt symbol and the gap): its hairline begins there.
     static let actionText: CGFloat = inner + 32 + 12
 }
@@ -39,7 +35,7 @@ extension View {
     /// The content on an inset card: the card's surface (no edge, no shadow; red mode its hairline), at the screen's
     /// card margin. The content sets its own inner padding (rows run to the card's edges for their tap area).
     func insetCard(_ palette: Palette, margin: CGFloat = Spacing.card) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Spacing.radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous)
         return background(palette.card, in: shape)
             .overlay { shape.strokeBorder(palette.cardEdge) }
             .padding(.horizontal, margin)
@@ -121,7 +117,7 @@ struct HeadingLink: View {
     var body: some View {
         HStack(spacing: 3) {
             Text(verbatim: text).font(TypeScale.secondaryStrong)
-            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).accessibilityHidden(true)
+            Image(systemName: "chevron.right").scaledFont(10, weight: .semibold).accessibilityHidden(true)
         }
         .foregroundStyle(palette.secondary)
         .minimumTapArea()

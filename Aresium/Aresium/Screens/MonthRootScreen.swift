@@ -197,8 +197,9 @@ struct MonthRootScreen: View {
 
 // MARK: - The top
 
-/// The gear (Settings) at the start, "ARESIUM" in the middle, the import at the end, each button a plain symbol in
-/// steel (as the pages' back chevron, `LookBack`); in Look around "Done" before the gear, a plain word.
+/// The import at the start, "ARESIUM" in the middle, the gear (Settings) at the end as on every other page, each button
+/// a plain symbol in steel (as the pages' back chevron, `LookBack`); in Look around "Done" before the import, a plain
+/// word.
 private struct MonthHeader: View {
     let imports: ScreenHeader.Import?
     let dropPoint: Bool
@@ -210,7 +211,7 @@ private struct MonthHeader: View {
             HStack(spacing: 8) {
                 if let leave {
                     Button(action: leave) {
-                        Text("Done", tableName: "Shared").font(.system(size: 17, weight: .semibold))
+                        Text("Done", tableName: "Shared").scaledFont(17, weight: .semibold)
                             .padding(.horizontal, 4).frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -218,15 +219,7 @@ private struct MonthHeader: View {
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .accessibilityIdentifier("endLookAround")
                 }
-                Button(action: openSettings) {
-                    Image(systemName: "gearshape").font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(AresiumColor.steel)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("Settings"))
-                .tourAnchor(.settings)
+                if let imports { ImportTray(imports: imports) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: "ARESIUM").font(AresiumFont.wordmark(19)).tracking(3.8)
@@ -236,9 +229,15 @@ private struct MonthHeader: View {
                 .accessibilityLabel(Text(verbatim: "Aresium"))
                 .accessibilityAddTraits(.isHeader)
                 .modifier(FileDropPoint(on: dropPoint))
-            Group {
-                if let imports { ImportTray(imports: imports) }
+            Button(action: openSettings) {
+                Image(systemName: "gearshape").scaledFont(19, weight: .semibold)
+                    .foregroundStyle(AresiumColor.steel)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Settings"))
+            .tourAnchor(.settings)
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .foregroundStyle(AresiumColor.ink)
@@ -268,7 +267,7 @@ struct HeaderGround: View {
     }
 }
 
-/// The import button, a plain symbol in steel: the arrow down, its menu (Choose file, Scan receipt, …); a spinner while an import runs. The
+/// The import button, a plain symbol in steel: a document with a plus (`ImportSymbol`), its menu (Choose file, Scan receipt, …); a spinner while an import runs. The
 /// bundled sample has no menu, only the action that says it cannot import.
 private struct ImportTray: View {
     let imports: ScreenHeader.Import
@@ -293,7 +292,7 @@ private struct ImportTray: View {
     private var icon: some View {
         Group {
             if imports.store.isBusy { ProgressView().tint(AresiumColor.steel) }
-            else { Image(systemName: "arrow.down.to.line").font(.system(size: 19, weight: .semibold)) }
+            else { Image(systemName: ImportSymbol.name).scaledFont(19, weight: .semibold) }
         }
         .foregroundStyle(AresiumColor.steel)
         .frame(width: 44, height: 44)
@@ -334,14 +333,17 @@ private struct MonthHero: View {
 
 // MARK: - The cards
 
-/// Income and Expenses side by side, both always the same size, each opening the month's categories on its side.
+/// Income and Expenses side by side, both always the same size, each opening the month's categories on its side; at the
+/// accessibility sizes one above the other, each as wide as the screen, as half a screen holds neither total there.
 /// VoiceOver reads each card's exact total.
 private struct MonthCards: View {
     let cards: [MonthRoot.Card]
     let open: (DashboardSide) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             ForEach(cards) { card in
                 Button { open(card.side) } label: { MonthCard(card: card) }
                     .buttonStyle(MonthCardStyle())
@@ -351,7 +353,7 @@ private struct MonthCards: View {
                     .tourAnchor(card.side == .expenses ? .expensesCard : nil)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)       // both as high as the higher
+        .fixedSize(horizontal: false, vertical: true)       // side by side, both as high as the higher
     }
 }
 
@@ -372,7 +374,7 @@ private struct MonthCard: View {
                     .lineLimit(1).minimumScaleFactor(0.5).allowsTightening(true)
                     .foregroundStyle(AresiumColor.card.label)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                Image(systemName: "chevron.right").scaledFont(11, weight: .bold)
                     .foregroundStyle(AresiumColor.chevron)
                     .accessibilityHidden(true)
             }
@@ -390,7 +392,7 @@ private struct MonthCard: View {
         .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 17)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background { CardSurface() }
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous))
     }
 
     private func unit(_ text: String) -> some View {
@@ -400,13 +402,13 @@ private struct MonthCard: View {
 
 /// The card's depth: a dark fill from the top with a faint sheen from the top left, a hairline edge, the light along
 /// its top and the dark along its bottom inside it, and its shadow (the fill's own, drawn only outside it). Light mode:
-/// white with a soft shadow.
+/// flat white with a hairline edge, no shadow.
 private struct CardSurface: View {
     @Environment(\.windowLook) private var look
 
     var body: some View {
         let card = AresiumColor.card
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous)
         ZStack {
             shape.fill(LinearGradient(colors: [card.top.color(look), card.bottom.color(look)], startPoint: .top,
                                       endPoint: .bottom)
@@ -471,7 +473,7 @@ struct QuietLink: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(verbatim: title).font(.system(.callout))
-            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+            Image(systemName: "chevron.right").scaledFont(11, weight: .bold).accessibilityHidden(true)
         }
         .foregroundStyle(ink)
         .frame(minHeight: 44)
@@ -741,7 +743,7 @@ private struct YearRow: View {
     }
 
     private var chevron: some View {
-        Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold))
+        Image(systemName: "chevron.down").scaledFont(13, weight: .semibold)
             .foregroundStyle(AresiumColor.muted)
             .rotationEffect(.degrees(open ? 180 : 0))
     }
@@ -788,12 +790,13 @@ private struct MonthListRow: View {
         // The button stays the element (its label in place of the row's texts), so VoiceOver's activation chooses it.
         .accessibilityLabel(Text(verbatim: month.spoken))
         .accessibilityAddTraits(chosen ? .isSelected : [])
-        .accessibilityHint(opens ? Text("Opens the month's income and expenses.") : Text(verbatim: ""))
+        .accessibilityHint(opens ? Text("Opens the month’s income and expenses.") : Text(verbatim: ""))
         .modifier(MonthStep(on: chosen, step: step))
         .accessibilityIdentifier("month-\(month.key)")
     }
 
-    private var ink: LookColor { month.running ? AresiumColor.dim : AresiumColor.muted }
+    /// The months that are not chosen, the running one too: the second ink.
+    private var ink: LookColor { AresiumColor.ink2 }
 
     @ViewBuilder private var name: some View {
         let text = Text(verbatim: month.name).font(.system(.body, weight: chosen ? .semibold : .regular))
@@ -801,9 +804,12 @@ private struct MonthListRow: View {
         if lit { text.chromeText(\.small) } else { text.foregroundStyle(ink) }
     }
 
+    /// Beside the name, at its full width; on its own line at the accessibility sizes, smaller rather than wider than the
+    /// row where even that line is too narrow (a row never makes the screen wider than the iPhone's).
     @ViewBuilder private func value(_ result: String) -> some View {
         let text = Text(verbatim: result).font(.system(.body, weight: chosen ? .semibold : .medium)).monospacedDigit()
-            .fixedSize()
+            .lineLimit(1).minimumScaleFactor(typeSize.isAccessibilitySize ? 0.5 : 1)
+            .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
         if lit { text.chromeText(\.small) } else { text.foregroundStyle(ink) }
     }
 }

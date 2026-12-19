@@ -30,8 +30,11 @@ nonisolated struct MonthResult: Equatable {
         return soFar ? language.string("Result so far \(amount)") : language.string("Result \(amount)")
     }
 
+    /// "€2,664 received, result +€897": the other side, then the result, as one line.
     func oneLine(from side: DashboardSide, language: AppLanguage = .current) -> String {
-        otherSide(from: side, language: language) + " · " + result(language: language)
+        let other = otherSide(from: side, language: language)
+        let amount = Money.signedTotal(value, language: language)
+        return soFar ? language.string("\(other), result so far \(amount)") : language.string("\(other), result \(amount)")
     }
 }
 

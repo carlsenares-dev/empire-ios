@@ -23,8 +23,8 @@ struct PhoneBackendTests {
         #expect(results.first?.accountID == (try await phone.ledger.payments().first?.account))
         #expect(Set(results.first?.newIDs ?? []) == Set(try await phone.ledger.payments().map(\.id)))
         #expect(ImportWording.summary(results)
-                == "3 new · 0 already there · 2 sorted · 1 not sorted")
-        #expect(results.first?.displayMessage == "vr.csv: 3 new · 0 already there")
+                == "3 new, 0 already there, 2 sorted, 1 not sorted")
+        #expect(results.first?.displayMessage == "vr.csv: 3 new, 0 already there")
         let payments = try await phone.ledger.payments()
         #expect(payments.map(\.category) == ["groceries", "rent", nil])
         #expect(payments.map(\.categorySource) == [.starter, .starter, .none])
@@ -73,7 +73,7 @@ struct PhoneBackendTests {
         #expect(phone.summary.payments == 4)
         // How many the shop rules sort depends on the engine's shop list; the counts add up either way.
         let line = try #require(imports.banner?.message)
-        #expect(line.hasPrefix("4 new · 0 already there · ") && line.hasSuffix(" not sorted"))
+        #expect(line.hasPrefix("4 new, 0 already there, ") && line.hasSuffix(" not sorted"))
         #expect(dashboard.dashboard?.transactions.count == 4)
     }
 
@@ -95,8 +95,8 @@ struct PhoneBackendTests {
                 #expect(dashboard.dashboard?.pick.spend.contains(category) == true)
                 #expect(category == (language == .german ? "Lebensmittel" : "Groceries"))
                 #expect(imports.banner?.id == bannerID)
-                #expect(imports.banner?.message.hasPrefix(language == .german ? "1 neu · 0 schon da" : "1 new · 0 already there") == true)
-                #expect(imports.banner?.files == [language == .german ? "Fictional.csv: 1 neu · 0 schon da" : "Fictional.csv: 1 new · 0 already there"])
+                #expect(imports.banner?.message.hasPrefix(language == .german ? "1 neu, 0 schon da" : "1 new, 0 already there") == true)
+                #expect(imports.banner?.files == [language == .german ? "Fictional.csv: 1 neu, 0 schon da" : "Fictional.csv: 1 new, 0 already there"])
                 #expect(try await phone.ledger.payments().map(\.id) == ids)
                 #expect(dashboard.dashboard?.total.expense == total)
             }
@@ -123,8 +123,8 @@ struct PhoneBackendTests {
         let zip = ImportFile(name: "Sparkasse.zip", data: Data([0x50, 0x4B, 0x03, 0x04, 1, 2, 3]))
         let results = try await phone.importFiles([zip, PhoneTest.fixture("dkb.csv")])
         #expect(results.map(\.failed) == [true, false])
-        #expect(results.first?.displayMessage == "Sparkasse.zip: This ZIP file is damaged or packed in a way Aresium can't read.")
-        #expect(ImportWording.summary(results).hasSuffix(" · 1 file failed"))
+        #expect(results.first?.displayMessage == "Sparkasse.zip: This ZIP file is damaged or packed in a way Aresium can’t read.")
+        #expect(ImportWording.summary(results).hasSuffix(", 1 file failed"))
     }
 
     @Test func zipAndExcelBankFilesImport() async throws {
@@ -313,7 +313,7 @@ struct PhoneBackendTests {
         let results = [PhoneImportResult(name: "a.csv", added: 12, already: 3, sorted: 10, waiting: 2),
                        PhoneImportResult(name: "b.zip", error: .bankFile(code: "zip", message: ""))]
         #expect(ImportWording.summary(results)
-                == "12 new · 3 already there · 10 sorted · 2 not sorted · 1 file failed")
+                == "12 new, 3 already there, 10 sorted, 2 not sorted, 1 file failed")
         #expect(ImportWording.bankFileProblem("noTable") == "No table of payments was found in this file.")
     }
 }

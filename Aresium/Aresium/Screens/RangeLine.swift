@@ -30,7 +30,7 @@ struct CapsLink: View {
 
     private func symbol(_ name: String) -> some View {
         Color.clear.frame(width: chevron == .bottom ? 10 : 7, height: 10)
-            .overlay { Image(systemName: name).font(.system(size: 10, weight: .semibold)) }
+            .overlay { Image(systemName: name).scaledFont(10, weight: .semibold) }
             .accessibilityHidden(true)
     }
 }

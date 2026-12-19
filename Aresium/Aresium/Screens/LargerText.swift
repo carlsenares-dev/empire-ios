@@ -1,43 +1,6 @@
 import SwiftUI
 
-/// Text that wraps between its words and never inside one: at the larger text sizes it is drawn at the largest size up to
-/// the person's at which its longest word still fits the room. An amount is one word (its currency is joined to it), so
-/// it is never cut. Font, colour and line limit come from outside.
-struct WholeWords: View {
-    let text: String
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        if typeSize <= .large {
-            whole
-        } else {
-            // Each candidate is as wide as its longest word, so the first that fits keeps every word on one line.
-            ViewThatFits(in: .horizontal) {
-                ForEach(Self.sizes(from: typeSize), id: \.self) { size in
-                    ZStack {
-                        ForEach(Self.words(of: text), id: \.self) { Text(verbatim: $0).lineLimit(1).hidden() }
-                        whole.frame(idealWidth: 1)
-                    }
-                    .dynamicTypeSize(size)
-                }
-            }
-        }
-    }
-
-    private var whole: some View { Text(verbatim: text).fixedSize(horizontal: false, vertical: true) }
-
-    /// The person's size, then every smaller one down to the standard size.
-    static func sizes(from typeSize: DynamicTypeSize) -> [DynamicTypeSize] {
-        DynamicTypeSize.allCases.filter { $0 <= typeSize && $0 >= .large }.reversed()
-    }
-
-    static func words(of text: String) -> [String] {
-        var seen = Set<Substring>()
-        return text.split { $0 == " " || $0.isNewline }.filter { seen.insert($0).inserted }.map(String.init)
-    }
-}
+// `WholeWords` and `LongWords` are Shared's (`Shared/Design/WholeWords.swift`).
 
 /// A row's words with its amount: side by side, and at the accessibility sizes the amount below them, where beside it a
 /// name would keep room for a few letters.

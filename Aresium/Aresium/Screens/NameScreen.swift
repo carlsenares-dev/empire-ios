@@ -3,6 +3,9 @@ import SwiftUI
 struct NameScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let route: PaymentNameRoute
+    /// The month the page was opened from (that name's payments in one month): marked in the graph and the months.
+    var month: String? = nil
+    @Environment(\.dismiss) private var dismiss
     let store: DashboardStore
     let palette: Palette
     let band: AresiumBand
@@ -13,6 +16,7 @@ struct NameScreen: View {
     let pick: (DashboardRoute) -> Void
     @State private var opened: Transaction?
     @State private var menu = PaymentRowMenu()
+    @Namespace private var monthList
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,7 +24,12 @@ struct NameScreen: View {
                 if let page = store.namePage(route.key) {
                     content(page)
                 } else if store.dashboard != nil {
-                    EmptyMessage(text: String(localized: "No payments with this name any more."), palette: palette)
+                    // As a category's page says it is gone.
+                    Text("No payments with this name any more.").font(.system(.body)).foregroundStyle(AresiumColor.muted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 20).padding(.top, 40)
                 }
             }
             .refreshable { await store.reload() }.scrollBounceBehavior(.always)
@@ -31,34 +40,22 @@ struct NameScreen: View {
     private func content(_ page: NamePage) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             totals(page).padding(.horizontal, Spacing.wall).padding(.top, 6).padding(.bottom, 12)
-            if store.offersSums {
-                NameSumSwitch(key: route.key, sums: store.sums, palette: palette)
-                    .padding(.horizontal, Spacing.card).padding(.top, 2).padding(.bottom, 8)
-            }
+            // The chrome graph over the months, as a category's page draws it; a point opens its month.
             if showsGraph && page.count > 0 {
-                SeriesChart(points: page.chart, color: page.inOneCategory ? palette.categoryLine(page.category.color) : palette.accent,
-                            palette: palette, xTitle: String(localized: "Month"),
-                            onPick: { index in
-                                guard let months = store.dashboard?.months, months.indices.contains(index) else { return }
-                                open(months[index].key, page: page)
-                            }, showsXTitle: false)
-                .frame(height: SeriesChart.dashboardHeight)
-            }
-            // Newest first and without the repeated tile, as a category's months, on one card.
-            if !page.months.isEmpty {
-                LookSectionHead(String(localized: "Months")).padding(.horizontal, LookSpace.margin)
-                    .padding(.top, 14).padding(.bottom, Spacing.tight)
-                VStack(spacing: 0) {
-                    ForEach(Array(page.months.reversed().enumerated()), id: \.element.id) { offset, row in
-                        if offset > 0 { CardDivider(palette: palette) }
-                        Button { open(row.month.key, page: page) } label: {
-                            ValueRow(title: row.month.title(), category: nil, total: row.total, palette: palette,
-                                     amount: otherSide(row, page: page), quiet: row.month.partial)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                ChromeGraph(graph: store.nameGraph(page, chosen: month)) { index in
+                    if let key = store.monthKey(atChartIndex: index) { open(key, page: page) }
                 }
-                .padding(.horizontal, LookSpace.margin - Spacing.inner)
+                .padding(.horizontal, 20).padding(.top, 10)
+            }
+            // Newest first, as a category's months: each month's money of the name, a tap opens its payments.
+            if !page.months.isEmpty {
+                Text("Months").font(.system(.title2, weight: .bold)).tracking(-0.2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 36).padding(.top, 30).padding(.bottom, 8)
+                MonthList(months: listMonths(page), chosen: month, namespace: monthList) { open($0, page: page) }
+                    .padding(.top, 6).padding(.horizontal, 20)
             }
             LazyVStack(spacing: 0) {
                 if !page.notCounted.isEmpty {
@@ -99,19 +96,25 @@ struct NameScreen: View {
         ChromeTotal(amount: Money.precise(value), caption: title, reduceMotion: reduceMotion)
     }
 
-    /// A month with only money the other way (a refund of a name that spends): its row writes that money, signed and
-    /// coloured as its payment's row, where the empty bar would say nothing.
-    private func otherSide(_ row: NamePage.MonthAmount, page: NamePage) -> Text? {
-        guard row.total == 0, row.other > 0 else { return nil }
-        return Text(verbatim: NameWording.otherSide(row.other, spends: page.spends))
-            .foregroundStyle(palette.ink)
+    /// The months as the month lists name them, newest first, each with the name's money in it; a month with only money
+    /// the other way (a refund of a name that spends) shows that money, signed.
+    private func listMonths(_ page: NamePage) -> [MonthRoot.ListMonth] {
+        let newestYear = page.months.last.flatMap { Int($0.month.key.prefix(4)) }
+        return page.months.reversed().map { row in
+            let shown = MonthRoot.listName(row.month, listYear: newestYear)
+            let amount = row.total == 0 && row.other > 0 ? NameWording.otherSide(row.other, spends: page.spends)
+                : Money.totalOrCents(row.total)
+            return MonthRoot.ListMonth(key: row.month.key, name: shown, result: amount, running: row.month.partial,
+                                       spoken: "\(shown), \(amount)")
+        }
     }
 
     /// A month's row or graph point: that month's payments of the name, on a page of their own (a month without any
-    /// has no row, and its point opens nothing).
-    private func open(_ month: String, page: NamePage) {
-        guard page.month(month) != nil else { return }
-        pick(DashboardRoute(name: route, month: month))
+    /// has no row, and its point opens nothing). The month the page was opened from goes back to that page underneath
+    /// instead of pushing it a second time.
+    private func open(_ key: String, page: NamePage) {
+        guard page.month(key) != nil else { return }
+        if key == month { dismiss() } else { pick(DashboardRoute(name: route, month: key)) }
     }
 }
 
@@ -129,34 +132,49 @@ struct NameMonthScreen: View {
     @State private var menu = PaymentRowMenu()
 
     var body: some View {
-        let rows = store.namePage(shownRoute.key)?.month(month)?.rows ?? []
+        let shownMonth = store.namePage(shownRoute.key)?.month(month)
+        let rows = shownMonth?.rows ?? []
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    // The month's figure of the name, as a category's month list opens with its own; none while
+                    // none of its payments counts.
+                    if let total = shownMonth?.listTotal {
+                        PaymentListTotal(total: total).padding(.bottom, 16)
+                    }
                     // Each day over its first payment, as every payment list names them.
                     let days = rows.map { String($0.transaction.date.prefix(10)) }
                     let totals = PaymentDays.totals(rows.map { (day: String($0.transaction.date.prefix(10)),
                                                                 amount: $0.transaction.listedAmount) })
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         if let day = PaymentDays.heading(at: index, days: days) {
-                            PaymentDayHeading(date: day, total: PaymentDays.totalText(totals[day] ?? 0))
+                            PaymentDayHeading(date: day, total: totals[day].map { PaymentDays.totalText($0) })
                                 .padding(.top, index == 0 ? 0 : 16)
                         }
+                        // `namePage`: no "All with this name" for the name this page is of; its link is below.
                         PaymentRow(row: row, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
-                                   allFrom: pick) {
+                                   namePage: shownRoute.key, allFrom: pick) {
                             opened = $0
                         }
                     }
                     if rows.isEmpty && store.dashboard != nil {
-                        EmptyMessage(text: String(localized: "No transactions this month."), palette: palette)
+                        EmptyMessage(text: String(localized: "No payments this month."), palette: palette)
                     }
+                    // The name's months, one tap further.
+                    AllMonthsLink(title: NameWording.allFrom(shownTitle)) { pick(DashboardRoute(name: shownRoute, from: month)) }
+                        .padding(.top, 20)
+                        .accessibilityIdentifier("nameMonthsLink")
                 }
                 .padding(.horizontal, LookSpace.margin).padding(.top, 8)
             }
             .refreshable { await store.reload() }.scrollBounceBehavior(.always)
             .closesRowSwipe($menu.openRow)          // as the month's list: a scroll closes an open row
         }
-        .paymentListSheets(menu, store: store, palette: palette, selection: $opened, pick: pick)
+        .paymentListSheets(menu, store: store, palette: palette, selection: $opened, namePage: shownRoute.key, pick: pick)
+    }
+
+    private var shownTitle: String {
+        shownRoute.shownTitle(newest: store.dashboard?.nameGroups?[shownRoute.key]?.newestPayment)
     }
 
     /// While a payment opened here has just taken the whole name elsewhere (its shop renamed), the page already shows

@@ -152,6 +152,10 @@ final class TypedBalanceModel: Identifiable {
         return cents == nil ? language.string("Type the balance as a number.") : nil
     }
 
+    /// The line under the fields: `missing` once something is typed; nothing while the amount is still empty, where
+    /// the greyed Save and the sheet's own words already ask for it.
+    var hint: String? { amountText.trimmingCharacters(in: .whitespaces).isEmpty ? nil : missing }
+
     var canSave: Bool { loaded && !unread && token != nil && missing == nil && working == nil && hasChanges }
 
     /// The amount and the day take edits: once loaded, and not while a save or a remove runs (what is written is what
@@ -267,7 +271,8 @@ final class TypedBalanceModel: Identifiable {
     /// (€50.00)?".
     static func replaceQuestion(_ balance: TypedBalance, language: AppLanguage = .current) -> String {
         let date = ReceiptDay.date(balance.day)
-            .map { $0.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: language.locale)) } ?? balance.day
+            .map { DayWording.unbroken($0.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: language.locale))) }
+            ?? balance.day
         let amount = AccountsPage.preciseBalance(balance.cents, language: language)
         return language.string("Replace the balance of \(date) (\(amount))?")
     }

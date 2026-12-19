@@ -2,8 +2,8 @@ import SwiftUI
 
 // MARK: - Settings → Display
 
-/// Settings → Display, Aresium's own section in the new look (in place of Dashboard): the accent's finish, what it
-/// colours, how strongly the chrome shines, how category symbols are drawn, and Add up same names.
+/// Settings → Look's chrome choices in the new look: the accent's finish, what it colours, how strongly the chrome
+/// shines, how category symbols are drawn and the tab bar (Add up same names is on Lists).
 struct DisplaySettingsSection: View {
     /// The person's choices of adding up; nil in the bundled sample.
     var sums: PaymentSums? = nil
@@ -14,7 +14,7 @@ struct DisplaySettingsSection: View {
     @AppStorage(ChromeChoice.tabBarKey) private var tabBar: String?
 
     var body: some View {
-        SettingsSection(String(localized: "Display")) {
+        SettingsSection(String(localized: "Style")) {
             DisplaySettingsRows(
                 choices: DisplayChoices(finish: ChromeChoice.finish(finish), scope: ChromeChoice.scope(scope),
                                         level: ChromeChoice.level(level), icons: ChromeChoice.icons(icons),
@@ -31,9 +31,9 @@ struct DisplaySettingsSection: View {
 /// Display's chrome choices as the rows show them.
 struct DisplayChoices: Equatable {
     var finish = ChromeFinish.silver
-    var scope = ChromeScope.everything
-    var level = ChromeLevel.strong
-    var icons = CategoryIconStyle.steel
+    var scope = ChromeChoice.defaultScope
+    var level = ChromeChoice.defaultLevel
+    var icons = ChromeChoice.defaultIcons
     var tabBar = TabBarStyle.own
 }
 
@@ -55,39 +55,30 @@ struct DisplaySettingsRows: View {
         SettingsDivider()
         choiceRow(String(localized: "Accent on"), value: choices.scope.name, id: "accentScope") {
             DisplayChoiceScreen(title: String(localized: "Accent on"), key: ChromeChoice.scopeKey,
-                                fallback: ChromeScope.everything, name: \.name, id: "accentScope",
-                                note: String(localized: "With Number and name, only the big numbers and the name Aresium take the accent; everything else stays silver."))
+                                fallback: ChromeChoice.defaultScope, name: \.name, id: "accentScope",
+                                note: String(localized: "The rest stays silver."))
         }
         SettingsDivider()
         choiceRow(String(localized: "Chrome"), value: choices.level.name, id: "chromeLevel") {
             DisplayChoiceScreen(title: String(localized: "Chrome"), key: ChromeChoice.levelKey,
-                                fallback: ChromeLevel.strong, name: \.name, id: "chromeLevel",
-                                note: String(localized: "How strongly the numbers and the name shine."))
+                                fallback: ChromeChoice.defaultLevel, name: \.name, id: "chromeLevel",
+                                note: String(localized: "How strongly numbers shine."))
         }
         SettingsDivider()
         choiceRow(String(localized: "Category icons"), value: choices.icons.name, id: "categoryIconStyle") {
             DisplayChoiceScreen(title: String(localized: "Category icons"), key: ChromeChoice.iconsKey,
-                                fallback: CategoryIconStyle.steel, name: \.name, id: "categoryIconStyle",
-                                note: String(localized: "In steel like the rest, or each in its category's colour."))
+                                fallback: ChromeChoice.defaultIcons, name: \.name, id: "categoryIconStyle",
+                                note: nil)
         }
         SettingsDivider()
         choiceRow(String(localized: "Tab bar"), value: choices.tabBar.name, id: "tabBarStyle") {
             DisplayChoiceScreen(title: String(localized: "Tab bar"), key: ChromeChoice.tabBarKey,
                                 fallback: TabBarStyle.own, name: \.name, id: "tabBarStyle",
-                                note: String(localized: "Apple's own bar, or Aresium's with a pill you can drag from tab to tab."))
+                                note: String(localized: "Aresium’s pill can be dragged."))
         }
         if let sumsEverywhere {
             SettingsDivider()
-            Toggle(isOn: sumsEverywhere) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Add up same names").lookFont(15, weight: .medium).foregroundStyle(look.ink)
-                    Text("One row with the sum per name and month").lookFont(12).foregroundStyle(look.muted)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .settingsSymbol("sum")
-            .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 58)
-            .accessibilityIdentifier("sumEverywhere")
+            AddUpSameNamesRow(isOn: sumsEverywhere)
         }
     }
 
@@ -95,7 +86,7 @@ struct DisplaySettingsRows: View {
     private static func symbol(_ id: String) -> String {
         switch id {
         case "accentScope": "paintbrush"
-        case "chromeLevel": "sparkles"
+        case "chromeLevel": "sun.max"
         case "tabBarStyle": "dock.rectangle"
         default: "circle.grid.2x2"
         }
@@ -195,11 +186,12 @@ where Option: RawRepresentable & CaseIterable & Hashable, Option.RawValue == Str
     let name: KeyPath<Option, String>
     /// The rows' identifiers start with it (`<id>-<option>`).
     let id: String
-    let note: String
+    /// A line on what it does; nil where the options say it.
+    let note: String?
     @AppStorage private var stored: String?
     @Environment(\.drawnLook) private var look
 
-    init(title: String, key: String, fallback: Option, name: KeyPath<Option, String>, id: String, note: String) {
+    init(title: String, key: String, fallback: Option, name: KeyPath<Option, String>, id: String, note: String?) {
         self.title = title
         self.fallback = fallback
         self.name = name
@@ -215,12 +207,12 @@ where Option: RawRepresentable & CaseIterable & Hashable, Option.RawValue == Str
             VStack(alignment: .leading, spacing: 10) {
                 VStack(spacing: 0) {
                     ForEach(Array(Option.allCases.enumerated()), id: \.element) { index, option in
-                        if index > 0 { SettingsDivider() }
+                        if index > 0 { SettingsDivider(symbols: false) }
                         row(option)
                     }
                 }
                 .glassCard()
-                FormNote(text: note).padding(.top, 2)
+                if let note { FormNote(text: note).padding(.top, 2) }
             }
             .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 34)
         }
@@ -239,8 +231,7 @@ where Option: RawRepresentable & CaseIterable & Hashable, Option.RawValue == Str
                 Spacer(minLength: 12)
                 // Only the chosen row has the mark (one made invisible stays in the accessibility tree as "Selected").
                 if selected {
-                    Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(look.accent(Palette.appAccent) ?? look.ink)
+                    SettingsCheckmark(tint: look.accent(Palette.appAccent) ?? look.ink)
                         .accessibilityIdentifier("checkmark")
                 }
             }
@@ -283,6 +274,7 @@ extension ChromeLevel {
         switch self {
         case .strong: String(localized: "Strong")
         case .subtle: String(localized: "Subtle")
+        case .numberAndGraph: String(localized: "Number and graph")
         }
     }
 }

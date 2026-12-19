@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The flow: a sheet at full height. The bar: "Not sorted" with the progress under it ("3 of 12 · 41 sorted") and Done;
+/// The flow: a sheet at full height. The bar: "Not sorted" with the progress under it ("3 of 12, 41 sorted") and Done;
 /// a thin line shows how far through the cards. One card at a time: its name, money, months and example lines, then its
 /// side's tiles; a tap sorts and the next card slides in (Reduce Motion: a fade). Undo and Skip in the bar at the
 /// bottom. At the end, what was sorted and Done.
@@ -29,9 +29,8 @@ struct QuickSortSheet: View {
                 .clipped()
                 .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.38, bounce: 0),
                            value: flow.position)
-            }
-            .background { Wall(palette: palette) }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // Under the card, not as a safe-area inset: the card's scroll view would reach under an inset bar and
+                // end its grid there.
                 if flow.card != nil || flow.canUndo {
                     BottomBar(palette: palette) {
                         BarItem(symbol: "arrow.uturn.backward", title: Text("Undo", tableName: "Shared"),
@@ -47,6 +46,7 @@ struct QuickSortSheet: View {
                     }
                 }
             }
+            .background { Wall(palette: palette) }
             .navigationTitle(Text("Not sorted"))
             .navigationSubtitle(Text(verbatim: flow.progress))
             .navigationBarTitleDisplayMode(.inline)
@@ -156,7 +156,7 @@ private struct QuickSortCardView: View {
 
     var body: some View {
         let group = card.group
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: QuickSortWording.side(group.side))
                 .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
@@ -196,7 +196,7 @@ private struct QuickSortEnd: View {
     var body: some View {
         VStack(spacing: 0) {
             Image(systemName: flow.sortedPayments > 0 ? "checkmark" : "tray")
-                .font(.system(size: 26, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+                .scaledFont(26, weight: .medium).foregroundStyle(AresiumColor.ink2)
                 .frame(width: 64, height: 64)
                 .overlay(Circle().stroke(AresiumColor.rowLine))
                 .accessibilityHidden(true)
@@ -264,7 +264,7 @@ struct ListCard: View {
                     LookText(line, .note, ink: AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold)
                     .foregroundStyle(AresiumColor.rowChevron)
             }
             .padding(.vertical, 8)

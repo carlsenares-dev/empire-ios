@@ -22,9 +22,6 @@ nonisolated struct CategorySummary: Equatable {
             ?? average.map { [FixedCostWords.averageSpoken($0.cents, language: language)] } ?? []
         spoken = ([self.month, "\(self.total) \(caption)"] + after).joined(separator: ", ")
     }
-
-    /// The caps line over the average.
-    static func averageTitle(language: AppLanguage = .current) -> String { language.string("Average") }
 }
 
 extension MonthlyAverage {
@@ -36,19 +33,15 @@ extension MonthlyAverage {
 }
 
 extension DashboardStore {
-    /// A category's average month on a side, over the months that side's average counts (nil until it is built, and below
-    /// two finished months).
+    /// A category's average month on a side, over the months that side's average counts from the category's first month
+    /// with money, as its graph starts there; a month without money in it counts as 0 (nil until it is built, while the
+    /// side's months are not all there, and below two such months).
     func categoryAverage(_ name: String, side: DashboardSide) -> MonthlyAverage? {
-        guard let dashboard, let base = monthlyAverage(side: side) else { return nil }
+        guard let dashboard, let counted = monthlyAverage(side: side)?.eligible(in: dashboard.barMonths) else { return nil }
         let totals = Dictionary(months(category: name, side: side).map { ($0.month.key, $0.total) }) { first, _ in first }
-        return base.over(dashboard.barMonths) { totals[$0] ?? 0 }
-    }
-
-    /// The top of a category's page: the month Current shows (`currentMonth`) and the category's average month.
-    func categorySummary(_ name: String, side: DashboardSide) -> CategorySummary? {
-        guard let month = month(.current) else { return nil }
-        let total = months(category: name, side: side).first { $0.month.key == month.key }?.total ?? 0
-        return CategorySummary(month: month, total: total, side: side, average: categoryAverage(name, side: side))
+        let first = totals.filter { $0.value != 0 }.keys.min()
+        let keys = counted.map(\.key).filter { key in first.map { key >= $0 } ?? true }
+        return MonthlyAverage.of(months: keys) { totals[$0] ?? 0 }
     }
 
     /// The top of a category's page for any month the dashboard offers (`selectableMonths`): its total, the category's

@@ -36,6 +36,6 @@ nonisolated enum FixedCostWording {
         var style = Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale,
                                      calendar: calendar, timeZone: calendar.timeZone).day().month(.abbreviated)
         if day.prefix(4) != referenceDay.prefix(4) { style = style.year() }
-        return date.formatted(style)
+        return DayWording.unbroken(date.formatted(style))
     }
 }

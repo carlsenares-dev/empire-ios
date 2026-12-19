@@ -335,7 +335,10 @@ struct PaymentNameScreensTests {
         #expect(page.chart.count == board.months.count && page.chart.map(\.value).reduce(0, +) == 60)
         #expect(page.months.map(\.other) == [0, 5], "the refund")
         #expect(page.month("2025-10")?.rows.map(\.transaction.amount) == [-20, -30, 5], "a month's list: by day")
-        #expect(page.range == "Sep 2025 – Oct 2025")
+        // One range format with the other range lines, never broken inside a date (no plain spaces).
+        #expect(page.range.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{2009}", with: " ")
+                == "Sep – Oct 2025")
+        #expect(!page.range.contains(" "))
         #expect(page.category.name == "Groceries")
     }
 
@@ -388,11 +391,11 @@ struct PaymentNameScreensTests {
         #expect(NameWording.allFrom("Ralun", language: .english) == "All from Ralun")
         #expect(NameWording.allFrom("Ralun", language: .german) == "Alle von Ralun")
         #expect(NameWording.summary(count: 23, moneyOut: 412.3, moneyIn: 0, language: .english)
-                == "23 payments · €412.30 spent")
-        #expect(NameWording.summary(count: 1, moneyOut: 0, moneyIn: 12, language: .english) == "1 payment · €12.00 received")
+                == "23 payments, €412.30 spent")
+        #expect(NameWording.summary(count: 1, moneyOut: 0, moneyIn: 12, language: .english) == "1 payment, €12.00 received")
         #expect(NameWording.summary(count: 23, moneyOut: 412.3, moneyIn: 12, language: .german)
-                == "23 Buchungen · 412,30\u{a0}€ ausgegeben · 12,00\u{a0}€ erhalten")
+                == "23 Buchungen, 412,30\u{a0}€ ausgegeben, 12,00\u{a0}€ erhalten")
         #expect(NameWording.pageLine(count: 2, range: "Sep 2025 – Oct 2025", language: .german)
-                == "2 Buchungen · Sep 2025 – Oct 2025")
+                == "2 Buchungen, Sep 2025 – Oct 2025")
     }
 }

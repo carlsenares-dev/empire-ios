@@ -295,8 +295,9 @@ nonisolated struct PreviewPayment: Equatable, Sendable {
         let parsed = Self.parse(payment.day)
         day = parsed.map { Self.calendar.component(.day, from: $0) }
         date = parsed.map {
-            $0.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale, calendar: Self.calendar,
-                                          timeZone: Self.calendar.timeZone).day().month(.abbreviated).year())
+            DayWording.unbroken($0.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale,
+                                                              calendar: Self.calendar, timeZone: Self.calendar.timeZone)
+                .day().month(.abbreviated).year()))
         } ?? payment.day
         let counterparty = payment.counterparty?.trimmingCharacters(in: .whitespaces) ?? ""
         let text = payment.description.trimmingCharacters(in: .whitespaces)

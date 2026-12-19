@@ -112,8 +112,8 @@ struct ReceiptPageView: View {
                 .foregroundStyle(AresiumColor.ink2)
         }
         .padding(.bottom, 20)
-        if let openName, let line = nameLine?() {
-            Button { openName(line.route) } label: { AllFromLine(name: line.name, group: line.group, palette: palette) }
+        if let openName, let line = nameLine?(), let name = line.route.name {
+            Button { openName(line.route) } label: { AllFromLine(name: name, group: line.group, palette: palette, month: line.route.month) }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("allFromName")
                 .padding(.bottom, 12)
@@ -132,8 +132,10 @@ struct ReceiptPageView: View {
                 line(String(localized: "Paid by")) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: ReceiptPageWording.method(receipt.method))
-                        Text(verbatim: isEntry ? String(localized: "Entered by hand") : ReceiptPageWording.standing(receipt))
-                            .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+                        if let note = ReceiptPageWording.methodNote(receipt) {
+                            Text(verbatim: note)
+                                .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+                        }
                         if let euros = ReceiptPageWording.euros(receipt) {
                             Text(verbatim: euros).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         }
@@ -159,7 +161,7 @@ struct ReceiptPageView: View {
             if receipt.state != .joined {
                 line(String(localized: "Category")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        CategoryChip(name: model.categoryName ?? PhoneDashboard.uncategorised.name, palette: palette)
+                        WholeWords(CategoryName.shown(model.categoryName ?? PhoneDashboard.uncategorised.name))
                         Menu {
                             Picker(String(localized: "Category"), selection: Binding(
                                 get: { receipt.category },
@@ -183,7 +185,7 @@ struct ReceiptPageView: View {
                         Text(verbatim: payment.place)
                         Text(verbatim: [PaymentWording.date(payment.bookingDate) ?? payment.bookingDate,
                                         ForeignMoney.payment(payment.amountValue, currency: payment.currency)]
-                                        .joined(separator: " · "))
+                                        .joined(separator: ", "))
                             .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         Button { Task { await model.unjoin() } } label: {
                             BusyLabel(text: Text("Unjoin"), busy: model.working == .unjoin).linkTapArea()
@@ -340,7 +342,7 @@ struct ReceiptJoinList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                FormNote(text: String(localized: "Payments from the receipt's day to a week later. Tap the one this receipt belongs to."))
+                FormNote(text: String(localized: "Payments from the receipt’s day to a week later. Tap the one this receipt belongs to."))
                     .padding(.top, 16)
                 if let list = model.joinList {
                     let options = list.options
@@ -414,7 +416,7 @@ struct ReceiptListView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 FormNote(text: only == nil
-                         ? String(localized: "Receipts you scanned or picked and cash you entered, newest first. Of a receipt only what was read is kept, never the photo.")
+                         ? String(localized: "Receipts you scanned or picked and cash you entered, newest first. Aresium keeps what it read from a receipt, never the photo.")
                          : String(localized: "This cash was spent with these receipts and entries, so it is counted with them."))
                     .padding(.top, 16)
                 if let receipts {

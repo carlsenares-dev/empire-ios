@@ -8,7 +8,7 @@ nonisolated enum ChooseCategoriesWording {
     }
 
     static func useFitting(_ count: Int, language: AppLanguage = .current) -> String {
-        language.string("Use the \(count) that fit")
+        language.string("Tick the \(count) categories that fit")
     }
 
     /// Under the question: what Use does, and where the categories change later.

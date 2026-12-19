@@ -67,7 +67,7 @@ struct FirstRunScreen: View {
     /// The title (where VoiceOver can drop files) and what Aresium does.
     private var words: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Start with your bank's file").aresiumType(.title).foregroundStyle(AresiumColor.ink)
+            Text("Start with your bank’s file").aresiumType(.title).foregroundStyle(AresiumColor.ink)
                 .accessibilityAddTraits(.isHeader)
                 .modifier(FileDropPoint(on: true))
             Text("Aresium sorts the payments in it into categories and adds them up. Everything stays on this iPhone.")
@@ -124,7 +124,7 @@ struct FirstRunScreen: View {
     /// Settings, as on every screen: the gear at the top, read last.
     private var settings: some View {
         Button(action: openSettings) {
-            Image(systemName: "gearshape").font(.system(size: 19, weight: .semibold))
+            Image(systemName: "gearshape").scaledFont(19, weight: .semibold)
                 .foregroundStyle(AresiumColor.steel)
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
@@ -135,21 +135,22 @@ struct FirstRunScreen: View {
     }
 }
 
-/// Import on First run: ink filled, its words in the ground's colour, the panel's radius; the words wrap rather than
-/// shrink at large text sizes.
+/// Import on First run: filled as the other main buttons are (`FormButtonStyle`), the panel's radius; the words wrap
+/// rather than shrink at large text sizes.
 private struct FirstRunImportStyle: ButtonStyle {
     let busy: Bool
+    @Environment(\.drawnLook) private var look
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous)
         configuration.label
             .aresiumType(.bodyStrong)
-            .foregroundStyle(AresiumColor.ground)
+            .foregroundStyle(FormButtonStyle.ink)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 20).padding(.vertical, 14)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(shape.fill(AresiumColor.ink))
+            .background(shape.fill(look.accent(nil) ?? FormButtonStyle.ivory))
             .contentShape(shape)
             .opacity(configuration.isPressed || busy ? 0.7 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)

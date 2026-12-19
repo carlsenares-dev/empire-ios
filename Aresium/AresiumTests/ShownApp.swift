@@ -73,9 +73,20 @@ final class ShownApp {
 
     // MARK: what is on the screen
 
-    /// The app's own windows over its screen, the lowest first.
+    /// Looks at the lock's own window (`LockWindow`, over the app's) instead of the app's: its controls and its alerts.
+    var looksAtLock = false
+
+    /// The lock's window while it shows.
+    private var lockWindow: UIWindow? {
+        window.windowScene?.windows.first { $0 !== window && !$0.isHidden && $0.windowLevel == .alert + 2 }
+    }
+
+    /// The root of the window looked at (`looksAtLock`).
+    private var root: UIViewController? { looksAtLock ? lockWindow?.rootViewController : window.rootViewController }
+
+    /// The app's own windows over its screen, the lowest first (over the lock's, while `looksAtLock`).
     var windows: [UIViewController] {
-        Array(sequence(first: window.rootViewController, next: { $0?.presentedViewController }).compactMap(\.self).dropFirst())
+        Array(sequence(first: root, next: { $0?.presentedViewController }).compactMap(\.self).dropFirst())
     }
 
     /// No motion is under way.
@@ -84,10 +95,10 @@ final class ShownApp {
             !controller.isBeingPresented && !controller.isBeingDismissed && controller.transitionCoordinator == nil
                 && controller.children.allSatisfy(rests)
         }
-        return ([window.rootViewController].compactMap(\.self) + windows).allSatisfy(rests)
+        return ([root].compactMap(\.self) + windows).allSatisfy(rests)
     }
 
-    private var topView: UIView? { (windows.last ?? window.rootViewController)?.view }
+    private var topView: UIView? { (windows.last ?? root)?.view }
 
     /// The control called that, or with that in its name.
     func control(_ name: String) -> NSObject? {
@@ -216,7 +227,7 @@ final class ShownApp {
     /// Look around from Settings → Help or First run, until it shows its made-up store (which takes a moment to fill).
     func startLookAround(fromFirstRun: Bool = false) async throws {
         if !fromFirstRun { cover.showsSettings = true }
-        try await tap("Look around with sample data")
+        try await tap(fromFirstRun ? "Look around with sample data" : "Sample data")
         do {
             try await wait("Look around", seconds: 30) { lookAroundShows }
         } catch is TookTooLong {
