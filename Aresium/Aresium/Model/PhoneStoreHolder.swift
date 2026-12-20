@@ -27,6 +27,10 @@ final class PhoneStoreHolder {
     @ObservationIgnored private var opening: Task<PhoneBackend, Error>?
     @ObservationIgnored private var openingBackend: PhoneBackend?
     @ObservationIgnored private var deletion: Task<Void, Error>?
+    /// "Forgot the code?" runs, or it deleted the data and waits for the lock to go: the store stays closed (no Try
+    /// again, also not at a return to the app) until the lock is gone.
+    @ObservationIgnored private var recovering = false
+    @ObservationIgnored private var awaitingReset = false
     /// Results from before deletion must never change the new store's state, even on failure.
     @ObservationIgnored let storeGeneration = StoreWorkGeneration()
     @ObservationIgnored private var fixed = false
@@ -53,7 +57,7 @@ final class PhoneStoreHolder {
     }
 
     func start() async {
-        guard !fixed, state == .opening, deletion == nil else { return }
+        guard !fixed, state == .opening, deletion == nil, !recovering, !awaitingReset else { return }
         await open()
     }
 
@@ -63,7 +67,7 @@ final class PhoneStoreHolder {
     }
 
     func retry() async {
-        guard canRetry, deletion == nil else { return }
+        guard canRetry, deletion == nil, !recovering, !awaitingReset else { return }
         state = .opening
         await open()
     }
@@ -116,8 +120,15 @@ final class PhoneStoreHolder {
         state = .failed(error.localizedDescription)
     }
 
-    /// Used by Settings and by the lock's "Forgot the code?" action.
+    /// Settings' "Delete Aresium data on this iPhone": deletes the data, checked gone, then opens an empty store.
     func deleteLocalData() async throws {
+        try await deleteLocalData(reopen: true)
+    }
+
+    /// Deletes the data: the store's files (`PhoneStorage.delete`, checked gone), the messages, the sums and the
+    /// widgets' snapshot (checked gone); throws when any of it is not, and the holder shows the failure. `reopen`:
+    /// an empty store opens afterwards.
+    private func deleteLocalData(reopen: Bool) async throws {
         if let deletion { return try await deletion.value }
         storeGeneration.advance()
         let oldOpening = opening
@@ -152,22 +163,44 @@ final class PhoneStoreHolder {
             dashboard.sums.deleteAll()
             imports?.storeDeleted()
             onStoreDeleted?()
-            do { try dashboard.widgetPublisher.clear() }
-            catch { Self.log.error("the widget snapshot was not deleted: \(String(describing: error), privacy: .public)") }
             messages?.resumeAfterDeletion()
             outbox?.resumeAfterDeletion(deleted: true)
+            // The widgets' numbers go too, checked gone: "Forgot the code?" removes the lock only after they did.
+            do { try dashboard.widgetPublisher.clear() }
+            catch {
+                reportFailure(error)
+                throw error
+            }
             Self.log.notice("the phone's store was deleted")
-            await open()
+            if reopen { await open() }
         }
         deletion = task
         defer { deletion = nil }
         try await task.value
     }
 
-    /// "Forgot the code?" keeps the lock if deleting the data fails.
+    /// "Forgot the code?": while it runs no Face ID or code answer counts (`AppLock.beginRecovery`) and the store stays
+    /// closed. The data is deleted and checked gone, the widgets' snapshot included; only then the lock goes, and then
+    /// an empty store opens. A failed deletion keeps the lock (and throws). A lock whose Keychain item can't be
+    /// removed stays on the screen for unreadable settings, and its Retry removes it; the store opens then.
     func deleteLocalDataAndReset(_ lock: AppLock) async throws {
-        try await deleteLocalData()
-        lock.reset()
+        lock.beginRecovery()
+        recovering = true
+        defer {
+            recovering = false
+            lock.endRecovery()
+        }
+        try await deleteLocalData(reopen: false)
+        guard lock.reset() else {
+            awaitingReset = true
+            lock.resetFinished = { [weak self] in
+                guard let self else { return }
+                awaitingReset = false
+                Task { await self.open() }
+            }
+            return
+        }
+        await open()
     }
 
     #if DEBUG

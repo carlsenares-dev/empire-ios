@@ -2803,6 +2803,16 @@
         }
       }
     },
+    "Aresium couldn’t delete all of its data on this iPhone. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aresium konnte nicht alle Daten auf diesem iPhone löschen. Versuch es noch mal."
+          }
+        }
+      }
+    },
     "Aresium couldn’t read the lock settings." : {
       "localizations" : {
         "de" : {
@@ -8998,6 +9008,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die verknüpfte Buchung zählt nicht mit."
+          }
+        }
+      }
+    },
+    "The lock changed meanwhile. Start again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Sperre hat sich inzwischen geändert. Fang noch mal an."
           }
         }
       }
