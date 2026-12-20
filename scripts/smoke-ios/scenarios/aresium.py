@@ -140,11 +140,8 @@ def source_row(r):
 
 
 def open_payment(r, row):
-    """The row opens the category's page; its payments link opens the month's payments of the category."""
+    """The row opens the month's payments of the category."""
     r.tap(row, literal=True, type='Button')
-    r.wait_for(id='paymentsLink')
-    r.expect(id='categoryAmount')
-    r.tap(id='paymentsLink')
     r.wait_for(id='listActions')
     payments = [e['AXLabel'] for e in r.visible() if e.get('type') == 'Button'
                 and 'NIMBO Supermarkt' in (e.get('AXLabel') or '')]
@@ -174,9 +171,6 @@ def change_category(r, before_label, amount, expenses):
     r.expect(id='changeCategory', present=False)
     r.tap(id='chevron.left', type='Button')
     r.expect(id='listActions', present=False)
-    r.wait_for(id='paymentsLink')
-    r.tap(id='chevron.left', type='Button')
-    r.expect(id='paymentsLink', present=False)
     r.expect(before_label, literal=True, type='Button', present=False)
     after_label = source_row(r)
     before, after = cents(before_label, r.language), cents(after_label, r.language)
