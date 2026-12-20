@@ -68,10 +68,11 @@ struct MessageScreensTests {
                 == "A reminder every 2 weeks after your last import, and a review of last month on the 3rd.")
         #expect(MessageWording.offerLine(.week, language: .english).contains("every week"))
         #expect(MessageWording.offerLine(.month, language: .german).hasPrefix("Jeden Monat"))
-        let note = MessageWording.note(lockOn: false, language: .english)
-        #expect(note == "These messages are made on this iPhone. Nothing is sent anywhere.")
-        #expect(MessageWording.note(lockOn: true, language: .english)
-                == note + " While the lock is on, they show no numbers.")
+        #expect(MessageWording.note(lockOn: false, language: .english) == "Notifications stay on this iPhone.")
+        #expect(MessageWording.note(lockOn: true, language: .english) == "While locked, notifications hide amounts.")
+        #expect(MessageWording.note(lockOn: false, language: .german) == "Mitteilungen bleiben auf diesem iPhone.")
+        #expect(MessageWording.note(lockOn: true, language: .german)
+                == "Bei aktiver Sperre bleiben Beträge verborgen.")
     }
 
     @Test func theTimePickerKeepsHourAndMinuteOnly() {
