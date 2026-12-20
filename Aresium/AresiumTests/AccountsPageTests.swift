@@ -52,6 +52,22 @@ struct AccountsPageTests {
         #expect(AccountsPage.preciseSigned(5, language: .english) == "+€0.05")
     }
 
+    /// Under €1 a balance shows its cents, and one below 0 keeps its minus however small.
+    @Test func aBalanceUnderOneEuroKeepsItsSign() {
+        let english: [(Int, String)] = [(-1, "−€0.01"), (-25, "−€0.25"), (-49, "−€0.49"), (-50, "−€0.50"),
+                                        (-12_000, "−€120"), (0, "€0"), (25, "€0.25")]
+        for (cents, shown) in english {
+            #expect(AccountsPage.balance(cents, language: .english) == shown, "\(cents)")
+        }
+        let german: [(Int, String)] = [(-1, "−0,01\u{a0}€"), (-25, "−0,25\u{a0}€"), (-49, "−0,49\u{a0}€"),
+                                       (-50, "−0,50\u{a0}€"), (-12_000, "−120\u{a0}€"), (0, "0\u{a0}€"),
+                                       (25, "0,25\u{a0}€")]
+        for (cents, shown) in german {
+            #expect(AccountsPage.balance(cents, language: .german) == shown, "\(cents)")
+        }
+        #expect(MonthGraph.amount(-0.25, language: .english) == "−€0.25", "VoiceOver's point reads it the same")
+    }
+
     // MARK: - the month's card
 
     @Test func ownTransfersAndCountedDifferentlyOnlyWhenNotZero() throws {

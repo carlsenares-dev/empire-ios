@@ -10,13 +10,15 @@ struct AccountsTab: Equatable {
         /// The account's id in the projection.
         let id: String
         let name: String
-        /// Today's balance in whole euros (a minus below 0); nil: none today (the row offers to enter one).
+        /// Today's balance in whole euros, cents under €1 (a minus below 0, `AccountsPage.balance`); nil: none today
+        /// (the row offers to enter one).
         let balance: String?
         /// VoiceOver: the name and the balance, or that there is none.
         let spoken: String
     }
 
-    /// Today's total in whole euros (the engine's); nil while an account has no balance today.
+    /// Today's total in whole euros, cents under €1 (the engine's, as `AccountsPage.balance` writes it); nil while an
+    /// account has no balance today.
     let total: String?
     /// "2 of 3 known" while some but not all accounts have a balance today (the engine's counts); nil otherwise.
     let known: String?
@@ -37,7 +39,7 @@ struct BankAccountPage: Equatable {
     let name: String
     /// The chosen month (`YYYY-MM`).
     let month: String
-    /// The balance at the month's end in whole euros (a minus below 0); nil: none for that month.
+    /// The balance at the month's end in whole euros, cents under €1 (a minus below 0); nil: none for that month.
     let balance: String?
     /// "End of November 2026"; "Today" for the running month.
     let when: String
