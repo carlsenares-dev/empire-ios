@@ -48,15 +48,37 @@ nonisolated struct WidgetSnapshotStore {
         try JSONEncoder().encode(snapshot).write(to: file("widget-snapshot.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    func delete() throws {
-        let url = try file("widget-snapshot.json")
-        if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+    /// What the widgets may show now; their timelines and the category picker read only this. Nothing while the flag
+    /// says locked. Otherwise only a snapshot saved through the lock's open gate (`WidgetSnapshot.gated`): one an
+    /// earlier build saved counts as none ("Open Aresium"), as it may be left from before a lock was turned on.
+    func shown() -> Shown {
+        if isLocked { return Shown(result: .missing, locked: true) }
+        let result = readShown()
+        if let snapshot = result.snapshot, !snapshot.gated { return Shown(result: .missing, locked: false) }
+        return Shown(result: result, locked: false)
     }
 
-    /// Whether a snapshot file is there, whether or not it can be read.
+    struct Shown {
+        let result: ReadResult
+        /// Aresium's lock is on: no numbers, only that it is locked.
+        let locked: Bool
+        var snapshot: WidgetSnapshot? { result.snapshot }
+    }
+
+    /// The categories the widget's picker offers (`SpendCategoryQuery`): those of what the widgets may show.
+    func shownCategories() -> [String] {
+        shown().snapshot?.categories.map(\.name) ?? []
+    }
+
+    /// Removes the snapshot and checks it is gone (`FilePresence`); one that was not there counts as removed.
+    func delete() throws {
+        try FilePresence.remove(file("widget-snapshot.json"))
+    }
+
+    /// Whether a snapshot file is there, whether or not it can be read; one that can't be looked up counts as there.
     var hasSnapshotFile: Bool {
         guard let url = try? file("widget-snapshot.json") else { return false }
-        return FileManager.default.fileExists(atPath: url.path)
+        return (try? FilePresence.exists(url)) ?? true
     }
 
     /// Whether the app is in red mode; the widgets then show red, otherwise the home screen's light or dark
@@ -71,9 +93,10 @@ nonisolated struct WidgetSnapshotStore {
         try JSONEncoder().encode(red).write(to: file("widget-red-mode.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    /// Whether Aresium's lock is on: the widgets then show no numbers, only that Aresium is locked, and the app keeps
-    /// none here (`WidgetSnapshotPublisher`). Off when nothing is saved (an app that never had a lock); a flag that is
-    /// there but can't be read or decoded counts as on.
+    /// Whether the widgets say "Locked": the app sets it while its lock is on or its settings can't be read
+    /// (`WidgetSnapshotPublisher.hideAmounts`). Off when nothing is saved (an app that never had a lock); a flag that is
+    /// there but can't be read or decoded counts as on. A label only: the app keeps no amounts here while it is locked,
+    /// whatever this says.
     var isLocked: Bool {
         guard let url = try? file("widget-locked.json") else { return false }
         do {

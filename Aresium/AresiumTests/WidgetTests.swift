@@ -170,7 +170,8 @@ struct WidgetTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let files = WidgetSnapshotStore(directory: root)
         var reloads = 0
-        let publisher = WidgetSnapshotPublisher(store: files, reloadTimelines: { reloads += 1 })
+        let publisher = WidgetSnapshotPublisher(store: files, gate: WidgetGate(allowsAmounts: true),
+                                                reloadTimelines: { reloads += 1 })
         let dashboard = DashboardStore(sample: try! Dashboard.sample(), widgetPublisher: publisher)
         #expect(files.load() == nil)
         await dashboard.reload()
@@ -209,7 +210,8 @@ struct WidgetTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let files = WidgetSnapshotStore(directory: root)
         var reloads = 0
-        let publisher = WidgetSnapshotPublisher(store: files, reloadTimelines: { reloads += 1 })
+        let publisher = WidgetSnapshotPublisher(store: files, gate: WidgetGate(allowsAmounts: true),
+                                                reloadTimelines: { reloads += 1 })
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
         _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2025", "NIMBO Supermarkt GmbH", "NIMBO", -2000)])])
         let dashboard = DashboardStore(phone: phone, widgetPublisher: publisher)
@@ -350,7 +352,8 @@ extension WidgetTests {
         _ = try await phone.importFiles(attempts: [attempt])
         let temporary = WidgetSnapshotPublisher.temporary()
         var published: [WidgetSnapshot?] = []
-        let widget = WidgetSnapshotPublisher(store: temporary.store, reloadTimelines: { published.append(temporary.store.load()) })
+        let widget = WidgetSnapshotPublisher(store: temporary.store, gate: temporary.gate,
+                                             reloadTimelines: { published.append(temporary.store.load()) })
         let store = DashboardStore(phone: phone, widgetPublisher: widget)
         await store.reload()
         #expect(temporary.store.load()?.expense == 12.34)

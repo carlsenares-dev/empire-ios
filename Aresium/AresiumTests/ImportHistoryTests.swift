@@ -758,7 +758,8 @@ struct ImportHistoryTests {
         let entered = TestSignal(), resume = TestSignal()
         let publisher = WidgetSnapshotPublisher.temporary()
         var published: [WidgetSnapshot?] = []
-        let widget = WidgetSnapshotPublisher(store: publisher.store, reloadTimelines: { published.append(publisher.store.load()) })
+        let widget = WidgetSnapshotPublisher(store: publisher.store, gate: publisher.gate,
+                                             reloadTimelines: { published.append(publisher.store.load()) })
         let dashboard = DashboardStore(phone: phone, widgetPublisher: widget)
         dashboard.beforePublish = { candidate in
             if !candidate.transactions.isEmpty {

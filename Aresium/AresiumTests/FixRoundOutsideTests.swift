@@ -52,7 +52,7 @@ struct FixRoundOutsideTests {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let files = WidgetSnapshotStore(directory: folder)
-        let publisher = WidgetSnapshotPublisher(store: files, reloadTimelines: {})
+        let publisher = WidgetSnapshotPublisher(store: files, gate: WidgetGate(allowsAmounts: true), reloadTimelines: {})
         let dashboard = try Dashboard.sample()
         try publisher.publish(dashboard)
         try #require(files.load() != nil)
@@ -98,7 +98,7 @@ struct FixRoundOutsideTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let files = WidgetSnapshotStore(directory: folder)
         let publisher = WidgetSnapshotPublisher(store: files, reloadTimelines: {})
-        try publisher.setLocked(true)
+        try publisher.hideAmounts()
         try #require(files.isLocked)
 
         let snapshotURL = folder.appending(path: "widget-snapshot.json")
@@ -106,7 +106,7 @@ struct FixRoundOutsideTests {
         try #require(files.hasSnapshotFile)
         #expect(files.load() == nil)
 
-        try publisher.setLocked(true)
+        try publisher.hideAmounts()
         #expect(files.isLocked)
         #expect(!files.hasSnapshotFile)
     }

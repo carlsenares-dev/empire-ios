@@ -8,11 +8,6 @@ nonisolated struct SpendingEntry: TimelineEntry {
     var locked = false                  // Aresium's lock is on: no numbers, only that it is locked
 }
 
-/// What a widget shows now: nothing while Aresium's lock is on, else the snapshot it may show (`readShown`).
-nonisolated private func shown(_ store: WidgetSnapshotStore) -> (result: WidgetSnapshotStore.ReadResult, locked: Bool) {
-    store.isLocked ? (.missing, true) : (store.readShown(), false)
-}
-
 nonisolated struct SpendingProvider: TimelineProvider {
     func placeholder(in context: Context) -> SpendingEntry {
         WidgetLanguage.aresium.follow()
@@ -23,7 +18,7 @@ nonisolated struct SpendingProvider: TimelineProvider {
         WidgetLanguage.aresium.follow()         // the app's language, also when it differs from the iPhone's
         let store = WidgetSnapshotStore()
         if context.isPreview { return completion(SpendingEntry(date: .now, snapshot: .sample, red: store.redMode)) }
-        let now = shown(store)
+        let now = store.shown()          // nothing while locked, nothing from an earlier build
         completion(SpendingEntry(date: .now, snapshot: now.result.snapshot, red: store.redMode, locked: now.locked))
     }
 
@@ -31,7 +26,7 @@ nonisolated struct SpendingProvider: TimelineProvider {
         WidgetLanguage.aresium.follow()
         let store = WidgetSnapshotStore()
         let date = Date.now
-        let now = shown(store)
+        let now = store.shown()
         completion(Timeline(entries: [SpendingEntry(date: date, snapshot: now.result.snapshot, red: store.redMode,
                                                     locked: now.locked)],
                             policy: .after(now.result.nextRefresh(after: date))))
@@ -56,7 +51,7 @@ nonisolated struct CategoriesProvider: AppIntentTimelineProvider {
     func snapshot(for configuration: SpendingCategoriesIntent, in context: Context) async -> CategoriesEntry {
         WidgetLanguage.aresium.follow()
         let store = WidgetSnapshotStore()
-        let now = context.isPreview ? (result: WidgetSnapshotStore.ReadResult.missing, locked: false) : shown(store)
+        let now = context.isPreview ? WidgetSnapshotStore.Shown(result: .missing, locked: false) : store.shown()
         return CategoriesEntry(date: .now, snapshot: context.isPreview ? .sample : now.result.snapshot, red: store.redMode,
                                firstCategory: configuration.firstCategory?.id, secondCategory: configuration.secondCategory?.id,
                                locked: now.locked)
@@ -66,7 +61,7 @@ nonisolated struct CategoriesProvider: AppIntentTimelineProvider {
         WidgetLanguage.aresium.follow()
         let store = WidgetSnapshotStore()
         let date = Date.now
-        let now = shown(store)
+        let now = store.shown()
         let entry = CategoriesEntry(date: date, snapshot: now.result.snapshot, red: store.redMode,
                                     firstCategory: configuration.firstCategory?.id, secondCategory: configuration.secondCategory?.id,
                                     locked: now.locked)

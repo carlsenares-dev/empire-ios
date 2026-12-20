@@ -199,7 +199,7 @@ struct LockTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let files = WidgetSnapshotStore(directory: root)
-        let publisher = WidgetSnapshotPublisher(store: files, reloadTimelines: {})
+        let publisher = WidgetSnapshotPublisher(store: files, gate: WidgetGate(allowsAmounts: true), reloadTimelines: {})
         try publisher.publish(Dashboard.sample())
         #expect(files.load() != nil && !files.isLocked)
         let (lock, _, _) = makeLock(widget: publisher)
@@ -230,12 +230,13 @@ struct LockTests {
         }
     }
 
-    /// The widgets' files in a folder of their own.
-    private func widgetFiles() throws -> (WidgetSnapshotStore, WidgetSnapshotPublisher, URL) {
+    /// The widgets' files in a folder of their own, with a gate of their own (open: as before any lock read none).
+    private func widgetFiles(open: Bool = true) throws -> (WidgetSnapshotStore, WidgetSnapshotPublisher, URL) {
         let root = FileManager.default.temporaryDirectory.appending(path: "lock-widget-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let files = WidgetSnapshotStore(directory: root)
-        return (files, WidgetSnapshotPublisher(store: files, reloadTimelines: {}), root)
+        return (files, WidgetSnapshotPublisher(store: files, gate: WidgetGate(allowsAmounts: open), reloadTimelines: {}),
+                root)
     }
 
     @Test func unreadableSettingsLockTheWidgetsUntilANoLockIsRead() throws {
@@ -265,16 +266,16 @@ struct LockTests {
         try publisher.publish(Dashboard.sample())
         try Data("not a flag".utf8).write(to: root.appending(path: "widget-locked.json"))
         #expect(files.isLocked)
-        try publisher.setLocked(true)
+        try publisher.hideAmounts()
         #expect(files.isLocked, "still locked")
         #expect(!FileManager.default.fileExists(atPath: root.appending(path: "widget-snapshot.json").path),
                 "turning it on removes the numbers all the same")
-        try publisher.setLocked(false)
+        try publisher.allowAmounts()
         #expect(!files.isLocked)
     }
 
     @Test func whileLockedAnUnreadableSnapshotIsRemoved() throws {
-        let (files, publisher, root) = try widgetFiles()
+        let (files, publisher, root) = try widgetFiles(open: false)
         defer { try? FileManager.default.removeItem(at: root) }
         try files.saveLocked(true)
         let snapshot = root.appending(path: "widget-snapshot.json")

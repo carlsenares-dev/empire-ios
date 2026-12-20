@@ -46,7 +46,7 @@ struct WidgetStatementTests {
             categories: [ChosenCategory(id: "groceries", order: 0), ChosenCategory(id: "salary", order: 1)],
             learned: [], layouts: []), catalog: #require(phone.catalog))
         try await phone.refresh()
-        let store = DashboardStore(phone: phone, widgetPublisher: WidgetSnapshotPublisher(store: files, reloadTimelines: {}))
+        let store = DashboardStore(phone: phone, widgetPublisher: WidgetSnapshotPublisher(store: files, gate: WidgetGate(allowsAmounts: true), reloadTimelines: {}))
         await store.reload()
         let saved = try #require(files.load())
         #expect(saved.monthKey == "2025-10" && saved.income == 10.49 && saved.expense == 10.51)
@@ -65,7 +65,7 @@ struct WidgetStatementTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let files = WidgetSnapshotStore(directory: root)
         let store = DashboardStore(sample: try Dashboard.sample(),
-                                   widgetPublisher: WidgetSnapshotPublisher(store: files, reloadTimelines: {}))
+                                   widgetPublisher: WidgetSnapshotPublisher(store: files, gate: WidgetGate(allowsAmounts: true), reloadTimelines: {}))
         await store.reload()
         let saved = try #require(files.load())
         #expect(saved.monthKey == "2025-10" && saved.income == 3_235 && saved.result == 2_195)
@@ -79,7 +79,7 @@ struct WidgetStatementTests {
         #expect(WidgetStatement(snapshot: saved, locked: true, now: october, calendar: calendar) == nil, "the lock is on")
         #expect(WidgetStatement(snapshot: nil, locked: false, now: october, calendar: calendar) == nil)
         // While the lock is on the app keeps no numbers for the widgets, the new ones included.
-        try store.widgetPublisher.setLocked(true)
+        try store.widgetPublisher.hideAmounts()
         #expect(files.load() == nil)
         await store.reloadAfterImport()
         #expect(files.load() == nil)

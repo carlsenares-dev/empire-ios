@@ -688,7 +688,6 @@ extension AppLock {
 extension AppLock {
     /// The real lock: Aresium's Keychain item, the install marker, iOS's Face ID, the widgets' flag.
     static func device() -> AppLock {
-        AppLock(storage: LockKeychain(), marker: .standard, authenticator: DeviceAuthenticator(),
-                widget: WidgetSnapshotPublisher())
+        AppLock(storage: LockKeychain(), marker: .standard, authenticator: DeviceAuthenticator(), widget: .live)
     }
 }

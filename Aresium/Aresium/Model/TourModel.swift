@@ -647,7 +647,9 @@ final class TourWorld {
             let trip = try await TourData.linkSamplePayback(in: phone)
             let widgetFolder = root.appending(path: "widget", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: widgetFolder, withIntermediateDirectories: true)
-            let widget = WidgetSnapshotPublisher(store: WidgetSnapshotStore(directory: widgetFolder), reloadTimelines: {})
+            // The tour's own folder and open gate: never the App Group's, whatever the lock.
+            let widget = WidgetSnapshotPublisher(store: WidgetSnapshotStore(directory: widgetFolder),
+                                                 gate: WidgetGate(allowsAmounts: true), reloadTimelines: {})
             let dashboard = DashboardStore(phone: phone, widgetPublisher: widget,
                                            sums: PaymentSums())
             await dashboard.reload()

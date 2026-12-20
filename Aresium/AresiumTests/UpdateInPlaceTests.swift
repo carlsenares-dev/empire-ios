@@ -219,7 +219,7 @@ struct UpdateInPlaceTests {
             #expect(!FileManager.default.fileExists(atPath: path.path))
         }
 
-        let publisher = WidgetSnapshotPublisher(store: store, reloadTimelines: {})
+        let publisher = WidgetSnapshotPublisher(store: store, gate: WidgetGate(allowsAmounts: true), reloadTimelines: {})
         try publisher.publish(Dashboard.sample())
         let written = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
         #expect(written["phone"] as? Bool == true)

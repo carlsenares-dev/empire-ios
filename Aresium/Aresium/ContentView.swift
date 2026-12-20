@@ -111,9 +111,9 @@ struct ContentView: View {
         }
     }
 
+    /// The live store's models; their widget publisher goes through the lock's gate (`WidgetGate.live`).
     private static let liveModels = StoreModels(
-        dashboard: DashboardStore(widgetPublisher: WidgetSnapshotPublisher(),
-                                  sums: PaymentSums(defaults: .standard), clock: Date.init),
+        dashboard: DashboardStore(widgetPublisher: .live, sums: PaymentSums(defaults: .standard), clock: Date.init),
         outbox: BankOutbox(file: PhoneStorage.standard.bankOutboxURL)
     )
 

@@ -702,7 +702,7 @@ struct MonthRootTests {
             categories: ["other", "groceries", "salary"].enumerated().map { ChosenCategory(id: $0.element, order: $0.offset) },
             learned: [], layouts: []), catalog: #require(phone.catalog))
         try await phone.refresh()
-        let store = DashboardStore(phone: phone, widgetPublisher: WidgetSnapshotPublisher(store: files, reloadTimelines: {}))
+        let store = DashboardStore(phone: phone, widgetPublisher: WidgetSnapshotPublisher(store: files, gate: WidgetGate(allowsAmounts: true), reloadTimelines: {}))
         await store.reload(language: .english)
         _ = try await store.setPayback(from: "back", to: "trip", amount: 400)
 
