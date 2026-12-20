@@ -262,11 +262,27 @@ def display(r):
     r.expect('Done', type='Button', table='Shared', present=False)
 
 
+def labelled_outside(tree, identifier):
+    """The labelled nodes of an accessibility tree, leaving out the element with this identifier and everything in it."""
+    if isinstance(tree, list):
+        for child in tree:
+            yield from labelled_outside(child, identifier)
+    elif isinstance(tree, dict):
+        if tree.get('AXUniqueId') == identifier:
+            return
+        if 'AXLabel' in tree or 'AXUniqueId' in tree:
+            yield tree
+        for value in tree.values():
+            if isinstance(value, (list, dict)):
+                yield from labelled_outside(value, identifier)
+
+
 def first_run_and_look_around(r):
     """An empty store: First run, and Look around with sample data in and out through each tab."""
     r.relaunch(('-samplePhoneEmpty',))
     r.wait_for(id='lookAround')
     r.expect(id='firstRunImport')
+    r.expect(id='firstRunExample')
     r.screenshot('first-run')
     r.tap(id='lookAround')
     r.wait_for(id='monthList', timeout=90)                      # the made-up store's Month screen
@@ -325,8 +341,10 @@ def forget(r, name):
     r.expect('Add cash', present=False)
     r.expect('Skip', type='Button', present=False)
     r.expect(id='changeCategory', present=False)
-    r.require(not any('€' in (node.get('AXLabel') or '') for node in r.accessibility_elements()),
-              'First run exposes no payment amounts')
+    r.expect(id='firstRunExample')
+    # The made-up example month shows amounts; nothing else on First run may.
+    r.require(not any('€' in (node.get('AXLabel') or '') for node in labelled_outside(r.tree, 'firstRunExample')),
+              'First run exposes no payment amounts outside its example')
     r.screenshot(f'forgot-{name}')
 
 

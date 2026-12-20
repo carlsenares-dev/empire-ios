@@ -70,20 +70,19 @@ struct FirstRunScreen: View {
     private var example: some View {
         let language = AppLanguage.preferred([locale.identifier])
         let rows = catalog.map { TourData.exampleMonth(catalog: $0, language: language) } ?? []
-        let total = rows.reduce(0) { $0 + $1.cents }
+        let total = rows.reduce(0) { $0 + $1.bar.cents }
         return VStack(spacing: 10) {
             Text("Example").aresiumType(.note).foregroundStyle(AresiumColor.muted)
                 .accessibilityAddTraits(.isHeader)
-            if let bar = IncomeBar(side: .expenses, income: total, expenses: total, rows: rows, withCents: false,
-                                   language: language) {
+            if let bar = IncomeBar(side: .expenses, income: total, expenses: total, rows: rows.map(\.bar),
+                                   withCents: false, language: language) {
                 IncomeBarView(bar: bar, showsCaption: false)
             }
             if !typeSize.isAccessibilitySize, let catalog {
-                let ids = ["rent", "groceries", "cash"]
-                ForEach(Array(zip(ids, rows.prefix(3))), id: \.0) { id, row in
-                    SideRow(symbol: CategorySymbol.name(for: catalog.look(id).icon), color: row.color, name: row.name,
-                            amount: Money.total(Double(row.cents) / 100, language: language),
-                            share: ExpenseShares.label(Int128(row.cents), of: Int128(total), language: language))
+                ForEach(rows.prefix(3), id: \.id) { row in
+                    SideRow(symbol: CategorySymbol.name(for: catalog.look(row.id).icon), color: row.bar.color,
+                            name: row.bar.name, amount: Money.total(Double(row.bar.cents) / 100, language: language),
+                            share: ExpenseShares.label(Int128(row.bar.cents), of: Int128(total), language: language))
                 }
             }
         }

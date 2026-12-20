@@ -10,12 +10,19 @@ nonisolated enum TourData {
     /// The made-up account's name in the tour: no real bank's.
     static let accountName = "Bank"
 
-    /// Four categories from a complete sample month, rounded to the displayed euros.
-    static func exampleMonth(catalog: CategoryCatalog, language: AppLanguage = .current) -> [IncomeBar.Row] {
+    /// One category of the example month: its id in the catalog (for its symbol) and its piece of the bar.
+    struct ExampleRow: Equatable {
+        let id: String
+        let bar: IncomeBar.Row
+    }
+
+    /// Four categories from a complete sample month, rounded to the displayed euros; one the catalog lacks is left out.
+    static func exampleMonth(catalog: CategoryCatalog, language: AppLanguage = .current) -> [ExampleRow] {
         let categories = [("rent", 900), ("groceries", 365), ("cash", 100), ("bus-train", 50)]
         return categories.compactMap { id, amount in
             catalog.category(id).map {
-                IncomeBar.Row(name: $0.name(in: language), cents: amount * 100, color: catalog.look(id).color)
+                ExampleRow(id: id, bar: IncomeBar.Row(name: $0.name(in: language), cents: amount * 100,
+                                                      color: catalog.look(id).color))
             }
         }
     }

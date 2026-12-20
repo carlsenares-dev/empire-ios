@@ -39,6 +39,26 @@ struct FirstRunTests {
         return (phone, store)
     }
 
+    // MARK: the example month
+
+    /// Each example row carries the category it is named after, also where the catalog lacks one of them.
+    @Test func theExampleRowsCarryTheirOwnCategory() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        let base = try #require(phone.catalog)
+        let rows = TourData.exampleMonth(catalog: base, language: .english)
+        #expect(rows.map(\.id) == ["rent", "groceries", "cash", "bus-train"])
+        #expect(rows.map(\.bar.cents) == [90_000, 36_500, 10_000, 5_000])
+        let lacking = CategoryCatalog(defaults: base.defaults.filter { $0.id != "groceries" },
+                                      builtIns: base.builtIns.filter { $0.id != "groceries" },
+                                      looks: base.looks, custom: base.custom)
+        let shorter = TourData.exampleMonth(catalog: lacking, language: .german)
+        #expect(shorter.map(\.id) == ["rent", "cash", "bus-train"])
+        for row in shorter {
+            #expect(row.bar.name == lacking.category(row.id)?.name(in: .german))
+            #expect(row.bar.color == lacking.look(row.id).color)
+        }
+    }
+
     // MARK: finding 2: which month Current shows
 
     @Test func theRuleOnItsOwn() {
