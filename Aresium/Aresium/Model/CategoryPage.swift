@@ -20,7 +20,7 @@ struct CategoryPage {
     /// The category's money in the chosen month or over the period, whole euros (cents under €1) without a sign; nil
     /// for a month without totals.
     let amount: String?
-    /// The line under the money: "November 2026", "December so far", "… · Left out"; the period ("2026", "All years");
+    /// The line under the money: "November 2026", "December so far", "…, left out"; the period ("2026", "All years");
     /// empty without either.
     let monthName: String
     /// "Ø €369": the category's average month; on a month by the engine's rule (`categoryAverage`), over a period by
@@ -50,6 +50,11 @@ extension CategoryPage {
             : language.string(LocalizedStringResource("%lld payments of the month", defaultValue: "\(count) payments"))
     }
 
+    /// "Groceries in every month": the link at the end of the category's payments in one month to its page.
+    static func allMonthsLink(_ name: String, language: AppLanguage = .current) -> String {
+        language.string("\(name) in every month")
+    }
+
     /// "Ø €369", the sign kept with the amount.
     static func average(_ average: MonthlyAverage, language: AppLanguage = .current) -> String {
         "Ø\u{a0}" + Money.total(average.amount, language: language)
@@ -62,6 +67,22 @@ extension CategoryPage {
 }
 
 extension DashboardStore {
+    /// A name's graph over the months (`NamePage.chart`), drawn as a category's, the month it was opened from marked as a
+    /// category's chosen month.
+    func nameGraph(_ page: NamePage, chosen key: String? = nil) -> MonthGraph {
+        var graph = MonthGraph(points: MonthGraph.fromFirstMoney(page.chart), chosen: key.flatMap(chartIndex(ofMonth:)))
+        graph.labels = MonthGraph.labels(graph.axis) { monthKey(atChartIndex: $0) }
+        return graph
+    }
+
+    /// A category's graph from its first month with money, the chosen month marked.
+    func categoryGraph(_ name: String, side: DashboardSide, chosen key: String?) -> MonthGraph {
+        var graph = MonthGraph(points: MonthGraph.fromFirstMoney(categoryChart(name, side: side)),
+                               chosen: key.flatMap(chartIndex(ofMonth:)))
+        graph.labels = MonthGraph.labels(graph.axis) { monthKey(atChartIndex: $0) }
+        return graph
+    }
+
     /// The page of the category `name` on `side`: on `month` where it can be chosen; else over `period` (History's year,
     /// or every year) where History has it, with the category's total over the months History counts (`YearFigures`);
     /// else on the month Current shows, else the newest. nil when the dashboard has no such category.
@@ -112,7 +133,7 @@ extension DashboardStore {
             paymentsRoute: key.flatMap { payments > 0 ? route(category: name, side: side, scope: .month($0)) : nil },
             payback: key.flatMap { paybackNote(side: side, scope: .month($0), category: name) }
                 .map { MonthRoot.paybackLine($0, language: language) },
-            graph: MonthGraph(points: categoryChart(name, side: side), chosen: key.flatMap(chartIndex(ofMonth:))),
+            graph: categoryGraph(name, side: side, chosen: key),
             months: months)
     }
 }

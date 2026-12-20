@@ -39,14 +39,14 @@ private struct TourCardInset: ViewModifier {
 
 // MARK: - the card
 
-/// The step's card (`TourCard`, shared): "Tour · 3 of 18" (of the steps this tour shows), the sentence, Next (ink, the
+/// The step's card (`TourCard`, shared): "Step 3 of 18" (of the steps this tour shows), the sentence, Next (ink, the
 /// main button's look) and End tour; at the import step a link to the bank guide, at the last step one button that ends
 /// the tour.
 private struct AresiumTourCard: View {
     let tour: TourModel
 
     var body: some View {
-        TourCard(count: String(localized: "Tour · \(tour.number) of \(tour.count)"), text: Text(tour.text),
+        TourCard(count: String(localized: "Step \(tour.number) of \(tour.count)"), text: Text(tour.text),
                  step: tour.step, leave: tour.nextStep != nil ? Text("End tour") : nil,
                  main: tour.nextStep == nil ? Text("End tour") : Text("Next"),
                  onLeave: { tour.end() }, onMain: { tour.next() }) {
@@ -54,6 +54,7 @@ private struct AresiumTourCard: View {
                 GuideLink { tour.showsGuide = true }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { tour.cardTop = $0 }
     }
 }
 
@@ -136,9 +137,9 @@ struct TourScreen<Header: View>: View {
             Button { tour.end() } label: {
                 Text("End tour").font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                     .padding(.horizontal, 24).frame(minHeight: 44)
-                    .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AresiumColor.rowLine))
-                    .contentShape(RoundedRectangle(cornerRadius: 12))
+                    .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: AresiumRadius.medium))
+                    .overlay(RoundedRectangle(cornerRadius: AresiumRadius.medium).stroke(AresiumColor.rowLine))
+                    .contentShape(RoundedRectangle(cornerRadius: AresiumRadius.medium))
             }
             .buttonStyle(.plain)
             .padding(.bottom, 30)
@@ -148,9 +149,10 @@ struct TourScreen<Header: View>: View {
     }
 }
 
-/// The tour's Settings: the person's Settings sections the tour points at, in the order the real Settings has them
-/// (`ContentView`'s sheet: Your data on this iPhone, Messages, Lock, Dashboard or in the new look Display, then Help),
-/// so what the tour shows is where things are. Categories opens the picker on the made-up store; every other row is a
+/// The tour's Settings: the person's Settings sections the tour points at, in the order and with the names the real
+/// Settings has them (`ContentView`'s sheet: Look and Lists in the new look or Dashboard in the old, then Data, Lock,
+/// Messages and Help), so what the tour shows is where things are. Categories opens the picker on the made-up store;
+/// every other row is a
 /// picture of the tour's own state that only points and goes on (`TourModel.settingsRowTapped`): no setting changes, no
 /// lock is set, no message is planned and iOS is never asked, no form opens, nothing is sent. The rest of Settings
 /// belongs to the person's own app and is not part of the tour. Look around opens the same sheet; there the rows point
@@ -167,14 +169,15 @@ struct TourSettingsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if redesign { pages } else { dashboard }
                     data
-                    messages
                     lock
-                    if redesign { display } else { dashboard }
+                    messages
                     SettingsSection(String(localized: LocalizedStringResource("Help", table: "Shared",
                                                                               locale: .appLanguage))) {
                         Button { tour.settingsRowTapped(.contactRow) } label: {
-                            SettingsRow(title: String(localized: LocalizedStringResource("Contact & support",
+                            SettingsRow(symbol: "envelope",
+                                        title: String(localized: LocalizedStringResource("Contact & support",
                                                                                          table: "Shared",
                                                                                          locale: .appLanguage)))
                         }
@@ -202,6 +205,7 @@ struct TourSettingsSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: { Text("Done", tableName: "Shared") }
                 }
+                .sharedBackgroundVisibility(.hidden)                // a plain word, as Settings' Done
             }
             .navigationDestination(isPresented: Binding(get: { tour.showsCategories },
                                                         set: { tour.setCategoriesShown($0) })) {
@@ -212,28 +216,21 @@ struct TourSettingsSheet: View {
             }
         }
         .tint(AresiumColor.ink)
+        // Its rows on the wall without cards, as the person's Settings has them.
+        .settingsRowsOnWall()
         // The pictures' switches as Settings draws them (`SettingsScreen` gives its own the same style).
         .toggleStyle(EmpireSwitchStyle(accent: Palette.appAccent))
         .presentationBackground(AresiumColor.ground)
     }
 
-    /// Your data on this iPhone: Categories (the picker, on the made-up store) and Own names, a picture of the tour's
-    /// own setting (`OwnNamesRow`, the person's Settings' row). One ring around both.
+    /// Data: Categories (the picker, on the made-up store), as the person's Settings starts its Data section.
     private var data: some View {
-        SettingsSection(String(localized: "Your data on this iPhone")) {
-            VStack(spacing: 0) {
-                Button { tour.setCategoriesShown(true) } label: {
-                    SettingsRow(title: String(localized: "Categories"),
-                                value: String(world.phone.summary.tickedCategories))
-                }
-                .buttonStyle(SettingsRowStyle())
-                SettingsDivider()
-                Button { tour.settingsRowTapped(.dataRows) } label: {
-                    OwnNamesRow(isOn: .constant(world.dashboard.ownNames)).allowsHitTesting(false)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(SettingsRowStyle())
+        SettingsSection(String(localized: "Data")) {
+            Button { tour.setCategoriesShown(true) } label: {
+                SettingsRow(symbol: "square.grid.2x2", title: String(localized: "Categories"),
+                            value: String(world.phone.summary.tickedCategories))
             }
+            .buttonStyle(SettingsRowStyle())
             .tourAnchor(.dataRows)
         }
     }
@@ -241,7 +238,7 @@ struct TourSettingsSheet: View {
     private var messages: some View {
         SettingsSection(String(localized: "Messages")) {
             Button { tour.settingsRowTapped(.messagesRow) } label: {
-                SettingsRow(title: String(localized: "Reminder and review"),
+                SettingsRow(symbol: "bell.badge", title: String(localized: "Reminder and review"),
                             value: MessageWording.state(MessagePreferences(), authorization: .notAsked))
             }
             .buttonStyle(SettingsRowStyle())
@@ -258,14 +255,15 @@ struct TourSettingsSheet: View {
                 VStack(spacing: 0) {
                     Toggle(isOn: .constant(false)) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Lock with Face ID").font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
-                            Text("Or the iPhone's code").font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.muted)
+                            Text(verbatim: "Face ID").font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
+                            Text("Or iPhone code").font(Font.system(.caption)).foregroundStyle(AresiumColor.muted)
                         }
                     }
                     .allowsHitTesting(false)
+                    .settingsSymbol("faceid")
                     .padding(.horizontal, 16).frame(minHeight: 58)
                     SettingsDivider()
-                    SettingsRow(title: String(localized: "Own code"), value: String(localized: "Off"))
+                    SettingsRow(symbol: "lock", title: String(localized: "Own code"), value: String(localized: "Off"))
                 }
                 .contentShape(Rectangle())
             }
@@ -293,35 +291,20 @@ struct TourSettingsSheet: View {
         }
     }
 
-    /// Settings → Display (`DisplaySettingsRows`, the person's Settings' rows) as a picture: Add up same names as the
-    /// tour's own choices have it, the chrome as the person chose it. One button over all: it only answers its step.
-    private var display: some View {
-        SettingsSection(String(localized: "Display")) {
-            Button { tour.settingsRowTapped(.dashboardRows) } label: {
-                VStack(spacing: 0) {
-                    TourDisplayRows(sumsEverywhere: world.dashboard.sums.choices.everywhere)
-                        .allowsHitTesting(false)
-                }
-                .contentShape(Rectangle())
+    /// Look and Lists as the person's Settings opens with them (`SettingsPagesSection`): one card without a heading,
+    /// the two rows as a picture. One button over both: it only answers its step; no page opens.
+    private var pages: some View {
+        Button { tour.settingsRowTapped(.dashboardRows) } label: {
+            VStack(spacing: 0) {
+                SettingsRow(symbol: "paintpalette", title: String(localized: "Look"))
+                SettingsDivider()
+                SettingsRow(symbol: "list.bullet", title: String(localized: "Lists"))
             }
-            .buttonStyle(SettingsRowStyle())
-            .tourAnchor(.dashboardRows)
+            .contentShape(Rectangle())
         }
-    }
-}
-
-/// The tour's picture of Display's rows, built only in the new look: the chrome choices as the person made them, read
-/// and never changed.
-private struct TourDisplayRows: View {
-    let sumsEverywhere: Bool
-    @AppStorage(ChromeChoice.finishKey) private var finish: String?
-    @AppStorage(ChromeChoice.scopeKey) private var scope: String?
-    @AppStorage(ChromeChoice.levelKey) private var level: String?
-    @AppStorage(ChromeChoice.iconsKey) private var icons: String?
-
-    var body: some View {
-        DisplaySettingsRows(choices: DisplayChoices(finish: ChromeChoice.finish(finish), scope: ChromeChoice.scope(scope),
-                                                    level: ChromeChoice.level(level), icons: ChromeChoice.icons(icons)),
-                            sumsEverywhere: .constant(sumsEverywhere), opens: false)
+        .buttonStyle(SettingsRowStyle())
+        .glassCard()
+        .padding(.top, 26)
+        .tourAnchor(.dashboardRows)
     }
 }

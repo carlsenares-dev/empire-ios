@@ -39,6 +39,25 @@ struct MonthGraph: Equatable {
         }
     }
 
+    /// More months than this under the line and the axis names years: month names alone would repeat without saying
+    /// which year.
+    static let monthsBeforeYears = 25
+
+    /// The points from the first with money in it: the months before it say only that the category or name was not there
+    /// yet, and would flatten the line and the average (all of them where none has money).
+    static func fromFirstMoney(_ points: [ChartPoint]) -> [ChartPoint] {
+        guard let first = points.firstIndex(where: { $0.value.isFinite && $0.value != 0 }) else { return points }
+        return Array(points[first...])
+    }
+
+    /// The axis's labels: nil (each month's short name, as many as fit) up to about two years; over a longer span each
+    /// year at its first month (`DashboardStore.yearLabels`); `month`: the `YYYY-MM` key at an axis point's index.
+    static func labels(_ axis: [ChartPoint], month: (Int) -> String?) -> [Int: String]? {
+        guard let first = axis.first?.index, let last = axis.last?.index, last - first + 1 >= monthsBeforeYears
+        else { return nil }
+        return DashboardStore.yearLabels(axis.map { (index: $0.index, month: month($0.index)) })
+    }
+
     /// Two round grid lines for values up to the highest, and the plot's top: the step is the roundest number (1, 2,
     /// 2.5 or 5 times a power of ten) at or above the highest over 2.2, so the upper line lies near the top. The top
     /// leaves at least a tenth above the highest and a twentieth above the upper line, rounded up to half a step (422:

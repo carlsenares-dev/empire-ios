@@ -345,4 +345,29 @@ struct ShopIdentityTests {
         }
     }
 
+    /// "Ltd" and "S.A." alone have a merchant key but no shop identity: each is its own shop.
+    @Test func keysWithoutAShopIdentityKeepTheirOwnNameRules() async throws {
+        let phone = try await PhoneCountingTests.backend(chosen: ["groceries"])
+        _ = try await phone.importFiles([PhoneTest.vrBank([
+            ("04.10.2025", "Fiktiv Laden", "Einkauf", -1_100),
+            ("05.10.2025", "Fiktiv Laden", "Einkauf", -1_200),
+            ("06.10.2025", "Ltd", "Einkauf", -1_300),
+            ("07.10.2025", "S.A.", "Einkauf", -1_400),
+            ("08.10.2025", "Inc.", "Einkauf", -1_500),
+        ])])
+        phone.setOwnNames(true)
+        let rows = Dictionary(uniqueKeysWithValues: try await phone.dashboard().transactions.map {
+            (Int((-$0.amount * 100).rounded()), $0.id)
+        })
+        func place(_ id: String) async throws -> String? {
+            try await phone.dashboard().transactions.first { $0.id == id }?.place
+        }
+        let laden = try #require(rows[1_100]), ladenAgain = try #require(rows[1_200])
+        let ltd = try #require(rows[1_300]), sa = try #require(rows[1_400]), inc = try #require(rows[1_500])
+        #expect(try await phone.renameInfo(id: ltd).otherPaymentCount == 0)
+        _ = try await phone.rename(id: inc, name: "Fiktiv Inc Name", scope: .shop)
+        _ = try await phone.rename(ids: [laden, ltd, sa], to: "Fiktiv Neu", scope: .shops)
+        for id in [laden, ladenAgain, ltd, sa] { #expect(try await place(id) == "Fiktiv Neu") }
+        #expect(try await place(inc) == "Fiktiv Inc Name", "another key's rule stays")
+    }
 }

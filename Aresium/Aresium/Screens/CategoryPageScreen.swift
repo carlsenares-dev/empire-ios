@@ -76,11 +76,17 @@ struct CategoryPageScreen: View {
         }
     }
 
-    /// "Ø €369 · 9 payments ›": the average where there is one, and the link to the month's payments where
+    /// The chosen month's payments: where the page was opened from that month's list, back to it underneath instead of
+    /// pushing it a second time.
+    private func openPayments(_ payments: DashboardRoute, of page: CategoryPage) {
+        if let from = route.fromMonth, page.month == from { back() } else { open(payments) }
+    }
+
+    /// "Ø €369" and "9 payments ›": the average where there is one, and the link to the month's payments where
     /// it has any; under each other where they do not fit on one line.
     @ViewBuilder private func figuresLine(_ page: CategoryPage) -> some View {
-        let link = page.paymentsRoute.map { route in
-            Button { open(route) } label: {
+        let link = page.paymentsRoute.map { payments in
+            Button { openPayments(payments, of: page) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(verbatim: CategoryPage.paymentsLink(page.payments))
                     Image(systemName: "chevron.right").font(.system(size: chevron, weight: .bold)).accessibilityHidden(true)
@@ -104,9 +110,8 @@ struct CategoryPageScreen: View {
         Group {
             if let average, let link {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 16) {
                         average.fixedSize()
-                        Text(verbatim: " · ").foregroundStyle(AresiumColor.muted).accessibilityHidden(true).fixedSize()
                         link.fixedSize()
                     }
                     VStack(alignment: .leading, spacing: 0) {

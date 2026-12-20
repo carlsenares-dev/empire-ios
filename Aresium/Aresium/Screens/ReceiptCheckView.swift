@@ -69,7 +69,7 @@ struct ReceiptCheckView: View {
         VStack(alignment: .leading, spacing: 6) {
             Group {
                 if model.editing != nil { Text("This is the receipt as you saved it.") }
-                else if model.nothingRead { Text("Aresium couldn't read this receipt. Type what it says:") }
+                else if model.nothingRead { Text("Aresium couldn’t read this receipt. Type what it says:") }
                 else { Text("This is what Aresium read from the receipt:") }
             }
             .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
@@ -129,8 +129,7 @@ struct ReceiptCheckView: View {
             }
         case .date:
             FieldRow(label: String(localized: "Date")) {
-                DatePicker(String(localized: "Date"), selection: $model.date, in: ...Date.now, displayedComponents: .date)
-                    .labelsHidden().environment(\.locale, AppLanguage.current.locale)
+                DayField(title: String(localized: "Date"), date: $model.date, range: ...Date.now)
             }
         case .total:
             FieldRow(label: String(localized: "Total")) {
@@ -235,7 +234,7 @@ extension View {
     /// A text field's box in a form row (the column check's chips and the bank name's field: the field fill and a thin
     /// line), so it reads as something to type in; `focus` puts the cursor in the field when the box around it is tapped.
     func fieldBox(focus: @escaping () -> Void) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.small, style: .continuous)
         return padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: 36)
             .background(AresiumColor.fill, in: shape)
             .overlay(shape.strokeBorder(AresiumColor.rowLine))

@@ -69,6 +69,21 @@ nonisolated struct ChromeGradient: Hashable, Sendable {
     let stops: [ChromeStop]
 
     /// Every stop moved to the finish's hue at `strength` (`ChromeFinish.tint`); silver leaves it as it is.
+    /// One colour all over: a part drawn flat, without the metal's light and dark.
+    static func flat(_ color: ChromeColor) -> ChromeGradient {
+        ChromeGradient(axis: .angle(180), stops: [ChromeStop(color: color, location: 0), ChromeStop(color: color, location: 1)])
+    }
+
+    /// The gradient's colour at its middle, all over: the metal's mid shade drawn flat.
+    var flattened: ChromeGradient {
+        let stops = clippedStops
+        guard let after = stops.firstIndex(where: { $0.location >= 0.5 }) else { return .flat(stops.last?.color ?? ChromeColor(0)) }
+        guard after > 0 else { return .flat(stops[after].color) }
+        let (low, high) = (stops[after - 1], stops[after])
+        let fraction = high.location > low.location ? (0.5 - low.location) / (high.location - low.location) : 0
+        return .flat(low.color.mixed(with: high.color, at: fraction))
+    }
+
     func tinted(_ finish: ChromeFinish, strength: Double) -> ChromeGradient {
         ChromeGradient(axis: axis, stops: stops.map {
             ChromeStop(color: finish.tint($0.color, strength: strength), location: $0.location)
@@ -101,6 +116,9 @@ nonisolated struct ChromeGradient: Hashable, Sendable {
 /// One or more gradients over each other, the first at the bottom: a metal and the light sweeping over it.
 nonisolated struct ChromeFill: Hashable, Sendable {
     let layers: [ChromeGradient]
+
+    /// Text in one colour, without the metal and its light.
+    static func flat(_ color: ChromeColor) -> ChromeFill { ChromeFill(layers: [.flat(color)]) }
 
     func tinted(_ finish: ChromeFinish, strength: Double) -> ChromeFill {
         ChromeFill(layers: layers.map { $0.tinted(finish, strength: strength) })
@@ -158,9 +176,10 @@ nonisolated enum ChromeFinish: String, CaseIterable, Sendable {
     }
 }
 
-/// How strongly the chrome shines: strong (the default) or subtle.
+/// How strongly the chrome shines: strong, subtle, or only on the big numbers and the graphs' lines (at the subtle
+/// level), with every other part flat in steel.
 nonisolated enum ChromeLevel: String, CaseIterable, Sendable {
-    case strong, subtle
+    case strong, subtle, numberAndGraph
 }
 
 /// What takes the finish: every chrome part, or only the big numbers and both wordmarks (the rest stays silver).
@@ -179,13 +198,24 @@ nonisolated enum ChromeTheme: Sendable {
         case .extra: self = .wine
         }
     }
+
+    /// Steel (`AresiumColor.steel` of the same look): the colour of the parts drawn flat.
+    var steel: ChromeColor {
+        switch self {
+        case .dark: ChromeColor(0xC5CAD1)
+        case .light: ChromeColor(0x5B636E)
+        case .wine: ChromeColor(0xD4D8DE)
+        }
+    }
 }
 
 // MARK: - The style
 
 /// Every chrome part for one theme, level, finish and scope. Text parts are fills (a metal with its light over it);
 /// the rest are single gradients or colours. Strengths: the big number, the wordmarks, the tab line, the tab icon and
-/// the graph at full strength; small chrome text and the category symbols at 75 %; the bar's metal at 85 %.
+/// the graph at full strength; small chrome text and the category symbols at 75 %; the bar's metal at 85 %. At the
+/// number-and-graph level only the big numbers and the graph's line and dot are metal; the rest is flat: text, the tab
+/// line and symbols in steel, the bar's segments in their metal's mid shade without its light and edges.
 nonisolated struct ChromeStyle: Sendable {
     let theme: ChromeTheme
     let level: ChromeLevel
@@ -248,25 +278,29 @@ nonisolated struct ChromeStyle: Sendable {
         let parts = ChromeParts.of(theme, level)
         // Number and name: only the big numbers and the wordmarks take the finish.
         let rest = scope == .everything ? finish : .silver
+        // Number and graph: every part but the big numbers and the graph's line and dot is flat.
+        let flat = level == .numberAndGraph
+        let steelText = ChromeFill.flat(theme.steel)
         big = parts.big.tinted(finish, strength: 1)
-        word = parts.word.tinted(finish, strength: 1)
-        name = parts.name.tinted(finish, strength: 1)
-        small = parts.small.tinted(rest, strength: 0.75)
-        tabLine = parts.tabLine.tinted(rest, strength: 1)
-        icon = parts.icon.tinted(rest, strength: 1)
-        glyph = parts.glyph.tinted(rest, strength: 0.75)
+        word = (flat ? steelText : parts.word).tinted(finish, strength: 1)
+        name = (flat ? steelText : parts.name).tinted(finish, strength: 1)
+        small = (flat ? steelText : parts.small).tinted(rest, strength: 0.75)
+        tabLine = (flat ? steelText : parts.tabLine).tinted(rest, strength: 1)
+        icon = (flat ? .flat(theme.steel) : parts.icon).tinted(rest, strength: 1)
+        glyph = (flat ? .flat(theme.steel) : parts.glyph).tinted(rest, strength: 0.75)
         wire = parts.wire.tinted(rest, strength: 1)
         dot = parts.dot.tinted(rest, strength: 1)
         let bar = theme == .light ? ChromeParts.graphiteBar : ChromeParts.brightBar
-        barShades = bar.shades.map { $0.tinted(rest, strength: 0.85) }
-        barRest = bar.rest.tinted(rest, strength: 0.85)
+        barShades = bar.shades.map { (flat ? $0.flattened : $0).tinted(rest, strength: 0.85) }
+        barRest = (flat ? bar.rest.flattened : bar.rest).tinted(rest, strength: 0.85)
+        let clear = ChromeColor(0xFFFFFF, opacity: 0)
         barSweep = ChromeGradient(axis: .angle(105), stops: [
-            ChromeStop(color: ChromeColor(0xFFFFFF, opacity: 0), location: 0.30),
-            ChromeStop(color: ChromeColor(0xFFFFFF, opacity: theme == .light ? 0.19 : 0.38), location: 0.44),
-            ChromeStop(color: ChromeColor(0xFFFFFF, opacity: 0), location: 0.56),
+            ChromeStop(color: clear, location: 0.30),
+            ChromeStop(color: flat ? clear : ChromeColor(0xFFFFFF, opacity: theme == .light ? 0.19 : 0.38), location: 0.44),
+            ChromeStop(color: clear, location: 0.56),
         ])
-        barTopEdge = ChromeColor(0xFFFFFF, opacity: 0.55)
-        barBottomEdge = ChromeColor(0x000000, opacity: 0.35)
+        barTopEdge = flat ? clear : ChromeColor(0xFFFFFF, opacity: 0.55)
+        barBottomEdge = flat ? ChromeColor(0x000000, opacity: 0) : ChromeColor(0x000000, opacity: 0.35)
         let wall = ChromeWall.of(theme)
         barEmpty = wall.empty
         barEmptyEdge = wall.emptyEdge
@@ -306,9 +340,9 @@ private nonisolated struct ChromeParts {
     static func of(_ theme: ChromeTheme, _ level: ChromeLevel) -> ChromeParts {
         switch (theme, level) {
         case (.dark, .strong), (.wine, .strong): brightStrong
-        case (.dark, .subtle), (.wine, .subtle): bright
+        case (.dark, .subtle), (.wine, .subtle), (.dark, .numberAndGraph), (.wine, .numberAndGraph): bright
         case (.light, .strong): graphiteStrong
-        case (.light, .subtle): graphite
+        case (.light, .subtle), (.light, .numberAndGraph): graphite
         }
     }
 
@@ -431,19 +465,19 @@ private nonisolated struct ChromeWall {
             ChromeWall(empty: C(255, 255, 255, 0.06), emptyEdge: C(255, 255, 255, 0.12), restFlat: C(0x5A616C),
                        area: C(220, 228, 240, 0.2),
                        underEdge: C(0x2C323B), dash: C(0x8B94A0), ring: C(240, 245, 255, 0.35),
-                       grid: C(255, 255, 255, 0.07), base: C(255, 255, 255, 0.14), label: C(0x5A616C),
+                       grid: C(255, 255, 255, 0.07), base: C(255, 255, 255, 0.14), label: C(0x828993),
                        chosenLabel: C(0xFFFFFF))
         case .light:
             ChromeWall(empty: C(15, 22, 40, 0.04), emptyEdge: C(15, 22, 40, 0.12), restFlat: C(0xC3C8CF),
                        area: C(40, 48, 60, 0.10),
                        underEdge: C(255, 255, 255, 0.9), dash: C(0xA3A9B2), ring: C(15, 22, 40, 0.22),
-                       grid: C(15, 22, 40, 0.07), base: C(15, 22, 40, 0.16), label: C(0xA3A9B2),
+                       grid: C(15, 22, 40, 0.07), base: C(15, 22, 40, 0.16), label: C(0x69707C),
                        chosenLabel: C(0x0A0C12))
         case .wine:
             ChromeWall(empty: C(255, 255, 255, 0.06), emptyEdge: C(255, 210, 216, 0.16), restFlat: C(0x5A616C),
                        area: C(255, 225, 230, 0.14),
                        underEdge: C(0x1D030A), dash: C(255, 214, 218, 0.55), ring: C(255, 225, 230, 0.4),
-                       grid: C(255, 210, 216, 0.09), base: C(255, 210, 216, 0.2), label: C(255, 214, 218, 0.42),
+                       grid: C(255, 210, 216, 0.09), base: C(255, 210, 216, 0.2), label: C(255, 214, 218, 0.58),
                        chosenLabel: C(0xFFF5F5))
         }
     }

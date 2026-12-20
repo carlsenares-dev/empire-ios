@@ -44,8 +44,8 @@ struct SearchAndDayScreensTests {
     }
 
     @Test func aDaysPageSaysItsDayAndAnEmptySideInOneLine() async throws {
-        #expect(DayPageWording.title("2025-10-14", language: .english) == "Tuesday, 14 October 2025")
-        #expect(DayPageWording.title("2025-10-14", language: .german) == "Dienstag, 14. Oktober 2025")
+        #expect(DayPageWording.title("2025-10-14", language: .english) == "Tuesday, 14\u{a0}October 2025")
+        #expect(DayPageWording.title("2025-10-14", language: .german) == "Dienstag, 14.\u{a0}Oktober 2025")
         #expect(DayPageWording.empty(.income, language: .english) == "No income on this day.")
         #expect(DayPageWording.empty(.income, language: .german) == "Keine Einnahmen an diesem Tag.")
         #expect(DayPageWording.empty(.expenses, language: .german) == "Keine Ausgaben an diesem Tag.")
@@ -62,11 +62,11 @@ struct SearchAndDayScreensTests {
     /// Each row says its category (on a day's page nothing implies it), before what the month's list says there.
     @Test func aDaysRowsSayTheirCategory() async throws {
         #expect(DayPageWording.line(category: "Groceries", listLine: "", language: .english) == "Groceries")
-        #expect(DayPageWording.line(category: "Groceries", listLine: "Bremen", language: .english) == "Groceries · Bremen")
+        #expect(DayPageWording.line(category: "Groceries", listLine: "Bremen", language: .english) == "Groceries, Bremen")
         #expect(DayPageWording.line(category: CategoryName.uncategorised, listLine: " ", language: .german)
                 == "Nicht sortiert")
         #expect(DayPageWording.line(category: "Cash withdrawals", listLine: "Counted where it was spent",
-                                    language: .english) == "Cash withdrawals · Counted where it was spent")
+                                    language: .english) == "Cash withdrawals, Counted where it was spent")
 
         let store = await store(try await phone())
         let row = try #require(store.day("2025-10-12").expenses.rows.first)
@@ -105,14 +105,14 @@ struct SearchAndDayScreensTests {
         #expect(SearchPage.kind(of: "Quarzo GmbH & Co KG", in: group) == .bank)
         let english = SearchPage.Row(hit, group: group, now: Self.now, language: .english)
         #expect(english.title == "Quarzo, UAB")
-        #expect(english.match == "Bank's name: Quarzo GmbH & Co KG")
-        #expect(english.line.hasPrefix("3 payments · 12 Oct · "))
+        #expect(english.match == "Bank’s name: Quarzo GmbH & Co KG")
+        #expect(english.line.hasPrefix("3 payments, 12\u{a0}Oct, "))
         #expect(english.moneyOut == "−30.00" && english.moneyIn == "+35.00", "the money both ways")
         let german = SearchPage.Row(hit, group: group, now: Self.now, language: .german)
         #expect(german.match == "Bei der Bank: Quarzo GmbH & Co KG", "one line: the shorter word")
-        #expect(german.line.hasPrefix("3 Buchungen · 12. Okt. · "))
+        #expect(german.line.hasPrefix("3 Buchungen, 12.\u{a0}Okt., "))
         #expect(german.moneyOut == "−30,00" && german.moneyIn == "+35,00")
-        #expect(english.spoken.contains("Bank's name: Quarzo GmbH & Co KG"))
+        #expect(english.spoken.contains("Bank’s name: Quarzo GmbH & Co KG"))
 
         let shown = try #require(store.searchNames("quarzo").first)
         #expect(SearchPage.Row(shown, group: store.nameGroup(shown.key), language: .english).match == nil,
@@ -131,7 +131,7 @@ struct SearchAndDayScreensTests {
         let byBank = try #require(store.searchNames("UAB").first)
         #expect(byBank.shownName == "Second-hand clothes")
         #expect(SearchPage.Row(byBank, group: store.nameGroup(byBank.key), language: .english).match
-                == "Bank's name: Quarzo, UAB")
+                == "Bank’s name: Quarzo, UAB")
 
         // Own names off: the bank's name shows, and the hidden own name still finds it.
         await store.setOwnNames(false)
@@ -147,11 +147,11 @@ struct SearchAndDayScreensTests {
     @Test func aResultsLineWritesTheYearOnlyForAnotherYear() {
         let now = Self.now
         #expect(SearchPage.line(count: 1, newestDate: "2025-10-03", category: "Groceries", now: now, language: .english)
-                == "1 payment · 3 Oct · Groceries")
+                == "1 payment, 3\u{a0}Oct, Groceries")
         #expect(SearchPage.line(count: 4, newestDate: "2024-12-03", category: "Groceries", now: now, language: .english)
-                == "4 payments · 3 Dec 2024 · Groceries")
+                == "4 payments, 3\u{a0}Dec\u{a0}2024, Groceries")
         #expect(SearchPage.line(count: 4, newestDate: "2024-12-03", category: CategoryName.uncategorised, now: now,
-                                language: .german) == "4 Buchungen · 3. Dez. 2024 · Nicht sortiert")
+                                language: .german) == "4 Buchungen, 3.\u{a0}Dez.\u{a0}2024, Nicht sortiert")
         let result = NameSearchResult(key: "k", shownName: "Fiktiv Werke", matchedName: nil, count: 2, moneyOut: 0,
                                       moneyIn: 2450, newestDate: "2025-10-01", categoryName: "Salary")
         let row = SearchPage.Row(result, group: nil, now: now, language: .english)

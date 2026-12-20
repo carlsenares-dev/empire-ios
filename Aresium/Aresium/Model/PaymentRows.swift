@@ -59,17 +59,27 @@ extension DashboardStore {
 
     /// The name's page a row opens with its swipe, its long press and its page's line; nil without other payments of
     /// its name, for a covered row, in the bundled sample, or on that name's own page.
-    func nameRoute(for transaction: Transaction, namePage: String? = nil) -> DashboardRoute? {
+    /// Where a row's "All" leads: the name's payments; from a list of one `month`, the name in that month where it has
+    /// others there (`NameLink`), and only where that month's page lists this payment: one that counts on no side (on
+    /// Not counted's month list) is not on it, so it leads to every month.
+    func nameRoute(for transaction: Transaction, namePage: String? = nil, month: String? = nil) -> DashboardRoute? {
         guard transaction.coveredBy == nil, let key = transaction.nameKey, key != namePage,
               shownNameGroup(id: transaction.id, key: key) != nil else { return nil }
-        return DashboardRoute(name: PaymentNameRoute(key: key, title: transaction.place))
+        return NameLink.route(PaymentNameRoute(key: key, title: transaction.place), month: month,
+                              paymentsInMonth: month.map { namePayments(key, month: $0, listing: transaction.id) } ?? 0)
     }
 
-    func receiptNameLine(receiptID: String, namePage: String? = nil) -> NameLine? {
+    /// How many payments of the name `key` the month's page lists; 0 when it does not list the payment `listing`.
+    func namePayments(_ key: String, month: String, listing id: String? = nil) -> Int {
+        guard let rows = namePage(key)?.month(month)?.rows else { return 0 }
+        return id.map { id in rows.contains { $0.id == id } } ?? true ? rows.count : 0
+    }
+
+    func receiptNameLine(receiptID: String, namePage: String? = nil, month: String? = nil) -> NameLine? {
         guard let row = dashboard?.transactions.first(where: { $0.receiptId == receiptID }),
-              let route = nameRoute(for: row, namePage: namePage), let name = route.name,
+              let route = nameRoute(for: row, namePage: namePage, month: month), let name = route.name,
               let group = shownNameGroup(id: row.id, key: name.key) else { return nil }
-        return NameLine(route: route, name: name.title, group: group)
+        return NameLine(route: route, group: group)
     }
 
     /// The Cash page's movements with the dashboard row each stands for (a withdrawal's payment, a receipt's or entry's
@@ -89,10 +99,9 @@ extension DashboardStore {
     }
 }
 
-/// A page's "All from <name>" card: the name's page it opens, the name it shows and its payments.
+/// A page's "All from <name>" card: the name's page it opens (which names the card) and its payments.
 struct NameLine {
     let route: DashboardRoute
-    let name: String
     let group: PaymentNameGroup
 }
 

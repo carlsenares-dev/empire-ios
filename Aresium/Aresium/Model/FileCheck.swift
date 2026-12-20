@@ -115,7 +115,7 @@ nonisolated enum FileCheckWording {
         case .sign: language.string("Money in and out read another way")
         case .amount: language.string("Other amounts")
         case .counterparty: language.string("Other names")
-        case .valueDate: language.string("The file's other date")
+        case .valueDate: language.string("The file’s other date")
         case .other, nil: nil
         }
     }

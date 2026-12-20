@@ -108,3 +108,19 @@ extension MerchantNameRuleTests {
         #expect(MerchantNameRule.shown("KORNBLICK SAGT DANKE", of: own) == "KORNBLICK SAGT DANKE")
     }
 }
+
+extension MerchantNameRuleTests {
+    @Test func oddNamesKeepTheirLettersAndLoseOnlyWhatIsInvisible() {
+        let examples = [
+            (PhoneSample.oddLongName, PhoneSample.oddLongName), (PhoneSample.oddLongWord, PhoneSample.oddLongWord),
+            ("🍕 Pizzeria Fiktiva 🎉", "🍕 Pizzeria Fiktiva 🎉"), ("🍕🎉", "🍕🎉"),
+            ("مخبز الخيال", "مخبز الخيال"), ("מאפיית הדמיון", "מאפיית הדמיון"), ("虚构面包店", "虚构面包店"),
+            ("FIKTIV GROSSHANDEL FUER BUEROBEDARF", "Fiktiv Grosshandel Fuer Buerobedarf"),
+            ("fiktiv kiosk am eck", "fiktiv kiosk am eck"), ("4711 0815 2342", "4711 0815 2342"),
+            ("!!! ??? ...", "!!! ??? ..."), ("", ""), ("   ", ""),
+            ("Fik\u{200B}tiv\u{200D}la\u{2060}den", "Fiktiv\u{200D}laden"),
+            ("Fiktiv\u{0007}Glocke\u{0001}", "Fiktiv Glocke"), ("FIKTIV LADEN -", "Fiktiv Laden"),
+        ]
+        for (raw, name) in examples { #expect(MerchantNameRule.clean(raw) == name, "\(raw)") }
+    }
+}

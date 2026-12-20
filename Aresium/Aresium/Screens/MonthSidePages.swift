@@ -67,7 +67,7 @@ struct MonthSideScreen: View {
             }
             ForEach(section.rows) { row in
                 SideRow(symbol: row.symbol, color: row.color, name: row.name, detail: row.detail, amount: row.amount,
-                        share: row.share) { open(row.route) }
+                        share: row.share, asks: row.kind == .notSorted ? String(localized: "Sort") : nil) { open(row.route) }
                     .accessibilityIdentifier(row.identifier)
                     .tourAnchor(row.tourTarget)
             }
@@ -224,7 +224,7 @@ private struct TabLine: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 2, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.line, style: .continuous)
         ZStack {
             ForEach(Array(chrome.tabLine.layers.enumerated()), id: \.offset) { _, layer in
                 shape.fill(layer.style(in: size))
@@ -248,20 +248,19 @@ struct SideRow: View {
     var share: String? = nil
     /// An amount that counts in no total: in a quieter ink.
     var quiet = false
+    /// What the row asks the person to do (Not sorted's "Sort"): its name then stands in semibold, and the word in
+    /// steel under it, so the one row that wants something does not look like every other while its figures keep the
+    /// column every row's figures stand in.
+    var asks: String? = nil
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
+            // Below the accessibility sizes the figures always stand at the right and a long name wraps between its words,
+            // so every row of both sides lays out alike, whatever the width of its amount.
             Group {
-                if typeSize.isAccessibilitySize {
-                    stacked
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        sideBySide
-                        stacked
-                    }
-                }
+                if typeSize.isAccessibilitySize { stacked } else { sideBySide }
             }
             .contentShape(Rectangle())
         }
@@ -269,7 +268,7 @@ struct SideRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [name, amount?.replacingOccurrences(of: "\n", with: ", ")]
             .compactMap { $0 }.joined(separator: ", ")))
-        .accessibilityValue(Text(verbatim: [share, detail].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityValue(Text(verbatim: [share, detail, asks].compactMap { $0 }.joined(separator: ", ")))
         .accessibilityAddTraits(.isButton)
     }
 
@@ -277,8 +276,11 @@ struct SideRow: View {
         HStack(spacing: 13) {
             LookSymbol(name: symbol, color: color, drawn: .row)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: name).font(.system(.callout)).fixedSize()
+                Text(verbatim: name).font(.system(.callout, weight: asks == nil ? .regular : .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .wrapsBetweenWords()
                 if let detail { detailText(detail) }
+                if let asks { askText(asks) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             figures(alignment: .trailing).fixedSize()
@@ -294,16 +296,22 @@ struct SideRow: View {
             if !typeSize.isAccessibilitySize { LookSymbol(name: symbol, color: color, drawn: .row) }
             VStack(alignment: .leading, spacing: 4) {
                 if typeSize.isAccessibilitySize { LookSymbol(name: symbol, color: color, drawn: .row) }
-                Text(verbatim: name).font(.system(.callout)).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: name).font(.system(.callout, weight: asks == nil ? .regular : .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
                     .wrapsBetweenWords()
                 if let detail { detailText(detail) }
                 figures(alignment: .leading)
+                if let asks { askText(asks) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             chevron
         }
         .padding(.vertical, 10)
         .frame(minHeight: 54)
+    }
+
+    private func askText(_ text: String) -> some View {
+        Text(verbatim: text).font(.system(.callout, weight: .medium)).foregroundStyle(AresiumColor.steel)
     }
 
     private func detailText(_ text: String) -> some View {
@@ -327,7 +335,7 @@ struct SideRow: View {
     }
 
     private var chevron: some View {
-        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+        Image(systemName: "chevron.right").scaledFont(11, weight: .bold)
             .foregroundStyle(AresiumColor.rowChevron)
             .padding(.leading, 4)
             .accessibilityHidden(true)
@@ -344,7 +352,7 @@ struct MoreLink: View {
             HStack(spacing: 12) {
                 Text(verbatim: title).font(.system(.body)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold)
                     .accessibilityHidden(true)
             }
             .foregroundStyle(AresiumColor.more)

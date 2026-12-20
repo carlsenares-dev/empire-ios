@@ -60,7 +60,7 @@ struct CodeKeypad<Corner: View>: View {
                 corner.frame(width: Self.keyWidth, height: Self.keyHeight)
                 key("0")
                 Button(action: delete) {
-                    Image(systemName: "delete.left").font(.system(size: 20, weight: .regular))
+                    Image(systemName: "delete.left").scaledFont(20, cap: 1.25)
                         .foregroundStyle(AresiumColor.ink2)
                         .frame(width: Self.keyWidth, height: Self.keyHeight)
                         .contentShape(Rectangle())
@@ -78,7 +78,7 @@ struct CodeKeypad<Corner: View>: View {
     private func key(_ digit: Character) -> some View {
         Button { type(digit) } label: {
             Text(verbatim: String(digit))
-                .font(.system(size: 24, weight: .semibold).monospacedDigit())
+                .scaledFont(24, weight: .semibold, cap: 1.25, tabularDigits: true)
                 .foregroundStyle(AresiumColor.ink)
                 .frame(width: Self.keyWidth, height: Self.keyHeight)
         }
@@ -89,7 +89,7 @@ struct CodeKeypad<Corner: View>: View {
     /// A digit on the wall, with iOS's faint shade while pressed.
     private struct KeyStyle: ButtonStyle {
         func makeBody(configuration: Configuration) -> some View {
-            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous)
             configuration.label
                 .background(shape.fill(AresiumColor.press.opacity(configuration.isPressed ? 1 : 0)))
                 .contentShape(shape)
@@ -134,12 +134,9 @@ struct LockScreen: View {
             }
         }
         .sensoryFeedback(.error, trigger: shake)
-        .confirmationDialog(Text("Forgot the code?"), isPresented: $confirmsForgot, titleVisibility: .visible) {
-            Button("Delete Aresium data", role: .destructive) { forget() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("A forgotten code can't be reset. Deleting Aresium's data on this iPhone removes the code with it; afterwards you can restore an export.")
-        }
+        .deleteQuestion(Text("Forgot the code?"), isPresented: $confirmsForgot, delete: Text("Delete Aresium data"),
+                        message: Text("A forgotten code can’t be reset. Deleting Aresium’s data on this iPhone removes the code with it; afterwards you can restore an export."),
+                        deletes: forget)
     }
 
     // MARK: with a code
@@ -153,6 +150,7 @@ struct LockScreen: View {
                 Spacer(minLength: 28)
                 Text("Enter your code").font(Font.system(.body, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                     .multilineTextAlignment(.center)
+                    .padding(.horizontal, LookSpace.margin)
                     .accessibilityAddTraits(.isHeader)
                 CodeDots(count: entry.digits.count, shake: reduceMotion ? 0 : shake).padding(.top, 22)
                 status.frame(minHeight: 40).padding(.top, 10).padding(.horizontal, 24)
@@ -161,7 +159,7 @@ struct LockScreen: View {
                                type: type, delete: { entry.delete() }) {
                         if lock.faceID {
                             Button { Task { await lock.unlockWithBiometrics() } } label: {
-                                Image(systemName: biometrySymbol).font(.system(size: 24, weight: .regular))
+                                Image(systemName: biometrySymbol).scaledFont(24, cap: 1.25)
                                     .foregroundStyle(AresiumColor.ink2)
                                     .frame(width: CodeKeypad<Color>.keyWidth, height: CodeKeypad<Color>.keyHeight)
                                     .contentShape(Rectangle())

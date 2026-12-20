@@ -152,8 +152,8 @@ struct ForeignCurrencyTests {
             #expect(!route.isSameList(as: DashboardRoute(category: "", side: side, month: "2025-10")))
         }
         let row = try #require(store.paymentList(store.foreignCurrencyRoute(month: "2025-10", side: .expenses)).rows.first)
-        #expect(row.transaction.foreignLine(language: .english) == "Not sorted · VR Bank ••0006")
-        #expect(row.transaction.foreignLine(language: .german) == "Nicht sortiert · VR Bank ••0006")
+        #expect(row.transaction.foreignLine(language: .english) == "Not sorted, VR Bank ••0006")
+        #expect(row.transaction.foreignLine(language: .german) == "Nicht sortiert, VR Bank ••0006")
     }
 
     // MARK: no euro number has them
@@ -297,6 +297,6 @@ struct ForeignCurrencyTests {
         #expect(after.byMonth["2025-10"]?.totals.categories.map(\.total) == before.byMonth["2025-10"]?.totals.categories.map(\.total))
         #expect(store.foreignCurrency(month: "2025-10")?.sums.first?.amount == Self.decimal("-120.5"))
         #expect(store.paymentList(store.foreignCurrencyRoute(month: "2025-10", side: .expenses)).rows
-            .first { $0.id == payment.id }?.transaction.foreignLine(language: .english) == "Groceries · VR Bank ••0006")
+            .first { $0.id == payment.id }?.transaction.foreignLine(language: .english) == "Groceries, VR Bank ••0006")
     }
 }

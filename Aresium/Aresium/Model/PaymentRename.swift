@@ -15,7 +15,7 @@ nonisolated enum RenameIntent: Equatable {
     case nothing
     /// A new own name.
     case name(String)
-    /// Back to the bank's name: the field emptied, the bank's name typed, or "Use the bank's name".
+    /// Back to the bank's name: the field emptied, the bank's name typed, or "Use the bank’s name".
     case bankName
 }
 
@@ -23,6 +23,7 @@ nonisolated struct RenamePlan: Equatable {
     /// "Also the other payments from <bank name>?" (N on the first answer's button), with what each answer saves.
     struct Question: Equatable, Identifiable {
         let name: String
+        /// The shop as its rows write it without a name of one's own (`PaymentRenameInfo.shownBankName`).
         let bankName: String
         /// N: the shop's other payments.
         let others: Int
@@ -33,10 +34,11 @@ nonisolated struct RenamePlan: Equatable {
         var allCount: Int { others + 1 }
     }
 
-    /// "Use the bank's name for all N+1 payments?": a shop's name that other payments show goes (All), or stays for
+    /// "Use the bank’s name for all N+1 payments?": a shop's name that other payments show goes (All), or stays for
     /// them while this payment shows the bank's name (Only this one; nil where the bank's name cannot be kept).
     struct BankNameQuestion: Equatable, Identifiable {
         let shopName: String
+        /// The shop as its rows write it without a name of one's own (`PaymentRenameInfo.shownBankName`).
         let bankName: String
         let count: Int
         let steps: [PaymentNameStep]
@@ -67,7 +69,7 @@ nonisolated struct RenamePlan: Equatable {
         return name == info.ownName ? .nothing : .name(name)
     }
 
-    /// What Save (or "Use the bank's name") does: save at once, or ask first. Nil when there is nothing to save.
+    /// What Save (or "Use the bank’s name") does: save at once, or ask first. Nil when there is nothing to save.
     func outcome(_ intent: RenameIntent) -> Outcome? {
         switch intent {
         case .nothing:
@@ -76,7 +78,7 @@ nonisolated struct RenamePlan: Equatable {
             let onlyThis = [PaymentNameStep.payment(name)]
             guard asksAboutOthers else { return .save(onlyThis) }
             let all = [PaymentNameStep.shop(name)] + (info.paymentOwnName == nil ? [] : [.payment("")])
-            return .ask(Question(name: name, bankName: info.bankName, others: info.otherPaymentCount, all: all,
+            return .ask(Question(name: name, bankName: info.shownBankName, others: info.otherPaymentCount, all: all,
                                  onlyThis: onlyThis))
         case .bankName:
             guard info.ownName != nil else { return nil }
@@ -85,7 +87,7 @@ nonisolated struct RenamePlan: Equatable {
                 + (shopName == nil ? [] : [.shop("")])
             if let shopName, info.otherPaymentCount > 0 {
                 let kept = PaymentNames.keptBankName(info.bankName)
-                return .confirmBankName(BankNameQuestion(shopName: shopName, bankName: info.bankName,
+                return .confirmBankName(BankNameQuestion(shopName: shopName, bankName: info.shownBankName,
                                                          count: info.otherPaymentCount + 1, steps: steps,
                                                          onlyThis: kept.isEmpty ? nil : [.payment(kept)]))
             }
@@ -98,7 +100,7 @@ nonisolated struct RenamePlan: Equatable {
 final class PaymentRenameModel {
     enum Work: Equatable { case save, bankName }
 
-    /// The answers to "Use the bank's name for all N+1 payments?".
+    /// The answers to "Use the bank’s name for all N+1 payments?".
     enum BankNameAnswer: Equatable { case all, onlyThis, cancel }
 
     let store: TransactionDetailStore
@@ -293,6 +295,7 @@ nonisolated struct NamePage {
     let category: Category
     /// Every counted payment of the name is in `category`: the graph takes its colour (v3).
     let inOneCategory: Bool
+    /// The months of its payments, "Apr – Dec 2026" (`DayWording.months`).
     let range: String
     let notCounted: [NotCountedPayment]
 
@@ -322,14 +325,11 @@ nonisolated struct NamePage {
             return ChartPoint(index: index, label: month.shortTitle(language), value: value,
                               title: month.title(language), running: month.partial, segment: segment)
         }
-        let titles = Dictionary(dashboard.months.map { ($0.key, $0.title(language)) }, uniquingKeysWith: { first, _ in first })
         category = Self.mostCommonCategory(group.rows, spends: spends, dashboard: dashboard)
         inOneCategory = !group.rows.isEmpty && Set(group.rows.map { Self.categoryName($0, spends: spends) }).count == 1
         let dated = group.rows.isEmpty ? group.notCounted : group.rows
         let first = dated.last.map(\.month), last = dated.first.map(\.month)
-        range = [first, last].compactMap { $0 }.map { titles[$0] ?? $0 }.reduce(into: [String]()) {
-            if !$0.contains($1) { $0.append($1) }
-        }.joined(separator: " – ")
+        range = first.flatMap { first in last.map { DayWording.months(first, $0, language: language) } } ?? ""
         let looks = Dictionary(dashboard.categories.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         notCounted = group.notCounted.compactMap { row in
             looks[row.categoryName].map { NotCountedPayment(transaction: row, category: $0) }
@@ -365,9 +365,28 @@ extension PaymentNameGroup {
 }
 
 /// The words of the name's page and the "All from" line, in the app's language.
+/// Where a link to a name's payments leads: from a list of one month where the name has two or more payments, the name
+/// in that month (its months one tap further); else the name over every month.
+enum NameLink {
+    static func route(_ name: PaymentNameRoute, month: String?, paymentsInMonth: Int) -> DashboardRoute {
+        guard let month, paymentsInMonth > 1 else { return DashboardRoute(name: name) }
+        return DashboardRoute(name: name, month: month)
+    }
+}
+
 nonisolated enum NameWording {
     static func allFrom(_ name: String, language: AppLanguage = .current) -> String {
         language.string("All from \(name)")
+    }
+
+    /// "All from REWE in December" for a link to the name in one month (with the year where it is not `thisYear`);
+    /// without a month, "All from REWE".
+    static func allFrom(_ name: String, month: String?, thisYear: Int = Calendar.current.component(.year, from: .now),
+                        language: AppLanguage = .current) -> String {
+        guard let month else { return allFrom(name, language: language) }
+        let monthName = CurrentMonthWording.monthName(month, language: language)
+        let shown = Int(month.prefix(4)) == thisYear ? monthName : "\(monthName) \(month.prefix(4))"
+        return language.string("All from \(name) in \(shown)")
     }
 
     static func summary(count: Int, moneyOut: Double, moneyIn: Double, spends: Bool = true,
@@ -379,17 +398,17 @@ nonisolated enum NameWording {
         if moneyIn > 0 || (moneyOut == 0 && !spends) {
             parts.append(language.string("\(Money.precise(moneyIn, language: language)) received"))
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     static func summary(_ group: PaymentNameGroup, language: AppLanguage = .current) -> String {
         guard group.count > 0 else {
-            return language.string("\(group.notCounted.count) payments") + " · " + language.string("not counted")
+            return language.string("\(group.notCounted.count) payments") + ", " + language.string("not counted")
         }
         let counted = summary(count: group.count, moneyOut: group.moneyOut, moneyIn: group.moneyIn, spends: group.spends,
                               language: language)
         return group.notCounted.isEmpty ? counted
-            : counted + " · " + language.string("\(group.notCounted.count) not counted")
+            : counted + ", " + language.string("\(group.notCounted.count) not counted")
     }
 
     static func otherSide(_ amount: Double, spends: Bool, language: AppLanguage = .current) -> String {
@@ -397,7 +416,7 @@ nonisolated enum NameWording {
     }
 
     static func pageLine(count: Int, range: String, language: AppLanguage = .current) -> String {
-        [language.string("\(count) payments"), range].filter { !$0.isEmpty }.joined(separator: " · ")
+        [language.string("\(count) payments"), range].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
@@ -420,6 +439,11 @@ extension PhoneSample {
 extension DashboardRoute {
     init(name: PaymentNameRoute) {
         self.init(category: "", side: .expenses, name: name)
+    }
+
+    /// A name's page over the months, marking the month it was opened from (`fromMonth`).
+    init(name: PaymentNameRoute, from month: String?) {
+        self.init(category: "", side: .expenses, name: name, fromMonth: month)
     }
 
     init(name: PaymentNameRoute, month: String) {

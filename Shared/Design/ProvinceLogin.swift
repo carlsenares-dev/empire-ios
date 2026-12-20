@@ -304,7 +304,7 @@ struct LoginScroll<Content: View>: View {
                     HStack(spacing: 6) {
                         Link(destination: LegalPage.privacy.url()) { Text("Privacy", tableName: "Shared") }
                         Text(verbatim: "·").accessibilityHidden(true)
-                        Link(destination: LegalPage.imprint.url()) { Text("Imprint", tableName: "Shared") }
+                        Link(destination: LegalPage.imprint.url()) { Text("Legal notice", tableName: "Shared") }
                     }
                     .font(AppFont.text(11.5)).foregroundStyle(footerColor).tint(footerColor)
                     .environment(\.openURL, browser.openURLAction)

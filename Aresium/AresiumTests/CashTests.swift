@@ -106,11 +106,15 @@ struct CashTests {
         #expect(spendIDs.contains("eating-out") && spendIDs.contains("cash") && spendIDs.contains(custom))
         #expect(!spendIDs.contains("salary") && spendIDs.last == .some(nil))
         #expect(window.missing == "Type the amount." && !window.canSave)
+        #expect(window.hint == nil)                             // nothing typed yet: the greyed Save says it
+        window.amountText = "abc"
+        #expect(window.hint == "Type the amount." && !window.canSave)
+        window.amountText = ""
         #expect(window.sources?.map(\.kind) == [.withdrawal] && window.paidFromName == "Automatic")
 
         window.category = "eating-out"
         window.paidFrom = try #require(window.sources?.first?.id)
-        #expect(window.paidFromName == "Withdrawal of 2 Oct")
+        #expect(window.paidFromName == "Withdrawal of 2\u{a0}Oct")
         window.direction = .in
         #expect(window.category == nil && window.paidFrom == nil, "eating out is no income; received is paid from nothing")
         #expect(window.choices.map(\.id).contains("salary") && !window.choices.map(\.id).contains(custom))
@@ -148,7 +152,7 @@ struct CashTests {
         #expect(page.movement(spent.id)?.paidFrom == [gift.id])
         #expect(page.movement(gift.id)?.left == 30 && page.movement(withdrawalID)?.left == 100)
         #expect(CashWording.paidFrom(try #require(page.movement(spent.id)), in: page, language: .english)
-                == "From the cash received on 3 Oct")
+                == "From the cash received on 3\u{a0}Oct")
 
         try await phone.setPaidFrom(spent.id, to: withdrawalID)
         page = try await self.page(phone)
@@ -204,6 +208,13 @@ struct CashTests {
         let page = CashPage(cash: try #require(dashboard.cash))
         #expect(page.monthKeys == ["2025-10", "2025-09"])
         #expect(page.month("2025-09") == CashMonth(withdrawn: 100, received: 0, spent: 30, unaccounted: 70))
+        #expect(CashMonth(withdrawn: 100, received: 0, spent: 30, unaccounted: 70).showsBreakdown)
+        #expect(!CashMonth(withdrawn: 100, received: 0, spent: 0, unaccounted: 100).showsBreakdown,
+                "only withdrawn: the three figures would restate the big one")
+        #expect(CashMonth(withdrawn: 100, received: 0, spent: 0, unaccounted: 40).showsBreakdown,
+                "a later month's receipt covers part of the withdrawal: the figure is not the withdrawn amount")
+        #expect(CashMonth(withdrawn: 100, received: 0, spent: 0, unaccounted: 0).showsBreakdown,
+                "a later month's receipts cover all of it")
         #expect(page.month("2025-10") == CashMonth(withdrawn: 100, received: 50, spent: 45, unaccounted: 75))
         #expect(page.month("2025-08") == .none)
 
@@ -213,8 +224,8 @@ struct CashTests {
         #expect(october.first { $0.kind == .received }?.left == 30)
         #expect(october.first { $0.kind == .withdrawal }?.left == 75)
         let cafe = try #require(october.first)
-        #expect(CashWording.paidFrom(cafe, in: page, language: .english) == "From the withdrawal of 5 Oct")
-        #expect(CashWording.paidFrom(cafe, in: page, language: .german) == "Aus der Abhebung vom 5. Okt.")
+        #expect(CashWording.paidFrom(cafe, in: page, language: .english) == "From the withdrawal of 5\u{a0}Oct")
+        #expect(CashWording.paidFrom(cafe, in: page, language: .german) == "Aus der Abhebung vom 5.\u{a0}Okt.")
         #expect(page.movement(flea.id)?.category == "Clothes")
         // Withdrawals are marked on the dashboard; the page counts in no total (the gift is income once, as such).
         #expect(dashboard.transactions.filter { $0.cashWithdrawal == true }.count == 2)
@@ -228,17 +239,20 @@ struct CashTests {
     @Test func theCashWordsInBothLanguages() {
         func nbsp(_ text: String) -> String { text.replacingOccurrences(of: "\u{00A0}", with: " ") }
         #expect(CashWording.kind(.withdrawal, language: .english) == "Withdrawal")
+        #expect(CashWording.line(.withdrawal, category: "Cash withdrawals", language: .english) == "Withdrawal",
+                "a withdrawal's kind and category say the same: one word")
+        #expect(CashWording.line(.manual, category: "Clothes", language: .english) == "Clothes")
         #expect(CashWording.kind(.received, language: .german) == "Erhalten")
         #expect(CashWording.kind(.manual, language: .german) == "Eintrag")
-        #expect(CashWording.unaccounted(.english) == "Not accounted for")
-        #expect(CashWording.unaccounted(.german) == "Nicht erfasst")
+        #expect(CashWording.unaccounted(.english) == "of withdrawals without a receipt")
+        #expect(CashWording.unaccounted(.german) == "von den Abhebungen ohne Beleg")
         #expect(nbsp(CashWording.left(30, language: .german)) == "30,00 € übrig")
         #expect(CashWording.left(30, language: .english) == "€30.00 left")
         #expect(CashRowWording.line(unaccounted: 75, language: .english) == "€75.00 without receipts")
         #expect(nbsp(CashRowWording.line(unaccounted: 75, language: .german)) == "75,00 € ohne Belege")
         #expect(CashRowWording.line(unaccounted: 0, language: .english) == "Withdrawals, cash received and spent")
         #expect(CashRowWording.monthLine(CashMonth(withdrawn: 100, received: 0, spent: 30, unaccounted: 70),
-                                         language: .english) == "Withdrawn €100.00 · Spent €30.00 · €70.00 without receipts")
+                                         language: .english) == "Withdrawn €100.00, spent €30.00, €70.00 without receipts")
         let empty = CashPage(cash: CashView(months: [:], movements: []))
         let alone = CashMovement(id: "r", date: "2025-10-08", amount: -5, kind: .receipt, place: "", category: "Uncategorised",
                                  paidFrom: [], coveredBy: nil, left: nil)

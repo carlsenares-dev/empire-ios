@@ -118,9 +118,9 @@ struct PaypalTopUpTests {
         // Its top-ups stand under Not counted, newest first, and say what they are.
         #expect(page.notCounted.map(\.transaction.date) == ["2025-10-02", "2025-09-02", "2025-08-02"])
         #expect(page.notCounted.allSatisfy { $0.transaction.paypalTopUp == true })
-        #expect(page.notCounted.allSatisfy { $0.line(language: .english) == "PayPal top-up · the purchase counts" })
-        #expect(page.notCounted.allSatisfy { $0.line(language: .german) == "PayPal-Aufladung · der Einkauf zählt" })
-        #expect(page.notCounted[0].day(language: .english) == "2 Oct 2025", "the day stays as it was")
+        #expect(page.notCounted.allSatisfy { $0.line(language: .english) == "PayPal top-up: the purchase counts" })
+        #expect(page.notCounted.allSatisfy { $0.line(language: .german) == "PayPal-Aufladung: der Einkauf zählt" })
+        #expect(page.notCounted[0].day(language: .english) == "2\u{00A0}Oct\u{00A0}2025", "the day stays as it was")
         // PayPal's own funding rows never reach the page: the dashboard leaves them out.
         #expect(!dashboard.transactions.contains { $0.amount == 9.99 })
     }
@@ -135,9 +135,9 @@ struct PaypalTopUpTests {
         let group = try #require(store.nameGroup(key))
         let row = try #require(store.namePage(key)?.notCounted.first { $0.id == payout.id })
         #expect(group.notCounted.contains { $0.id == payout.id })
-        #expect(row.line(language: .english) == "Own transfers · " + (payout.accountName ?? ""))
+        #expect(row.line(language: .english) == "Own transfers, " + (payout.accountName ?? ""))
         #expect(row.line(language: .german)
-                == CategoryName.shown(row.category.name, language: .german) + " · " + (payout.accountName ?? ""))
+                == CategoryName.shown(row.category.name, language: .german) + ", " + (payout.accountName ?? ""))
         #expect(dashboard.transactions.filter { $0.paypalTopUp == true }.count == 3)
         #expect(dashboard.transactions.first { $0.amount == -12.40 }?.paypalTopUp == nil)
         // A month's Not counted rows are the categories' sums, as before.
@@ -158,6 +158,6 @@ struct PaypalTopUpTests {
         _ = try await phone.switchCategory(id: topUp.id, to: "Own transfers")
         await store.reload()
         let back = try #require(store.namePage(key)?.notCounted.first { $0.id == topUp.id })
-        #expect(back.line(language: .english) == "PayPal top-up · the purchase counts")
+        #expect(back.line(language: .english) == "PayPal top-up: the purchase counts")
     }
 }

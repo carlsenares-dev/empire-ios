@@ -8,7 +8,7 @@ struct MonthRoot {
     /// A month in the Month screen's list (and in its year list): its name and its result.
     struct ListMonth: Identifiable, Equatable {
         let key: String
-        /// "December so far", "November", "December 2025" (another year than the newest month's), "Oct 2026 · Left out".
+        /// "December so far", "November", "December 2025" (another year than the newest month's), "Oct 2026, left out".
         let name: String
         /// The month's result in whole euros with its sign ("+€897"); nil without totals.
         let result: String?
@@ -184,7 +184,7 @@ struct MonthRoot {
 
     /// `YYYY-MM`; nil while there is no month to show.
     let key: String?
-    /// Under the big number: the month's name and year ("November 2026"), "December so far" while it runs, "… · Left
+    /// Under the big number: the month's name and year ("November 2026"), "December so far" while it runs, "…, left
     /// out" for a left-out month; without a month, what is missing; empty before the first dashboard.
     let title: String
     /// Without a month: why (as today's start screen says it).
@@ -214,7 +214,7 @@ struct MonthRoot {
 struct MonthCategories {
     /// `YYYY-MM`
     let key: String
-    /// "November 2026", "December so far", "… · Left out".
+    /// "November 2026", "December so far", "…, left out".
     let title: String
     let side: DashboardSide
     /// Income, then Expenses, each with its total as the Month screen's cards show it (empty without totals).
@@ -262,14 +262,14 @@ extension MonthRoot {
                                                calendar: calendar, timeZone: calendar.timeZone).month(.wide).year())
     }
 
-    /// A month's name as a page names it: "December so far" while it runs, "… · Left out" when left out, else its
+    /// A month's name as a page names it: "December so far" while it runs, "…, left out" when left out, else its
     /// name and year.
     static func pageTitle(_ month: Month, language: AppLanguage = .current) -> String {
         month.partial || month.isLeftOut ? CurrentMonthWording.other(month, language: language)
             : title(month.key, language: language)
     }
 
-    /// A month's name in a list: "December so far" while it runs, "… · Left out" when left out, else its name, with
+    /// A month's name in a list: "December so far" while it runs, "…, left out" when left out, else its name, with
     /// its year where `year` is another than the list's own (`nil`: always without).
     static func listName(_ month: Month, listYear year: Int?, language: AppLanguage = .current) -> String {
         if month.partial || month.isLeftOut { return CurrentMonthWording.other(month, language: language) }
@@ -420,9 +420,9 @@ extension DashboardStore {
             let name = row.category.name
             let notSorted = name == CategoryName.uncategorised
             let count = notSorted ? transactions(category: name, month: key, side: side).count : 0
-            // Not sorted keeps its list with the sorting there; a category opens its own page on this month.
-            let route = notSorted ? route(category: name, side: side, scope: scope)
-                : categoryRoute(name, side: side, month: key)
+            // A category opens its payments in this month (Not sorted with the sorting there); its months are one tap
+            // further, the link at the list's end.
+            let route = route(category: name, side: side, scope: scope)
             return MonthRoot.Row(id: .category(name), kind: notSorted ? .notSorted : .category,
                                  symbol: CategorySymbol.name(for: row.category.icon), color: row.category.color,
                                  name: CategoryName.shown(name, language: language),

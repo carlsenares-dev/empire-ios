@@ -31,6 +31,6 @@ enum DayPageWording {
     static func line(category: String, listLine: String, language: AppLanguage = .current) -> String {
         let category = CategoryName.shown(category, language: language)
         let rest = listLine.trimmingCharacters(in: .whitespaces)
-        return rest.isEmpty || rest == category ? category : category + " · " + rest
+        return rest.isEmpty || rest == category ? category : category + ", " + rest
     }
 }

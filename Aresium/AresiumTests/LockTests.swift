@@ -350,3 +350,13 @@ struct LockTests {
         #expect(try keychain.read() == nil)
     }
 }
+
+struct DeleteQuestionTests {
+    @Test func onlyDeleteDeletesAndCancelLeavesEverything() {
+        var deleted = 0
+        DeleteAnswer.cancel.act { deleted += 1 }
+        #expect(deleted == 0)
+        DeleteAnswer.delete.act { deleted += 1 }
+        #expect(deleted == 1)
+    }
+}

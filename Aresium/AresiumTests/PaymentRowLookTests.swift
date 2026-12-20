@@ -16,7 +16,7 @@ struct PaymentRowLookTests {
         let day = MonthPagesWording.shortDay("2026-12-14", language: .english)
         #expect(day.contains("14") && day.contains("Dec") && !day.contains("2026"), "\(day)")
         #expect(MonthPagesWording.datedLine("2026-12-14", listLine: "Card payment", language: .english)
-                == day + " · Card payment")
+                == day + ", Card payment")
         #expect(MonthPagesWording.datedLine("2026-12-14", listLine: "", language: .english) == day)
     }
 
@@ -31,7 +31,9 @@ struct PaymentRowLookTests {
     @Test func aDayHeadingsTotalIsMoneyInLessMoneyOut() {
         let totals = PaymentDays.totals([(day: "2026-12-14", amount: -12.5), (day: "2026-12-14", amount: 40),
                                          (day: "2026-12-12", amount: -3)])
-        #expect(totals == ["2026-12-14": 27.5, "2026-12-12": -3])
+        #expect(totals == ["2026-12-14": 27.5], "the 12th has one payment, whose row already shows its amount")
+        #expect(PaymentDays.shownTotal(-3, payments: 1) == nil)
+        #expect(PaymentDays.shownTotal(-3, payments: 2) == -3)
         #expect(PaymentDays.totalText(-12.5, language: .english) == Money.transaction(-12.5, language: .english))
         #expect(PaymentDays.totalText(27.5, language: .german) == Money.transaction(27.5, language: .german))
         let zero = PaymentDays.totalText(0.004, language: .english)

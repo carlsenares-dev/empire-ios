@@ -51,7 +51,12 @@ struct DaySheet: View {
             .tourCard()
             .makesWay()
             .navigationTitle(Text("Day")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Text("Done").fontWeight(.semibold).foregroundStyle(AresiumColor.ink) }
+                }
+                .sharedBackgroundVisibility(.hidden)                // a plain word, as every Done in the app
+            }
         }
         .font(AppFont.text(14)).foregroundStyle(palette.ink).tint(palette.ink)
         .paymentListSheets(menu, store: store, palette: palette, selection: $opened, pick: pick)

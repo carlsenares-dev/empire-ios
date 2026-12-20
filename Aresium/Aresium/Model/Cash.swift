@@ -106,6 +106,19 @@ nonisolated enum CashWording {
         }
     }
 
+    /// A movement's quiet line: a withdrawal's kind alone, as its category names the same thing; an entry's category
+    /// alone ("Eating out"), as every row on the page is an entry; a receipt's or cash received's kind and category
+    /// ("Receipt, Eating out").
+    static func line(_ kind: CashMovement.Kind, category: String, language: AppLanguage = .current) -> String {
+        let shown = CategoryName.shown(category, language: language)
+        switch kind {
+        case .withdrawal: return Self.kind(kind, language: language)
+        case .manual: return shown.isEmpty ? Self.kind(kind, language: language) : shown
+        case .received, .receipt:
+            return [Self.kind(kind, language: language), shown].filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+    }
+
     /// A movement's title: its place, else what it is.
     static func title(_ movement: CashMovement, language: AppLanguage = .current) -> String {
         if !movement.place.isEmpty { return movement.place }
@@ -126,8 +139,9 @@ nonisolated enum CashWording {
     static func day(_ day: String, language: AppLanguage = .current) -> String {
         guard let date = ReceiptDay.date(day) else { return day }
         let calendar = ReceiptDay.calendar
-        return date.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale, calendar: calendar,
-                                               timeZone: calendar.timeZone).day().month(.abbreviated))
+        return DayWording.unbroken(date.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale,
+                                                                   calendar: calendar, timeZone: calendar.timeZone)
+            .day().month(.abbreviated)))
     }
 
     /// "the withdrawal of 18 Oct" / "the cash received on 3 Oct", as part of a sentence.
@@ -160,11 +174,12 @@ nonisolated enum CashWording {
                                           : language.string("Cash received on \(day)")
     }
 
-    /// The month's numbers, by name.
+    /// The month's numbers, by name. The big one is the engine's `unaccounted`: the part of the withdrawals no receipt
+    /// or entry covers, worded as that part ("€93.50 of withdrawals without a receipt"), never as a sum of the three.
     static func withdrawn(_ language: AppLanguage = .current) -> String { language.string("Withdrawn") }
     static func received(_ language: AppLanguage = .current) -> String { language.string("Received") }
     static func spent(_ language: AppLanguage = .current) -> String { language.string("Spent") }
-    static func unaccounted(_ language: AppLanguage = .current) -> String { language.string("Not accounted for") }
+    static func unaccounted(_ language: AppLanguage = .current) -> String { language.string("of withdrawals without a receipt") }
 }
 
 /// The categories a receipt or entry can go to, by which way the money went: spending categories for money out,
@@ -191,13 +206,21 @@ nonisolated enum CashRowWording {
         return language.string("\(Money.precise(unaccounted, language: language)) without receipts")
     }
 
+    /// "Withdrawn €100.00, received €50.00, spent €30.00, €120.00 without receipts": one list, its first word
+    /// capitalised.
     static func monthLine(_ month: CashMonth, language: AppLanguage = .current) -> String {
         var parts: [String] = []
         if month.withdrawn > 0 { parts.append(language.string("Withdrawn \(Money.precise(month.withdrawn, language: language))")) }
-        if month.received > 0 { parts.append(language.string("Received \(Money.precise(month.received, language: language))")) }
-        if month.spent > 0 { parts.append(language.string("Spent \(Money.precise(month.spent, language: language))")) }
+        if month.received > 0 {
+            let amount = Money.precise(month.received, language: language)
+            parts.append(parts.isEmpty ? language.string("Received \(amount)") : language.string("received \(amount)"))
+        }
+        if month.spent > 0 {
+            let amount = Money.precise(month.spent, language: language)
+            parts.append(parts.isEmpty ? language.string("Spent \(amount)") : language.string("spent \(amount)"))
+        }
         if month.unaccounted >= 0.005 { parts.append(line(unaccounted: month.unaccounted, language: language)) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -268,6 +291,9 @@ final class CashEntryModel: Identifiable {
 
     /// What Save still waits for, in one line; nil when it can save.
     var missing: String? { amount == nil ? language.string("Type the amount.") : nil }
+    /// The line over Save: `missing` once something is typed; nothing while the amount is still empty, where the
+    /// greyed Save and the sheet's own words already ask for it.
+    var hint: String? { amountText.trimmingCharacters(in: .whitespaces).isEmpty ? nil : missing }
     var canSave: Bool { missing == nil && !isSaving }
 
     /// Paid from's current choice in words: the source, or Automatic (also for a source after the day chosen, which
@@ -354,5 +380,16 @@ final class CashEntryModel: Identifiable {
             problem = error.ledgerFailureMessage
             return nil
         }
+    }
+}
+
+extension CashMonth {
+    /// Whether a month's cash page lists withdrawn, received and spent under its figure: whenever the figure is not
+    /// simply what was withdrawn. That is when cash was received or spent, and also when a receipt of a later month
+    /// covers part of this month's withdrawal (the engine counts the spending in its own month, the cover in the
+    /// withdrawal's), so the figure is less than the withdrawn amount. Only when the figure is the withdrawn amount and
+    /// nothing came in or went out would the three restate it.
+    var showsBreakdown: Bool {
+        abs(received) >= 0.005 || abs(spent) >= 0.005 || abs(unaccounted - withdrawn) >= 0.005
     }
 }

@@ -76,7 +76,7 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
         if deleted { return language.string("\(name): This import has been deleted.") }
         if let error { return "\(name): \(error.description(language: language))" }
         if layoutGuess != nil { return language.string("\(name): check its columns") }
-        return language.string("\(name): \(added) new · \(already) already there")
+        return language.string("\(name): \(added) new, \(already) already there")
     }
 }
 
@@ -85,40 +85,40 @@ nonisolated enum ImportWording {
 
     static func bankFileProblem(_ code: String, language: AppLanguage = .current) -> String {
         switch code {
-        case "zip": language.string("This ZIP file is damaged or packed in a way Aresium can't read.")
+        case "zip": language.string("This ZIP file is damaged or packed in a way Aresium can’t read.")
         case "zipLimit": language.string("This ZIP file is too big: over 50 MB unpacked or 2,000 files.")
         case "zipEncrypted": language.string("This ZIP file is protected with a password. Export the bank file without one.")
         case "zipAccounts": language.string("This ZIP file holds more than one account. Export one account at a time.")
         case "zipNoBankFile": language.string("There is no bank file in this ZIP file.")
         case "zipLayout": language.string("A file in this ZIP needs its columns checked. Unzip it and import that file on its own.")
         case "xlsx": language.string("This Excel file could not be read. Export it as CSV, or save it again as .xlsx.")
-        case "xls": language.string("Old Excel files (.xls) can't be read. Export as CSV, or save it as .xlsx.")
+        case "xls": language.string("Old Excel files (.xls) can’t be read. Export as CSV, or save it as .xlsx.")
         case "empty": language.string("The file is empty.")
         case "noTable": language.string("No table of payments was found in this file.")
-        case "headerMismatch": language.string("The columns of this file don't match its saved layout.")
+        case "headerMismatch": language.string("The columns of this file don’t match its saved layout.")
         case "camt": language.string("This XML file is not a bank statement Aresium can read.")
         case "mt940": language.string("This MT940 file could not be read.")
         default: language.string("This file could not be read.")
         }
     }
 
-    /// "12 new · 3 already there · 10 sorted · 2 not sorted" (and how many files failed); "not sorted" is the name the
+    /// "12 new, 3 already there, 10 sorted, 2 not sorted" (and how many files failed); "not sorted" is the name the
     /// dashboard shows for payments without a category (`CategoryName`).
     static func summary(_ results: [PhoneImportResult], language: AppLanguage = .current) -> String {
         let added = results.reduce(0) { $0 + $1.added }, already = results.reduce(0) { $0 + $1.already }
         let sorted = results.reduce(0) { $0 + $1.sorted }, waiting = results.reduce(0) { $0 + $1.waiting }
         let failed = results.filter(\.failed).count
-        var line = language.string("\(added) new · \(already) already there · \(sorted) sorted · \(waiting) not sorted")
+        var line = language.string("\(added) new, \(already) already there, \(sorted) sorted, \(waiting) not sorted")
         let joined = results.reduce(0) { $0 + $1.receiptsJoined }
-        if joined > 0 { line += " · " + language.string("\(joined) receipts joined") }
-        if failed > 0 { line += " · " + language.string("\(failed) files failed") }
+        if joined > 0 { line += ", " + language.string("\(joined) receipts joined") }
+        if failed > 0 { line += ", " + language.string("\(failed) files failed") }
         return line
     }
 
     static func unread(_ results: [PhoneImportResult], language: AppLanguage = .current) -> String? {
         let skipped = results.reduce(0) { $0 + $1.skippedBookedCount }
         guard skipped > 0 else { return nil }
-        return language.string("\(skipped) bookings couldn't be read.")
+        return language.string("\(skipped) bookings couldn’t be read.")
     }
 }
 
@@ -394,7 +394,7 @@ final class PhoneBackend {
                                      expectedRevision: expectedRevision, offerOnOtherSide: offerOnOtherSide)
         let detail = try await buildDetail(id: id)
         let followUp = result.followUp.map { question in
-            MerchantFollowUp(shop: payment.place, category: question.category, count: question.count,
+            MerchantFollowUp(shop: question.shop ?? detail.place, category: question.category, count: question.count,
                              added: added, removed: removed) { _ = try await question.apply($0) }
         }
         return SwitchResult(detail: detail, followUp: followUp)
@@ -480,10 +480,14 @@ final class PhoneBackend {
         }
     }
 
+    /// Leaving an import out takes the payments that leave the dashboard with it (none another import keeps) out of
+    /// every tab's selection, as deleting does; they keep their ids, so a tick would come back with them otherwise.
     func setImportLeftOut(_ id: UUID, to leftOut: Bool, token: LedgerRevision? = nil) async throws {
         try checkActive()
+        let before = leftOut ? try await ledger.countedPayments().ids : []
         guard try await ledger.setImportLeftOut(id, to: leftOut, token: token) else { return }
-        await finishImportEdit(removing: [])
+        let removed = leftOut ? before.subtracting(try await ledger.countedPayments().ids) : []
+        await finishImportEdit(removing: removed)
     }
 
     func setTypedBalance(_ balance: TypedBalance?, accountID: String, matching token: LedgerRevision) async throws -> Bool {

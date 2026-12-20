@@ -238,6 +238,7 @@
       }
     },
     "Dark" : {
+      "comment" : "Appearance: always dark",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -428,6 +429,7 @@
       }
     },
     "Idea or wish" : {
+      "comment" : "Contact form: the kind of message",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -453,16 +455,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wenn es ein Konto mit dieser Adresse gibt, ist eine E-Mail unterwegs."
-          }
-        }
-      }
-    },
-    "Imprint" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impressum"
           }
         }
       }
@@ -547,7 +539,18 @@
         }
       }
     },
+    "Legal notice" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impressum"
+          }
+        }
+      }
+    },
     "Light" : {
+      "comment" : "Appearance: always light",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -648,6 +651,7 @@
       }
     },
     "Name" : {
+      "comment" : "Contact form: the sender's name",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -768,6 +772,7 @@
       }
     },
     "Problem" : {
+      "comment" : "Contact form: the kind of message",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -778,6 +783,7 @@
       }
     },
     "Question" : {
+      "comment" : "Contact form: the kind of message",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -914,6 +920,7 @@
       }
     },
     "Something else" : {
+      "comment" : "Contact form: the kind of message",
       "localizations" : {
         "de" : {
           "stringUnit" : {

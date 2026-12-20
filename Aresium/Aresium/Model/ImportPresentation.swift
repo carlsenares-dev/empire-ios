@@ -33,15 +33,38 @@ nonisolated struct ImportNames: Sendable {
 
     func title(_ record: LedgerImport, language: AppLanguage = .current) -> String {
         if record.earlier { return language.string("Earlier imports") }
-        let style = ImportPresentation.dateStyle(language: language, timeZone: timeZone)
-        let day = record.importedAt.formatted(style.day().month(.abbreviated).year())
-        let calendar = ImportPresentation.calendar(in: timeZone)
-        guard sharedDays.contains(calendar.startOfDay(for: record.importedAt)) else {
-            return language.string("Import \(day)")
-        }
-        let time = record.importedAt.formatted(style.hour().minute())
+        let (day, time, number) = parts(record, language: language)
+        guard let time else { return language.string("Import \(day)") }
         let name = language.string("Import \(day), \(time)")
-        return numbers[record.id].map { "\(name) (\($0))" } ?? name
+        return number.map { "\(name)\u{00A0}(\($0))" } ?? name    // the number stays with the time
+    }
+
+    /// Where a payment came from, as a sentence: "From the import of 14 Nov 2025", with the minute where more than one
+    /// import came in that day ("…, 17:52"), and where more than one came in that minute, which of them it was ("From
+    /// the 2nd import at 17:52 on 14 Nov 2025", the import its name numbers "(2)").
+    func source(_ record: LedgerImport, language: AppLanguage = .current) -> String {
+        if record.earlier { return language.string("From earlier imports") }
+        let (day, time, number) = parts(record, language: language)
+        guard let time else { return language.string("From the import of \(day)") }
+        guard let number else { return language.string("From the import of \(day), \(time)") }
+        return language.string("From the \(Self.ordinal(number, language: language)) import at \(time) on \(day)")
+    }
+
+    /// An import's day; the minute where the day is shared; its number where the minute is too (2, 3, …).
+    private func parts(_ record: LedgerImport, language: AppLanguage) -> (day: String, time: String?, number: Int?) {
+        let style = ImportPresentation.dateStyle(language: language, timeZone: timeZone)
+        let day = DayWording.unbroken(record.importedAt.formatted(style.day().month(.abbreviated).year()))
+        let calendar = ImportPresentation.calendar(in: timeZone)
+        guard sharedDays.contains(calendar.startOfDay(for: record.importedAt)) else { return (day, nil, nil) }
+        return (day, record.importedAt.formatted(style.hour().minute()), numbers[record.id])
+    }
+
+    /// "2nd", "2.".
+    private static func ordinal(_ number: Int, language: AppLanguage) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .ordinal
+        formatter.locale = language.locale
+        return formatter.string(from: NSNumber(value: number)) ?? "\(number)."
     }
 }
 
@@ -57,8 +80,9 @@ nonisolated enum ImportPresentation {
     }
 
     static func date(_ record: LedgerImport, language: AppLanguage = .current) -> String {
-        record.importedAt.formatted(dateStyle(language: language, timeZone: .current)
-            .day().month(.abbreviated).year().hour().minute())
+        let style = dateStyle(language: language, timeZone: .current)
+        return DayWording.unbroken(record.importedAt.formatted(style.day().month(.abbreviated).year()),
+                                   in: record.importedAt.formatted(style.day().month(.abbreviated).year().hour().minute()))
     }
 
     /// When the file came in, with its exact time (an import's page).
@@ -72,25 +96,27 @@ nonisolated enum ImportPresentation {
         guard let last = entry.lastDay.flatMap({ ReceiptDay.date($0) }), !calendar.isDate(first, inSameDayAs: last),
               first < last
         else {
-            return first.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale,
-                                                    calendar: calendar, timeZone: calendar.timeZone)
+            let day = first.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale,
+                                                       calendar: calendar, timeZone: calendar.timeZone)
                 .day().month(.abbreviated).year())
+            return DayWording.unbroken(day)
         }
-        return (first..<last).formatted(Date.IntervalFormatStyle(locale: language.locale, calendar: calendar,
-                                                                 timeZone: calendar.timeZone)
+        let days = (first..<last).formatted(Date.IntervalFormatStyle(locale: language.locale, calendar: calendar,
+                                                                     timeZone: calendar.timeZone)
             .day().month(.abbreviated).year())
+        return DayWording.unbroken(days)
     }
 
     static func place(_ entry: ImportListEntry, language: AppLanguage = .current) -> String {
         [entry.accountName, range(entry, language: language)].compactMap { $0 }.filter { !$0.isEmpty }
-            .joined(separator: " · ")
+            .joined(separator: ", ")
     }
 
-    /// What the file brought when it was imported (never changes): "23 new · 12 already there · 1 marked at import".
+    /// What the file brought when it was imported (never changes): "23 new, 12 already there, 1 marked at import".
     static func counts(_ record: LedgerImport, language: AppLanguage = .current) -> String {
-        let counts = language.string("\(record.newCount) new · \(record.alreadyCount) already there")
+        let counts = language.string("\(record.newCount) new, \(record.alreadyCount) already there")
         guard record.markedCount > 0 else { return counts }
-        return counts + " · " + language.string("\(record.markedCount) marked at import")
+        return counts + ", " + language.string("\(record.markedCount) marked at import")
     }
 
     static func transition(_ entry: ImportListEntry, language: AppLanguage = .current) -> String {
@@ -138,10 +164,7 @@ nonisolated enum ImportPresentation {
     }
 
     static func source(_ record: LedgerImport?, names: ImportNames, language: AppLanguage) -> String? {
-        guard let record else { return nil }
-        if record.earlier { return language.string("From earlier imports") }
-        let name = names.title(record, language: language)
-        return language.string("From \(name)")
+        record.map { names.source($0, language: language) }
     }
 
     static func differences(_ fields: Set<ImportBookingEvidence.Field>, language: AppLanguage) -> String {
@@ -156,7 +179,13 @@ nonisolated enum ImportPresentation {
             case .balance: language.string("Other balance")
             case .text: language.string("Other description")
             }
-        }.joined(separator: " · ")
+        }
+        .enumerated().map { index, words in
+            // One list: only its first word starts with a capital ("Other name, other description"; German nouns keep
+            // theirs: "Anderer Name, anderer Buchungstext").
+            index == 0 ? words : words.prefix(1).lowercased() + words.dropFirst()
+        }
+        .joined(separator: ", ")
     }
 
     /// Every detail that differs between the new payment and any of its candidates: the new payment's card shows these
@@ -165,12 +194,12 @@ nonisolated enum ImportPresentation {
         mark.candidates.reduce(into: Set<ImportBookingEvidence.Field>()) { $0.formUnion($1.differences) }
     }
 
-    /// An import's page in labelled lines: the account, the bookings' days and what the file brought when imported.
+    /// An import's page in labelled lines: the account, the bookings' period and the payments the file brought when imported.
     static func facts(_ entry: ImportListEntry, language: AppLanguage = .current) -> [(label: String, value: String)] {
         var facts = [(label: language.string("Account"), value: bookingPart(entry.accountName))]
-        if let range = range(entry, language: language) { facts.append((language.string("Bookings"), range)) }
+        if let range = range(entry, language: language) { facts.append((language.string("Period"), range)) }
         if !entry.record.earlier {
-            facts.append((language.string("When imported"), counts(entry.record, language: language)))
+            facts.append((language.string("Payments"), counts(entry.record, language: language)))
         }
         return facts
     }
@@ -183,11 +212,11 @@ nonisolated enum ImportPresentation {
     static func fields(_ payment: LedgerPayment, comparing differences: Set<ImportBookingEvidence.Field>,
                        language: AppLanguage) -> [BookingField] {
         let evidence = ImportBookingEvidence(payment)
-        let reference = evidence.references.isEmpty ? nil : evidence.references.sorted().joined(separator: " · ")
+        let reference = evidence.references.isEmpty ? nil : evidence.references.sorted().joined(separator: ", ")
         let balances = evidence.shownBalances.map {
             ReceiptAmount.shown(NSDecimalNumber(decimal: $0).doubleValue, currency: payment.currency, language: language)
         }
-        let balance = balances.isEmpty ? nil : balances.joined(separator: " · ")
+        let balance = balances.isEmpty ? nil : balances.joined(separator: ", ")
         let values: [(ImportBookingEvidence.Field, String?)] = [
             (.day, ReceiptDay.date(payment.bookingDate) == nil ? payment.bookingDate
                 : ReceiptPageWording.shortDate(payment.bookingDate, language: language)),
@@ -240,11 +269,11 @@ nonisolated enum ImportPresentation {
         if let returning = plan.reactivation {
             let payment = returning.payment
             let category = payment.category.flatMap { list?.name(of: $0) } ?? language.string("Not sorted")
-            let details = [payment.place, amount(payment, language: language), category].joined(separator: " · ")
+            let details = [payment.place, amount(payment, language: language), category].joined(separator: ", ")
             lines.append(language.string("The payment you keep comes back into the numbers: \(details)."))
             if let receipt = returning.joinedReceipt {
                 let receiptDetails = [receipt.shop ?? "", ReceiptPageWording.amount(receipt, language: language)]
-                    .filter { !$0.isEmpty }.joined(separator: " · ")
+                    .filter { !$0.isEmpty }.joined(separator: ", ")
                 lines.append(language.string("Its receipt comes back with it: \(receiptDetails)."))
             }
             let paybacks = returning.paybacks.count
@@ -271,72 +300,72 @@ nonisolated enum ImportPresentation {
     static func deletion(_ plan: ImportDeletionPlan, earlier: Bool, language: AppLanguage = .current) -> Deletion {
         var lines: [String] = []
         let staying = plan.retainedCounted.count
-        if staying == 1 { lines.append(language.string("1 payment stays in the numbers: another import has it too.")) }
+        if staying == 1 { lines.append(language.string("1 payment will stay in the numbers: another import has it too.")) }
         else if staying > 1 {
-            lines.append(language.string("\(staying) payments stay in the numbers: another import has them too."))
+            lines.append(language.string("\(staying) payments will stay in the numbers: another import has them too."))
         }
         // Every kept payment that only left-out imports have; those of them that count now are named below.
         let keptOut = plan.retainedLeftOut.count
         if keptOut == 1 {
-            lines.append(language.string("1 payment is kept outside the numbers: only left-out imports have it."))
+            lines.append(language.string("1 payment will be kept outside the numbers: only left-out imports have it."))
         } else if keptOut > 1 {
-            lines.append(language.string("\(keptOut) payments are kept outside the numbers: only left-out imports have them."))
+            lines.append(language.string("\(keptOut) payments will be kept outside the numbers: only left-out imports have them."))
         }
         let leaving = plan.newlyLeftOut.count
         if leaving > 0 {
-            lines.append(leaving == 1 ? language.string("1 payment leaves the numbers: only left-out imports still have it.")
-                : language.string("\(leaving) payments leave the numbers: only left-out imports still have them."))
+            lines.append(leaving == 1 ? language.string("1 payment will leave the numbers: only left-out imports still have it.")
+                : language.string("\(leaving) payments will leave the numbers: only left-out imports still have them."))
             lines += plan.newlyLeftOutRows.map { payment in
                 [ReceiptPageWording.shortDate(payment.bookingDate, language: language), payment.place,
-                 amount(payment, language: language)].joined(separator: " · ")
+                 amount(payment, language: language)].joined(separator: ", ")
             }
         }
         if plan.provisionalReceipts == 1 {
-            lines.append(language.string("1 receipt counts as spending on its own while it waits."))
+            lines.append(language.string("1 receipt will count as spending on its own while it waits."))
         } else if plan.provisionalReceipts > 1 {
-            lines.append(language.string("\(plan.provisionalReceipts) receipts count as spending on their own while they wait."))
+            lines.append(language.string("\(plan.provisionalReceipts) receipts will count as spending on their own while they wait."))
         }
-        if plan.losesTypedBalance { lines.append(language.string("The balance you typed for this account is removed.")) }
+        if plan.losesTypedBalance { lines.append(language.string("The balance you typed for this account will be removed.")) }
         if plan.declinedPayments == 1 {
-            lines.append(language.string("1 payment you turned down with “None of these” is forgotten."))
+            lines.append(language.string("1 payment you turned down with “None of these” will be forgotten."))
         } else if plan.declinedPayments > 1 {
-            lines.append(language.string("\(plan.declinedPayments) payments you turned down with “None of these” are forgotten."))
+            lines.append(language.string("\(plan.declinedPayments) payments you turned down with “None of these” will be forgotten."))
         }
-        if plan.categories == 1 { lines.append(language.string("The category you chose for 1 payment is lost.")) }
+        if plan.categories == 1 { lines.append(language.string("The category you chose for 1 payment will be lost.")) }
         else if plan.categories > 1 {
-            lines.append(language.string("The categories you chose for \(plan.categories) payments are lost."))
+            lines.append(language.string("The categories you chose for \(plan.categories) payments will be lost."))
         }
-        if plan.names == 1 { lines.append(language.string("The name you gave 1 payment is lost.")) }
-        else if plan.names > 1 { lines.append(language.string("The names you gave \(plan.names) payments are lost.")) }
-        if plan.joinedReceipts == 1 { lines.append(language.string("1 receipt waits for its payment again.")) }
-        else if plan.joinedReceipts > 1 { lines.append(language.string("\(plan.joinedReceipts) receipts wait for a payment again.")) }
+        if plan.names == 1 { lines.append(language.string("The name you gave 1 payment will be lost.")) }
+        else if plan.names > 1 { lines.append(language.string("The names you gave \(plan.names) payments will be lost.")) }
+        if plan.joinedReceipts == 1 { lines.append(language.string("1 receipt will wait for its payment again.")) }
+        else if plan.joinedReceipts > 1 { lines.append(language.string("\(plan.joinedReceipts) receipts will wait for a payment again.")) }
         if plan.paidFromReferences == 1 {
-            lines.append(language.string("1 cash entry goes back to Automatic for Paid from."))
+            lines.append(language.string("1 cash entry will go back to Automatic for Paid from."))
         } else if plan.paidFromReferences > 1 {
-            lines.append(language.string("\(plan.paidFromReferences) cash entries go back to Automatic for Paid from."))
+            lines.append(language.string("\(plan.paidFromReferences) cash entries will go back to Automatic for Paid from."))
         }
-        if plan.paybacks == 1 { lines.append(language.string("1 payback link is removed.")) }
-        else if plan.paybacks > 1 { lines.append(language.string("\(plan.paybacks) payback links are removed.")) }
+        if plan.paybacks == 1 { lines.append(language.string("1 payback link will be removed.")) }
+        else if plan.paybacks > 1 { lines.append(language.string("\(plan.paybacks) payback links will be removed.")) }
         if plan.fixedCostMarks == 1 {
-            lines.append(language.string("1 choice you made on fixed costs or regular income is removed."))
+            lines.append(language.string("1 choice you made on fixed costs or regular income will be removed."))
         } else if plan.fixedCostMarks > 1 {
-            lines.append(language.string("\(plan.fixedCostMarks) choices you made on fixed costs or regular income are removed."))
+            lines.append(language.string("\(plan.fixedCostMarks) choices you made on fixed costs or regular income will be removed."))
         }
         if plan.resortedPaybacks.count == 1 {
-            lines.append(language.string("Sorting the remaining payments removes 1 payback link."))
+            lines.append(language.string("Sorting the remaining payments will remove 1 payback link."))
         } else if !plan.resortedPaybacks.isEmpty {
-            lines.append(language.string("Sorting the remaining payments removes \(plan.resortedPaybacks.count) payback links."))
+            lines.append(language.string("Sorting the remaining payments will remove \(plan.resortedPaybacks.count) payback links."))
         }
-        if plan.resorted == 1 { lines.append(language.string("1 payment in another import changes category.")) }
-        else if plan.resorted > 1 { lines.append(language.string("\(plan.resorted) payments in other imports change category.")) }
+        if plan.resorted == 1 { lines.append(language.string("1 payment in another import will change category.")) }
+        else if plan.resorted > 1 { lines.append(language.string("\(plan.resorted) payments in other imports will change category.")) }
         return Deletion(
-            headline: plan.deleted.isEmpty ? language.string("Only the import goes: no payment is deleted.")
-                : plan.deleted.count == 1 ? language.string("1 payment is deleted.")
-                : language.string("\(plan.deleted.count) payments are deleted."),
+            headline: plan.deleted.isEmpty ? language.string("Only the import will be removed: no payment will be deleted.")
+                : plan.deleted.count == 1 ? language.string("1 payment will be deleted.")
+                : language.string("\(plan.deleted.count) payments will be deleted."),
             items: lines,
             warning: earlier ? language.string("This can remove years of bookings for this account.") : nil,
             note: plan.deleted.isEmpty ? nil
-                : language.string("Your files stay where they are. Importing them again brings back the payments. Your edits are lost."))
+                : language.string("Your files stay where they are. Importing them again brings back the payments. Your edits will be lost."))
     }
 }
 

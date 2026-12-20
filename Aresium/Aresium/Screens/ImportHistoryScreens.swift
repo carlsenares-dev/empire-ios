@@ -109,7 +109,7 @@ private struct ImportRow: View {
             .foregroundStyle(AresiumColor.muted)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(AresiumColor.muted)
+            Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(AresiumColor.muted)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -342,16 +342,17 @@ private struct ImportDetailScreen: View {
                                 .padding(.horizontal, 4).padding(.top, 10)
                         }
                         if !words.items.isEmpty {
+                            // What else goes, a line each on the wall, starting where the heading and the note start.
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(words.items.enumerated()), id: \.offset) { index, item in
-                                    if index > 0 { SettingsDivider() }
+                                    if index > 0 { Rectangle().fill(AresiumColor.rowLine).frame(height: 0.5) }
                                     Text(verbatim: item).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-                                        .padding(.horizontal, 16).padding(.vertical, 4)
+                                        .padding(.vertical, 4)
                                 }
                             }
-                            .glassCard()
+                            .padding(.horizontal, 4)
                             .padding(.top, 18)
                         }
                         if let note = words.note { FormNote(text: note).padding(.top, 12) }
@@ -401,27 +402,36 @@ struct ImportReviewScreen: View {
     @State private var answering: String??
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var language: AppLanguage { AppLanguage.preferred([locale.identifier]) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if let marks = model.marks, let mark = marks.first {
-                    question(mark, position: model.answered + 1, of: model.answered + marks.count)
-                } else if model.marks != nil {
-                    FormNote(text: String(localized: "No payments to check.")).padding(.top, 16)
-                } else if model.problem == nil {
-                    ProgressView().tint(AresiumColor.ink2).frame(maxWidth: .infinity).padding(30)
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let marks = model.marks, let mark = marks.first {
+                        question(mark, position: model.answered + 1, of: model.answered + marks.count)
+                    } else if model.marks != nil {
+                        FormNote(text: String(localized: "No payments to check.")).padding(.top, 16)
+                    } else if model.problem == nil {
+                        ProgressView().tint(AresiumColor.ink2).frame(maxWidth: .infinity).padding(30)
+                    }
+                    if let problem = model.problem { FormProblem(text: problem).padding(.top, 14) }
                 }
-                if let problem = model.problem { FormProblem(text: problem).padding(.top, 14) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 18).padding(.bottom, 24)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 18).padding(.bottom, 24)
+            .scrollIndicators(.hidden)
+            // Keep both stays at the bottom over the home indicator, as the file check's question does; at the
+            // accessibility text sizes it follows the payments in the scroll (`question`).
+            if !typeSize.isAccessibilitySize, let mark = model.marks?.first {
+                keepBoth(mark)
+                    .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 10)
+                    .overlay(alignment: .top) { Rectangle().fill(AresiumColor.rowLine).frame(height: 1) }
+            }
         }
-        .scrollIndicators(.hidden)
         .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
-        .settingsRowsOnWall()
         .settingsRowsOnWall()
         .navigationTitle("Check payments")
         .navigationBarTitleDisplayMode(.inline)
@@ -477,6 +487,11 @@ struct ImportReviewScreen: View {
                 }
             }
         }
+        if typeSize.isAccessibilitySize { keepBoth(mark).padding(.top, 26) }
+    }
+
+    /// "Different payments, keep both": the answer for every candidate at once.
+    private func keepBoth(_ mark: ImportMark) -> some View {
         Button {
             answer(mark.id, keeping: nil)
         } label: {
@@ -485,7 +500,6 @@ struct ImportReviewScreen: View {
         }
         .buttonStyle(FormButtonStyle(accent: nil, busy: answering == .some(nil)))
         .whileWorking(model.working, tapped: answering == .some(nil))
-        .padding(.top, 26)
     }
 
     /// "Same payment, remove the copy" as the foot of its candidate's card: a row of the card, in the soft red of

@@ -14,21 +14,21 @@ struct ImportWordingTests {
         one.provisionalReceipts = 1
         one.losesTypedBalance = true
         let words = ImportPresentation.deletion(one, earlier: false, language: .english)
-        #expect(words.headline == "1 payment is deleted.")
+        #expect(words.headline == "1 payment will be deleted.")
         #expect(words.items == [
-            "1 payment stays in the numbers: another import has it too.",
-            "1 payment is kept outside the numbers: only left-out imports have it.",
-            "1 payment leaves the numbers: only left-out imports still have it.",
-            "1 receipt counts as spending on its own while it waits.",
-            "The balance you typed for this account is removed.",
-            "1 payment you turned down with “None of these” is forgotten.",
-            "The category you chose for 1 payment is lost.",
-            "The name you gave 1 payment is lost.",
-            "1 receipt waits for its payment again.",
-            "1 cash entry goes back to Automatic for Paid from.",
-            "1 payback link is removed.",
-            "1 choice you made on fixed costs or regular income is removed.",
-            "1 payment in another import changes category.",
+            "1 payment will stay in the numbers: another import has it too.",
+            "1 payment will be kept outside the numbers: only left-out imports have it.",
+            "1 payment will leave the numbers: only left-out imports still have it.",
+            "1 receipt will count as spending on its own while it waits.",
+            "The balance you typed for this account will be removed.",
+            "1 payment you turned down with “None of these” will be forgotten.",
+            "The category you chose for 1 payment will be lost.",
+            "The name you gave 1 payment will be lost.",
+            "1 receipt will wait for its payment again.",
+            "1 cash entry will go back to Automatic for Paid from.",
+            "1 payback link will be removed.",
+            "1 choice you made on fixed costs or regular income will be removed.",
+            "1 payment in another import will change category.",
         ])
 
         var many = Self.plan(deleted: ["a", "b"], categories: 2, names: 3, joined: 2, declined: 2, paidFrom: 2,
@@ -38,28 +38,28 @@ struct ImportWordingTests {
         many.newlyLeftOut = ["e", "f"]
         many.provisionalReceipts = 2
         let plural = ImportPresentation.deletion(many, earlier: true, language: .english)
-        #expect(plural.headline == "2 payments are deleted.")
+        #expect(plural.headline == "2 payments will be deleted.")
         #expect(plural.items == [
-            "2 payments stay in the numbers: another import has them too.",
-            "3 payments are kept outside the numbers: only left-out imports have them.",
-            "2 payments leave the numbers: only left-out imports still have them.",
-            "2 receipts count as spending on their own while they wait.",
-            "2 payments you turned down with “None of these” are forgotten.",
-            "The categories you chose for 2 payments are lost.",
-            "The names you gave 3 payments are lost.",
-            "2 receipts wait for a payment again.",
-            "2 cash entries go back to Automatic for Paid from.",
-            "2 payback links are removed.",
-            "2 choices you made on fixed costs or regular income are removed.",
-            "2 payments in other imports change category.",
+            "2 payments will stay in the numbers: another import has them too.",
+            "3 payments will be kept outside the numbers: only left-out imports have them.",
+            "2 payments will leave the numbers: only left-out imports still have them.",
+            "2 receipts will count as spending on their own while they wait.",
+            "2 payments you turned down with “None of these” will be forgotten.",
+            "The categories you chose for 2 payments will be lost.",
+            "The names you gave 3 payments will be lost.",
+            "2 receipts will wait for a payment again.",
+            "2 cash entries will go back to Automatic for Paid from.",
+            "2 payback links will be removed.",
+            "2 choices you made on fixed costs or regular income will be removed.",
+            "2 payments in other imports will change category.",
         ])
         #expect(plural.warning == "This can remove years of bookings for this account.")
-        #expect(plural.note == "Your files stay where they are. Importing them again brings back the payments. Your edits are lost.")
+        #expect(plural.note == "Your files stay where they are. Importing them again brings back the payments. Your edits will be lost.")
     }
 
     @Test func noPaymentDeletedSaysOnlyTheImportGoes() {
         let words = ImportPresentation.deletion(Self.plan(), earlier: false, language: .english)
-        #expect(words.headline == "Only the import goes: no payment is deleted.")
+        #expect(words.headline == "Only the import will be removed: no payment will be deleted.")
         #expect(words.items.isEmpty && words.note == nil && words.warning == nil)
     }
 
@@ -99,10 +99,10 @@ struct ImportWordingTests {
         let lines = ImportPresentation.merge(ImportMergePlan(copyID: "copy", candidateID: "kept", effects: effects,
                                                              reactivation: returning), list: nil, language: .english)
         #expect(lines.count == 5)
-        #expect(lines[0] == "1 payment stays in the numbers: another import has it too.")
-        #expect(lines[1] == "The category you chose for 1 payment is lost.")
-        #expect(lines[2].hasPrefix("The payment you keep comes back into the numbers: Fictional Café · "))
-        #expect(lines[2].hasSuffix(" · Not sorted."))
+        #expect(lines[0] == "1 payment will stay in the numbers: another import has it too.")
+        #expect(lines[1] == "The category you chose for 1 payment will be lost.")
+        #expect(lines[2].hasPrefix("The payment you keep comes back into the numbers: Fictional Café, "))
+        #expect(lines[2].hasSuffix(", Not sorted."))
         #expect(lines[3] == "2 payments that paid it back count against it again.")
         #expect(lines[4] == "It is taken out of fixed costs again, as you chose.")
 
@@ -115,7 +115,7 @@ struct ImportWordingTests {
         let german = ImportPresentation.merge(ImportMergePlan(copyID: "copy", candidateID: "in", effects: Self.plan(),
                                                               reactivation: paysBack), list: nil, language: .german)
         #expect(german.count == 2)
-        #expect(german[0].hasPrefix("Die Buchung, die bleibt, zählt wieder mit: Fictional refund · "))
+        #expect(german[0].hasPrefix("Die Buchung, die bleibt, zählt wieder mit: Fictional refund, "))
         #expect(german[1] == "Sie zahlt wieder 1 Ausgabe zurück.")
     }
 

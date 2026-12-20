@@ -424,11 +424,11 @@ struct AccountsIntegrationTests {
     @Test(arguments: [0, 1, 3])
     func importSummaryUsesTheBookedSkipCount(count: Int) {
         let results = [PhoneImportResult(name: "statement.xml", skippedBookedCount: count)]
-        #expect(ImportWording.summary(results, language: .english) == "0 new · 0 already there · 0 sorted · 0 not sorted")
+        #expect(ImportWording.summary(results, language: .english) == "0 new, 0 already there, 0 sorted, 0 not sorted")
         let expected: String? = switch count {
         case 0: nil
-        case 1: "1 booking couldn't be read."
-        default: "3 bookings couldn't be read."
+        case 1: "1 booking couldn’t be read."
+        default: "3 bookings couldn’t be read."
         }
         #expect(ImportWording.unread(results, language: .english) == expected)
         #expect(ImportBanner(success: true, results: results).unread(language: .english) == expected)

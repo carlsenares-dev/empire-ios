@@ -21,7 +21,7 @@ struct PaymentPageTests {
         let english: [String: String] = [
             "structural": "A transfer between your own accounts.",
             "learned": "Aresium learned this from a change you made.",
-            "starter": "Sorted by Aresium's built-in list.",
+            "starter": "Sorted by Aresium’s built-in list.",
             "manual": "You chose this category.",
             "single": "You chose this category.",
             "receipt": "Sorted by its receipt.",
@@ -52,12 +52,12 @@ struct PaymentPageTests {
     }
 
     @Test func dateIsWrittenOutInBothLanguages() {
-        #expect(PaymentWording.date("2025-10-04", language: .english) == "Saturday, 4 October 2025")
-        #expect(PaymentWording.date("2025-10-04", language: .german) == "Samstag, 4. Oktober 2025")
+        #expect(PaymentWording.date("2025-10-04", language: .english) == "Saturday, 4\u{a0}October 2025")
+        #expect(PaymentWording.date("2025-10-04", language: .german) == "Samstag, 4.\u{a0}Oktober 2025")
         // A timestamp counts by its day; anything else is no date.
-        #expect(PaymentWording.date("2025-02-05T12:34:56Z", language: .english) == "Wednesday, 5 February 2025")
+        #expect(PaymentWording.date("2025-02-05T12:34:56Z", language: .english) == "Wednesday, 5\u{a0}February 2025")
         #expect(PaymentWording.date("04.10.2025") == nil && PaymentWording.date(nil) == nil)
-        #expect(PaymentPage(payment(), language: .german).date == "Samstag, 4. Oktober 2025")
+        #expect(PaymentPage(payment(), language: .german).date == "Samstag, 4.\u{a0}Oktober 2025")
         // The top never shows the stored form.
         #expect(!PaymentPage(payment(), language: .english).date.contains("2025-10"))
     }
@@ -69,9 +69,9 @@ struct PaymentPageTests {
         #expect(!sameDay.rows.contains { $0.label == "Value date" })
         #expect(!PaymentPage(payment(valueDate: nil), language: .english).rows.contains { $0.label == "Value date" })
         let other = PaymentPage(payment(valueDate: "2025-10-05"), language: .english)
-        #expect(other.rows.first { $0.label == "Value date" }?.value == "Sunday, 5 October 2025")
+        #expect(other.rows.first { $0.label == "Value date" }?.value == "Sunday, 5\u{a0}October 2025")
         let german = PaymentPage(payment(valueDate: "2025-10-05"), language: .german)
-        #expect(german.rows.first { $0.label == "Wertstellung" }?.value == "Sonntag, 5. Oktober 2025")
+        #expect(german.rows.first { $0.label == "Wertstellung" }?.value == "Sonntag, 5.\u{a0}Oktober 2025")
     }
 
     @Test func otherPartyIsLabelledByDirection() {
@@ -121,11 +121,11 @@ struct PaymentPageTests {
         #expect(PaymentWording.sourceNote("camt", accountName: "Giro") == nil)
         #expect(PaymentPage(payment(account: nil, source: "camt")).account == nil)
         // The bank's own row names the file.
-        #expect(PaymentWording.originalTitle("bank", language: .english) == "As in your bank's file")
+        #expect(PaymentWording.originalTitle("bank", language: .english) == "As in your bank’s file")
         #expect(PaymentWording.originalTitle("bank", language: .german) == "So steht es in der Bankdatei")
         #expect(PaymentWording.originalTitle("paypal", language: .english) == "As in your PayPal file")
         #expect(PaymentWording.originalTitle("paypal", language: .german) == "So steht es in der PayPal-Datei")
-        #expect(PaymentWording.originalTitle("something", language: .english) == "As in your bank's file")
+        #expect(PaymentWording.originalTitle("something", language: .english) == "As in your bank’s file")
     }
 
     @Test func rowsInOrderAndPaymentTextNotRepeated() {

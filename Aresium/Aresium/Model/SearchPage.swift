@@ -53,11 +53,11 @@ nonisolated enum SearchPage {
     /// The field's prompt and the page's line before anything is typed.
     static func prompt(language: AppLanguage = .current) -> String { language.string("Search names") }
     static func hint(language: AppLanguage = .current) -> String {
-        language.string("Finds your own names and the bank's.")
+        language.string("Finds your own names and the bank’s.")
     }
 
     /// The heading over the newest names before anything is typed.
-    static func latestHeading(language: AppLanguage = .current) -> String { language.string("Latest") }
+    static func latestHeading(language: AppLanguage = .current) -> String { language.string("Recent") }
 
     /// Nothing matches what was typed: one quiet line.
     static func noMatch(_ query: String, language: AppLanguage = .current) -> String {
@@ -75,14 +75,14 @@ nonisolated enum SearchPage {
 
     static func matchLine(_ name: String, kind: MatchKind, language: AppLanguage = .current) -> String {
         switch kind {
-        case .bank: language.string("Bank's name: \(name)")
+        case .bank: language.string("Bank’s name: \(name)")
         case .own: language.string("Your name: \(name)")
         case .other: name
         }
     }
 
-    /// The row's quiet line: the count, the newest payment's day, its category: "12 payments · 14 Oct · Clothes" /
-    /// "12 Buchungen · 14. Okt. · Kleidung" (as a mail list dates a thread by its newest message; "zuletzt" made the
+    /// The row's quiet line: the count, the newest payment's day, its category: "12 payments, 14 Oct, Clothes" /
+    /// "12 Buchungen, 14. Okt., Kleidung" (as a mail list dates a thread by its newest message; "zuletzt" made the
     /// German line too long for the category). The year shows when the day is in another year than `now`'s.
     static func line(count: Int, newestDate: String, category: String, now: Date = .now,
                      language: AppLanguage = .current) -> String {
@@ -90,7 +90,7 @@ nonisolated enum SearchPage {
         if let day = day(newestDate, now: now, language: language) { parts.append(day) }
         let category = CategoryName.shown(category, language: language)
         if !category.isEmpty { parts.append(category) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     /// A result's whole set of lines.
@@ -130,6 +130,6 @@ nonisolated enum SearchPage {
         var style = Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale, calendar: calendar,
                                      timeZone: calendar.timeZone).day().month(.abbreviated)
         if calendar.component(.year, from: date) != calendar.component(.year, from: now) { style = style.year() }
-        return date.formatted(style)
+        return DayWording.unbroken(date.formatted(style))
     }
 }

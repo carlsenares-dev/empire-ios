@@ -318,8 +318,8 @@ nonisolated enum CategoryWindowWording {
     static func modeLine(_ mode: RecategorisationMode, current: String?, selection: Bool,
                          language: AppLanguage = .current) -> String {
         switch (mode, selection) {
-        case (.switchCategory, false): language.string("Wrong category? Pick the one it belongs in — it moves there.")
-        case (.switchCategory, true): language.string("Wrong category? Pick the one they belong in — they move there.")
+        case (.switchCategory, false): language.string("Wrong category? Pick the right one and it moves there.")
+        case (.switchCategory, true): language.string("Wrong category? Pick the right one and they move there.")
         case (.add, false):
             language.string("Also show this under other categories. It stays counted once (in \(CategoryName.shown(current ?? "", language: language))), so nothing is double-counted.")
         case (.add, true):

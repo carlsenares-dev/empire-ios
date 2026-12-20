@@ -34,7 +34,7 @@ nonisolated enum CurrentMonth {
 
 nonisolated enum CurrentMonthWording {
     static func other(_ month: Month, language: AppLanguage = .current) -> String {
-        if month.isLeftOut { return language.string("\(month.title(language)) · Left out") }
+        if month.isLeftOut { return language.string("\(month.title(language)), left out") }
         let name = monthName(month.key, language: language)
         return month.partial ? language.string("\(name) so far") : name
     }

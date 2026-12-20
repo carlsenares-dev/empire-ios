@@ -13,11 +13,15 @@ import SwiftUI
     /// The app's pages keep the card's room in their safe area (Arestemis), so a scroll view shows a control when it
     /// lies in the scroll view's safe area; false: in its upper part (`TourScrollPlace.shownPart`, Aresium).
     var cardRoomInSafeArea: Bool { get }
+    /// Where the tour's card begins on screen (global), as it is drawn over the pages; nil: not known, the upper
+    /// `TourScrollPlace.shownPart` of a scroll view counts as shown.
+    var cardTop: CGFloat? { get }
 }
 
 extension TourGuide {
     var ring: Color { Ink.primary }
     var cardRoomInSafeArea: Bool { false }
+    var cardTop: CGFloat? { nil }
 }
 
 extension EnvironmentValues {
@@ -77,7 +81,9 @@ private struct TourScrollToTarget: ViewModifier {
                         GeometryReader { geometry in
                             let frames = guide.spots.compactMap { anchors[$0] }.map { geometry[$0] }
                             // The reader's space is the scroll view's safe area, as `scrollTo`'s anchors are.
-                            let visible = guide.cardRoomInSafeArea ? 0...geometry.size.height : nil
+                            // Else above the card as drawn: a page showing the control from its top stays there.
+                            let visible = guide.cardRoomInSafeArea ? 0...geometry.size.height
+                                : guide.cardTop.map { 0...max(0, $0 - geometry.frame(in: .global).minY) }
                             Color.clear
                                 .onChange(of: TourScrollPlace(frames: frames, height: geometry.size.height, visible: visible,
                                                               shownPart: TourScrollPlace.shownPart(at: typeSize)),
@@ -287,7 +293,7 @@ private nonisolated struct VeilShape: Shape {
 // MARK: - the card
 
 struct TourCard<Link: View>: View {
-    /// "Tour · 3 of 22", "3 / 8".
+    /// "Step 3 of 22", "3 / 8".
     let count: String
     /// The step's title (Arestemis); nil: the words alone, larger (Aresium).
     var title: String? = nil

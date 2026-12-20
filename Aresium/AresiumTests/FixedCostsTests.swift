@@ -502,9 +502,9 @@ struct FixedCostsTests {
                 == ["monthly", "quarterly", "every 6 months", "yearly"])
         #expect(FixedCostCadence.allCases.map { FixedCostWording.cadence($0, language: .german) }
                 == ["monatlich", "vierteljährlich", "halbjährlich", "jährlich"])
-        #expect(FixedCostWording.nextDue("2025-12-03", referenceDay: "2025-11-02", language: .english) == "next 3 Dec")
-        #expect(FixedCostWording.nextDue("2025-12-03", referenceDay: "2025-11-02", language: .german) == "nächste am 3. Dez.")
-        #expect(FixedCostWording.nextDue("2026-01-03", referenceDay: "2025-11-02", language: .english) == "next 3 Jan 2026")
-        #expect(FixedCostWording.nextDue("2026-01-03", referenceDay: "2025-11-02", language: .german) == "nächste am 3. Jan. 2026")
+        #expect(FixedCostWording.nextDue("2025-12-03", referenceDay: "2025-11-02", language: .english) == "next 3\u{00A0}Dec")
+        #expect(FixedCostWording.nextDue("2025-12-03", referenceDay: "2025-11-02", language: .german) == "nächste am 3.\u{00A0}Dez.")
+        #expect(FixedCostWording.nextDue("2026-01-03", referenceDay: "2025-11-02", language: .english) == "next 3\u{00A0}Jan\u{00A0}2026")
+        #expect(FixedCostWording.nextDue("2026-01-03", referenceDay: "2025-11-02", language: .german) == "nächste am 3.\u{00A0}Jan.\u{00A0}2026")
     }
 }

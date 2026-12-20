@@ -214,8 +214,8 @@ struct ResultMonthsTests {
         #expect(ResultWording.month(october, language: .german) == "Oktober bisher")
         #expect(ResultWording.caption(running: false, lastPayment: "2025-10-11", language: .english) == "Result")
         #expect(ResultWording.caption(running: false, lastPayment: nil, language: .german) == "Summe")
-        #expect(ResultWording.caption(running: true, lastPayment: "2025-10-11", language: .english) == "Result until 11 October")
-        #expect(ResultWording.caption(running: true, lastPayment: "2025-10-11", language: .german) == "Summe bis 11. Oktober")
+        #expect(ResultWording.caption(running: true, lastPayment: "2025-10-11", language: .english) == "Result until 11\u{a0}October")
+        #expect(ResultWording.caption(running: true, lastPayment: "2025-10-11", language: .german) == "Summe bis 11.\u{a0}Oktober")
         #expect(ResultWording.caption(running: true, lastPayment: nil, language: .german) == "Summe bisher")
         // VoiceOver.
         let gain = try #require(store.result(.month("2025-09"))), loss = try #require(store.result(.month("2025-10")))

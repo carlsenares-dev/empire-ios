@@ -34,7 +34,7 @@ struct DropHover: View {
         ZStack {
             Wall(palette: palette)
             VStack(spacing: 0) {
-                Image(systemName: "tray.and.arrow.down").font(.system(size: 34, weight: .light)).foregroundStyle(AresiumColor.steel)
+                Image(systemName: ImportSymbol.name).scaledFont(34, weight: .light).foregroundStyle(AresiumColor.steel)
                 .frame(width: 64, height: 64)
                 Text("Let go to import").font(Font.system(.title2, weight: .bold)).foregroundStyle(AresiumColor.ink)
                     .multilineTextAlignment(.center).padding(.top, 22)

@@ -11,10 +11,10 @@ struct MonthResultTests {
 
     @Test func itSaysTheOtherSideAndTheResult() throws {
         let result = try #require(MonthResult(totals(2_664, 1_767), soFar: false))
-        #expect(result.oneLine(from: .expenses, language: .english) == "€2,664 received · Result +€897")
-        #expect(result.oneLine(from: .income, language: .english) == "€1,767 spent · Result +€897")
-        #expect(result.oneLine(from: .expenses, language: .german) == "2.664\u{a0}€ erhalten · Summe +897\u{a0}€")
-        #expect(result.oneLine(from: .income, language: .german) == "1.767\u{a0}€ ausgegeben · Summe +897\u{a0}€")
+        #expect(result.oneLine(from: .expenses, language: .english) == "€2,664 received, result +€897")
+        #expect(result.oneLine(from: .income, language: .english) == "€1,767 spent, result +€897")
+        #expect(result.oneLine(from: .expenses, language: .german) == "2.664\u{a0}€ erhalten, Summe +897\u{a0}€")
+        #expect(result.oneLine(from: .income, language: .german) == "1.767\u{a0}€ ausgegeben, Summe +897\u{a0}€")
     }
 
     @Test func aLossARunningMonthAndNothingLeft() throws {
@@ -26,7 +26,7 @@ struct MonthResultTests {
         #expect(even.result(language: .german) == "Summe 0\u{a0}€")
         #expect(MonthResult(totals(80.3, 80), soFar: false)?.result(language: .english) == "Result €0")
         #expect(MonthResult(totals(0, 12.5), soFar: false)?.oneLine(from: .expenses, language: .english)
-                == "€0 received · Result −€13")
+                == "€0 received, result −€13")
         #expect(MonthResult(totals(0, 0), soFar: true) == nil, "an empty month says nothing")
         #expect(MonthResult(totals(0.3, 0.1), soFar: false)?.value == 0.2)
     }
@@ -65,6 +65,6 @@ struct MonthResultTests {
         await store.reload()
         let after = try #require(store.monthResult(.month("2025-10")))
         #expect(after.income == 1_000 && after.expense == 30 && after.value == 970)
-        #expect(after.oneLine(from: .expenses, language: .english) == "€1,000 received · Result so far +€970")
+        #expect(after.oneLine(from: .expenses, language: .english) == "€1,000 received, result so far +€970")
     }
 }

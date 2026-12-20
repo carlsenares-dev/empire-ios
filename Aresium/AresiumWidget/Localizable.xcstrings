@@ -97,7 +97,7 @@
         }
       }
     },
-    "This month's spending" : {
+    "This month’s spending" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -107,7 +107,7 @@
         }
       }
     },
-    "This month's spending, up to your latest transaction." : {
+    "This month’s spending, up to your latest transaction." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {

@@ -69,13 +69,16 @@ private struct SelectionMarkLook: ViewModifier {
     func body(content: Content) -> some View {
         let ticked = mark?.ticked == true
         content
-            // Slid right by the circle and its gap (in `SelectionMotion`, set by whoever starts or ends selecting).
+            .environment(\.rowSelects, mark != nil)
+            // Slid right by the circle and its gap (in `SelectionMotion`, set by whoever starts or ends selecting), and
+            // kept off the highlight's right edge by as much room as the circle has on its left.
             .padding(.leading, mark == nil ? 0 : SelectionLook.inset)
+            .padding(.trailing, mark == nil ? 0 : SelectionLook.edge)
             .contentShape(Rectangle())
             .background {
                 // Lightly highlighted while ticked: the raised card colour, a little inside the row's height so two
                 // ticked rows read as two.
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous)
                     .fill(AresiumColor.fill)
                     .padding(.vertical, 1)
                     .opacity(ticked && mark != nil ? 1 : 0)
@@ -90,6 +93,25 @@ private struct SelectionMarkLook: ViewModifier {
             }
             .opacity(mark != nil && mark?.ticked == nil ? SelectionLook.unavailable : 1)
             .animation(SelectionMotion.tick, value: ticked)
+    }
+}
+
+extension EnvironmentValues {
+    /// True inside a row while its list selects (`selectionMark`).
+    @Entry var rowSelects = false
+}
+
+extension View {
+    /// A swipeable row's own ground, which the swipe slides over the row's actions. While the row's list selects it
+    /// steps back, so the ticked highlight behind the row shows across the whole row, not only beside its circle.
+    func rowGround() -> some View { modifier(RowGround()) }
+}
+
+private struct RowGround: ViewModifier {
+    @Environment(\.rowSelects) private var selects
+
+    func body(content: Content) -> some View {
+        content.background { if !selects { Rectangle().fill(AresiumColor.ground) } }
     }
 }
 
@@ -118,27 +140,52 @@ struct SelectionHeader: View {
     let palette: Palette
     @State private var lastShown: PaymentSelection?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let ticking = selection ?? lastShown ?? PaymentSelection(route: DashboardRoute(category: "", side: .expenses))
         let count = ticking.live(in: store).count
-        HeaderLayout(spacing: 10) {
-            HeaderWordButton(title: SelectionWording.allButton(allTicked: ticking.allTicked(in: store)),
-                             bold: false, palette: palette) {
-                selection?.toggleAll(in: store)
+        Group {
+            if typeSize.isAccessibilitySize {
+                // The count on a line of its own under All and Done: between them it kept room for a letter or two.
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 10) {
+                        allButton(ticking)
+                        Spacer(minLength: 0)
+                        doneButton
+                    }
+                    WholeWords(SelectionWording.title(count)).font(.system(.headline))
+                        .padding(.horizontal, 6)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            } else {
+                HeaderLayout(spacing: 10) {
+                    allButton(ticking)
+                    Text(verbatim: SelectionWording.title(count)).font(.system(.headline)).lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    doneButton
+                }
             }
-            .accessibilityIdentifier("selectAll")
-            Text(verbatim: SelectionWording.title(count)).font(.system(.headline)).lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            HeaderWordButton(title: String(localized: "Done"), bold: true, palette: palette) {
-                withAnimation(SelectionMotion.animation(reduceMotion: reduceMotion)) { selection = nil }
-            }
-            .accessibilityIdentifier("selectDone")
         }
         .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 10)
         // The words and the count's place follow the ticks at once, whatever transaction they come in.
         .transaction(value: count) { $0.animation = nil }
         .onChange(of: selection, initial: true) { _, now in if let now { lastShown = now } }
+    }
+
+    private func allButton(_ ticking: PaymentSelection) -> some View {
+        HeaderWordButton(title: SelectionWording.allButton(allTicked: ticking.allTicked(in: store)),
+                         bold: false, palette: palette) {
+            selection?.toggleAll(in: store)
+        }
+        .accessibilityIdentifier("selectAll")
+    }
+
+    private var doneButton: some View {
+        HeaderWordButton(title: String(localized: "Done"), bold: true, palette: palette) {
+            withAnimation(SelectionMotion.animation(reduceMotion: reduceMotion)) { selection = nil }
+        }
+        .accessibilityIdentifier("selectDone")
     }
 }
 
@@ -234,12 +281,14 @@ struct BarItem: View {
             VStack(spacing: 3) {
                 ZStack {
                     if busy { ProgressView().controlSize(.small).tint(AresiumColor.ink2) }
-                    else { Image(systemName: symbol).font(.system(size: 20, weight: .regular)) }
+                    else { Image(systemName: symbol).scaledFont(20) }
                 }
                 .frame(height: 24)
+                // Stops growing at the first accessibility size and gets smaller to fit its third, never cut.
                 title.font(.system(.caption2, weight: .semibold)).lineLimit(1)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1).minimumScaleFactor(0.5).allowsTightening(true)
             }
-            .foregroundStyle(enabled ? AresiumColor.steel : AresiumColor.dim)
+            .foregroundStyle(enabled ? AresiumColor.ink : AresiumColor.dim)
             .frame(maxWidth: .infinity, minHeight: 48)
             .contentShape(Rectangle())
         }

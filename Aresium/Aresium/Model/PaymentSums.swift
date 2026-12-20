@@ -316,11 +316,13 @@ enum SumWording {
         guard let start = ReceiptDay.date(first), let end = ReceiptDay.date(last) else { return "" }
         let calendar = ReceiptDay.calendar
         if calendar.isDate(start, inSameDayAs: end) || end < start {
-            return end.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale,
-                                                  calendar: calendar, timeZone: calendar.timeZone).day().month(.abbreviated))
+            let day = end.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale,
+                                                     calendar: calendar, timeZone: calendar.timeZone).day().month(.abbreviated))
+            return DayWording.unbroken(day)
         }
-        return (start..<end).formatted(Date.IntervalFormatStyle(locale: language.locale, calendar: calendar,
-                                                                timeZone: calendar.timeZone).day().month(.abbreviated))
+        let days = (start..<end).formatted(Date.IntervalFormatStyle(locale: language.locale, calendar: calendar,
+                                                                    timeZone: calendar.timeZone).day().month(.abbreviated))
+        return DayWording.unbroken(days)
     }
 
     static func spoken(_ sum: SummedPayments, language: AppLanguage = .current) -> String {

@@ -29,6 +29,34 @@ struct NameSearchTests {
         for query in ["", " \n\t ", "---"] { #expect(NameSearch.results(for: query, in: groups).isEmpty) }
     }
 
+    @Test func anyPartAPersonCanTypeFindsTheName() {
+        let groups = ["emoji": group("🍕 Pizzeria Fiktiva 🎉"), "onlyEmoji": group("🍕🍕🍕"), "arabic": group("مطعم الفلافل"),
+                      "hebrew": group("קפה גן העיר"), "chinese": group("北京烤鸭店"), "digits": group("4711 Fiktiv"),
+                      "punctuation": group("!!! ???"), "family": group("👨‍👩‍👧 Fiktivhaus"), "heart": group("❤️ Laden"),
+                      "hidden": group("Fik\u{200B}tiv\u{200F} Ecke")]
+        let cases: [(query: String, keys: [String])] = [
+            ("🍕", ["emoji", "onlyEmoji"]), ("🎉", ["emoji"]), ("🍕🍕", ["onlyEmoji"]), ("🍕 pizz", ["emoji"]),
+            ("pizzeria 🎉", ["emoji"]), ("الفلافل", ["arabic"]), ("مطعم", ["arabic"]), ("גן", ["hebrew"]),
+            ("קפה", ["hebrew"]), ("烤鸭", ["chinese"]), ("北京", ["chinese"]), ("711", ["digits"]), ("4711", ["digits"]),
+            ("!!!", ["punctuation"]), ("???", ["punctuation"]), ("!!! ?", ["punctuation"]), ("👨‍👩‍👧", ["family"]),
+            ("❤", ["heart"]), ("❤️ la", ["heart"]), ("fiktiv ecke", ["hidden"]),
+        ]
+        for (query, keys) in cases {
+            #expect(NameSearch.results(for: query, in: groups).map(\.key) == keys, "\(query)")
+        }
+        for query in ["🍔", "!?", "۞"] { #expect(NameSearch.results(for: query, in: groups).isEmpty, "\(query)") }
+    }
+
+    @Test func matchingAListFindsEmojiAndPunctuationToo() {
+        #expect(NameSearch.matches("🍕", names: ["🍕 Pizzeria Fiktiva"]))
+        #expect(NameSearch.matches("🎉", names: ["Fest 🎉"], wordStarts: true))
+        #expect(NameSearch.matches("!!!", names: ["!!!"]))
+        #expect(NameSearch.matches("烤鸭", names: ["北京烤鸭店"]))
+        #expect(!NameSearch.matches("🍕", names: ["Pizzeria Fiktiva"]))
+        #expect(!NameSearch.matches("!", names: ["Luma"]))
+        #expect(!NameSearch.matches("ä🎉", names: ["Fest🎉"], wordStarts: true), "a typed part starts a word of the name")
+    }
+
     @Test func closeSpellingAllowsOneSubstitutionInsertionOrDeletionPerLongWord() {
         let groups = ["shop": group("Lumen market")]
         for query in ["lumon", "lumn", "lumenn", "lumen markat", "lumon markat", "ma lumon"] {

@@ -7,7 +7,6 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var modeSwitch
-    @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var searching: Bool
     /// The window's visible height: with few tiles found, the field still stays where it is while one types.
     @State private var visibleHeight: CGFloat = 0
@@ -19,6 +18,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                 ScrollView {
                     if let heading = window.heading {
                         VStack(alignment: .leading, spacing: 18) {
+                            SheetPageTitle(title: String(localized: "Recategorise"))
                             header(heading)
                             if window.offersAdd {
                                 // Switch | Add as a month's page switches its sides.
@@ -63,14 +63,9 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                 }
             }
             .background { Wall(palette: palette) }
-            .navigationTitle("Recategorise").navigationBarTitleDisplayMode(.inline)
+            .sheetTitle(String(localized: "Recategorise"))
             .newCategoryAlert(window.newCategory, tint: palette.ink) { await window.createCategory() }
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("Recategorise").font(.headline).lineLimit(1)
-                        .dynamicTypeSize(typeSize > .xLarge ? .xSmall : typeSize)
-                        .accessibilityAddTraits(.isHeader)
-                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: { Text("Cancel").foregroundStyle(AresiumColor.ink) }
                 }
@@ -273,7 +268,7 @@ struct CategoryGrid<Window: CategoryWindow>: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if selected {
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
+                    Image(systemName: "checkmark").scaledFont(11, weight: .bold)
                         .foregroundStyle(redesign ? AnyShapeStyle(AresiumColor.steel) : AnyShapeStyle(palette.accent))
                 }
             }
@@ -281,11 +276,11 @@ struct CategoryGrid<Window: CategoryWindow>: View {
             // The new look: no box, the chosen one's name and mark in steel; today's: the tile with its edge.
             .foregroundStyle(redesign && selected ? AnyShapeStyle(AresiumColor.steel) : AnyShapeStyle(palette.ink))
             .padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
-            .background(selected && !redesign ? palette.pickedTile : .clear, in: RoundedRectangle(cornerRadius: 10))
-            .background(redesign ? Color.clear : palette.categoryTile, in: RoundedRectangle(cornerRadius: 10))
+            .background(selected && !redesign ? palette.pickedTile : .clear, in: RoundedRectangle(cornerRadius: AresiumRadius.medium))
+            .background(redesign ? Color.clear : palette.categoryTile, in: RoundedRectangle(cornerRadius: AresiumRadius.medium))
             .overlay {
                 if !redesign {
-                    RoundedRectangle(cornerRadius: 10).stroke(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1)
+                    RoundedRectangle(cornerRadius: AresiumRadius.medium).stroke(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1)
                 }
             }
             .contentShape(Rectangle())
@@ -354,7 +349,7 @@ private struct TileWell: ViewModifier {
     func body(content: Content) -> some View {
         let side = TileLook.well(typeSize)
         content.frame(width: side, height: side)
-            .background(fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .background(fill, in: RoundedRectangle(cornerRadius: AresiumRadius.small, style: .continuous))
     }
 }
 
@@ -370,7 +365,7 @@ private struct ActionTile: View {
     @Environment(\.showsRedesign) private var redesign
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.medium)
         HStack(spacing: TileLook.spacing) {
             if !busy { TileSymbol(name: symbol) }
             VStack(alignment: .leading, spacing: 2) {
@@ -410,7 +405,7 @@ struct CategoryMenuIcon: View {
 private extension View {
     @ViewBuilder func takesBack(_ entry: String?, action: @escaping () -> Void) -> some View {
         if let entry {
-            contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10))
+            contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: AresiumRadius.medium))
                 .contextMenu {
                     Button(action: action) { Label { Text(verbatim: entry) } icon: { Image(systemName: "minus.circle") } }
                 }

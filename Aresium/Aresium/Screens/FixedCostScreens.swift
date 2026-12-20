@@ -13,7 +13,7 @@ struct AverageLineView: View {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 average
                 if line.fixed != nil {
-                    Text(verbatim: " · ").font(Font.system(.footnote)).foregroundStyle(AresiumColor.ink2)
+                    Text(verbatim: ", ").font(Font.system(.footnote)).foregroundStyle(AresiumColor.ink2)
                         .accessibilityHidden(true)
                     fixed
                 }
@@ -36,7 +36,7 @@ struct AverageLineView: View {
             Button(action: open) {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(verbatim: words).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink)
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                    Image(systemName: "chevron.right").scaledFont(9, weight: .semibold)
                         .foregroundStyle(AresiumColor.muted)
                 }
                 .minimumTapArea()
@@ -127,7 +127,7 @@ struct FixedCostsScreen: View {
             Button { open(row) } label: {
                 FixedCostRow(row: row, side: side, palette: palette)
                     // The lifted row in Apple's context menu: the row with rounded corners, as a payment's.
-                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous))
             }
             .buttonStyle(LookPressStyle())
             .contextMenu {
@@ -215,7 +215,7 @@ private struct FixedCostRow: View {
             symbol.alignmentGuide(.top) { $0[.top] + symbolLift }
             VStack(alignment: .leading, spacing: 2) {
                 RowColumns(alignment: .firstTextBaseline, spacing: 8) {
-                    LookText(row.name, .body, ink: row.quiet ? AresiumColor.ink2 : AresiumColor.ink)
+                    LookName(row.name, .body, ink: row.quiet ? AresiumColor.ink2 : AresiumColor.ink)
                         .lineLimit(typeSize.lines(1))
                 } amount: {
                     amount.fixedSize()

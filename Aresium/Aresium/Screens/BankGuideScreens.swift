@@ -18,7 +18,7 @@ struct GuideLink: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Text("How do I get my file?").font(Font.system(.footnote, weight: .semibold))
-                Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+                Image(systemName: "arrow.right").scaledFont(11, weight: .semibold).accessibilityHidden(true)
             }
             .foregroundStyle(tint)
             .frame(minHeight: 32).contentShape(Rectangle())
@@ -130,7 +130,7 @@ struct BankGuideList: View {
     /// No bank matches: the note with Tell us about your bank (the name is what was typed), then Another bank's steps.
     private func noMatch(_ other: BankGuide.Bank, guide: BankGuide) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            BankRequestCard(lead: Text("We don't know this bank yet. The general steps below may help."),
+            BankRequestCard(lead: Text("We don’t know this bank yet. The general steps below may help."),
                             outbox: outbox, prefill: query)
                 .padding(.top, 14)
             BankGuideSteps(bank: other, guide: guide,
@@ -141,7 +141,7 @@ struct BankGuideList: View {
     /// The search: a field in a glass card, like the category picker's own-name row.
     private var searchField: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(AresiumColor.muted)
+            Image(systemName: "magnifyingglass").scaledFont(15, weight: .medium).foregroundStyle(AresiumColor.muted)
                 .accessibilityHidden(true)
             TextField("", text: $query, prompt: Text("Your bank").foregroundStyle(AresiumColor.muted))
                 .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
@@ -150,7 +150,7 @@ struct BankGuideList: View {
                 .accessibilityLabel(Text("Your bank"))
             if !query.isEmpty {
                 Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(AresiumColor.muted)
+                    Image(systemName: "xmark.circle.fill").scaledFont(16).foregroundStyle(AresiumColor.muted)
                         .frame(minWidth: 32, minHeight: 32)
                 }
                 .buttonStyle(.plain)
@@ -266,7 +266,7 @@ struct BankGuideSteps: View {
             } else if let line = bank.otherPlaceLine() {
                 PlaceLine(text: line).padding(.top, 16)
             }
-            SettingsSection(kind == .website ? String(localized: "On the website") : String(localized: "In the bank's app")) {
+            SettingsSection(kind == .website ? String(localized: "On the website") : String(localized: "In the bank’s app")) {
                 let steps = bank.place(kind).steps()
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     if index > 0 { SettingsDivider().padding(.leading, 48) }
@@ -280,7 +280,7 @@ struct BankGuideSteps: View {
             SettingsSection(String(localized: "Which file")) { fileType }
             if !bank.limits().isEmpty {
                 SettingsSection(String(localized: "Good to know")) {
-                    Text(verbatim: bank.limits()).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
+                    WebAddressText(bank.limits()).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16).padding(.vertical, 14)
@@ -299,7 +299,7 @@ struct BankGuideSteps: View {
                 HStack(spacing: 8) { chips(labels) }
                 VStack(alignment: .leading, spacing: 8) { chips(labels) }
             }
-            Text(verbatim: bank.fileType.why()).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
+            WebAddressText(bank.fileType.why()).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -332,7 +332,7 @@ struct BankGuideSteps: View {
     private static func title(of key: BankGuide.Way.Key) -> String {
         switch key {
         case .safari: String(localized: "From Safari")
-        case .share: String(localized: "From the bank's app")
+        case .share: String(localized: "From the bank’s app")
         case .computer: String(localized: "From a computer")
         case .unzip: String(localized: "A ZIP file")
         case .desktopSite: String(localized: "No export on the iPhone?")
@@ -363,7 +363,7 @@ private struct PlaceLine: View {
     let text: String
 
     var body: some View {
-        Text(verbatim: text).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(2)
+        WebAddressText(text).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
@@ -378,7 +378,7 @@ private struct NumberedStep: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             tile
-            Text(verbatim: text).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink).lineSpacing(2)
+            WebAddressText(text).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink).lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 9)
@@ -407,7 +407,7 @@ private struct WayBlock: View {
                 HStack(spacing: 10) {
                     Text(verbatim: title).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 11, weight: .semibold))
+                    Image(systemName: open ? "chevron.up" : "chevron.down").scaledFont(11, weight: .semibold)
                         .foregroundStyle(AresiumColor.muted).accessibilityHidden(true)
                 }
                 .frame(minHeight: 48).padding(.horizontal, 16)
@@ -422,13 +422,13 @@ private struct WayBlock: View {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text(verbatim: String(index + 1)).font(Font.system(.footnote, weight: .semibold).monospacedDigit()).foregroundStyle(AresiumColor.muted)
                                 .frame(minWidth: 14, alignment: .leading)
-                            Text(verbatim: step).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(2)
+                            WebAddressText(step).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .accessibilityElement(children: .combine)
                     }
                     if let also = way.also() {
-                        Text(verbatim: also).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted).lineSpacing(2)
+                        WebAddressText(also).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted).lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 2)
                     }

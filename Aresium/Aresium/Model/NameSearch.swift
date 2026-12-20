@@ -38,12 +38,15 @@ nonisolated enum NameSearch {
         private struct Name {
             let original: String
             let folded: String
+            /// Everything in it a person can type (`NameSearch.typed`): emoji and punctuation too.
+            let typed: String
             let words: [String]
             let letters: [[Character]]
 
             init(_ original: String) {
                 self.original = original
                 folded = NameSearch.fold(original)
+                typed = NameSearch.typed(original)
                 words = folded.split(separator: " ").map(String.init)
                 letters = words.map(Array.init)
             }
@@ -63,7 +66,7 @@ nonisolated enum NameSearch {
                     + group.allRows.flatMap { [$0.place, $0.bankName].compactMap { $0 } }
                 let names = spellings.compactMap { spelling -> Name? in
                     let name = Name(spelling)
-                    guard !name.folded.isEmpty, seen.insert(name.folded).inserted else { return nil }
+                    guard !name.typed.isEmpty, seen.insert(name.typed).inserted else { return nil }
                     return name
                 }
                 return Entry(result: result, names: names)
@@ -72,7 +75,12 @@ nonisolated enum NameSearch {
 
         func results(for query: String) -> [NameSearchResult] {
             let folded = NameSearch.fold(query)
-            guard !folded.isEmpty else { return [] }
+            let typed = NameSearch.typed(query)
+            guard !typed.isEmpty else { return [] }
+            // Letters and digits match as words, with spelling slack; what else was typed (emoji, punctuation) matches
+            // as typed, so a name of only emoji or punctuation is found too.
+            let hasWords = !folded.isEmpty
+            let asTyped = typed != folded
             let words = folded.split(separator: " ").map(String.init)
             let letters = words.map(Array.init)
             var hits: [(result: NameSearchResult, tier: Int, shown: Bool)] = []
@@ -80,11 +88,12 @@ nonisolated enum NameSearch {
                 var best: (tier: Int, shown: Bool, name: String)?
                 for name in entry.names {
                     let tier: Int
-                    if name.folded == folded { tier = 1 }
-                    else if name.folded.hasPrefix(folded) { tier = 2 }
-                    else if (best?.tier ?? 6) > 3 && words.allSatisfy({ word in name.words.contains { $0.hasPrefix(word) } }) { tier = 3 }
-                    else if (best?.tier ?? 6) > 4 && words.allSatisfy({ name.folded.contains($0) }) { tier = 4 }
-                    else if best == nil && words.indices.allSatisfy({ index in
+                    if (hasWords && name.folded == folded) || (asTyped && name.typed == typed) { tier = 1 }
+                    else if (hasWords && name.folded.hasPrefix(folded)) || (asTyped && name.typed.hasPrefix(typed)) { tier = 2 }
+                    else if hasWords && (best?.tier ?? 6) > 3 && words.allSatisfy({ word in name.words.contains { $0.hasPrefix(word) } }) { tier = 3 }
+                    else if (best?.tier ?? 6) > 4 && ((hasWords && words.allSatisfy({ name.folded.contains($0) }))
+                        || (asTyped && name.typed.contains(typed))) { tier = 4 }
+                    else if hasWords && best == nil && words.indices.allSatisfy({ index in
                         name.folded.contains(words[index]) || (letters[index].count >= 4 && name.letters.contains {
                             NameSearch.oneEdit(letters[index], $0)
                         })
@@ -116,10 +125,16 @@ nonisolated enum NameSearch {
     /// typed must start a word of the name, not only be somewhere in it.
     static func matches(_ query: String, names: [String], wordStarts: Bool = false) -> Bool {
         let folded = fold(query)
-        guard !folded.isEmpty else { return false }
+        let typed = Self.typed(query)
+        guard !typed.isEmpty else { return false }
         let words = folded.split(separator: " ").map(String.init)
         let letters = words.map(Array.init)
         return names.contains { original in
+            if typed != folded {
+                let name = Self.typed(original)
+                if wordStarts ? name.hasPrefix(typed) || name.contains(" " + typed) : name.contains(typed) { return true }
+            }
+            guard !folded.isEmpty else { return false }
             let name = fold(original)
             let nameWords = name.split(separator: " ")
             func has(_ word: String) -> Bool {
@@ -138,8 +153,29 @@ nonisolated enum NameSearch {
     private static func fold(_ name: String) -> String {
         let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .replacingOccurrences(of: "ß", with: "ss")
-        return String(folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " })
-            .split(separator: " ").joined(separator: " ")
+        // Format characters (zero-width ones, direction marks) are invisible and nobody types them: they go.
+        return String(folded.unicodeScalars.compactMap { scalar -> Character? in
+            if CharacterSet.alphanumerics.contains(scalar) { return Character(scalar) }
+            return scalar.properties.generalCategory == .format ? nil : " "
+        })
+        .split(separator: " ").joined(separator: " ")
+    }
+
+    /// Everything a person can type, folded as `fold` folds letters: emoji, punctuation and symbols stay; each run of
+    /// white space is one space; control and format characters (zero-width ones, direction marks, the joiner inside an
+    /// emoji) and emoji variation selectors go, so "❤" finds "❤️".
+    private static func typed(_ name: String) -> String {
+        let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .replacingOccurrences(of: "ß", with: "ss")
+        var kept = String.UnicodeScalarView()
+        for scalar in folded.unicodeScalars {
+            if scalar.properties.isWhitespace { kept.append(" "); continue }
+            switch scalar.properties.generalCategory {
+            case .control, .format: continue
+            default: if !scalar.properties.isVariationSelector { kept.append(scalar) }
+            }
+        }
+        return String(kept).split(separator: " ").joined(separator: " ")
     }
 
     /// Levenshtein distance at most one, in linear time; a transposition is two edits.

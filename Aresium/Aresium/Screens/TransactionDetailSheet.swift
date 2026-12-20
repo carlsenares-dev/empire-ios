@@ -6,13 +6,16 @@ struct TransactionDetailSheet: View {
     /// The name's page this page was opened from (its "All from" line would lead back there, so it shows none).
     var namePage: String? = nil
     var startsRenaming = false
+    /// The month of the list it was opened from: "All from" opens the name in that month where it has others there.
+    var month: String? = nil
     var openName: ((DashboardRoute) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var linked: [String] = []
 
     var body: some View {
         NavigationStack(path: $linked) {
-            PaymentDetailPage(store: store, palette: palette, namePage: namePage, startsRenaming: startsRenaming,
+            PaymentDetailPage(store: store, palette: palette, namePage: namePage, month: month,
+                              startsRenaming: startsRenaming,
                               openName: openName, isRoot: true, close: { dismiss() }, openLinked: openLinked)
                 .navigationDestination(for: String.self) { id in
                     LinkedPaymentPage(id: id, dashboardStore: store.dashboardStore, palette: palette, openName: openName,
@@ -64,10 +67,13 @@ private struct LinkedPaymentPage: View {
             PaymentDetailPage(store: store, palette: palette, openName: openName, isRoot: false, close: close,
                               openLinked: openLinked)
         } else {
-            EmptyMessage(text: String(localized: "This payment is no longer there."), palette: palette)
-                .frame(maxHeight: .infinity, alignment: .top)
-                .background { Wall(palette: palette) }
-                .navigationTitle("Payment").navigationBarTitleDisplayMode(.inline)
+            VStack(spacing: 0) {
+                SheetPageTitle(title: String(localized: "Payment")).padding(.horizontal, Spacing.wall).padding(.top, 20)
+                EmptyMessage(text: String(localized: "This payment is no longer there."), palette: palette)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background { Wall(palette: palette) }
+            .sheetTitle(String(localized: "Payment"))
         }
     }
 }
@@ -78,6 +84,8 @@ private struct PaymentDetailPage: View {
     @Bindable var store: TransactionDetailStore
     let palette: Palette
     var namePage: String? = nil
+    /// The month of the list the payment was opened from (`TransactionDetailSheet.month`).
+    var month: String? = nil
     var startsRenaming = false
     var openName: ((DashboardRoute) -> Void)? = nil
     /// The sheet's first page (the DEBUG launch arguments act on it only).
@@ -110,6 +118,7 @@ private struct PaymentDetailPage: View {
         @Bindable var paybacks = store.paybacks
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                SheetPageTitle(title: String(localized: "Payment")).padding(.horizontal, Spacing.wall).padding(.bottom, 14)
                 if store.isLoading { ProgressView("Loading…").frame(maxWidth: .infinity).padding(30) }
                 if let error = store.loadError {
                     Text(error).foregroundStyle(FormButtonStyle.dangerInk).padding(.vertical)
@@ -126,7 +135,7 @@ private struct PaymentDetailPage: View {
         .undoBar($paybacks.undo, accent: nil)
         .onChange(of: store.dashboardStore.phone?.importEdit) { paybacks.undo = nil }
         .tourCard()
-        .navigationTitle("Payment").navigationBarTitleDisplayMode(.inline)
+        .sheetTitle(String(localized: "Payment"))
         .toolbar { toolbar }
         .sheet(isPresented: Binding(get: {
             store.receiptEditor.map { $0.editing != nil || $0.showsEditResult } ?? false
@@ -341,17 +350,17 @@ private struct PaymentDetailPage: View {
                 }
                 if let bankName = detail.bankName {
                     Text(bankName).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
-                        .accessibilityLabel(Text("Bank's name: \(bankName)"))
+                        .accessibilityLabel(Text("Bank’s name: \(bankName)"))
                 }
             }
         }
     }
 
     /// The name as a field where the title stands (its text in the title's place, a field's box around it), what renaming
-    /// changes, and "Use the bank's name" while an own name shows.
+    /// changes, and "Use the bank’s name" while an own name shows.
     private func nameField(_ editor: PaymentRenameModel, info: PaymentRenameInfo) -> some View {
         @Bindable var editor = editor
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 TextField(text: $editor.text, selection: $nameSelection,
@@ -369,7 +378,7 @@ private struct PaymentDetailPage: View {
                 if !editor.text.isEmpty {
                     // The field's clear button, as UIKit's: back to the bank's name as the placeholder.
                     Button { editor.text = "" } label: {
-                        Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(AresiumColor.muted)
+                        Image(systemName: "xmark.circle.fill").scaledFont(17).foregroundStyle(AresiumColor.muted)
                             .minimumTapArea()
                     }
                     .buttonStyle(.plain)
@@ -384,7 +393,7 @@ private struct PaymentDetailPage: View {
             .padding(.horizontal, -10)          // the name stays where it stood; the box reaches into the margin
             .disabled(store.isSaving)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Your bank's name: \(info.bankName)").foregroundStyle(AresiumColor.ink2)
+                Text("Your bank’s name: \(info.bankName)").foregroundStyle(AresiumColor.ink2)
                 Text("Only the name you see changes. Categories and sorting stay as they are.")
                     .foregroundStyle(AresiumColor.muted)
             }
@@ -396,7 +405,7 @@ private struct PaymentDetailPage: View {
             }
             if info.ownName != nil {
                 Button { Task { await editor.useBankName() } } label: {
-                    BusyLabel(text: Text("Use the bank's name"), busy: editor.working == .bankName)
+                    BusyLabel(text: Text("Use the bank’s name"), busy: editor.working == .bankName)
                 }
                 .buttonStyle(.plain).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.steel)
                 .frame(minHeight: 44)
@@ -423,7 +432,7 @@ private struct PaymentDetailPage: View {
 
     private var bankNameTitle: Text {
         guard let question = nameEditor?.bankNameQuestion else { return Text(verbatim: "") }
-        return Text("Use the bank's name for all \(question.count) payments?")
+        return Text("Use the bank’s name for all \(question.count) payments?")
     }
 
     private var bankNameShown: Binding<Bool> {
@@ -434,7 +443,7 @@ private struct PaymentDetailPage: View {
 
     #if DEBUG
     /// Screenshots: `-renameText <text>` types a name, `-renameSave` then saves (the question, when it asks),
-    /// `-renameBankName` taps "Use the bank's name".
+    /// `-renameBankName` taps "Use the bank’s name".
     private func debugFillName() async {
         guard let editor = nameEditor else { return }
         try? await Task.sleep(for: .milliseconds(700))
@@ -474,9 +483,10 @@ private struct PaymentDetailPage: View {
                 .rowBlock(palette, rule: true).padding(.top, 16)
         }
         VStack(alignment: .leading, spacing: 0) {
-            if let openName, let line = store.nameRoute(namePage: namePage) {
+            if let openName, let line = store.nameRoute(namePage: namePage, month: month), let name = line.route.name {
                 Button { openName(line.route) } label: {
-                    AllFromLine(name: detail.place, group: line.group, palette: palette, standsAlone: false)
+                    AllFromLine(name: name, group: line.group, palette: palette, standsAlone: false,
+                                month: line.route.month)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("allFromName")
@@ -490,7 +500,7 @@ private struct PaymentDetailPage: View {
             }
         }
         .padding(.top, redesign ? 0 : -0.5)          // the new look keeps the first row's hairline as the block's edge
-        .clipShape(RoundedRectangle(cornerRadius: Spacing.radius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous))
         .rowBlock(palette)
         .padding(.top, 16)
     }
@@ -501,14 +511,14 @@ private struct PaymentDetailPage: View {
             ?? store.dashboardStore.category(detail.category, side: detail.amount < 0 ? .income : .expenses)
     }
 
-    /// "As in your bank's file": a row that opens the bank's own fields below it, in the bank file's figures.
+    /// "As in your bank’s file": a row that opens the bank's own fields below it, in the bank file's figures.
     private func original(_ rows: [DetailRow], title: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { originalExpanded.toggle() }
             } label: {
                 ActionRow(symbol: "doc.text", title: title, palette: palette) {
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                    Image(systemName: "chevron.right").scaledFont(12, weight: .semibold)
                         .foregroundStyle(AresiumColor.muted)
                         .rotationEffect(.degrees(originalExpanded ? 90 : 0))
                 }
@@ -519,7 +529,7 @@ private struct PaymentDetailPage: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(rows) { row in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(row.label).foregroundStyle(AresiumColor.muted)
+                            WholeWords(row.label).foregroundStyle(AresiumColor.muted)
                             Text(row.value).foregroundStyle(AresiumColor.ink2)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -538,7 +548,7 @@ private struct PaymentDetailPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(lines) { line in
                     VStack(alignment: .leading, spacing: 5) {
-                        label(line)
+                        LookName(line.label, .note, ink: AresiumColor.ink2)    // smaller rather than broken inside a word
                         value(line, detail: detail, page: page)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 11)
                     .overlay(alignment: .bottom) { if line.id != lines.last?.id { divider } }
@@ -667,19 +677,48 @@ private struct PaymentDetailPage: View {
     }
 }
 
+/// The link at the end of one month's list to the same payments over every month ("All from REWE", "Groceries in every
+/// month"): the words in the link colour with a chevron, at least 44 pt high. The chevron is part of the text, held to the
+/// last word by a no-break space, so it ends the last line however the words wrap.
+struct AllMonthsLink: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            let chevron = Text(Image(systemName: "chevron.right")).font(.system(.caption2, weight: .bold))
+            Text("\(Text(verbatim: title + "\u{00A0}"))\(chevron)")
+                .font(.system(.subheadline, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(AresiumColor.link)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityAddTraits(.isLink)
+    }
+}
+
 struct AllFromLine: View {
-    let name: String
+    /// The name the line opens: it reads as that page's header does, the name as its payment rows write it
+    /// (`PaymentNameRoute.shownTitle`), not the bank's text.
+    let name: PaymentNameRoute
     let group: PaymentNameGroup
     let palette: Palette
     var standsAlone = true
+    /// A link to the name in one month: its title says the month; the name's figures over every month would not fit it.
+    var month: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.showsRedesign) private var redesign
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Spacing.radius, style: .continuous)
-        ActionRow(symbol: "rectangle.stack", title: NameWording.allFrom(name), line: NameWording.summary(group),
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous)
+        ActionRow(symbol: "rectangle.stack",
+                  title: NameWording.allFrom(name.shownTitle(newest: group.newestPayment), month: month),
+                  line: month == nil ? NameWording.summary(group) : nil,
                   palette: palette) {
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(AresiumColor.muted)
+            Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(AresiumColor.muted)
         }
         .background(Color.clear, in: shape)
         .overlay { if standsAlone && !redesign { shape.strokeBorder(AresiumColor.rowLine) } }
@@ -702,10 +741,10 @@ struct ActionRow<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: redesign ? 17 : 15, weight: .medium))
+            Image(systemName: symbol).scaledFont(redesign ? 17 : 15, weight: .medium)
                 .foregroundStyle(redesign ? AnyShapeStyle(AresiumColor.steel) : AnyShapeStyle(AresiumColor.ink2))
                 .frame(width: 32, height: 32)
-                .background(Color.clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(Color.clear, in: RoundedRectangle(cornerRadius: AresiumRadius.small, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 WholeWords(title).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink).lineLimit(typeSize.lines(2))

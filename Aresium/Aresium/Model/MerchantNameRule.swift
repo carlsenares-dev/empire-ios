@@ -13,9 +13,62 @@ import Foundation
 /// 7. a country code, "&" or punctuation at the end goes;
 /// 8. text written all in capitals is shown in title case: words of one or two letters and three-letter words without a
 ///    vowel stay capitals ("EU", "DHL"), small words ("am", "und", "of") are lower case after the first word.
-/// Where nothing is left, the bank's text as it is (trimmed). Names the person gave a payment are never changed
+/// Where nothing is left, or the text has no letter or digit, the bank's text as it is (trimmed; control characters
+/// read as spaces, zero-width spaces go). Names the person gave a payment are never changed
 /// (`shown(_:of:)`). The rule has no language: German and English bank texts go through the same steps.
+/// A payment whose payee is a payment service itself ("PayPal Europe S.a.r.l. et Cie S.C.A", "Klarna Bank AB") is named
+/// before this, where its name is chosen (`PaymentNames.bankSideName`).
 nonisolated enum MerchantNameRule {
+    /// Payment services and card acquirers that pay a shop for the person, by the folded first word of their payee, with
+    /// the short name a payment through them shows when its bank text names no shop.
+    static let services: [String: String] = [
+        "paypal": "PayPal", "klarna": "Klarna", "sumup": "SumUp", "zettle": "Zettle", "izettle": "Zettle",
+        "stripe": "Stripe", "adyen": "Adyen", "mollie": "Mollie", "unzer": "Unzer", "payone": "Payone", "nexi": "Nexi",
+        "worldline": "Worldline", "concardis": "Concardis",
+    ]
+    /// Words after a service's name in its own payee field: region, kind of company, legal form.
+    private static let serviceWords: Set<String> = [
+        "europe", "payment", "payments", "bank", "services", "financial", "et", "cie", "co", "publ", "ab", "rl", "ecom",
+        "germany", "deutschland", "luxembourg", "ireland", "uk", "de", "lu", "ie", "nl", "se",
+    ]
+
+    /// The short name of the payment service `payee` is ("PayPal" for "PayPal (Europe) S.a.r.l. et Cie, S.C.A."): its
+    /// first word a service and every other word one of a service's own (`serviceWords`, a legal form). Nil for any
+    /// other payee, also one that only starts with a service's name ("Mollie Beispiel", "PAYPAL *SHOP").
+    static func service(_ payee: String) -> String? {
+        guard !payee.contains("*") else { return nil }
+        let text = payee.replacingOccurrences(of: #"\([^)]*\)"#, with: " ", options: .regularExpression)
+        let words = text.split(whereSeparator: \.isWhitespace).map { folded($0) }.filter { !$0.isEmpty }
+        guard let first = words.first, let name = services[first] else { return nil }
+        return words.dropFirst().allSatisfy { serviceWords.contains($0) || legalForms.contains($0) } ? name : nil
+    }
+
+    /// The shop a payment service's bank text names, cleaned (`clean`): what follows "Ihr Einkauf bei" or "Your
+    /// purchase at" (the first of them) up to the line's end or a full stop before a space, or the text after a
+    /// service's prefix ("PAYPAL *SHOP"). Nil where the text names none, or only punctuation.
+    static func shop(inServiceText text: String) -> String? {
+        let lead = #"(?:ihr\s+einkauf\s+bei|your\s+purchase\s+at)[ \t]+"#
+        var named: Substring
+        if let found = text.range(of: lead, options: [.regularExpression, .caseInsensitive]) {
+            named = text[found.upperBound...]
+        } else if text.range(of: servicePrefix, options: [.regularExpression, .caseInsensitive]) != nil {
+            named = Substring(text)
+        } else {
+            return nil
+        }
+        if let end = named.firstIndex(where: \.isNewline) { named = named[..<end] }
+        if let stop = named.range(of: ". ") { named = named[..<stop.lowerBound] }
+        let shop = clean(String(named))
+        return shop.contains(where: { $0.isLetter || $0.isNumber }) ? shop : nil
+    }
+
+    /// The name of a payment whose payee is a payment service: the shop its bank text names, else the service's short
+    /// name ("PayPal"). Nil where the payee is no payment service: the payment keeps its payee's name.
+    static func paidThrough(payee: String, text: String?) -> String? {
+        guard let service = service(payee) else { return nil }
+        return text.flatMap(shop(inServiceText:)) ?? service
+    }
+
     /// The name a payment list shows for a payment titled `title`: the bank's text made clean; a name the person gave,
     /// a receipt's name, a covered payment's or a transfer's as it is.
     static func shown(_ title: String, of transaction: Transaction) -> String {
@@ -33,7 +86,13 @@ nonisolated enum MerchantNameRule {
     static func shown(_ title: String, ownName: Bool) -> String { ownName ? title : clean(title) }
 
     static func clean(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Control characters read as spaces; zero-width spaces and joiners between words go.
+        let visible = String(String.UnicodeScalarView(raw.unicodeScalars.compactMap { scalar -> Unicode.Scalar? in
+            scalar.properties.generalCategory == .control ? " " : invisible.contains(scalar) ? nil : scalar
+        }))
+        let trimmed = visible.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A text without a letter or a digit (only punctuation or emoji) is shown as it is.
+        guard trimmed.contains(where: { $0.isLetter || $0.isNumber }) else { return trimmed }
         var text = trimmed
         if let cut = text.range(of: "//") { text = String(text[..<cut.lowerBound]) }
         text = text.replacingOccurrences(of: servicePrefix, with: "", options: [.regularExpression, .caseInsensitive])
@@ -56,6 +115,7 @@ nonisolated enum MerchantNameRule {
         return name.isEmpty ? trimmed : name
     }
 
+    private static let invisible: Set<Unicode.Scalar> = ["\u{200B}", "\u{2060}", "\u{FEFF}"]
     private static let servicePrefix = #"^\s*(?:PAYPAL|PP[0-9.]*|SUMUP|SQ|ZTL|ZETTLE|IZ|STRIPE|KLARNA)\s*\*\s*"#
     private static let cardPrefix = #"^\s*(?:VISA|MASTERCARD|GIROCARD)\s+(?=\S)"#
     private static let legalForms: Set<String> = [
@@ -150,10 +210,10 @@ nonisolated enum MerchantNameRule {
         chainWords.contains(folded(word)) || countryCodes.contains(word) || folded(word).isEmpty
     }
 
-    /// A last word that is no part of a name: a country code in capitals, or only punctuation.
+    /// A last word that is no part of a name: a country code in capitals, or only punctuation (an emoji stays).
     private static func endsName(_ word: String) -> Bool {
         if countryCodes.contains(word) { return true }
-        return folded(word).isEmpty && !word.contains(where: \.isNumber)
+        return word.allSatisfy { $0.isPunctuation || $0.isMathSymbol || $0.isCurrencySymbol }
     }
 
     private static func titleCased(_ text: String) -> String {

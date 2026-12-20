@@ -141,7 +141,7 @@ struct QuickSortTests {
         let learned = try await phone.ledger.learned()
         #expect(!keys.isEmpty && keys.allSatisfy { !$0.isEmpty && learned[$0] == "selling-things" }, "the name learned")
         #expect(flow.position == 1 && flow.sortedPayments == 3 && flow.lastSorted == 0 && flow.canUndo)
-        #expect(flow.card?.group.name == "Fiktiv Kiosk" && flow.progress == "2 of 2 · 3 sorted")
+        #expect(flow.card?.group.name == "Fiktiv Kiosk" && flow.progress == "2 of 2, 3 sorted")
         #expect(store.quickSortGroups.map(\.name) == ["Fiktiv Kiosk"], "the dashboard built again, its groups with it")
 
         // The next import of that name is sorted by what was learned.
@@ -164,7 +164,7 @@ struct QuickSortTests {
         await flow.card?.sort(sales)
         flow.skip()
         #expect(flow.isFinished && flow.card == nil && flow.sortedPayments == 2 && flow.skipped == 1)
-        #expect(flow.summaryTitle == "2 payments sorted" && flow.summaryLine == "From 1 name · 1 skipped")
+        #expect(flow.summaryTitle == "2 payments sorted" && flow.summaryLine == "From 1 name, 1 skipped")
         #expect(flow.canUndo, "the last card sorted can still be put back at the end")
 
         await flow.undo()
@@ -331,7 +331,7 @@ struct QuickSortTests {
         #expect(!store.offersQuickSort(on: store.route(category: CategoryName.uncategorised, side: .expenses,
                                                        scope: .overview)), "its months: no list yet")
         #expect(!store.offersQuickSort(on: store.route(category: "Groceries", side: .expenses, scope: .month("2025-10"))))
-        #expect(QuickSortWording.cardLine(store.quickSortTally) == "2 names · 3 payments · all months")
+        #expect(QuickSortWording.cardLine(store.quickSortTally) == "2 names, 3 payments, all months")
 
         // Only single payments left: a list's own tap is as quick, so no card.
         let (_, singles) = try await setup([payment("k1", "Fiktiv Kiosk"), payment("l1", "Fiktiv Laden")])
@@ -352,14 +352,14 @@ struct QuickSortTests {
         #expect(QuickSortWording.goThrough(language: .german) == "Durchgehen")
         #expect(QuickSortWording.later(language: .german) == "Später")
 
-        #expect(QuickSortWording.cardTitle() == "Sort name by name")
+        #expect(QuickSortWording.cardTitle() == "Sort one name at a time")
         #expect(QuickSortWording.cardTitle(language: .german) == "Name für Name sortieren")
         #expect(QuickSortWording.cardLine(QuickSortTally(names: 12, payments: 150), language: .german)
-                == "12 Namen · 150 Buchungen · alle Monate")
-        #expect(QuickSortWording.cardLine(QuickSortTally(names: 1, payments: 2)) == "1 name · 2 payments · all months")
+                == "12 Namen, 150 Buchungen, alle Monate")
+        #expect(QuickSortWording.cardLine(QuickSortTally(names: 1, payments: 2)) == "1 name, 2 payments, all months")
 
-        #expect(QuickSortWording.progress(card: 3, of: 12, sorted: 41) == "3 of 12 · 41 sorted")
-        #expect(QuickSortWording.progress(card: 3, of: 12, sorted: 41, language: .german) == "3 von 12 · 41 sortiert")
+        #expect(QuickSortWording.progress(card: 3, of: 12, sorted: 41) == "3 of 12, 41 sorted")
+        #expect(QuickSortWording.progress(card: 3, of: 12, sorted: 41, language: .german) == "3 von 12, 41 sortiert")
         #expect(QuickSortWording.progress(card: 1, of: 12, sorted: 0, language: .german) == "1 von 12")
         #expect(QuickSortWording.side(.income) == "Money in" && QuickSortWording.side(.spend) == "Money out")
         #expect(QuickSortWording.side(.income, language: .german) == "Einnahmen")
@@ -370,20 +370,20 @@ struct QuickSortTests {
         #expect(QuickSortWording.skip(language: .german) == "Überspringen")
 
         // Foundation's range in each language (thin spaces around the dash in English and across years).
-        #expect(QuickSortWording.range(first: "2025-01-04", last: "2025-10-20") == "Jan\u{2009}–\u{2009}Oct 2025")
-        #expect(QuickSortWording.range(first: "2025-01-04", last: "2025-10-20", language: .german) == "Jan.–Okt. 2025")
-        #expect(QuickSortWording.range(first: "2025-10-04", last: "2025-10-20") == "Oct 2025")
-        #expect(QuickSortWording.range(first: "2024-11-04", last: "2025-10-20") == "Nov 2024\u{2009}–\u{2009}Oct 2025")
+        #expect(QuickSortWording.range(first: "2025-01-04", last: "2025-10-20") == "Jan\u{2009}–\u{2009}Oct\u{a0}2025")
+        #expect(QuickSortWording.range(first: "2025-01-04", last: "2025-10-20", language: .german) == "Jan.–Okt.\u{a0}2025")
+        #expect(QuickSortWording.range(first: "2025-10-04", last: "2025-10-20") == "Oct\u{a0}2025")
+        #expect(QuickSortWording.range(first: "2024-11-04", last: "2025-10-20") == "Nov\u{a0}2024\u{2009}–\u{2009}Oct\u{a0}2025")
         #expect(QuickSortWording.range(first: "2024-11-04", last: "2025-10-20", language: .german)
-                == "Nov. 2024\u{2009}–\u{2009}Okt. 2025")
+                == "Nov.\u{a0}2024\u{2009}–\u{2009}Okt.\u{a0}2025")
 
         #expect(QuickSortWording.summaryTitle(sorted: 84) == "84 payments sorted")
         #expect(QuickSortWording.summaryTitle(sorted: 84, language: .german) == "84 Buchungen sortiert")
         #expect(QuickSortWording.summaryTitle(sorted: 0) == "Nothing sorted")
         #expect(QuickSortWording.summaryTitle(sorted: 0, language: .german) == "Nichts sortiert")
-        #expect(QuickSortWording.summaryLine(names: 9, skipped: 3, left: 20) == "From 9 names · 3 skipped")
+        #expect(QuickSortWording.summaryLine(names: 9, skipped: 3, left: 20) == "From 9 names, 3 skipped")
         #expect(QuickSortWording.summaryLine(names: 9, skipped: 3, left: 20, language: .german)
-                == "Von 9 Namen · 3 übersprungen")
+                == "Von 9 Namen, 3 übersprungen")
         #expect(QuickSortWording.summaryLine(names: 9, skipped: 0, left: 0, language: .german)
                 == "Von 9 Namen. Alles ist sortiert.")
         #expect(QuickSortWording.summaryLine(names: 0, skipped: 2, left: 5) == "2 skipped")
@@ -396,7 +396,7 @@ struct QuickSortTests {
         ])
         let card = try #require(QuickSortFlow(store: store).card)
         #expect(QuickSortWording.spoken(card.group, title: card.title)
-                == "Erika Beispiel, Money in, 2 payments, +300.00, Sep\u{2009}–\u{2009}Oct 2025, Verkauf Oktober, Verkauf September")
+                == "Erika Beispiel, Money in, 2 payments, +300.00, Sep\u{2009}–\u{2009}Oct\u{a0}2025, Verkauf Oktober, Verkauf September")
     }
 }
 

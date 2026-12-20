@@ -87,8 +87,15 @@ struct ChromeStyleTests {
                     == [0x23272E, 0x3D434D, 0x6B7380])
         for level in ChromeLevel.allCases {
             let wine = ChromeStyle(theme: .wine, level: level), dark = ChromeStyle(theme: .dark, level: level)
-            #expect(wine.big == dark.big && wine.small == dark.small && wine.name == dark.name)
-            #expect(wine.barShades == dark.barShades, "Wine's bar is the dark silver metal")
+            #expect(wine.big == dark.big, "\(level)")
+            if level == .numberAndGraph {
+                // Its flat parts are each theme's own steel, so Wine's text parts differ from dark's.
+                #expect(wine.small.layers.first?.stops.first?.color == ChromeTheme.wine.steel)
+                #expect(dark.name.layers.first?.stops.first?.color == ChromeTheme.dark.steel)
+            } else {
+                #expect(wine.small == dark.small && wine.name == dark.name, "\(level)")
+                #expect(wine.barShades == dark.barShades, "Wine's bar is the dark silver metal")
+            }
         }
         // Every fill has its metal; the text parts have their light over it.
         for style in [strong, ChromeStyle(theme: .light, level: .subtle)] {
@@ -187,9 +194,10 @@ struct ChromeStyleTests {
     @Test func storedChoicesReadLeniently() {
         #expect(ChromeChoice.finish(nil) == .silver && ChromeChoice.finish("roseGold") == .roseGold)
         #expect(ChromeChoice.finish("platinum") == .silver)
-        #expect(ChromeChoice.scope(nil) == .everything && ChromeChoice.scope("numberAndName") == .numberAndName)
-        #expect(ChromeChoice.level(nil) == .strong && ChromeChoice.level("subtle") == .subtle && ChromeChoice.level("x") == .strong)
-        #expect(ChromeChoice.icons(nil) == .steel && ChromeChoice.icons("colour") == .colour)
+        #expect(ChromeChoice.scope(nil) == .numberAndName && ChromeChoice.scope("everything") == .everything)
+        #expect(ChromeChoice.level(nil) == .numberAndGraph && ChromeChoice.level("subtle") == .subtle)
+        #expect(ChromeChoice.level("x") == .numberAndGraph && ChromeChoice.level("strong") == .strong)
+        #expect(ChromeChoice.icons(nil) == .colour && ChromeChoice.icons("steel") == .steel)
         #expect(ChromeFinish.allCases == [.silver, .gold, .roseGold, .blue, .green, .red])
         #expect(Set([ChromeChoice.finishKey, ChromeChoice.scopeKey, ChromeChoice.levelKey, ChromeChoice.iconsKey]).count == 4)
     }
@@ -198,14 +206,59 @@ struct ChromeStyleTests {
         AppLanguage.$scoped.withValue(.english) {
             #expect(ChromeFinish.allCases.map(\.name) == ["Silver", "Gold", "Rose gold", "Blue", "Green", "Red"])
             #expect(ChromeScope.allCases.map(\.name) == ["Everything", "Number and name"])
-            #expect(ChromeLevel.allCases.map(\.name) == ["Strong", "Subtle"])
+            #expect(ChromeLevel.allCases.map(\.name) == ["Strong", "Subtle", "Number and graph"])
             #expect(CategoryIconStyle.allCases.map(\.name) == ["Steel", "Colour"])
         }
         AppLanguage.$scoped.withValue(.german) {
             #expect(ChromeFinish.allCases.map(\.name) == ["Silber", "Gold", "Roségold", "Blau", "Grün", "Rot"])
             #expect(ChromeScope.allCases.map(\.name) == ["Alles", "Zahl und Name"])
-            #expect(ChromeLevel.allCases.map(\.name) == ["Kräftig", "Dezent"])
+            #expect(ChromeLevel.allCases.map(\.name) == ["Kräftig", "Dezent", "Zahl und Kurve"])
             #expect(CategoryIconStyle.allCases.map(\.name) == ["Stahl", "Farbig"])
+        }
+    }
+}
+
+/// The chrome a person who never chose sees, and a stored choice kept as it is.
+struct ChromeDefaultsTests {
+    private func isFlat(_ gradient: ChromeGradient) -> Bool { Set(gradient.stops.map(\.color)).count == 1 }
+
+    @Test func nothingStoredIsNumberAndGraphWithTheFinishOnNumberAndName() {
+        #expect(ChromeChoice.level(nil) == .numberAndGraph && ChromeChoice.scope(nil) == .numberAndName)
+        #expect(ChromeChoice.level("unknown") == .numberAndGraph && ChromeChoice.scope("unknown") == .numberAndName)
+        #expect(ChromeChoice.level("strong") == .strong && ChromeChoice.level("subtle") == .subtle)
+        #expect(ChromeChoice.scope("everything") == .everything)
+    }
+
+    @Test func nothingStoredIsColouredCategoryIcons() {
+        #expect(ChromeChoice.icons(nil) == .colour && ChromeChoice.icons("unknown") == .colour)
+        #expect(ChromeChoice.icons("steel") == .steel, "a stored choice is kept")
+    }
+
+    /// Only the big numbers and the graph's line and dot are metal; text, the tab line and symbols are flat steel, the
+    /// bar flat without its light and edges.
+    @Test(arguments: [ChromeTheme.dark, .light, .wine])
+    func numberAndGraphKeepsMetalOnTheBigNumberAndTheGraphLineOnly(theme: ChromeTheme) {
+        let style = ChromeStyle(theme: theme, level: .numberAndGraph, finish: .silver, scope: .numberAndName)
+        #expect(!style.big.layers.allSatisfy(isFlat) && !isFlat(style.wire) && !isFlat(style.dot))
+        for fill in [style.small, style.word, style.name, style.tabLine] {
+            #expect(fill.layers.count == 1 && fill.layers.allSatisfy(isFlat))
+            #expect(fill.layers.first?.stops.first?.color == theme.steel)
+        }
+        #expect(isFlat(style.icon) && isFlat(style.glyph) && style.icon.stops.first?.color == theme.steel)
+        #expect((style.barShades + [style.barRest]).allSatisfy(isFlat))
+        #expect(style.barSweep.stops.allSatisfy { $0.color.opacity == 0 })
+        #expect(style.barTopEdge.opacity == 0 && style.barBottomEdge.opacity == 0)
+        let subtle = ChromeStyle(theme: theme, level: .subtle, finish: .silver, scope: .numberAndName)
+        #expect(style.big == subtle.big && style.wire == subtle.wire, "the metal of the subtle level")
+    }
+
+    /// The flat parts' steel is the look's steel token.
+    @Test func flatSteelIsTheSteelToken() {
+        for (theme, look) in [(ChromeTheme.dark, WindowLook.dark), (.light, .light), (.wine, .extra)] {
+            let token = UIColor(AresiumColor.steel.color(look))
+                .resolvedColor(with: UITraitCollection(userInterfaceStyle: look == .light ? .light : .dark))
+            #expect(UIColor(theme.steel.color).cgColor.components?.prefix(3).map { ($0 * 255).rounded() }
+                    == token.cgColor.components?.prefix(3).map { ($0 * 255).rounded() })
         }
     }
 }

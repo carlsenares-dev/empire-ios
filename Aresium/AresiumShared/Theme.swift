@@ -12,7 +12,12 @@ struct Palette {
     var background: Color { Color(hex: red ? "34060F" : dark ? "050507" : "ECEDF2") }
     var ink: Color { Color(hex: red ? "FFF5F5" : dark ? "F6F7FB" : "0A0C12") }
     var secondary: Color { red ? Color(hex: "FFECEE").opacity(0.86) : Color(hex: dark ? "B3B9C6" : "525A69") }
-    var muted: Color { red ? Color(hex: "FFD6DA").opacity(0.6) : Color(hex: dark ? "7A8291" : "88919F") }
+    /// Quiet words: 4.5:1 or more on the wall, a card and a chip; 6.5:1 or more under Increase Contrast.
+    var muted: Color {
+        red ? Color(normal: Color(hex: "FFD6DA").opacity(0.6), increased: Color(hex: "FFD6DA").opacity(0.78))
+            : dark ? Color(normal: Color(hex: "8F97A4"), increased: Color(hex: "B4BAC3"))
+            : Color(normal: Color(hex: "585F6B"), increased: Color(hex: "464C56"))
+    }
     var line: Color { red ? Color(hex: "FFD2D8").opacity(0.16) : (dark ? Color.white : Color(hex: "0F1428")).opacity(dark ? 0.08 : 0.10) }
     var grid: Color { red ? Color(hex: "FFD2D8").opacity(0.10) : (dark ? Color.white : Color(hex: "0F1428")).opacity(dark ? 0.05 : 0.07) }
     var guide: Color { red ? Color(hex: "FFDCE1").opacity(0.45) : (dark ? Color.white : Color(hex: "0F1428")).opacity(dark ? 0.22 : 0.28) }
@@ -58,8 +63,6 @@ struct Palette {
     func categorySquare(_ stored: String?) -> Color {
         red ? categoryWell : CategoryHue.of(stored).color(dark: dark).opacity(dark ? 0.17 : 0.12)
     }
-    /// A category's graph line (its page; a name's page whose payments are all in one category); red mode's ink.
-    func categoryLine(_ stored: String?) -> Color { red ? ink : categoryMark(stored) }
     /// The fill of the change window's tiles and of a category's chip: neutral.
     var categoryTile: Color { card2 }
     /// A category's share of the list's largest, the bar under its name: one quiet ink for all, so its length and the

@@ -20,18 +20,26 @@ nonisolated enum ReceiptPageWording {
         method == .card ? language.string("Card") : language.string("Cash")
     }
 
+    /// The line under a receipt page's method: where a card receipt stands, or "Entered by hand"; none for a cash
+    /// receipt, whose state ("Paid in cash") would only say the method ("Paid by: Cash") again.
+    static func methodNote(_ receipt: LedgerReceipt, language: AppLanguage = .current) -> String? {
+        if receipt.kind == .manual { return language.string("Entered by hand") }
+        return receipt.state == .cash ? nil : ReceiptWording.state(receipt.state, language: language)
+    }
+
     static func shortDate(_ day: String, language: AppLanguage = .current) -> String {
         guard let date = ReceiptDay.date(day) else { return day }
         let calendar = ReceiptDay.calendar
-        return date.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale, calendar: calendar,
-                                               timeZone: calendar.timeZone).day().month(.abbreviated).year())
+        return DayWording.unbroken(date.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale,
+                                                                   calendar: calendar, timeZone: calendar.timeZone)
+            .day().month(.abbreviated).year()))
     }
 
+    /// Where the receipt stands (or how it was paid), then its day: "Paid in cash, 19 Dec 2026".
     static func line(_ receipt: LedgerReceipt, withState: Bool, language: AppLanguage = .current) -> String {
-        var parts = [shortDate(receipt.date, language: language)]
-        if withState || receipt.kind == .manual { parts.append(standing(receipt, language: language)) }
-        else { parts.append(method(receipt.method, language: language)) }
-        return parts.joined(separator: " · ")
+        let fact = withState || receipt.kind == .manual ? standing(receipt, language: language)
+                                                         : method(receipt.method, language: language)
+        return fact + ", " + shortDate(receipt.date, language: language)
     }
 
     static func amount(_ receipt: LedgerReceipt, language: AppLanguage = .current) -> String {

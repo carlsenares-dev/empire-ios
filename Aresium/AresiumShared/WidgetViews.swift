@@ -44,7 +44,7 @@ struct SpendingWidgetView: View {
                         }
                     }
                     .chartYAxis(.hidden)
-                    .accessibilityLabel("This month's spending")
+                    .accessibilityLabel("This month’s spending")
                     .accessibilityValue(Money.precise(snapshot.expense))
                     .privacySensitive()
                     HStack {

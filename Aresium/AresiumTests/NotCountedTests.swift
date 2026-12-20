@@ -235,19 +235,38 @@ struct NotCountedTests {
         let line = SearchPage.Row(hit, group: group, language: .english)
         #expect(line.moneyOut == "−200.00" && line.moneyIn == "+50.00" && line.nothing == nil)
         #expect(line.spoken.hasSuffix("Not counted"))
-        #expect(NameWording.summary(group, language: .english) == "2 payments · not counted")
-        #expect(NameWording.summary(group, language: .german) == "2 Buchungen · nicht gezählt")
+        #expect(NameWording.summary(group, language: .english) == "2 payments, not counted")
+        #expect(NameWording.summary(group, language: .german) == "2 Buchungen, nicht gezählt")
 
         let page = try #require(store.namePage(hit.key))
-        #expect(page.count == 0 && page.months.isEmpty && page.range == "Oct 2025")
+        #expect(page.count == 0 && page.months.isEmpty && page.range == "Oct\u{00A0}2025")
         #expect(page.notCounted.map(\.transaction.amount) == [50, -200], "newest first")
-        #expect(page.notCounted[0].day(language: .english) == "20 Oct 2025"
-                && page.notCounted[0].line(language: .english) == "Savings & investing · VR Bank ••0006")
+        #expect(page.notCounted[0].day(language: .english) == "20\u{00A0}Oct\u{00A0}2025"
+                && page.notCounted[0].line(language: .english) == "Savings & investing, VR Bank ••0006")
         // Its rows lead there, as any name with more payments.
         let payment = try #require(store.dashboard?.transactions.first { $0.amount == -200 })
         #expect(store.nameRoute(for: payment)?.name?.key == hit.key)
         #expect(store.rowActions(for: payment) == [.changeCategory, .rename, .allFromName])
         #expect(store.latestNames(limit: 50).contains { $0.key == hit.key })
+    }
+
+    /// On Not counted's month list, a row of a name with counted payments that month leads to every month of the name:
+    /// the name's month page lists only its counted payments, not this one.
+    @Test func aNotCountedRowLeadsToEveryMonthOfItsName() async throws {
+        let more = [("20.09.2025", "NIMBO Supermarkt GmbH", "NIMBO", -3_000), ("25.09.2025", "NIMBO Supermarkt GmbH", "NIMBO", -1_000)]
+        let store = try await store([Self.bank(Self.ordinary + more, iban: Self.current)])
+        let moved = try #require(store.dashboard?.transactions.first { $0.amount == -10 })
+        let key = try #require(moved.nameKey)
+        _ = try await store.phone?.switchCategory(id: moved.id, to: "Own transfers")
+        await store.reload()
+        let counted = try #require(store.dashboard?.transactions.first { $0.amount == -80 })
+        let name = PaymentNameRoute(key: key, title: counted.place)
+        #expect(store.namePayments(key, month: "2025-09") == 2)
+        #expect(store.nameRoute(for: counted, month: "2025-09") == NameLink.route(name, month: "2025-09", paymentsInMonth: 2),
+                "a counted row: the name in that month")
+        let shown = try #require(store.dashboard?.transactions.first { $0.id == moved.id })
+        #expect(store.nameRoute(for: shown, month: "2025-09") == DashboardRoute(name: PaymentNameRoute(key: key, title: shown.place)),
+                "the month's page would not list it")
     }
 
     /// A name with payments of both kinds: its numbers are the counted ones', the others stand beside them.
@@ -260,8 +279,8 @@ struct NotCountedTests {
         let group = try #require(store.nameGroup(key))
         #expect(group.count == 1 && group.moneyOut == 80 && group.months["2025-10"]?.moneyOut == 0)
         #expect(group.notCounted.map(\.id) == [payment.id])
-        #expect(NameWording.summary(group, language: .english) == "1 payment · €80.00 spent · 1 not counted")
-        #expect(NameWording.summary(group, language: .german) == "1 Buchung · 80,00\u{a0}€ ausgegeben · 1 nicht gezählt")
+        #expect(NameWording.summary(group, language: .english) == "1 payment, €80.00 spent, 1 not counted")
+        #expect(NameWording.summary(group, language: .german) == "1 Buchung, 80,00\u{a0}€ ausgegeben, 1 nicht gezählt")
         let hit = try #require(store.searchNames("nimbo").first)
         #expect(!hit.notCounted && hit.count == 1 && hit.moneyOut == 80 && hit.newestDate == "2025-09-05")
         let page = try #require(store.namePage(key))

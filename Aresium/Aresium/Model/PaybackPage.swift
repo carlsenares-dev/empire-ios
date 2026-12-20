@@ -24,8 +24,8 @@ nonisolated enum PaybackWording {
     static func summary(direction: PaybackDirection, counted: Double, subtracted: Bool = true,
                         language: AppLanguage = .current) -> String {
         guard subtracted else {
-            return direction == .moneyOut ? language.string("Counts in full as spent: money paid back isn't taken off.")
-                                          : language.string("Counts in full as income: money paid back isn't taken off.")
+            return direction == .moneyOut ? language.string("Counts in full as spent: money paid back isn’t taken off.")
+                                          : language.string("Counts in full as income: money paid back isn’t taken off.")
         }
         let left = abs(counted)
         let euros = Money.precise(left, language: language)
@@ -58,11 +58,11 @@ nonisolated enum PaybackWording {
         var style = Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale, calendar: calendar,
                                      timeZone: calendar.timeZone).day().month(.abbreviated)
         if calendar.component(.year, from: date) != calendar.component(.year, from: now) { style = style.year() }
-        return date.formatted(style)
+        return DayWording.unbroken(date.formatted(style))
     }
 
     static func linkLine(_ link: PaybackDetailLink, now: Date = .now, language: AppLanguage = .current) -> String {
-        day(link.date, now: now, language: language) + " · " + Money.transaction(link.amount, language: language)
+        day(link.date, now: now, language: language) + ", " + Money.transaction(link.amount, language: language)
     }
 
     static func spokenLink(_ link: PaybackDetailLink, direction: PaybackDirection, now: Date = .now,
@@ -120,8 +120,8 @@ nonisolated enum PaybackWording {
     static func planLine(_ allocation: PaybackAllocation, date: String, now: Date = .now,
                          language: AppLanguage = .current) -> String {
         let day = day(date, now: now, language: language)
-        guard Paybacks.cents(allocation.rest) ?? 0 > 0 else { return day + " · " + fit(.whole, language: language) }
-        return day + " · " + language.string("\(Money.precise(allocation.rest, language: language)) still open")
+        guard Paybacks.cents(allocation.rest) ?? 0 > 0 else { return day + ", " + fit(.whole, language: language) }
+        return day + ", " + language.string("\(Money.precise(allocation.rest, language: language)) still open")
     }
 
     static func afterAmount(open: Double, income: Double, subtracted: Bool = true,
@@ -145,10 +145,10 @@ nonisolated enum PaybackWording {
         language.string("No payment found for “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.")
     }
 
-    /// A suggestion's or result's quiet line: its day, and what fits when something does ("29 Oct · half").
+    /// A suggestion's or result's quiet line: its day, and what fits when something does ("29 Oct, half").
     static func choiceLine(_ suggestion: PaybackSuggestion, now: Date = .now, language: AppLanguage = .current) -> String {
         let day = day(suggestion.transaction.date, now: now, language: language)
-        return suggestion.fit.map { day + " · " + fit($0, language: language) } ?? day
+        return suggestion.fit.map { day + ", " + fit($0, language: language) } ?? day
     }
 
     /// The amount step: always about the expense's euros.
@@ -190,7 +190,7 @@ nonisolated enum PaybackWording {
 
     static func rowLine(_ transaction: Transaction, name: (String) -> String?, language: AppLanguage = .current) -> String? {
         let original = transaction.counted == nil ? ""
-            : Money.precise(abs(transaction.amount), language: language) + " · "
+            : Money.precise(abs(transaction.amount), language: language) + ", "
         if transaction.amount < 0, let back = transaction.paidBack, back > 0 {
             return original + language.string("\(Money.precise(back, language: language)) back")
         }

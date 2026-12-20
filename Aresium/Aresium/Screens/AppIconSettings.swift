@@ -1,91 +1,129 @@
 import SwiftUI
 import UIKit
 
-/// One icon the home screen can show.
+/// One icon the home screen can show: the cube in one of the accent's finishes.
 enum AresiumAppIcon: String, CaseIterable, Identifiable {
-    case original
-    case cubeMirror
-    case cubeOneLine
+    case silver, gold, roseGold, blue, green, red
 
     var id: String { rawValue }
 
-    /// The name iOS knows the icon by: nil is the primary icon, the others match the `.icon` documents' names.
-    var alternateName: String? {
+    /// The finish the cube is in; its name is the icon's name.
+    var finish: ChromeFinish {
         switch self {
-        case .original: nil
-        case .cubeMirror: "CubeMirror"
-        case .cubeOneLine: "CubeOneLine"
+        case .silver: .silver
+        case .gold: .gold
+        case .roseGold: .roseGold
+        case .blue: .blue
+        case .green: .green
+        case .red: .red
         }
     }
 
-    /// The icon iOS reports as current; an unknown name (an icon a later build removed) reads as the original.
+    /// The `.icon` document's name; silver's is the primary icon (`ASSETCATALOG_COMPILER_APPICON_NAME`), the others
+    /// are the alternates (`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`).
+    var iconName: String {
+        switch self {
+        case .silver: "CubeSilver"
+        case .gold: "CubeGold"
+        case .roseGold: "CubeRoseGold"
+        case .blue: "CubeBlue"
+        case .green: "CubeGreen"
+        case .red: "CubeRed"
+        }
+    }
+
+    /// The name iOS knows the icon by: nil is the primary icon (silver).
+    var alternateName: String? { self == .silver ? nil : iconName }
+
+    /// The icon iOS reports as current; an unknown name (an icon a later build removed) reads as silver, the primary.
     init(alternateName: String?) {
-        self = Self.allCases.first { $0.alternateName == alternateName } ?? .original
+        self = Self.allCases.first { $0.alternateName == alternateName } ?? .silver
     }
 
-    var title: String {
-        switch self {
-        case .original: String(localized: "Original")
-        case .cubeMirror: String(localized: "Cube with mirror")
-        case .cubeOneLine: String(localized: "Cube with one line")
-        }
-    }
+    /// Whether choosing this icon has to ask iOS: whenever the name iOS has set (`systemName`) is not this icon's, an
+    /// unknown one included. A name an older build set reads as silver (`init(alternateName:)`), yet choosing silver
+    /// still has to clear it.
+    func needsSetting(over systemName: String?) -> Bool { systemName != alternateName }
 
-    var preview: String {
-        switch self {
-        case .original: "IconPreviewOriginal"
-        case .cubeMirror: "IconPreviewCubeMirror"
-        case .cubeOneLine: "IconPreviewCubeOneLine"
-        }
-    }
+    /// The image set holding the same SVG as the icon's `.icon` document.
+    var preview: String { "IconPreview\(iconName)" }
+
+    /// The `.icon` documents' fill under the cube (`srgb:0,0,0`): part of the icon, the same in light and dark.
+    static let fill = Color(.sRGB, red: 0, green: 0, blue: 0)
+
+    /// The rounded square's corner as a share of the icon's side, as the home screen cuts it.
+    static let cornerShare = 0.2237
 }
 
+/// Settings → the app icon: the six cubes as small icons in one row (two rows of three when the text is so large that
+/// six don't fit), the current one ringed. A tap sets it; iOS shows its own alert.
 struct AppIconSettingsSection: View {
     @State private var current = AresiumAppIcon(alternateName: UIApplication.shared.alternateIconName)
     /// The icon being set while iOS asks (its own alert) and answers.
     @State private var pending: AresiumAppIcon?
+    @ScaledMetric(relativeTo: .body) private var scaledSide = 44.0
+    @Environment(\.drawnLook) private var look
+
+    /// The icon's side: grows with the text, up to 72 pt.
+    private var side: Double { min(scaledSide, 72) }
 
     var body: some View {
         if UIApplication.shared.supportsAlternateIcons {
-            VStack(alignment: .leading, spacing: 0) {
-                SettingsSection(String(localized: "App icon")) {
-                    ForEach(AresiumAppIcon.allCases) { icon in
-                        if icon != AresiumAppIcon.allCases.first { SettingsDivider() }
-                        Button { choose(icon) } label: { row(icon) }
-                            .buttonStyle(SettingsRowStyle())
-                            .disabled(pending != nil)
+            SettingsSection(String(localized: "App icon")) {
+                ViewThatFits(in: .horizontal) {
+                    row(AresiumAppIcon.allCases)
+                    VStack(spacing: 12) {
+                        row(Array(AresiumAppIcon.allCases.prefix(3)))
+                        row(Array(AresiumAppIcon.allCases.suffix(3)))
                     }
                 }
-                FormNote(text: String(localized: "The two cube icons are a test. Which icon the App Store shows isn't decided yet."))
-                    .padding(.top, 10)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("appIconPicker")
             }
         }
     }
 
-    private func row(_ icon: AresiumAppIcon) -> some View {
-        HStack(spacing: 12) {
-            Image(icon.preview)
-                .resizable()
-                .frame(width: 44, height: 44)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .accessibilityHidden(true)
-            Text(icon.title).font(.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
-            Spacer(minLength: 12)
-            if (pending ?? current) == icon {
-                Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(AresiumColor.steel)
+    private func row(_ icons: [AresiumAppIcon]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(icons) { icon in
+                button(icon)
+                if icon != icons.last { Spacer(minLength: 4) }
             }
         }
-        .frame(minHeight: 60).padding(.horizontal, 16)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+    }
+
+    private func button(_ icon: AresiumAppIcon) -> some View {
+        let ringed = (pending ?? current) == icon
+        let ring = side + 6
+        return Button { choose(icon) } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: ring * AresiumAppIcon.cornerShare, style: .continuous)
+                    .strokeBorder(ringed ? AnyShapeStyle(look.ink) : AnyShapeStyle(.clear), lineWidth: 1.5)
+                    .frame(width: ring, height: ring)
+                Image(icon.preview)
+                    .resizable()
+                    .scaledToFit()
+                    .background(AresiumAppIcon.fill)
+                    .frame(width: side - 4, height: side - 4)
+                    .clipShape(RoundedRectangle(cornerRadius: (side - 4) * AresiumAppIcon.cornerShare,
+                                                style: .continuous))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(pending != nil)
+        .accessibilityLabel(Text(verbatim: icon.finish.name))
         .accessibilityAddTraits(current == icon ? .isSelected : [])
+        .accessibilityIdentifier("appIcon-\(icon.rawValue)")
     }
 
     private func choose(_ icon: AresiumAppIcon) {
-        guard icon != current, pending == nil else { return }
+        // Not by `current`: a name left over from an older build reads as silver there, but iOS still shows it.
+        guard pending == nil, icon.needsSetting(over: UIApplication.shared.alternateIconName) else { return }
         pending = icon
         Task { @MainActor in
-            // On failure the check mark goes back to the icon the home screen still shows.
+            // On failure the ring goes back to the icon the home screen still shows.
             try? await UIApplication.shared.setAlternateIconName(icon.alternateName)
             current = AresiumAppIcon(alternateName: UIApplication.shared.alternateIconName)
             pending = nil

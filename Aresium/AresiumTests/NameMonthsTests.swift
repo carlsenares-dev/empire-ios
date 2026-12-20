@@ -190,3 +190,12 @@ struct NameMonthsTests {
         #expect(NamePageStep(after: renamed, route: route, month: "2025-10", groups: nil) == NamePageStep())
     }
 }
+
+struct DayWordingShortTests {
+    @Test func aDayAloneIsWrittenWithItsMonthAndYearAndNeverBreaks() throws {
+        let day = try #require(ReceiptDay.date("2025-10-26"))
+        #expect(DayWording.short(day, language: .german) == "26.\u{00A0}Okt.\u{00A0}2025")
+        let english = DayWording.short(day, language: .english)
+        #expect(english.contains("Oct") && english.contains("2025") && english.contains("26") && !english.contains(" "))
+    }
+}

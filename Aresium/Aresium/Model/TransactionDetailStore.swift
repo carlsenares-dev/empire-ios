@@ -199,10 +199,13 @@ final class TransactionDetailStore: CategoryWindow {
 
     /// The page's "All from <name>" line: the payments of the name shown now (a rename on this page moves it), when
     /// there are others (`DashboardStore.shownNameGroup`, as the row's long press and swipe).
-    func nameRoute(namePage: String? = nil) -> (route: DashboardRoute, group: PaymentNameGroup)? {
+    /// From a list of one `month`, the name in that month where it has others there (`NameLink`).
+    func nameRoute(namePage: String? = nil, month: String? = nil) -> (route: DashboardRoute, group: PaymentNameGroup)? {
         guard let detail, let key = detail.nameKey ?? transaction.nameKey, key != namePage,
               let group = dashboardStore.shownNameGroup(id: transaction.id, key: key) else { return nil }
-        return (DashboardRoute(name: PaymentNameRoute(key: key, title: detail.place)), group)
+        let route = NameLink.route(PaymentNameRoute(key: key, title: detail.place), month: month,
+                                   paymentsInMonth: month.map { dashboardStore.namePayments(key, month: $0) } ?? 0)
+        return (route, group)
     }
 
     /// Saves the chosen scope and rebuilds the dashboard/widget. Errors and busy state mirror category changes.

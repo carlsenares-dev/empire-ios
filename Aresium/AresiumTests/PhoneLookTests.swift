@@ -27,9 +27,9 @@ struct PhoneLookTests {
         let payment = BankTxn(externalId: "x", bookingDate: "2025-10-03T00:00:00.000Z", amount: "-12.30", currency: "EUR",
                               description: "Brötchen", counterparty: "Fiktiv Bäckerei")
         let english = PreviewPayment(payment, language: .english)
-        #expect(english.day == 3 && english.date == "3 Oct 2025")
+        #expect(english.day == 3 && english.date == "3\u{00A0}Oct\u{00A0}2025")
         #expect(english.title == "Fiktiv Bäckerei" && english.detail == "Brötchen" && english.amount == -12.3)
-        #expect(PreviewPayment(payment, language: .german).date == "3. Okt. 2025")
+        #expect(PreviewPayment(payment, language: .german).date == "3.\u{00A0}Okt.\u{00A0}2025")
 
         let textOnly = BankTxn(externalId: "y", bookingDate: "2025-10-04", amount: "1200.00", currency: "EUR",
                                description: "Gehalt", counterparty: " ")
@@ -51,8 +51,8 @@ struct PhoneLookTests {
 
     @Test func theImportLineInGerman() {
         let result = PhoneImportResult(name: "Umsaetze.csv", added: 42, already: 3, sorted: 38, waiting: 4)
-        #expect(ImportWording.summary([result], language: .english) == "42 new · 3 already there · 38 sorted · 4 not sorted")
-        #expect(ImportWording.summary([result], language: .german) == "42 neu · 3 schon da · 38 sortiert · 4 nicht sortiert")
+        #expect(ImportWording.summary([result], language: .english) == "42 new, 3 already there, 38 sorted, 4 not sorted")
+        #expect(ImportWording.summary([result], language: .german) == "42 neu, 3 schon da, 38 sortiert, 4 nicht sortiert")
     }
 
     @Test func theUntickQuestionCarriesTheLooks() async throws {

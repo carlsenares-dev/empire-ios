@@ -25,7 +25,7 @@ extension View {
     /// A header button's face: its symbol at the header's size in the 42 pt square, the whole square tappable and the
     /// tap area grown to 44 pt. Put it inside the button's label.
     func headerButtonFace() -> some View {
-        font(.system(size: HeaderButtonLook.symbolSize, weight: .medium))
+        scaledFont(HeaderButtonLook.symbolSize, weight: .medium)
             .frame(width: HeaderButtonLook.side, height: HeaderButtonLook.side)
             .contentShape(Rectangle())
             .minimumTapArea()
@@ -92,7 +92,7 @@ struct ScreenHeader: View {
                 HStack(spacing: 7) {
                     if let category {
                         Image(systemName: CategorySymbol.name(for: category.icon))
-                            .foregroundStyle(palette.categoryMark(category.color)).font(.system(size: 17))
+                            .foregroundStyle(palette.categoryMark(category.color)).scaledFont(17)
                     }
                     WholeWords(title).font(AppFont.text(17, weight: .bold)).lineLimit(2)
                         .modifier(FileDropPoint(on: dropPoint))
@@ -221,7 +221,7 @@ struct ValueRow: View {
             } amount: {
                 number.frame(minWidth: amountWidth, alignment: .trailing)
             }
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.muted)
+            Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(palette.muted)
                 .accessibilityHidden(true)
         }.foregroundStyle(quiet ? palette.secondary : palette.ink)
             .padding(.horizontal, Spacing.inner).padding(.vertical, category == nil ? 13 : 10)
@@ -268,7 +268,7 @@ struct DashboardStatus: View {
                 Text(error).font(AppFont.text(12)).frame(maxWidth: .infinity, alignment: .leading)
                 Button("Retry") { Task { await store.reload() } }.font(AppFont.text(12, weight: .bold))
                     .disabled(store.isLoading)
-            }.foregroundStyle(palette.ink).padding(12).background(palette.card2, in: RoundedRectangle(cornerRadius: 10))
+            }.foregroundStyle(palette.ink).padding(12).background(palette.card2, in: RoundedRectangle(cornerRadius: AresiumRadius.medium))
                 .padding(.horizontal, 14).accessibilityElement(children: .contain)
         }
     }
@@ -616,7 +616,7 @@ private struct ChartChip: View {
 
     var body: some View {
         let chip = ChartReading.chip(point, signed: signed)
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AresiumRadius.small, style: .continuous)
         HStack(spacing: 7) {
             Text(verbatim: chip.title).font(AppFont.amount(11, weight: .bold)).foregroundStyle(palette.muted)
             Circle().fill(color).frame(width: 6, height: 6)
@@ -657,7 +657,58 @@ struct EmptyMessage: View {
     let text: String
     let palette: Palette
     var body: some View {
-        Text(text).font(AppFont.text(14)).foregroundStyle(palette.muted)
+        Text(text).font(.system(.subheadline)).foregroundStyle(palette.muted)
             .frame(maxWidth: .infinity).padding(30)
+    }
+}
+
+extension View {
+    /// Asks before deleting, as an alert: its Cancel always shows (an iPhone's confirmation dialog leaves it out). Only
+    /// Delete runs `deletes` (`DeleteAnswer`).
+    func deleteQuestion(_ title: Text, isPresented: Binding<Bool>, delete: Text, message: Text,
+                        deletes: @escaping () -> Void) -> some View {
+        alert(title, isPresented: isPresented) {
+            Button(role: .destructive) { DeleteAnswer.delete.act(deletes) } label: { delete }
+            Button(role: .cancel) { DeleteAnswer.cancel.act(deletes) } label: { Text("Cancel") }
+        } message: {
+            message
+        }
+    }
+}
+
+/// The two answers to a delete question: Delete deletes, Cancel leaves everything as it is.
+enum DeleteAnswer {
+    case delete, cancel
+
+    func act(_ deletes: () -> Void) {
+        if self == .delete { deletes() }
+    }
+}
+
+/// A day to choose, written as the app writes dates (`DayWording.short`, "26. Okt. 2025") on the picker's grey
+/// capsule; a tap opens the calendar beside it.
+struct DayField: View {
+    let title: String
+    @Binding var date: Date
+    let range: PartialRangeThrough<Date>
+    @State private var picking = false
+
+    var body: some View {
+        let shown = DayWording.short(date)
+        Button { picking = true } label: {
+            Text(verbatim: shown).font(.body).monospacedDigit().foregroundStyle(AresiumColor.ink)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(AresiumColor.fill, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityValue(Text(verbatim: shown))
+        .popover(isPresented: $picking) {
+            DatePicker(title, selection: $date, in: range, displayedComponents: .date)
+                .datePickerStyle(.graphical).labelsHidden()
+                .environment(\.locale, AppLanguage.current.locale)
+                .padding(12).frame(width: 330)
+                .presentationCompactAdaptation(.popover)
+        }
     }
 }

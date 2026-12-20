@@ -3,9 +3,9 @@ import Foundation
 
 @MainActor
 enum PhoneSample {
-    /// The categories the sample person ticked, and one of their own (the tour's).
+    /// The categories the sample person ticked, and one of their own (the tour's, in the app's language).
     static let chosen = TourData.chosen
-    static let customName = "Pottery"
+    static var customName: String { TourData.customName() }
 
     /// A store in a temporary folder of its own (never the phone's real one), filled unless `empty`.
     static func backend(empty: Bool, storage suppliedStorage: PhoneStorage? = nil) async throws -> (backend: PhoneBackend, storage: PhoneStorage) {
@@ -21,7 +21,8 @@ enum PhoneSample {
         try await backend.load()
         guard !empty else { return (backend, storage) }
         for id in chosen { try await ledger.choose(id) }
-        if LaunchArguments.current.contains("-sampleChooseAll"), let catalog = backend.catalog {
+        let odd = LaunchArguments.current.contains("-sampleOdd")
+        if LaunchArguments.current.contains("-sampleChooseAll") || odd, let catalog = backend.catalog {
             for category in catalog.defaults where !chosen.contains(category.id) { try await ledger.choose(category.id) }
         }
         // Seed the same requested ticks before import too, so screenshot fixtures can change their offers or payments.
@@ -99,6 +100,9 @@ enum PhoneSample {
         if LaunchArguments.current.contains("-sampleYears") {
             files.append(ImportFile(name: "Umsaetze-Archiv.csv", data: Data(yearsLines(now: .now).utf8)))
         }
+        // `-sampleOdd`: odd data, with a category of 40 characters (`oddLines`).
+        let oddCategory = odd ? try await backend.addCustom(named: oddCategoryName, side: .spend) : nil
+        if odd { files.append(ImportFile(name: "Umsaetze-Sonderfaelle.csv", data: Data(oddLines(now: .now).utf8))) }
         if LaunchArguments.current.contains("-sampleBankTexts") {
             files.append(ImportFile(name: "Umsaetze-Karte.csv", data: Data(bankTextLines(now: .now).utf8)))
         }
@@ -131,6 +135,7 @@ enum PhoneSample {
             }
         }
         _ = try await backend.importFiles(files)
+        if let oddCategory { try await finishOdd(backend, category: oddCategory) }
         if let name = LaunchArguments.value("-sampleAccountName") {
             try await ledger.renameMadeUpAccounts(to: name)
             try await backend.refresh()
@@ -646,7 +651,7 @@ enum PhoneSample {
                                                   rows: ["NIMBO Supermarkt GmbH", "Fiktivstraße 1", "SUMME EUR \(amount)",
                                                          "Geg. Mastercard EUR \(amount)"]))
         }
-        _ = try await phone.saveReceipt(draft("Fictional Bookshop", day(-3), 12.40, .card, nil, currency: "GBP",
+        _ = try await phone.saveReceipt(draft("Fiktiv Buchladen", day(-3), 12.40, .card, nil, currency: "GBP",
                                               rows: ["FICTIONAL BOOKSHOP", "1 Example Lane, Quarzstadt", "TOTAL £12.40",
                                                      "CARD PAYMENT"]))
     }

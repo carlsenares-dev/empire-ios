@@ -24,9 +24,9 @@ struct LanguageScreen: View {
                 VStack(spacing: 0) {
                     option(nil, title: String(localized: LocalizedStringResource("Like the iPhone", table: "Shared",
                                                                                  locale: .appLanguage)))
-                    SettingsDivider()
+                    SettingsDivider(symbols: false)
                     option(.english, title: AppLanguage.english.name)
-                    SettingsDivider()
+                    SettingsDivider(symbols: false)
                     option(.german, title: AppLanguage.german.name)
                 }
                 .glassCard()
@@ -87,8 +87,7 @@ struct LanguageScreen: View {
             HStack(spacing: 10) {
                 Text(verbatim: title).lookFont(15, weight: .medium).foregroundStyle(look.ink)
                 Spacer(minLength: 12)
-                Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(look.accent(app.accent) ?? look.ink)
+                SettingsCheckmark(tint: look.accent(app.accent) ?? look.ink)
                     .opacity(selected ? 1 : 0)
             }
             .frame(minHeight: 50).padding(.horizontal, 16)

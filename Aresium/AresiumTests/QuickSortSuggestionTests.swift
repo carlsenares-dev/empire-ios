@@ -198,10 +198,10 @@ struct QuickSortSuggestionTests {
         let picker = CategoryPickerModel(phone: phone, sleep: { _ in try await Task.sleep(for: .seconds(3_600)) }) {}
         await picker.load()
         #expect(picker.chosenCount == 2 && Set(picker.fitting) == ["pets", "drugstore"] && !picker.asksOnDone)
-        #expect(ChooseCategoriesWording.useFitting(15, language: .english) == "Use the 15 that fit")
-        #expect(ChooseCategoriesWording.useFitting(15, language: .german) == "Die 15 passenden verwenden")
-        #expect(ChooseCategoriesWording.useFitting(1, language: .english) == "Use the one that fits")
-        #expect(ChooseCategoriesWording.useFitting(1, language: .german) == "Die eine passende verwenden")
+        #expect(ChooseCategoriesWording.useFitting(15, language: .english) == "Tick the 15 categories that fit")
+        #expect(ChooseCategoriesWording.useFitting(15, language: .german) == "Die 15 passenden Kategorien wählen")
+        #expect(ChooseCategoriesWording.useFitting(1, language: .english) == "Tick the category that fits")
+        #expect(ChooseCategoriesWording.useFitting(1, language: .german) == "Die passende Kategorie wählen")
         // One ticked by hand: one less. Then the button ticks the rest, and Done closes without asking.
         await picker.toggle("pets")
         #expect(picker.fitting == ["drugstore"])

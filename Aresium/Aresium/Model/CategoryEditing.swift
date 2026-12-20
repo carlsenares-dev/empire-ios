@@ -37,7 +37,7 @@ nonisolated struct CategoryRemoval: Identifiable, Equatable, Sendable {
         isCustom ? language.string("Delete \(name)?") : language.string("Remove \(name)?")
     }
     func message(language: AppLanguage = .current) -> String {
-        var line = count > 0 ? language.string("Its \(count) payments are sorted again. Those Aresium can't sort go to Not sorted.") : ""
+        var line = count > 0 ? language.string("Its \(count) payments are sorted again. Those Aresium can’t sort go to Not sorted.") : ""
         if !isCustom {
             if !line.isEmpty { line += " " }
             line += language.string("You can tick it again any time.")

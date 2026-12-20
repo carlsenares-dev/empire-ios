@@ -53,7 +53,7 @@ nonisolated enum PaymentWording {
         switch source {
         case "structural": language.string("A transfer between your own accounts.")
         case "learned": language.string("Aresium learned this from a change you made.")
-        case "starter": language.string("Sorted by Aresium's built-in list.")
+        case "starter": language.string("Sorted by Aresium’s built-in list.")
         case "receipt": language.string("Sorted by its receipt.")
         case "manual", "single": language.string("You chose this category.")
         default: nil
@@ -63,8 +63,12 @@ nonisolated enum PaymentWording {
     static func date(_ value: String?, language: AppLanguage = .current) -> String? {
         guard let day = day(value) else { return nil }
         let calendar = WidgetFormatting.calendar
-        return day.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale, calendar: calendar,
-                                              timeZone: calendar.timeZone).weekday(.wide).day().month(.wide).year())
+        let style = Date.FormatStyle(date: .omitted, time: .omitted, locale: language.locale, calendar: calendar,
+                                     timeZone: calendar.timeZone)
+        // The day and its month stay together; at the largest sizes the year may take the next line rather than a
+        // month written out in full breaking inside.
+        return DayWording.unbroken(day.formatted(style.day().month(.wide)),
+                                   in: day.formatted(style.weekday(.wide).day().month(.wide).year()))
     }
 
     /// The value date, written out, only when it is another day than the booking date (most payments: the same day).
@@ -105,7 +109,7 @@ nonisolated enum PaymentWording {
 
     /// The title of the bank's own row: the file the payment was read from.
     static func originalTitle(_ source: String, language: AppLanguage = .current) -> String {
-        source == "paypal" ? language.string("As in your PayPal file") : language.string("As in your bank's file")
+        source == "paypal" ? language.string("As in your PayPal file") : language.string("As in your bank’s file")
     }
 
     private static func day(_ value: String?) -> Date? {

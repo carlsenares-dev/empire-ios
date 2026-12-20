@@ -94,6 +94,6 @@ nonisolated struct ForeignCurrencyRow: Equatable {
 extension Transaction {
     nonisolated func foreignLine(language: AppLanguage = .current) -> String {
         [CategoryName.shown(categoryName, language: language), accountName].compactMap { $0 }
-            .filter { !$0.isEmpty }.joined(separator: " · ")
+            .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

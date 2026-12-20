@@ -14,8 +14,10 @@ nonisolated enum Money {
     static func transaction(_ value: Double, language: AppLanguage = .current) -> String {
         (value < 0 ? "−" : "+") + formatted(abs(value), digits: 2, language: language)
     }
+    /// German after the number; English before it, after a sign ("-€1,234.56").
     private static func euros(_ amount: String, _ language: AppLanguage) -> String {
-        language == .german ? amount + "\u{a0}€" : "€" + amount
+        guard language != .german else { return amount + "\u{a0}€" }
+        return amount.hasPrefix("-") ? "-€" + amount.dropFirst() : "€" + amount
     }
     private static func formatted(_ value: Double, digits: Int, language: AppLanguage) -> String {
         let formatter = NumberFormatter()

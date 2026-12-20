@@ -115,6 +115,14 @@ struct SelectionScreensTests {
         #expect(selection.live(in: store) == ["p1"])
     }
 
+    /// Paid back's window opens only for the ticks it was asked for: not once they changed, nor after selecting ended.
+    @Test func paidBackOpensOnlyForTheTicksItWasAskedFor() {
+        #expect(PaymentSelection.stillAsks(["a", "b"], now: ["b", "a"]))
+        #expect(!PaymentSelection.stillAsks(["a", "b"], now: ["a"]), "a tick taken off while the group loaded")
+        #expect(!PaymentSelection.stillAsks(["a"], now: ["a", "c"]), "a tick added")
+        #expect(!PaymentSelection.stillAsks(["a"], now: nil), "selecting ended")
+    }
+
     @Test func aCoveredRowHasNoCircle() async throws {
         let (_, store) = try await setup([
             payment("p1", "Geldautomat Fiktivbank", amount: "-100.00", category: "cash", source: .starter),
@@ -306,12 +314,12 @@ struct SelectionScreensTests {
         #expect(heading.title == row.place && heading.amount == nil && !heading.selection)
         #expect(single.choices.contains { $0.name == "Groceries" }, "one payment's current category shows as current")
         #expect(CategoryWindowWording.modeLine(.switchCategory, current: "Groceries", selection: false)
-                == "Wrong category? Pick the one it belongs in — it moves there.")
+                == "Wrong category? Pick the right one and it moves there.")
         for language in [AppLanguage.english, .german] {
             let line = CategoryWindowWording.modeLine(.switchCategory, current: "Groceries", selection: true,
                                                       language: language)
-            #expect(line == (language == .english ? "Wrong category? Pick the one they belong in — they move there."
-                                                  : "Falsche Kategorie? Wähl die richtige – die Buchungen wandern dorthin."))
+            #expect(line == (language == .english ? "Wrong category? Pick the right one and they move there."
+                                                  : "Falsche Kategorie? Wähl die richtige, dann wandern die Buchungen dorthin."))
             let add = CategoryWindowWording.modeLine(.add, current: "Groceries", selection: true, language: language)
             #expect(add == (language == .english
                 ? "Also show these under other categories. Each stays counted once, so nothing is double-counted."

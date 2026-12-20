@@ -20,7 +20,7 @@ struct MonthlySpendingWidget: Widget {
             .environment(\.locale, AppLanguage.current.locale)          // the app's language (`WidgetLanguage`)
         }
         .configurationDisplayName("Monthly spending")
-        .description("This month's spending, up to your latest transaction.")
+        .description("This month’s spending, up to your latest transaction.")
         .supportedFamilies([.systemMedium])
     }
 }

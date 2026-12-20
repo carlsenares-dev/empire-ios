@@ -96,7 +96,7 @@ nonisolated enum ResultWording {
     static func caption(running: Bool, lastPayment: String?, language: AppLanguage = .current) -> String {
         guard running else { return language.string("Result") }
         guard let lastPayment, let date = WidgetFormatting.date(lastPayment) else { return language.string("Result so far") }
-        let day = written(date, language) { $0.day().month(.wide) }
+        let day = DayWording.unbroken(written(date, language) { $0.day().month(.wide) })
         return language.string("Result until \(day)")
     }
 

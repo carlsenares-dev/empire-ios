@@ -2,6 +2,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VisionKit
 
+/// The import's symbol wherever it shows (Month's header, Settings → Imports, the drop screen): a document being added,
+/// not an arrow that reads as a download.
+enum ImportSymbol {
+    static let name = "doc.badge.plus"
+}
+
 struct ImportChoices {
     let chooseFile: () -> Void
     let scanReceipt: (() -> Void)?
@@ -76,7 +82,7 @@ struct ImportButton: View {
     private var icon: some View {
         Group {
             if store.isBusy { ProgressView().tint(AresiumColor.ink2) }
-            else { Image(systemName: "tray.and.arrow.down") }
+            else { Image(systemName: ImportSymbol.name) }
         }
         .headerButtonFace()
         .foregroundStyle(AresiumColor.ink2)
@@ -169,7 +175,7 @@ private struct ImportToast: View {
                             .font(Font.system(.footnote, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium))
+                        Image(systemName: "chevron.right").scaledFont(11, weight: .medium)
                             .foregroundStyle(AresiumColor.muted).accessibilityHidden(true)
                     }
                     .frame(minHeight: 44)
@@ -244,15 +250,15 @@ struct BottomToast<Content: View>: View {
         .scrollIndicators(.hidden)
         .frame(maxHeight: height)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownHeight = $0 }
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .clipShape(RoundedRectangle(cornerRadius: AresiumRadius.medium))
         .background {
             ZStack {
-                RoundedRectangle(cornerRadius: 14).fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: 14).fill(AresiumColor.fill)
+                RoundedRectangle(cornerRadius: AresiumRadius.medium)
+                    .fill(Material.ultraThinMaterial.shadow(.drop(color: Ink.shadow, radius: 20, y: 12)))
+                RoundedRectangle(cornerRadius: AresiumRadius.medium).fill(AresiumColor.fill)
             }
-            .shadow(color: Ink.shadow, radius: 20, y: 12)
         }
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(AresiumColor.rowLine))
+        .overlay(RoundedRectangle(cornerRadius: AresiumRadius.medium).stroke(AresiumColor.rowLine))
         .padding(.horizontal, 18).padding(.bottom, 14)
         .offset(y: dragging + released)
         .gesture(swipeAway, isEnabled: closesBySwipe() && height <= shownHeight + 1)
@@ -302,7 +308,7 @@ struct ReminderOfferCard: View {
     let palette: Palette
 
     var body: some View {
-        OfferCard(symbol: "bell", title: String(localized: "Remind you to import your bank's new file?"),
+        OfferCard(symbol: "bell", title: String(localized: "Remind you to import your bank’s new file?"),
                   line: MessageWording.offerLine(offer.interval), main: Text("Turn on"), quiet: Text("Not now"),
                   palette: palette, act: offer.turnOn, decline: offer.notNow)
     }

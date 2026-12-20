@@ -66,14 +66,14 @@ struct BankGuideTests {
 
         // No source describes the app: said so, not "it doesn't work".
         let comdirect = try #require(guide.bank("comdirect"))
-        #expect(comdirect.otherPlaceLine(.english) == "Aresium knows no way in the bank's app; the website works.")
+        #expect(comdirect.otherPlaceLine(.english) == "Aresium knows no way in the bank’s app; the website works.")
 
         // App only: the page opens on the app, its way out is Share.
         let tradeRepublic = try #require(guide.bank("trade-republic"))
         #expect(tradeRepublic.placesWithSteps == [.app])
         #expect(tradeRepublic.firstPlace == .app)
         #expect(tradeRepublic.ways(for: .app) == [.share])
-        #expect(tradeRepublic.otherPlaceLine(.english) == "This doesn't work on the website, only in the bank's app.")
+        #expect(tradeRepublic.otherPlaceLine(.english) == "This doesn’t work on the website, only in the bank’s app.")
         #expect(tradeRepublic.fileType.pick(.german) == ["Transaktionsexport"])
         #expect(tradeRepublic.fileType.pick(.english) == ["Transactions Export"])
 
@@ -145,5 +145,28 @@ struct BankGuideTests {
         // Another bank's steps are there to show: a place with steps, which file, the ways.
         let other = try #require(guide.bank(BankGuide.Bank.otherID))
         #expect(!other.placesWithSteps.isEmpty && !other.ways(for: other.firstPlace).isEmpty)
+    }
+
+    @Test func everyWebAddressInTheGuideIsKeptWhole() throws {
+        let guide = try guide()
+        var lines = guide.ways.values.flatMap { $0.de + $0.en }
+        for bank in guide.banks {
+            for kind in BankGuide.PlaceKind.allCases { lines += bank.place(kind).steps(.german) + bank.place(kind).steps(.english) }
+            lines += [bank.limits(.german), bank.limits(.english), bank.fileType.why(.german), bank.fileType.why(.english)]
+        }
+        var addresses = 0
+        for line in lines {
+            // Every word with a dot between a small letter or digit and two or more small letters is a web address
+            // ("banking.dkb.de", "c24.de", "americanexpress.com/de-de"); "e.g." and a file's name ("activity.csv") are not.
+            let dotted = line.split(separator: " ")
+                .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "().,;:!?„“”\"")) }
+                .filter { $0.range(of: #"[a-z0-9]\.[a-z]{2,}"#, options: .regularExpression) != nil && !$0.hasSuffix(".csv") }
+            #expect(WebAddress.addresses(in: line) == dotted, "\(line)")
+            addresses += dotted.count
+        }
+        #expect(addresses >= 20)
+        #expect(WebAddress.addresses(in: "Im Web-Banking z. B. 1.234,56 € oder z.B. so.").isEmpty)
+        // Its hyphens never end a line, nor its slashes.
+        #expect(WebAddress.unbroken("dkb.de/a-b") == "d\u{2060}k\u{2060}b\u{2060}.\u{2060}d\u{2060}e\u{2060}/\u{2060}a\u{2060}\u{2011}\u{2060}b")
     }
 }

@@ -130,10 +130,10 @@ extension BankGuide {
             let other: PlaceKind = shown == .website ? .app : .website
             let unknown = place(other).status == .unsure
             switch (other, unknown) {
-            case (.app, false): return language.string("This doesn't work in the bank's app, only on the website.")
-            case (.app, true): return language.string("Aresium knows no way in the bank's app; the website works.")
-            case (.website, false): return language.string("This doesn't work on the website, only in the bank's app.")
-            case (.website, true): return language.string("Aresium knows no way on the website; the bank's app works.")
+            case (.app, false): return language.string("This doesn’t work in the bank’s app, only on the website.")
+            case (.app, true): return language.string("Aresium knows no way in the bank’s app; the website works.")
+            case (.website, false): return language.string("This doesn’t work on the website, only in the bank’s app.")
+            case (.website, true): return language.string("Aresium knows no way on the website; the bank’s app works.")
             }
         }
     }

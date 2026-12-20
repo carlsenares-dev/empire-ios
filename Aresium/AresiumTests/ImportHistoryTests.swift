@@ -30,11 +30,11 @@ struct ImportHistoryTests {
         let earlier = try imported("2025-11-14T16:52:00Z", earlier: true)
         let all = [first, second, tomorrow, earlier]
 
-        #expect(titles([second], in: [second, tomorrow, earlier]) == ["Import 14 Nov 2025"])
-        #expect(titles([second], in: [second, tomorrow, earlier], .german) == ["Import 14. Nov. 2025"])
-        #expect(titles([first, second], in: all) == ["Import 14 Nov 2025, 00:15", "Import 14 Nov 2025, 17:52"])
-        #expect(titles([second], in: all, .german) == ["Import 14. Nov. 2025, 17:52"])
-        #expect(titles([tomorrow], in: all) == ["Import 15 Nov 2025"], "alone on its day in Berlin")
+        #expect(titles([second], in: [second, tomorrow, earlier]) == ["Import 14\u{a0}Nov\u{a0}2025"])
+        #expect(titles([second], in: [second, tomorrow, earlier], .german) == ["Import 14.\u{a0}Nov.\u{a0}2025"])
+        #expect(titles([first, second], in: all) == ["Import 14\u{a0}Nov\u{a0}2025, 00:15", "Import 14\u{a0}Nov\u{a0}2025, 17:52"])
+        #expect(titles([second], in: all, .german) == ["Import 14.\u{a0}Nov.\u{a0}2025, 17:52"])
+        #expect(titles([tomorrow], in: all) == ["Import 15\u{a0}Nov\u{a0}2025"], "alone on its day in Berlin")
         #expect(titles([earlier], in: all) == ["Earlier imports"])
         #expect(titles([earlier], in: all, .german) == ["Frühere Importe"])
     }
@@ -44,23 +44,23 @@ struct ImportHistoryTests {
         let later = try imported("2025-12-06T22:09:02+01:00")
         let history = [later] + shared.reversed()
 
-        #expect(titles(shared, in: history) == ["Import 6 Dec 2025, 22:08", "Import 6 Dec 2025, 22:08 (2)",
-                                                "Import 6 Dec 2025, 22:08 (3)", "Import 6 Dec 2025, 22:08 (4)"])
-        #expect(titles(shared, in: history, .german) == ["Import 6. Dez. 2025, 22:08", "Import 6. Dez. 2025, 22:08 (2)",
-                                                         "Import 6. Dez. 2025, 22:08 (3)", "Import 6. Dez. 2025, 22:08 (4)"])
-        #expect(titles([later], in: history) == ["Import 6 Dec 2025, 22:09"], "the next minute has a name of its own")
+        #expect(titles(shared, in: history) == ["Import 6\u{a0}Dec\u{a0}2025, 22:08", "Import 6\u{a0}Dec\u{a0}2025, 22:08\u{a0}(2)",
+                                                "Import 6\u{a0}Dec\u{a0}2025, 22:08\u{a0}(3)", "Import 6\u{a0}Dec\u{a0}2025, 22:08\u{a0}(4)"])
+        #expect(titles(shared, in: history, .german) == ["Import 6.\u{a0}Dez.\u{a0}2025, 22:08", "Import 6.\u{a0}Dez.\u{a0}2025, 22:08\u{a0}(2)",
+                                                         "Import 6.\u{a0}Dez.\u{a0}2025, 22:08\u{a0}(3)", "Import 6.\u{a0}Dez.\u{a0}2025, 22:08\u{a0}(4)"])
+        #expect(titles([later], in: history) == ["Import 6\u{a0}Dec\u{a0}2025, 22:09"], "the next minute has a name of its own")
         #expect(Set(titles(history, in: history)).count == history.count, "every import has its own name")
 
         // Three at once; once the first is deleted, the other two are named as a pair.
         let three = Array(shared.prefix(3))
-        #expect(titles(three) == ["Import 6 Dec 2025, 22:08", "Import 6 Dec 2025, 22:08 (2)", "Import 6 Dec 2025, 22:08 (3)"])
-        #expect(titles(Array(three.dropFirst())) == ["Import 6 Dec 2025, 22:08", "Import 6 Dec 2025, 22:08 (2)"])
+        #expect(titles(three) == ["Import 6\u{a0}Dec\u{a0}2025, 22:08", "Import 6\u{a0}Dec\u{a0}2025, 22:08\u{a0}(2)", "Import 6\u{a0}Dec\u{a0}2025, 22:08\u{a0}(3)"])
+        #expect(titles(Array(three.dropFirst())) == ["Import 6\u{a0}Dec\u{a0}2025, 22:08", "Import 6\u{a0}Dec\u{a0}2025, 22:08\u{a0}(2)"])
 
         // Two at the very same instant: in the order of their ids, whatever order the history lists them in.
         let a = try imported("2025-12-06T22:08:01+01:00", id: UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!)
         let b = try imported("2025-12-06T22:08:01+01:00", id: UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!)
-        #expect(titles([a, b], in: [b, a]) == ["Import 6 Dec 2025, 22:08", "Import 6 Dec 2025, 22:08 (2)"])
-        #expect(titles([a, b], in: [a, b]) == ["Import 6 Dec 2025, 22:08", "Import 6 Dec 2025, 22:08 (2)"])
+        #expect(titles([a, b], in: [b, a]) == ["Import 6\u{a0}Dec\u{a0}2025, 22:08", "Import 6\u{a0}Dec\u{a0}2025, 22:08\u{a0}(2)"])
+        #expect(titles([a, b], in: [a, b]) == ["Import 6\u{a0}Dec\u{a0}2025, 22:08", "Import 6\u{a0}Dec\u{a0}2025, 22:08\u{a0}(2)"])
     }
 
     @Test func aCollisionIsTheSameLocalMinuteAcrossMidnight() throws {
@@ -68,32 +68,39 @@ struct ImportHistoryTests {
         let before = try imported("2025-12-06T22:59:50Z")
         let first = try imported("2025-12-06T23:00:10Z")
         let second = try imported("2025-12-06T23:00:40Z")
-        #expect(titles([before, first, second]) == ["Import 6 Dec 2025", "Import 7 Dec 2025, 00:00",
-                                                    "Import 7 Dec 2025, 00:00 (2)"])
+        #expect(titles([before, first, second]) == ["Import 6\u{a0}Dec\u{a0}2025", "Import 7\u{a0}Dec\u{a0}2025, 00:00",
+                                                    "Import 7\u{a0}Dec\u{a0}2025, 00:00\u{a0}(2)"])
         // Two neighbouring minutes on one Berlin day are no collision.
         let late = try imported("2025-12-06T22:30:00Z")
         let later = try imported("2025-12-06T22:31:00Z")
-        #expect(titles([late, later]) == ["Import 6 Dec 2025, 23:30", "Import 6 Dec 2025, 23:31"])
+        #expect(titles([late, later]) == ["Import 6\u{a0}Dec\u{a0}2025, 23:30", "Import 6\u{a0}Dec\u{a0}2025, 23:31"])
         let summer = try imported("2025-10-26T00:30:00Z")
         let winter = try imported("2025-10-26T01:30:00Z")
-        #expect(titles([summer, winter]) == ["Import 26 Oct 2025, 02:30", "Import 26 Oct 2025, 02:30 (2)"])
+        #expect(titles([summer, winter]) == ["Import 26\u{a0}Oct\u{a0}2025, 02:30", "Import 26\u{a0}Oct\u{a0}2025, 02:30\u{a0}(2)"])
     }
 
     @Test func theCheckNamesAPaymentsImportByItsName() throws {
         let single = try imported("2025-11-14T16:52:00Z")
         let earlier = try imported("2025-11-14T16:52:00Z", earlier: true)
         var names = ImportNames([single, earlier], timeZone: Self.berlin)
-        #expect(ImportPresentation.source(single, names: names, language: .english) == "From Import 14 Nov 2025")
-        #expect(ImportPresentation.source(single, names: names, language: .german) == "Aus Import 14. Nov. 2025")
+        #expect(ImportPresentation.source(single, names: names, language: .english) == "From the import of 14\u{a0}Nov\u{a0}2025")
+        #expect(ImportPresentation.source(single, names: names, language: .german) == "Aus dem Import vom 14.\u{a0}Nov.\u{a0}2025")
         #expect(ImportPresentation.source(earlier, names: names, language: .english) == "From earlier imports")
         #expect(ImportPresentation.source(earlier, names: names, language: .german) == "Aus früheren Importen")
         #expect(ImportPresentation.source(nil, names: names, language: .english) == nil)
 
         let twin = try imported("2025-11-14T16:52:30Z")
         names = ImportNames([twin, single, earlier], timeZone: Self.berlin)
-        #expect(ImportPresentation.source(single, names: names, language: .english) == "From Import 14 Nov 2025, 17:52")
-        #expect(ImportPresentation.source(twin, names: names, language: .english) == "From Import 14 Nov 2025, 17:52 (2)")
-        #expect(ImportPresentation.source(twin, names: names, language: .german) == "Aus Import 14. Nov. 2025, 17:52 (2)")
+        #expect(ImportPresentation.source(single, names: names, language: .english) == "From the import of 14\u{a0}Nov\u{a0}2025, 17:52")
+        #expect(ImportPresentation.source(twin, names: names, language: .english) == "From the 2nd import at 17:52 on 14\u{a0}Nov\u{a0}2025")
+        #expect(ImportPresentation.source(twin, names: names, language: .german) == "Aus dem 2. Import um 17:52 am 14.\u{a0}Nov.\u{a0}2025")
+    }
+
+    @Test func theDetailsThatDifferAreOneListWithOneCapital() {
+        let fields: Set<ImportBookingEvidence.Field> = [.counterparty, .text]
+        #expect(ImportPresentation.differences(fields, language: .english) == "Other name, other description")
+        #expect(ImportPresentation.differences(fields, language: .german) == "Anderer Name, anderer Buchungstext")
+        #expect(ImportPresentation.differences([.iban], language: .german) == "Andere IBAN")
     }
 
     private func payment(_ id: String, account: String? = nil, amount: String = "-20.00",
@@ -629,7 +636,7 @@ struct ImportHistoryTests {
         let plan = try await phone.deletionPlan(removed)
         #expect(plan.declinedPayments == 2)
         let lines = ImportPresentation.deletion(plan, earlier: false, language: .english).items
-        #expect(lines.contains("2 payments you turned down with “None of these” are forgotten."))
+        #expect(lines.contains("2 payments you turned down with “None of these” will be forgotten."))
         #expect(!lines.contains { $0.contains("answers") })
     }
 
@@ -648,7 +655,7 @@ struct ImportHistoryTests {
         let plan = try await phone.deletionPlan(removed)
         #expect(plan.declinedPayments == 1)
         let lines = ImportPresentation.deletion(plan, earlier: false, language: .english).items
-        #expect(lines.contains("1 payment you turned down with “None of these” is forgotten."))
+        #expect(lines.contains("1 payment you turned down with “None of these” will be forgotten."))
         #expect(!lines.contains { $0.contains("2 payments you turned down") })
     }
 
@@ -677,7 +684,7 @@ struct ImportHistoryTests {
         #expect(plan.resorted == 1 && plan.paybacks == 0)
         #expect(plan.resortedPaybacks == [ImportPaybackRemoval(payer: repayment.id, expense: second.id)])
         #expect(ImportPresentation.deletion(plan, earlier: false, language: .english).items
-            .contains("Sorting the remaining payments removes 1 payback link."))
+            .contains("Sorting the remaining payments will remove 1 payback link."))
         try await phone.deleteImport(removed, plan: plan)
         #expect(try await phone.payment(second.id)?.category == CategoryCatalog.ownTransfers)
         #expect(try await phone.payment(repayment.id)?.paysBack == nil)
@@ -1081,7 +1088,7 @@ extension ImportHistoryTests {
         var stored = payment("multiple", imports: [])
         stored.balanceEvidence = [.init(cents: 81000, suppliers: [UUID()]), .init(cents: 80000, suppliers: [UUID()])]
         let balance = try #require(ImportPresentation.fields(stored, comparing: [.balance], language: .english).first { $0.id == .balance })
-        #expect(balance.value == "€800.00 · €810.00")
+        #expect(balance.value == "€800.00, €810.00")
     }
 
     @Test func laterImportMergeAndDeletionKeepUnreadableEvidenceOnTheRetainedBooking() async throws {

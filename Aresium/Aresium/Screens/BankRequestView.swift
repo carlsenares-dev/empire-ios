@@ -90,7 +90,7 @@ private struct BankRequestFormView: View {
             case .asking, .sending:
                 asking
             case .sent:
-                outcome("checkmark.circle", Text("Thank you. We'll look at adding it."))
+                outcome("checkmark.circle", Text("Thank you. We’ll look at adding it."))
             case .kept:
                 outcome("clock", Text("Not sent yet. Aresium sends it by itself as soon as it can."))
             case let .refused(message):
@@ -117,7 +117,7 @@ private struct BankRequestFormView: View {
             if let problem = form.problem {
                 FormProblem(text: problem).padding(.horizontal, -4).padding(.top, 8)
             }
-            Text("Only the name goes to us, with the app's version and language.")
+            Text("Only the name goes to us, with the app’s version and language.")
                 .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted).lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)

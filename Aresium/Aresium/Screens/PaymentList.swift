@@ -59,6 +59,8 @@ struct PaymentRow<Label: View>: View {
     /// The name's page this row is on (its rows offer no "All from" of it).
     var namePage: String? = nil
     var allFrom: ((DashboardRoute) -> Void)? = nil
+    /// The list's month, which "All" keeps (`DashboardRoute.paymentsMonth`).
+    @Environment(\.paymentsMonth) private var listMonth
     var addUp: (() -> Void)? = nil
     /// Screenshots only: the row shown so far left, as halfway through a swipe.
     var shownAt: CGFloat? = nil
@@ -72,7 +74,7 @@ struct PaymentRow<Label: View>: View {
             label()
                 .selectionMark(selection)
                 // The lifted row in Apple's context menu: the row with rounded corners.
-                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous))
         }
         .buttonStyle(.plain)
         .selectionTraits(selection)
@@ -84,16 +86,16 @@ struct PaymentRow<Label: View>: View {
     }
 
     private var nameRoute: DashboardRoute? {
-        allFrom == nil ? nil : store.nameRoute(for: transaction, namePage: namePage)
+        allFrom == nil ? nil : store.nameRoute(for: transaction, namePage: namePage, month: listMonth)
     }
 
     /// The swipe: Add up (in a category's list, when the name has more payments there), then "All from <name>" at the
-    /// edge, which a full swipe does; each an icon and a short word, the whole name for VoiceOver.
+    /// edge, which a full swipe does; each an icon and a short word, for VoiceOver what it does.
     private var swipeActions: [RowSwipeAction] {
         guard shortcuts, swipes else { return [] }
         var actions: [RowSwipeAction] = []
         if let addUp { actions.append(.addUp(addUp)) }
-        if let allFrom, let route = nameRoute { actions.append(.all(route, name: transaction.place, open: allFrom)) }
+        if let allFrom, let route = nameRoute { actions.append(.all(route, open: allFrom)) }
         return actions
     }
 
@@ -127,9 +129,10 @@ struct PaymentRow<Label: View>: View {
 }
 
 extension RowSwipeAction {
-    static func all(_ route: DashboardRoute, name: String, open: @escaping (DashboardRoute) -> Void) -> RowSwipeAction {
+    /// VoiceOver names what the action does in the long press's words; the row itself reads the name.
+    static func all(_ route: DashboardRoute, open: @escaping (DashboardRoute) -> Void) -> RowSwipeAction {
         RowSwipeAction(label: String(localized: "All"), systemImage: "rectangle.stack",
-                       accessibilityName: NameWording.allFrom(route.name?.title ?? name)) { open(route) }
+                       accessibilityName: String(localized: "All with this name")) { open(route) }
     }
 
     static func addUp(_ perform: @escaping () -> Void) -> RowSwipeAction {
@@ -186,6 +189,8 @@ struct PaymentPageSheet: View {
     var namePage: String? = nil
     /// A bank payment's page opens with its name's field ready (the row's long press → Rename).
     var renames = false
+    /// The month of the list it was opened from, which its "All from" line keeps.
+    var month: String? = nil
     var openName: ((DashboardRoute) -> Void)? = nil
 
     var body: some View {
@@ -194,7 +199,7 @@ struct PaymentPageSheet: View {
             if let phone = store.phone {
                 ReceiptPageSheet(model: ReceiptPageModel(id: id, phone: phone) {
                     await store.reloadAfterTransactionChange()
-                }, palette: palette, nameLine: openName == nil ? nil : { store.receiptNameLine(receiptID: id, namePage: namePage) },
+                }, palette: palette, nameLine: openName == nil ? nil : { store.receiptNameLine(receiptID: id, namePage: namePage, month: month) },
                 openName: openName)
             }
         case let .covered(receiptIDs):
@@ -206,7 +211,7 @@ struct PaymentPageSheet: View {
             }
         case .payment:
             TransactionDetailSheet(store: store.transactionDetailStore(for: transaction), palette: palette,
-                                   namePage: namePage, startsRenaming: renames, openName: openName)
+                                   namePage: namePage, startsRenaming: renames, month: month, openName: openName)
         }
     }
 }
@@ -227,6 +232,8 @@ private struct PaymentListSheets: ViewModifier {
     @Binding var selection: Transaction?
     let namePage: String?
     let pick: (DashboardRoute) -> Void
+    /// The list's month (`DashboardRoute.paymentsMonth`), read here, where the list is, for the page it opens.
+    @Environment(\.paymentsMonth) private var month
 
     func body(content: Content) -> some View {
         content
@@ -246,7 +253,7 @@ private struct PaymentListSheets: ViewModifier {
             }
             .sheet(item: $selection, onDismiss: pageClosed) { transaction in
                 PaymentPageSheet(transaction: transaction, store: store, palette: palette, namePage: namePage,
-                                 renames: menu.renamesPage == transaction.id) { route in
+                                 renames: menu.renamesPage == transaction.id, month: month) { route in
                     menu.pendingName = route
                     selection = nil
                 }

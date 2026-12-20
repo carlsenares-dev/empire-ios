@@ -26,11 +26,18 @@ nonisolated enum ChromeChoice {
     /// The dashboard's tab bar (Settings → Display → Tab bar).
     static let tabBarKey = "aresium.tabBar"
 
+    /// What a person who has not chosen sees: the finish only on the big numbers and the name, and chrome only on the
+    /// big numbers and the graphs' lines. A stored choice is kept as it is.
+    static let defaultScope = ChromeScope.numberAndName
+    static let defaultLevel = ChromeLevel.numberAndGraph
+    /// Each category's symbol in its own colour, so the colour tells the categories apart.
+    static let defaultIcons = CategoryIconStyle.colour
+
     static func finish(_ stored: String?) -> ChromeFinish { stored.flatMap(ChromeFinish.init(rawValue:)) ?? .silver }
-    static func scope(_ stored: String?) -> ChromeScope { stored.flatMap(ChromeScope.init(rawValue:)) ?? .everything }
-    static func level(_ stored: String?) -> ChromeLevel { stored.flatMap(ChromeLevel.init(rawValue:)) ?? .strong }
+    static func scope(_ stored: String?) -> ChromeScope { stored.flatMap(ChromeScope.init(rawValue:)) ?? defaultScope }
+    static func level(_ stored: String?) -> ChromeLevel { stored.flatMap(ChromeLevel.init(rawValue:)) ?? defaultLevel }
     static func icons(_ stored: String?) -> CategoryIconStyle {
-        stored.flatMap(CategoryIconStyle.init(rawValue:)) ?? .steel
+        stored.flatMap(CategoryIconStyle.init(rawValue:)) ?? defaultIcons
     }
     /// The stored tab bar, the app's own when nothing (or nothing known) is stored.
     static func tabBar(_ stored: String?) -> TabBarStyle {

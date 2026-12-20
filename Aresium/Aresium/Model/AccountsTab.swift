@@ -3,7 +3,8 @@ import Foundation
 /// The Accounts tab: today's total over every account as the big number, the graph of the total at each month's end,
 /// and each account with today's balance. Every figure is the engine's (`AccountsProjection`), never added up here: the
 /// total is `latest.totalCents`, which the engine gives only while every account's balance is known today; without it
-/// the tab says there is none rather than showing another number in its place.
+/// the tab says how many are known ("2 of 3 known", the engine's counts) rather than showing another number in its
+/// place, and that there is no balance when none is.
 struct AccountsTab: Equatable {
     struct Row: Identifiable, Equatable {
         /// The account's id in the projection.
@@ -15,8 +16,10 @@ struct AccountsTab: Equatable {
         let spoken: String
     }
 
-    /// Today's total in whole euros; nil without one (an account without a balance today).
+    /// Today's total in whole euros (the engine's); nil while an account has no balance today.
     let total: String?
+    /// "2 of 3 known" while some but not all accounts have a balance today (the engine's counts); nil otherwise.
+    let known: String?
     /// The day the total is of ("17 December"), for VoiceOver.
     let day: String
     /// The total at each month's end, today's marked; a month without a known total is a gap, its name still under the
@@ -40,7 +43,7 @@ struct BankAccountPage: Equatable {
     let when: String
     /// "+€897 in November": the engine's change of the account in the month; nil when the month does not list it.
     let change: String?
-    /// "From the file, 30 November", "Counted on from what you typed", "Balance unknown"; nil for a source the app does
+    /// "From the file, 30 November", "Worked out from what you typed", "Balance unknown"; nil for a source the app does
     /// not know.
     let source: String?
     /// The account has a typed balance: the page offers to edit it.
@@ -71,9 +74,11 @@ struct BankAccountPage: Equatable {
         }
         let series = totalSeries
         let today = keys.firstIndex(of: runningKey)
-        return AccountsTab(total: latest.totalCents.map { Self.balance($0, language: language) },
+        let known = latest.totalCents == nil && latest.knownCount > 0
+            ? language.string("\(latest.knownCount) of \(latest.accountCount) known") : nil
+        return AccountsTab(total: latest.totalCents.map { Self.balance($0, language: language) }, known: known,
                            day: Self.day(latest.asOf, language: language),
-                           graph: MonthGraph(points: series, chosen: today ?? series.last?.index, axis: axis), rows: rows)
+                           graph: accountGraph(series, chosen: today ?? series.last?.index), rows: rows)
     }
 
     /// The account's page on `month` (nil, or a month the projection does not have: the running month, else the
@@ -91,7 +96,7 @@ struct BankAccountPage: Equatable {
                 return row.sourceDay.flatMap { LedgerExport.isDay($0) ? $0 : nil }
                     .map { language.string("From the file, \(Self.day($0, language: language))") }
                     ?? language.string("From the file")
-            case "typed": return language.string("Counted on from what you typed")
+            case "typed": return language.string("Worked out from what you typed")
             default: return nil
             }
         }
@@ -114,7 +119,7 @@ struct BankAccountPage: Equatable {
             offersBalanceEntry: row.map { $0.balanceCents == nil && (key == runningKey || hasPayments(id, by: key)) }
                 ?? (key == runningKey),
             balanceDay: accounts.months[key].map(\.asOf).flatMap { LedgerExport.isDay($0) ? $0 : nil }, keys: keys,
-            graph: MonthGraph(points: series, chosen: keys.firstIndex(of: key), axis: axis), months: months)
+            graph: accountGraph(series, chosen: keys.firstIndex(of: key)), months: months)
     }
 
     /// The account's name as the bank's file gives it, else "Account".
@@ -126,7 +131,7 @@ struct BankAccountPage: Equatable {
         keys.contains { $0 <= key && (row(id, in: $0)?.changeCents ?? 0) != 0 }
     }
 
-    /// A month in the account's list: "Today" for the running month, "… · Left out", else its name, with its year where
+    /// A month in the account's list: "Today" for the running month, "…, left out", else its name, with its year where
     /// it is another than the newest month's.
     private func listName(_ key: String, year: Int?) -> String {
         if key == runningKey { return language.string("Today") }
@@ -143,5 +148,16 @@ extension DashboardStore {
     /// An account's page on `month`; nil while the accounts are unavailable or do not know the account.
     func accountPage(_ id: String, month: String?, language: AppLanguage = .current) -> BankAccountPage? {
         accountsPage(language: language)?.account(id, month: month)
+    }
+}
+
+@MainActor extension AccountsPage {
+    /// A balance graph over the months from the first with a balance (`axis` from there), years on its axis over a long
+    /// span (`MonthGraph.labels`).
+    func accountGraph(_ series: [ChartPoint], chosen: Int?) -> MonthGraph {
+        let shown = series.first.map { first in axis.filter { $0.index >= first.index } } ?? axis
+        var graph = MonthGraph(points: series, chosen: chosen, axis: shown)
+        graph.labels = MonthGraph.labels(shown) { keys.indices.contains($0) ? keys[$0] : nil }
+        return graph
     }
 }

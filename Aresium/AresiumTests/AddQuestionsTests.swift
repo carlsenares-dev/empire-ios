@@ -91,7 +91,10 @@ struct AddQuestionsTests {
         #expect(rules.isEmpty)
         let followUp = try #require(store.followUp)
         #expect(followUp.added.isEmpty && followUp.removed.isEmpty && followUp.count == 1)
-        #expect(followUp.wording.question() == "Also the other payments from Quarzo UAB?")
+        // The question names the shop as its row shows it ("Quarzo UAB" shows as "Quarzo").
+        let row = try #require(dashboard.dashboard?.transactions.first { $0.id == "p1" })
+        #expect(MerchantNameRule.shown(row.place, of: row) == "Quarzo")
+        #expect(followUp.wording.question() == "Also the other payments from Quarzo?")
         await store.answerFollowUp(.all)
         let other = try #require(try await phone.ledger.payment("p2"))
         #expect(other.category == "clothes" && other.categorySource == .learned && other.extraCategories.isEmpty)

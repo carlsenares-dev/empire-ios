@@ -81,7 +81,10 @@ struct PaymentNamesTests {
         #expect(PaymentNames.bankNames(payments: [last], keys: [""], bankLineIdentities: ["shop"], identities: identities).isEmpty)
         let bare = try await self.phone([("01.10.2025", "PayPal", "Unspecified", -1000),
                                         ("02.10.2025", "PAYPAL", "Unspecified", -2000)])
-        #expect(try await bare.dashboard().transactions.map(\.place) == ["PayPal", "PAYPAL"])
+        // A payment service without a shop in its text shows the service's name; each keeps its own bank line's group.
+        let bareRows = try await bare.dashboard().transactions
+        #expect(bareRows.map(\.place) == ["PayPal", "PayPal"] && bareRows.map(\.bankName) == [nil, "PAYPAL"])
+        #expect(Set(bareRows.compactMap(\.nameKey)).count == 2)
     }
 
     @Test func madeUpShopIdentitySharesNewestBankLineIncludingCashWithdrawals() async throws {
@@ -238,7 +241,7 @@ struct PaymentNamesTests {
         }
     }
 
-    @Test func aShopWithoutAnyQualifyingBankLineKeepsEachPaymentsOwnLine() async throws {
+    @Test func aShopWithoutAnyQualifyingBankLineIsNamedByItsPaymentsText() async throws {
         let phone = try await self.phone([
             ("02.10.2025", "PayPal Europe S.a.r.l. et Cie S.C.A", "Ihr Einkauf bei Fictional Shop, UAB", -1000),
             ("03.10.2025", "PayPal", "Ihr Einkauf bei Fictional Shop, UAB", -2000)])
@@ -249,9 +252,9 @@ struct PaymentNamesTests {
         let dashboard = try await phone.dashboard()
         let originals = Dictionary(uniqueKeysWithValues: snapshot.payments.map { ($0.id, $0.place) })
         for row in dashboard.transactions {
-            #expect(row.place == originals[row.id] && row.bankName == nil && row.isOwnName == false)
+            #expect(row.place == "Fictional Shop" && row.bankName == originals[row.id] && row.isOwnName == false)
             let detail = try await phone.transactionDetail(id: row.id)
-            #expect(detail.place == originals[row.id] && detail.bankName == nil)
+            #expect(detail.place == "Fictional Shop" && detail.bankName == originals[row.id])
             #expect(try await phone.renameInfo(id: row.id).shopBankName == nil)
         }
     }

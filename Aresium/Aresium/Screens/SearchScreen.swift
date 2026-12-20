@@ -15,6 +15,8 @@ struct SearchScreen: View {
     @State private var query = ""
     #endif
     @FocusState private var focused: Bool
+    /// The widest figure of the list shown (`rows`).
+    @State private var figureWidth: CGFloat = 0
     /// The keyboard comes up once, as the page opens; back from a name's page it stays down, the results in view.
     @State private var focusedOnce = false
 
@@ -60,7 +62,12 @@ struct SearchScreen: View {
             if results.isEmpty {
                 EmptyMessage(text: SearchPage.noMatch(typed), palette: palette)
             } else {
-                rows(results)
+                VStack(alignment: .leading, spacing: 0) {
+                    if let total = NameSearch.total(results) {
+                        PaymentListTotal(total: total).padding(.horizontal, LookSpace.margin).padding(.bottom, 12)
+                    }
+                    rows(results)
+                }
             }
         }
     }
@@ -69,10 +76,18 @@ struct SearchScreen: View {
         LazyVStack(spacing: 0) {
             ForEach(results) { result in
                 Button { open(result) } label: {
-                    NameResultRow(result: result, store: store, palette: palette)
+                    NameResultRow(result: result, store: store, palette: palette, figureWidth: figureWidth)
                 }
                 .buttonStyle(.plain)
             }
+        }
+        .background(alignment: .topLeading) {
+            // Each figure once, unseen, at its own size: the widest sets the column of figures.
+            ZStack { ForEach(Array(Set(results.map { SearchPage.figure($0) })).sorted(), id: \.self) { LookText($0, .bodyStrong) } }
+                .fixedSize()
+                .hidden()
+                .accessibilityHidden(true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { figureWidth = $0 }
         }
         .padding(.horizontal, LookSpace.margin)
     }
@@ -94,7 +109,7 @@ struct SearchField: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium))
+            Image(systemName: "magnifyingglass").scaledFont(16, weight: .medium)
                 .foregroundStyle(AresiumColor.ink2).accessibilityHidden(true)
             TextField(text: $text, prompt: Text(verbatim: prompt).foregroundStyle(AresiumColor.ink2)) {
                 Text(verbatim: prompt)
@@ -107,7 +122,7 @@ struct SearchField: View {
             .accessibilityIdentifier("searchField")
             if !text.isEmpty {
                 Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(AresiumColor.ink2)
+                    Image(systemName: "xmark.circle.fill").scaledFont(16).foregroundStyle(AresiumColor.ink2)
                         .minimumTapArea()
                 }
                 .buttonStyle(.plain)
@@ -125,12 +140,14 @@ struct SearchField: View {
 /// A result of the search, as every payment row (a long name on two lines): the newest payment's category's symbol, the shop's name
 /// (`MerchantNameRule`; a name of one's own as it is), how many payments ("12×") and one figure, money in less money out
 /// over them all, signed (in the second ink where none of them counts). Where it was found by another of its names, that
-/// name stands under it ("Bank's name: …"), so the match is seen. A chevron, as every row that opens a page. VoiceOver
+/// name stands under it ("Bank’s name: …"), so the match is seen. A chevron, as every row that opens a page. VoiceOver
 /// also reads the newest day and the category.
 private struct NameResultRow: View {
     let result: NameSearchResult
     let store: DashboardStore
     let palette: Palette
+    /// The widest figure of the list (`SearchScreen.rows`).
+    var figureWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -144,25 +161,35 @@ private struct NameResultRow: View {
         let figure = SearchPage.figure(result)
         let count = "\(result.count)×"
         let large = typeSize.isAccessibilitySize
-        HStack(alignment: .center, spacing: 12) {
+        // At the accessibility sizes the symbol and the chevron by the name's first line, as on every list.
+        HStack(alignment: large ? .top : .center, spacing: 12) {
             LookSymbol(name: CategorySymbol.name(for: category?.icon ?? "Tag"), color: category?.color)
             VStack(alignment: .leading, spacing: 1) {
-                LookText(name).lineLimit(large ? nil : 2)
+                LookName(name).lineLimit(large ? nil : 2)
                 // The name it was found by, whole: two lines rather than cut off where the match may be.
                 if let match { LookText(match, .note, ink: AresiumColor.ink2).lineLimit(2) }
                 if large {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        LookText(count, .note, ink: AresiumColor.ink2)
-                        LookText(figure, .bodyStrong, ink: figureInk)
+                    // The count and the figure side by side where both fit whole, else the figure on its own line;
+                    // a figure never breaks inside, narrowing only where even its own line is too short.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            LookText(count, .note, ink: AresiumColor.ink2).fixedSize()
+                            LookText(figure, .bodyStrong, ink: figureInk).fixedSize()
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            LookText(count, .note, ink: AresiumColor.ink2)
+                            LookText(figure, .bodyStrong, ink: figureInk).lineLimit(1).minimumScaleFactor(0.5)
+                        }
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !large {
                 LookText(count, .note, ink: AresiumColor.ink2).fixedSize()
-                LookText(figure, .bodyStrong, ink: figureInk).fixedSize()
+                // In the list's column of figures, as wide as its widest, so the counts beside it line up.
+                LookText(figure, .bodyStrong, ink: figureInk).fixedSize().frame(minWidth: figureWidth, alignment: .trailing)
             }
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(AresiumColor.ink2)
+            Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(AresiumColor.ink2)
                 .accessibilityHidden(true)
         }
         .padding(.vertical, 6)

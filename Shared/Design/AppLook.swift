@@ -196,8 +196,30 @@ struct FaceFont: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.font(face.font(size: size, scaled: scaled, weight: weight, relativeTo: style, maximum: maximum))
+        let font = face.font(size: size, scaled: scaled, weight: weight, relativeTo: style, maximum: maximum)
+        content.font(font)
+            .environment(\.scaledFace, ScaledFace(face: face, size: size, weight: weight, style: style,
+                                                   maximum: maximum, font: font))
     }
+}
+
+/// What a `FaceFont` was set with, and the font it made at the text size where it stands. A scaled metric's font has a
+/// fixed size once made, so a smaller text size set inside does not change it: `WholeWords` sets the face again there.
+struct ScaledFace {
+    let face: LookFace
+    let size: CGFloat
+    let weight: Font.Weight
+    let style: Font.TextStyle
+    let maximum: CGFloat?
+    /// The font it made, to tell whether it is still the one in effect.
+    let font: Font
+
+    var modifier: FaceFont { FaceFont(face: face, size: size, weight: weight, relativeTo: style, maximum: maximum) }
+}
+
+extension EnvironmentValues {
+    /// The nearest `FaceFont` around (`ScaledFace`).
+    @Entry var scaledFace: ScaledFace? = nil
 }
 
 /// Words or figures in the app's faces (`AppLook.text`, `AppLook.numbers`).

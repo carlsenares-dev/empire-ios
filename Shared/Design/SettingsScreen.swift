@@ -15,7 +15,7 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
     let app: SettingsApp
     let session: EmpireSession?
     let supportSender: SupportForm.Sender
-    /// Where Privacy and Imprint in About lead (`EmpireAppIdentity.legalSite`).
+    /// Where Privacy and Legal notice in About lead (`EmpireAppIdentity.legalSite`).
     let legalSite: URL
     var sample = false                  // sample mode: a made-up email, nothing is sent
     let logOut: (() -> Void)?
@@ -206,7 +206,7 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
             .buttonStyle(SettingsRowStyle())
             SettingsDivider()
             Button { openLegal(.imprint) } label: {
-                SettingsRow(symbol: "doc.text", title: String(localized: LocalizedStringResource("Imprint", table: "Shared",
+                SettingsRow(symbol: "doc.text", title: String(localized: LocalizedStringResource("Legal notice", table: "Shared",
                                                                              locale: .appLanguage)),
                             trailing: .external)
             }
@@ -353,7 +353,8 @@ struct SettingsSection<Content: View>: View {
     }
 }
 
-/// One row: the title on the left, an optional quiet value, and where it leads (a page, or out of the app).
+/// One row: the title on the left, an optional quiet value, and where it leads (a page, or out of the app). At the
+/// accessibility sizes the value stands under the title, both in whole words (`WholeWords`).
 struct SettingsRow: View {
     enum Trailing { case push, external, none }
 
@@ -366,16 +367,28 @@ struct SettingsRow: View {
     /// The title's colour (the hub's soft red for leaving and deleting); nil: ink.
     var tint: Color? = nil
     @Environment(\.drawnLook) private var look
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 10) {
             if look.look.rowSymbols, let symbol { SettingsRowSymbol(name: symbol) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).lookFont(15, weight: .medium).foregroundStyle(tint ?? look.ink)
-                if let subtitle { Text(subtitle).lookFont(12).foregroundStyle(look.muted) }
+            if typeSize.isAccessibilitySize {
+                // The value under the title, each in whole words: beside it the title kept room for a few letters.
+                VStack(alignment: .leading, spacing: 2) {
+                    WholeWords(title).lookFont(15, weight: .medium).foregroundStyle(tint ?? look.ink)
+                    if let subtitle { WholeWords(subtitle).lookFont(12).foregroundStyle(look.muted) }
+                    if let value { WholeWords(value).lookFont(15).foregroundStyle(look.secondary) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).lookFont(15, weight: .medium).foregroundStyle(tint ?? look.ink)
+                    if let subtitle { Text(subtitle).lookFont(12).foregroundStyle(look.muted) }
+                }
+                Spacer(minLength: 12)
+                if let value { Text(value).lookFont(15).foregroundStyle(look.secondary).lineLimit(1) }
             }
-            Spacer(minLength: 12)
-            if let value { Text(value).lookFont(15).foregroundStyle(look.secondary).lineLimit(1) }
             switch trailing {
             case .push:
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(look.mark)
@@ -393,11 +406,26 @@ struct SettingsRow: View {
 
 /// The thin line between rows inside a card.
 struct SettingsDivider: View {
+    /// The rows have a symbol where the look has them; false: rows that never have one (a choice page's).
+    var symbols = true
     @Environment(\.drawnLook) private var look
     var body: some View {
-        // With row symbols the line starts under the words, as iOS's own lists draw it.
+        // The line starts under the words, as iOS's own lists draw it: after the symbol where the rows have one.
         Rectangle().fill(look.line).frame(height: 1)
-            .padding(.leading, look.look.rowSymbols ? 16 + SettingsRowSymbol.width + 10 : 16).padding(.trailing, 16)
+            .padding(.leading, symbols && look.look.rowSymbols ? 16 + SettingsRowSymbol.width + 10 : 16).padding(.trailing, 16)
+    }
+}
+
+/// A choice page's mark on the chosen row (Language, Appearance, a look's choice): 14 pt at the standard text size,
+/// growing with the rows' words up to one and a half times that.
+struct SettingsCheckmark: View {
+    let tint: Color
+
+    var body: some View {
+        Image(systemName: "checkmark")
+            .modifier(FaceFont(face: .system(tabularDigits: false), size: 14, weight: .semibold, relativeTo: .subheadline,
+                               maximum: 21))
+            .foregroundStyle(tint)
     }
 }
 
@@ -518,7 +546,7 @@ struct FontsScreen: View {
                 LicenceScreen(title: licence.name, text: licence.text(), accent: accent, links: licence.links)
             } label: {
                 row(Text(verbatim: licence.name).lookFont(15, weight: .medium),
-                    detail: "\(licence.purpose) · \(licence.licenceName)")
+                    detail: "\(licence.purpose), \(licence.licenceName)")
             }
             .buttonStyle(SettingsRowStyle())
         }

@@ -65,7 +65,7 @@ final class QuickSortFlow: Identifiable {
     /// How far through the cards, 0 to 1.
     var fraction: Double { groups.isEmpty ? 1 : Double(position) / Double(groups.count) }
 
-    /// "3 of 12 · 41 sorted" (at the end, the last card's number).
+    /// "3 of 12, 41 sorted" (at the end, the last card's number).
     var progress: String {
         QuickSortWording.progress(card: min(position + 1, max(groups.count, 1)), of: groups.count, sorted: sortedPayments)
     }
@@ -133,7 +133,7 @@ final class QuickSortFlow: Identifiable {
         card = nil
     }
 
-    /// The end's words: "84 payments sorted", "From 9 names · 3 skipped".
+    /// The end's words: "84 payments sorted", "From 9 names, 3 skipped".
     var summaryTitle: String { QuickSortWording.summaryTitle(sorted: sortedPayments) }
     var summaryLine: String {
         QuickSortWording.summaryLine(names: sortedNames, skipped: skipped, left: store.quickSortTally.payments)

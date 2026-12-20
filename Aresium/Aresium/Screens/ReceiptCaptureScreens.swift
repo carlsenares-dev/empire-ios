@@ -150,7 +150,7 @@ private struct CalmReceiptState: View {
             ZStack {
                 Circle().fill(AresiumColor.fill)
                 Circle().strokeBorder(AresiumColor.rowLine, lineWidth: 1)
-                Image(systemName: symbol).font(.system(size: 21, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+                Image(systemName: symbol).scaledFont(21, weight: .medium).foregroundStyle(AresiumColor.ink2)
             }
             .frame(width: 64, height: 64)
             .accessibilityHidden(true)

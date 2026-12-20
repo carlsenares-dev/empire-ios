@@ -114,7 +114,7 @@ struct RedesignLookTests {
             (AresiumColor.ink2, [0x686868, 0x979798, 0xBAA3AA]), (AresiumColor.ink3, [0xACACAC, 0x535353, 0x88606B]),
             (AresiumColor.fill, [0xFFFFFF, 0x1D1D1D, 0x4A1220]), (AresiumColor.line, [0xE1E4E9, 0x2C2C2C, 0x5A2633]),
             (AresiumColor.steel, [0x5B636E, 0xC5CAD1, 0xD4D8DE]), (AresiumColor.top, [0xF4F5F8, 0x000000, 0x3F0815]),
-            (AresiumColor.muted, [0x858C97, 0x7D8592, 0xFFD6DA]), (AresiumColor.dim, [0xA9AFB8, 0x5A616C, 0xFFD6DA]),
+            (AresiumColor.muted, [0x646B77, 0x868E9A, 0xFFD6DA]), (AresiumColor.dim, [0x69707C, 0x828993, 0xFFD6DA]),
             (AresiumColor.card.top, [0xFFFFFF, 0x1E2025, 0x45101C]),
             (AresiumColor.card.bottom, [0xFFFFFF, 0x0C0D10, 0x2A050D]),
         ]
@@ -132,6 +132,36 @@ struct RedesignLookTests {
             #expect(contrast(AresiumColor.ink, AresiumColor.card.top, look) >= 7)
         }
         #expect(contrast(AresiumColor.muted, AresiumColor.ground, .dark) >= 4.5, "the other months in dark")
+    }
+
+    /// Every grey for words reads at 4.5:1 on the wall, a panel and a card of each look (see-through ones laid over
+    /// it), and at 7:1 under Increase Contrast; the graph's month initials read at 4.5:1 on the wall.
+    @Test func textGreysReadOnEverySurface() {
+        let greys: [(String, LookColor)] = [("ink2", AresiumColor.ink2), ("muted", AresiumColor.muted),
+                                            ("dim", AresiumColor.dim), ("label", AresiumColor.label),
+                                            ("link", AresiumColor.link), ("more", AresiumColor.more),
+                                            ("side", AresiumColor.side), ("card label", AresiumColor.card.label)]
+        let surfaces = [AresiumColor.ground, AresiumColor.fill, AresiumColor.card.top]
+        for look in WindowLook.allCases {
+            for (name, grey) in greys {
+                for surface in surfaces {
+                    #expect(overContrast(grey, on: surface, look, increased: false) >= 4.5, "\(name) in \(look)")
+                    #expect(overContrast(grey, on: surface, look, increased: true) >= 7, "\(name) in \(look), more contrast")
+                }
+            }
+            let label = ChromeStyle(theme: ChromeTheme(look)).graphLabel.color
+            #expect(overContrast(LookColor(light: label, dark: label, extra: label), on: AresiumColor.ground, look,
+                                 increased: false) >= 4.5, "graph labels in \(look)")
+        }
+        #expect(hex(AresiumColor.muted, .light, increased: true) == 0x4D535E)
+        #expect(hex(AresiumColor.ink3, .dark, increased: true) == 0x8A8A8A, "marks get stronger too")
+    }
+
+    /// The Month screen's cards in light mode are flat: no shadow, a hairline edge that shows on the wall.
+    @Test func lightCardsAreFlat() {
+        #expect(rgba(AresiumColor.card.shadow, .light, increased: false)[3] == 0)
+        #expect(rgba(AresiumColor.card.edge, .light, increased: false)[3] >= 0.1)
+        #expect(hex(AresiumColor.card.top, .light, increased: false) != hex(AresiumColor.ground, .light, increased: false))
     }
 
     @Test func typeStyles() {
@@ -175,6 +205,38 @@ struct RedesignLookTests {
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
         ui.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         return (Double(red), Double(green), Double(blue))
+    }
+
+    private func traits(_ look: WindowLook, increased: Bool) -> UITraitCollection {
+        UITraitCollection { traits in
+            traits.userInterfaceStyle = look == .light ? .light : .dark
+            traits.accessibilityContrast = increased ? .high : .normal
+        }
+    }
+
+    private func rgba(_ token: LookColor, _ look: WindowLook, increased: Bool) -> [Double] {
+        let ui = UIColor(token.color(look)).resolvedColor(with: traits(look, increased: increased))
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        ui.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return [Double(red), Double(green), Double(blue), Double(alpha)]
+    }
+
+    private func hex(_ token: LookColor, _ look: WindowLook, increased: Bool) -> UInt32 {
+        rgba(token, look, increased: increased).prefix(3).reduce(0) { $0 << 8 | UInt32(($1 * 255).rounded()) }
+    }
+
+    /// The contrast of `text` laid over `surface` (both may be see-through; the surface over the look's wall).
+    private func overContrast(_ text: LookColor, on surface: LookColor, _ look: WindowLook, increased: Bool) -> Double {
+        func over(_ top: [Double], _ under: [Double]) -> [Double] {
+            (0..<3).map { top[$0] * top[3] + under[$0] * (1 - top[3]) } + [1]
+        }
+        let wall = rgba(AresiumColor.ground, look, increased: increased)
+        let back = over(rgba(surface, look, increased: increased), wall)
+        let front = over(rgba(text, look, increased: increased), back)
+        func linear(_ c: Double) -> Double { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        func luminance(_ c: [Double]) -> Double { 0.2126 * linear(c[0]) + 0.7152 * linear(c[1]) + 0.0722 * linear(c[2]) }
+        let (a, b) = (luminance(front), luminance(back))
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
     }
 
     private func luminance(_ token: LookColor, _ look: WindowLook) -> Double {

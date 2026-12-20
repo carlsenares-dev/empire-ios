@@ -24,7 +24,7 @@ enum ImportFileError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noBankFiles: String(localized: "Pick your bank's export: a .csv, CAMT .xml or MT940 file.")
+        case .noBankFiles: String(localized: "Pick your bank’s export: a .csv, CAMT .xml or MT940 file.")
         case let .tooLarge(name): String(localized: "\(name) is too large (max 25 MB)")
         }
     }

@@ -14,7 +14,7 @@ struct AppearanceScreen: View {
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(setting.options.enumerated()), id: \.element) { index, option in
-                        if index > 0 { SettingsDivider() }
+                        if index > 0 { SettingsDivider(symbols: false) }
                         row(option, in: setting) {
                             var chosen = setting
                             chosen.choose(option)
@@ -40,8 +40,7 @@ struct AppearanceScreen: View {
             HStack(spacing: 10) {
                 Text(verbatim: setting.name(of: option)).lookFont(15, weight: .medium).foregroundStyle(look.ink)
                 Spacer(minLength: 12)
-                Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(look.accent(app.accent) ?? look.ink)
+                SettingsCheckmark(tint: look.accent(app.accent) ?? look.ink)
                     .opacity(selected ? 1 : 0)
             }
             .frame(minHeight: 50).padding(.horizontal, 16)

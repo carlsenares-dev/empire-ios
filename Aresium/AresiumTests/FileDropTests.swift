@@ -177,7 +177,7 @@ struct FileDropTests {
         #expect(!FileManager.default.fileExists(atPath: copy.deletingLastPathComponent().path), "the copy went once read")
         await imports.importAndWait()
         #expect(phone.summary.payments == 4 && imports.asksForCategories)
-        #expect(imports.banner?.message == "4 new · 0 already there · 0 sorted · 4 not sorted")
+        #expect(imports.banner?.message == "4 new, 0 already there, 0 sorted, 4 not sorted")
         #expect(FileManager.default.fileExists(atPath: original.path))
     }
 
@@ -191,7 +191,7 @@ struct FileDropTests {
         await store.receive([pdf])
         let banner = try #require(store.banner)
         #expect(banner.isPDFOnly && banner.pdfNames == ["Example.PDF"])
-        #expect(banner.message == "Aresium can't read a PDF. Your bank also offers a file it can read.")
+        #expect(banner.message == "Aresium can’t read a PDF. Your bank also offers a file it can read.")
         #expect(!store.canRetry && phone.summary.payments == 0)
     }
 
