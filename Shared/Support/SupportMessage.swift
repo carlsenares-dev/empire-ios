@@ -102,7 +102,7 @@ struct ContactMessage: Encodable, Equatable, Sendable {
     static let maxLength = SupportMessage.maxLength
     static let maxNameLength = 100
 
-    enum Invalid: Error, Equatable { case empty, tooLong, email, name }
+    enum Invalid: Error, Equatable { case empty, tooLong, email }
 
     init(kind: SupportKind, text: String, email: String, name: String, app: EmpireAppIdentity, device: SupportDevice,
          language: AppLanguage = .current) throws(Invalid) {
@@ -111,10 +111,8 @@ struct ContactMessage: Encodable, Equatable, Sendable {
         let footer = Self.footer(kind: kind, app: app, device: device)
         guard written.unicodeScalars.count <= Self.maxTextLength(footer: footer) else { throw .tooLong }
         let email = AccountInput.trimmedEmail(email)
-        guard AccountInput.looksLikeEmail(email) else { throw .email }
-        let name = Self.sentName(name)
-        guard !name.isEmpty else { throw .name }
-        self.name = name
+        guard email.isEmpty || AccountInput.looksLikeEmail(email) else { throw .email }
+        self.name = Self.sentName(name)
         self.email = email
         message = written + "\n\n" + footer
         self.language = language.code

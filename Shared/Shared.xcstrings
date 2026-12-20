@@ -358,6 +358,16 @@
         }
       }
     },
+    "Email, only for a reply" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E-Mail, nur für eine Antwort"
+          }
+        }
+      }
+    },
     "Every Ares app on this iPhone logs out. This can't be undone." : {
       "localizations" : {
         "de" : {
@@ -650,17 +660,6 @@
         }
       }
     },
-    "Name" : {
-      "comment" : "Contact form: the sender's name",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Name"
-          }
-        }
-      }
-    },
     "Name (optional)" : {
       "localizations" : {
         "de" : {
@@ -889,12 +888,12 @@
         }
       }
     },
-    "Sent with your message: %@. The answer comes by email, to this address." : {
+    "Sent with your message: %@." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mit deiner Nachricht gesendet: %@. Die Antwort kommt per E-Mail an diese Adresse."
+            "value" : "Mit deiner Nachricht gesendet: %@."
           }
         }
       }
@@ -1186,6 +1185,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Was möchtest du wissen?"
+          }
+        }
+      }
+    },
+    "Without an email there's no reply." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne E-Mail gibt es keine Antwort."
           }
         }
       }
