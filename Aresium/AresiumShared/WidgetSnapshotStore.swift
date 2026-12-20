@@ -53,6 +53,12 @@ nonisolated struct WidgetSnapshotStore {
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
     }
 
+    /// Whether a snapshot file is there, whether or not it can be read.
+    var hasSnapshotFile: Bool {
+        guard let url = try? file("widget-snapshot.json") else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
     /// Whether the app is in red mode; the widgets then show red, otherwise the home screen's light or dark
     /// (`AresiumWidgetLook`). Off when nothing is saved.
     var redMode: Bool {
@@ -66,11 +72,17 @@ nonisolated struct WidgetSnapshotStore {
     }
 
     /// Whether Aresium's lock is on: the widgets then show no numbers, only that Aresium is locked, and the app keeps
-    /// none here (`WidgetSnapshotPublisher`). Off when nothing is saved.
+    /// none here (`WidgetSnapshotPublisher`). Off when nothing is saved (an app that never had a lock); a flag that is
+    /// there but can't be read or decoded counts as on.
     var isLocked: Bool {
-        guard let url = try? file("widget-locked.json"), let data = try? Data(contentsOf: url),
-              let locked = try? JSONDecoder().decode(Bool.self, from: data) else { return false }
-        return locked
+        guard let url = try? file("widget-locked.json") else { return false }
+        do {
+            return try JSONDecoder().decode(Bool.self, from: Data(contentsOf: url))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return false
+        } catch {
+            return true
+        }
     }
 
     func saveLocked(_ locked: Bool) throws {

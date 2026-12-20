@@ -18,10 +18,11 @@ struct WidgetSnapshotPublisher {
         return Self(store: WidgetSnapshotStore(directory: directory), reloadTimelines: {})
     }
 
-    /// Saves the dashboard's numbers for the widgets while the lock is off.
+    /// Saves the dashboard's numbers for the widgets while the lock is off; while it is on, removes any snapshot file,
+    /// also one that can't be read.
     func publish(_ dashboard: Dashboard) throws {
         if store.isLocked {
-            if store.load() != nil { try clear() }
+            if store.hasSnapshotFile { try clear() }
             return
         }
         if let snapshot = WidgetSnapshot(dashboard: dashboard) { try store.save(snapshot) }
@@ -29,13 +30,14 @@ struct WidgetSnapshotPublisher {
         reloadTimelines()
     }
 
-    /// Aresium's lock turned on or off: on, the numbers go and the widgets show only that Aresium is locked; off, the
-    /// next `publish` brings them back. Reloads the widgets only when it changed.
+    /// Aresium's lock turned on or off: on, the numbers go and the widgets show only that Aresium is locked (also when
+    /// the flag already counted as on, as a damaged one does); off, the next `publish` brings them back. Reloads the
+    /// widgets only when the flag changed.
     func setLocked(_ locked: Bool) throws {
-        guard store.isLocked != locked else { return }
-        try store.saveLocked(locked)
+        let changed = store.isLocked != locked
+        if changed { try store.saveLocked(locked) }
         if locked { try store.delete() }
-        reloadTimelines()
+        if changed { reloadTimelines() }
     }
 
     func clear() throws {

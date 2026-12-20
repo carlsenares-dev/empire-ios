@@ -427,10 +427,12 @@ final class AppLock {
         syncWidget()
     }
 
+    /// Tells the messages and the widgets whether the lock is on. While the settings can't be read both count it as on,
+    /// so the widgets show no numbers until a readable "no lock" clears it.
     private func syncWidget() {
-        messagePrivacyChanged?(isOn || unreadable)
-        guard !unreadable else { return }
-        do { try widget?.setLocked(isOn) }
+        let locked = isOn || unreadable
+        messagePrivacyChanged?(locked)
+        do { try widget?.setLocked(locked) }
         catch { Self.log.error("the widgets' lock flag was not saved: \(String(describing: error), privacy: .public)") }
     }
 

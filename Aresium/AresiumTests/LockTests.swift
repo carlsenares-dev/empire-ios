@@ -213,6 +213,77 @@ struct LockTests {
         #expect(files.load()?.phone == true)
     }
 
+    /// Lock settings in a Keychain that fails as told.
+    final class FailingStorage: LockStorage {
+        var readFails = false
+        var deleteFails = false
+        var state: LockState?
+        init(_ state: LockState? = nil) { self.state = state }
+        func read() throws -> LockState? {
+            if readFails { throw KeychainError(status: -25308) }
+            return state
+        }
+        func save(_ state: LockState) throws { self.state = state }
+        func delete() throws {
+            if deleteFails { throw KeychainError(status: -25308) }
+            state = nil
+        }
+    }
+
+    /// The widgets' files in a folder of their own.
+    private func widgetFiles() throws -> (WidgetSnapshotStore, WidgetSnapshotPublisher, URL) {
+        let root = FileManager.default.temporaryDirectory.appending(path: "lock-widget-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let files = WidgetSnapshotStore(directory: root)
+        return (files, WidgetSnapshotPublisher(store: files, reloadTimelines: {}), root)
+    }
+
+    @Test func unreadableSettingsLockTheWidgetsUntilANoLockIsRead() throws {
+        let (files, publisher, root) = try widgetFiles()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try publisher.publish(Dashboard.sample())
+        #expect(files.load() != nil && !files.isLocked)
+        let storage = FailingStorage()
+        storage.readFails = true
+        let lock = AppLock(storage: storage, marker: nil, authenticator: SampleAuthenticator(answer: .cancelled),
+                           widget: publisher, rounds: 1_000)
+        #expect(lock.unreadable && lock.isLocked)
+        #expect(files.isLocked && files.load() == nil, "no numbers while the settings can't be read")
+        try publisher.publish(Dashboard.sample())
+        #expect(files.load() == nil)
+        storage.readFails = false
+        lock.retryReadingSettings()
+        #expect(!lock.unreadable && !lock.isLocked && !files.isLocked, "a readable no-lock clears it")
+        try publisher.publish(Dashboard.sample())
+        #expect(files.load() != nil)
+    }
+
+    @Test func aDamagedLockFlagCountsAsLocked() throws {
+        let (files, publisher, root) = try widgetFiles()
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(!files.isLocked, "no flag: an app that never had a lock")
+        try publisher.publish(Dashboard.sample())
+        try Data("not a flag".utf8).write(to: root.appending(path: "widget-locked.json"))
+        #expect(files.isLocked)
+        try publisher.setLocked(true)
+        #expect(files.isLocked, "still locked")
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: "widget-snapshot.json").path),
+                "turning it on removes the numbers all the same")
+        try publisher.setLocked(false)
+        #expect(!files.isLocked)
+    }
+
+    @Test func whileLockedAnUnreadableSnapshotIsRemoved() throws {
+        let (files, publisher, root) = try widgetFiles()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try files.saveLocked(true)
+        let snapshot = root.appending(path: "widget-snapshot.json")
+        try Data("not a snapshot".utf8).write(to: snapshot)
+        #expect(files.load() == nil && FileManager.default.fileExists(atPath: snapshot.path))
+        try publisher.publish(Dashboard.sample())
+        #expect(!FileManager.default.fileExists(atPath: snapshot.path))
+    }
+
     @Test func aLockLeftByAnEarlierInstallIsRemoved() {
         let root = FileManager.default.temporaryDirectory.appending(path: "lock-marker-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
