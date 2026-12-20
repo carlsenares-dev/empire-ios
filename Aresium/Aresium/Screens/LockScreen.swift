@@ -165,7 +165,7 @@ struct LockScreen: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(forgetting)
+            .disabled(forgetting || lock.isRecovering)
             forgotButton
             if let forgotProblem {
                 FormProblem(text: forgotProblem)
@@ -204,7 +204,7 @@ struct LockScreen: View {
                 CodeDots(count: entry.digits.count, shake: reduceMotion ? 0 : shake).padding(.top, 22)
                 status.frame(minHeight: 40).padding(.top, 10).padding(.horizontal, 24)
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    CodeKeypad(disabled: lock.remainingWait() > 0 || lock.isChecking || forgetting,
+                    CodeKeypad(disabled: lock.remainingWait() > 0 || lock.isChecking || forgetting || lock.isRecovering,
                                type: type, delete: { entry.delete() }) {
                         if lock.faceID {
                             Button { Task { await lock.unlockWithBiometrics() } } label: {
@@ -214,6 +214,7 @@ struct LockScreen: View {
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .disabled(lock.isRecovering)
                             .accessibilityLabel(Text(unlockWithBiometry))
                         } else {
                             Color.clear
@@ -259,7 +260,7 @@ struct LockScreen: View {
         Task {
             let result = await lock.enterCode(typed)
             entry.clear()
-            if result != .right {
+            if result == .wrong || result == .waiting {       // a stale answer (the lock changed meanwhile) says nothing
                 wrongLine = result == .wrong
                 shake += 1
             }
@@ -299,7 +300,7 @@ struct LockScreen: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(lock.isAuthenticating)
+                .disabled(lock.isAuthenticating || lock.isRecovering)
                 .padding(.horizontal, 24)
                 .padding(.top, (height + band) / 2 + 44)
             }
