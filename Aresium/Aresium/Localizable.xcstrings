@@ -2808,7 +2808,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aresium konnte die Sperreinstellungen nicht lesen."
+            "value" : "Aresium kann die Sperre gerade nicht lesen."
           }
         }
       }

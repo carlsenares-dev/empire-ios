@@ -159,6 +159,7 @@ struct LockScreen: View {
                 Text("Retry")
                     .aresiumType(.bodyStrong)
                     .foregroundStyle(AresiumColor.steel)
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
