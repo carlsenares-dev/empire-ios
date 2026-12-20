@@ -358,6 +358,37 @@ struct LockTests {
         #expect(!next.isOn && storage.state == nil && !marker.exists)
     }
 
+    @Test func forgettingWhereTheSettingsCannotBeReadOpensOnlyWhenTheLockIsGone() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "lock-forgot-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (files, publisher, widgetRoot) = try widgetFiles()
+        defer { try? FileManager.default.removeItem(at: widgetRoot) }
+        let marker = LockInstallMarker(url: root.appending(path: "Aresium/lock-in-use"))
+        try marker.set(true)
+        let storage = FailingStorage(withCode())
+        storage.readFails = true
+        storage.deleteFails = true
+        let lock = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(answer: .cancelled),
+                           widget: publisher, rounds: 1_000)
+        #expect(lock.unreadable && lock.isLocked)
+        // The lock can't be removed either: still locked, the unreadable screen again, the widgets locked.
+        lock.reset()
+        #expect(lock.isLocked && lock.unreadable && files.isLocked)
+        #expect(storage.state != nil && !marker.exists)
+        // Once the Keychain answers, the item without its marker goes, and the (empty) app opens.
+        storage.readFails = false
+        storage.deleteFails = false
+        lock.retryReadingSettings()
+        #expect(!lock.isLocked && !lock.unreadable && !lock.isOn && storage.state == nil && !files.isLocked)
+        // Removed at once: it opens.
+        let other = FailingStorage(withCode())
+        other.readFails = true
+        let opened = AppLock(storage: other, marker: nil, authenticator: SampleAuthenticator(answer: .cancelled),
+                             widget: nil, rounds: 1_000)
+        opened.reset()
+        #expect(!opened.isLocked && !opened.unreadable && other.state == nil)
+    }
+
     // Synthetic controllers can verify UIKit flags. They cannot prove what VoiceOver
     // can read or which Aresium sheets close. The smoke scenario covers the real
     // accessibility tree and the app's Forgot the code? flow.

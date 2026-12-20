@@ -332,7 +332,8 @@ final class AppLock {
     private(set) var isChecking = false
     /// iOS's Face ID or code prompt is up.
     private(set) var isAuthenticating = false
-    /// The Keychain could not be read (before the iPhone's first unlock): locked until it can be.
+    /// The Keychain could not be read (before the iPhone's first unlock), or its lock not removed after "Forgot the
+    /// code?": locked until it can be.
     private(set) var unreadable = false
     private(set) var availability = LockAvailability()
     var isOn: Bool { faceID || hasCode }
@@ -601,14 +602,21 @@ final class AppLock {
         }
     }
 
-    /// "Forgot the code?": after Aresium's data on this iPhone was deleted, the lock goes too and the app opens.
+    /// "Forgot the code?" (on the lock screen, or where the settings can't be read): after Aresium's data on this
+    /// iPhone was deleted, the lock goes too and the app opens. When the Keychain item can't be removed, it stays locked
+    /// as with settings that can't be read; its marker is gone, so the next read that can remove the item does so and
+    /// opens the (empty) app.
     func reset() {
-        do { try storage.delete() } catch { Self.log.error("the lock was not deleted: \(String(describing: error), privacy: .public)") }
-        apply(LockState())
-        unreadable = false
+        var removed = true
+        do { try storage.delete() } catch {
+            removed = false
+            Self.log.error("the lock was not deleted: \(String(describing: error), privacy: .public)")
+        }
         setMarker(false)
+        apply(LockState())
+        unreadable = !removed
         syncWidget()
-        setLocked(false)
+        setLocked(!removed)
     }
 }
 
@@ -630,10 +638,18 @@ struct SampleAuthenticator: LockAuthenticator {
     func authenticate(_ policy: LockPolicy, reason: String) async -> LockAuthResult { answer }
 }
 
+/// Lock settings that can't be read (`-sampleLock unreadable`): the screen with Retry and "Forgot the code?".
+final class UnreadableLockStorage: LockStorage {
+    func read() throws -> LockState? { throw KeychainError(status: errSecInteractionNotAllowed) }
+    func save(_ state: LockState) throws { throw KeychainError(status: errSecInteractionNotAllowed) }
+    func delete() throws {}
+}
+
 extension AppLock {
     /// The lock for this launch: Aresium's Keychain item, the install marker, iOS's Face ID and the App Group's widget
     /// flag; in tests and samples a lock in memory, off unless `-sampleLock faceID|code|both` (the code is 123456)
-    /// asks for one (`-sampleUnlocked`: open at launch, for Settings; `-sampleWrongCodes <n>`: n wrong codes just now).
+    /// asks for one (`-sampleUnlocked`: open at launch, for Settings; `-sampleWrongCodes <n>`: n wrong codes just now;
+    /// `-sampleLock unreadable`: settings that can't be read).
     static func forLaunch(arguments: [String] = LaunchArguments.current) -> AppLock {
         func value(_ name: String) -> String? {
             guard let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
@@ -656,8 +672,9 @@ extension AppLock {
         }
         let authenticator: any LockAuthenticator = arguments.contains("-settingsTimings")
             ? DeviceAuthenticator() : SampleAuthenticator()
-        let lock = AppLock(storage: MemoryLockStorage(state.isOn ? state : nil), marker: nil,
-                           authenticator: authenticator, widget: nil, rounds: 1_000)
+        let storage: any LockStorage = value("-sampleLock") == "unreadable" ? UnreadableLockStorage()
+            : MemoryLockStorage(state.isOn ? state : nil)
+        let lock = AppLock(storage: storage, marker: nil, authenticator: authenticator, widget: nil, rounds: 1_000)
         if arguments.contains("-sampleUnlocked") { lock.setLocked(false) }
         return lock
     }

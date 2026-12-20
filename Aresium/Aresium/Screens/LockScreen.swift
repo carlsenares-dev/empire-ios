@@ -147,6 +147,8 @@ struct LockScreen: View {
                         deletes: forget)
     }
 
+    /// The lock settings can't be read: Retry, and, as on the code's screen, "Forgot the code?" (it deletes Aresium's
+    /// data on this iPhone, then the lock; a lock that can't be removed either brings this screen back).
     private var unreadableLayout: some View {
         VStack(spacing: 16) {
             Text("Aresium couldn’t read the lock settings.")
@@ -162,9 +164,27 @@ struct LockScreen: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(forgetting)
+            forgotButton
+            if let forgotProblem {
+                FormProblem(text: forgotProblem)
+            } else if forgetting {
+                ProgressView().tint(AresiumColor.ink2)
+            }
         }
         .padding(24)
         .frame(maxWidth: .infinity)
+    }
+
+    /// "Forgot the code?", quieter than the screen's own action: asks before deleting.
+    private var forgotButton: some View {
+        Button { confirmsForgot = true } label: {
+            Text("Forgot the code?").font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+                .multilineTextAlignment(.center)
+                .frame(minHeight: 44).padding(.horizontal, 16).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(forgetting)
     }
 
     // MARK: with a code
@@ -201,13 +221,8 @@ struct LockScreen: View {
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                 .padding(.top, 24)
-                Button { confirmsForgot = true } label: {
-                    Text("Forgot the code?").font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
-                        .frame(minHeight: 44).padding(.horizontal, 16).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(forgetting)
-                .padding(.top, 14).padding(.bottom, 6)
+                forgotButton
+                    .padding(.top, 14).padding(.bottom, 6)
             }
             .frame(maxWidth: .infinity, minHeight: height)
         }
