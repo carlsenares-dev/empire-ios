@@ -209,12 +209,15 @@ nonisolated struct LockInstallMarker: Sendable {
 
     var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
 
-    func set(_ on: Bool) {
+    /// Creates the file (on) or removes it (off); throws when it could not be created or removed.
+    func set(_ on: Bool) throws {
         if on {
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if !exists { FileManager.default.createFile(atPath: url.path, contents: Data()) }
-        } else {
-            try? FileManager.default.removeItem(at: url)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            guard exists || FileManager.default.createFile(atPath: url.path, contents: Data()) else {
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path])
+            }
+        } else if exists {
+            try FileManager.default.removeItem(at: url)
         }
     }
 }
@@ -408,8 +411,14 @@ final class AppLock {
             Self.log.error("the lock's settings could not be read: \(String(describing: error), privacy: .public)")
             unreadable = true
         }
-        if !unreadable { marker?.set(isOn) }
+        if !unreadable { setMarker(isOn) }
         syncWidget()
+    }
+
+    /// The install marker as the lock is (a lock read here has its marker already); a failure is only logged.
+    private func setMarker(_ on: Bool) {
+        do { try marker?.set(on) }
+        catch { Self.log.error("the lock's install marker was not changed: \(String(describing: error), privacy: .public)") }
     }
 
     private func apply(_ state: LockState) {
@@ -421,9 +430,18 @@ final class AppLock {
 
     private var state: LockState { LockState(faceID: faceID, code: code, wrong: wrong) }
 
+    /// Saves the lock. Turning it on writes the install marker first and saves nothing when it can't (it throws): a lock
+    /// kept without its marker would be removed at the next launch as an earlier install's. Turning it off removes the
+    /// Keychain item first, then the marker: a marker left without a lock opens nothing, while the other way round a
+    /// lock left without its marker would be removed at the next launch.
     private func save() throws {
-        if isOn { try storage.save(state) } else { try storage.delete() }
-        marker?.set(isOn)
+        if isOn {
+            try marker?.set(true)
+            try storage.save(state)
+        } else {
+            try storage.delete()
+            setMarker(false)
+        }
         syncWidget()
     }
 
@@ -588,7 +606,7 @@ final class AppLock {
         do { try storage.delete() } catch { Self.log.error("the lock was not deleted: \(String(describing: error), privacy: .public)") }
         apply(LockState())
         unreadable = false
-        marker?.set(false)
+        setMarker(false)
         syncWidget()
         setLocked(false)
     }

@@ -284,7 +284,7 @@ struct LockTests {
         #expect(!FileManager.default.fileExists(atPath: snapshot.path))
     }
 
-    @Test func aLockLeftByAnEarlierInstallIsRemoved() {
+    @Test func aLockLeftByAnEarlierInstallIsRemoved() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "lock-marker-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let marker = LockInstallMarker(url: root.appending(path: "Aresium/lock-in-use"))
@@ -294,7 +294,7 @@ struct LockTests {
         #expect(!fresh.isOn && !fresh.isLocked && storage.state == nil && !marker.exists)
         // A lock set in this install keeps its marker, and opens locked at the next launch.
         storage.state = withCode()
-        marker.set(true)
+        try marker.set(true)
         let again = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil, rounds: 1_000)
         #expect(again.isOn && again.isLocked && marker.exists)
         again.reset()                                                   // "Forgot the code?" after the data went
@@ -320,6 +320,42 @@ struct LockTests {
         storage.fails = false
         lock.retryReadingSettings()
         #expect(!lock.unreadable && lock.isLocked == hasCode && lock.hasCode == hasCode)
+    }
+
+    @Test func turningTheLockOnFailsWhenItsMarkerCannotBeWritten() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "lock-marker-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        // A file where the marker's folder should be: the marker can't be written.
+        try Data().write(to: root.appending(path: "Aresium"))
+        let marker = LockInstallMarker(url: root.appending(path: "Aresium/lock-in-use"))
+        let storage = MemoryLockStorage()
+        let lock = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(answer: .success),
+                           widget: nil, rounds: 1_000)
+        await #expect(throws: (any Error).self) { try await lock.setCode("123456") }
+        #expect(!lock.isOn && !lock.hasCode && storage.state == nil && !marker.exists, "nothing was saved")
+        #expect(await lock.setFaceID(true) == false)
+        #expect(!lock.faceID && storage.state == nil)
+        // The next launch has no lock to remove as an earlier install's: none was reported on.
+        let next = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil,
+                           rounds: 1_000)
+        #expect(!next.isOn && !next.isLocked && storage.state == nil)
+    }
+
+    @Test func turningTheLockOnWritesItsMarker() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "lock-marker-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let marker = LockInstallMarker(url: root.appending(path: "Aresium/lock-in-use"))
+        let storage = MemoryLockStorage()
+        let lock = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil,
+                           rounds: 1_000)
+        try await lock.setCode("123456")
+        #expect(lock.hasCode && storage.state?.code != nil && marker.exists)
+        let next = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil,
+                           rounds: 1_000)
+        #expect(next.isOn && next.isLocked && storage.state?.code != nil, "kept, and locked at the next launch")
+        try next.removeCode()
+        #expect(!next.isOn && storage.state == nil && !marker.exists)
     }
 
     // Synthetic controllers can verify UIKit flags. They cannot prove what VoiceOver
