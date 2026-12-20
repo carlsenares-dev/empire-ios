@@ -68,16 +68,21 @@ struct WidgetSnapshotPublisher {
     }
 
     /// The lock is on, or its settings can't be read: the gate closes, the snapshot goes (checked gone, also one that
-    /// can't be read), then the flag says "Locked". Removing comes first, as it works on a full disk. Throws when the
+    /// can't be read), then the flag says "Locked". Removing comes first, as it works on a full disk; the flag is
+    /// written even when removing failed, so the widgets show "Locked" over a snapshot that stayed. Throws when the
     /// snapshot can't be removed or the flag not written; the gate stays closed either way. Reloads the widgets when
     /// something changed.
     func hideAmounts() throws {
         gate.close()
         let had = store.hasSnapshotFile
-        try store.delete()
+        var failure: (any Error)?
+        do { try store.delete() } catch { failure = error }
         let flagChanged = !store.isLocked
-        if flagChanged { try store.saveLocked(true) }
+        if flagChanged {
+            do { try store.saveLocked(true) } catch { failure = failure ?? error }
+        }
         if had || flagChanged { reloadTimelines() }
+        if let failure { throw failure }
     }
 
     /// No lock: the flag goes back to "not locked" (written only when a flag file says otherwise, so an app that never

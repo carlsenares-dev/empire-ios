@@ -373,4 +373,26 @@ extension WidgetTests {
         try await phone.setImportLeftOut(attempt.id, to: false)
         #expect(temporary.store.load()?.expense == 12.34)
     }
+
+    /// A snapshot that can't be removed still gets the "Locked" flag over it, so the widgets read nothing from it.
+    @Test func hidingSetsTheLockedFlagEvenWhenTheSnapshotCannotBeRemoved() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: "widget-hide-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let stuck = root.appending(path: "widget-snapshot.json", directoryHint: .isDirectory)
+            .appending(path: "stuck", directoryHint: .isDirectory)
+        try files.createDirectory(at: stuck, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: stuck.appending(path: "file"))
+        try files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: stuck.path)
+        defer {
+            try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stuck.path)
+            try? files.removeItem(at: root)
+        }
+        let store = WidgetSnapshotStore(directory: root)
+        let publisher = WidgetSnapshotPublisher(store: store, gate: WidgetGate(allowsAmounts: true), reloadTimelines: {})
+
+        #expect(throws: (any Error).self) { try publisher.hideAmounts() }
+        #expect(store.isLocked)
+        #expect(store.shown().locked)
+        #expect(store.shownCategories().isEmpty)
+    }
 }

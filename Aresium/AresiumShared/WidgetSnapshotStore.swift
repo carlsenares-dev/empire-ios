@@ -54,6 +54,10 @@ nonisolated struct WidgetSnapshotStore {
     func shown() -> Shown {
         if isLocked { return Shown(result: .missing, locked: true) }
         let result = readShown()
+        // Looked at again after the read: a lock turned on while the file was being read has removed it (and then
+        // set the flag), so what was read is not shown.
+        if isLocked { return Shown(result: .missing, locked: true) }
+        if result.snapshot != nil, !hasSnapshotFile { return Shown(result: .missing, locked: false) }
         if let snapshot = result.snapshot, !snapshot.gated { return Shown(result: .missing, locked: false) }
         return Shown(result: result, locked: false)
     }
