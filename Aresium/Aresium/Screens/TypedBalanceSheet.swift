@@ -21,16 +21,15 @@ struct TypedBalanceSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    title.padding(.top, 8)
-                    Text("Type the booked balance at the end of that day, without pending payments. From it and the account’s payments, Aresium works out the balance.")
+                    Text(verbatim: model.name).font(.system(.title2, weight: .semibold))
+                        .foregroundStyle(AresiumColor.ink)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.top, 8)
+                    Text("Enter the day’s closing balance, excluding pending payments.")
                         .font(.system(.subheadline)).foregroundStyle(AresiumColor.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 6)
                     fields.padding(.top, 22)
-                    Text("For an account in the red, type a minus before the amount.")
-                        .font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 10)
                     status.padding(.top, 14)
                     if model.editsSaved { remove.padding(.top, 24) }
                 }
@@ -41,6 +40,7 @@ struct TypedBalanceSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .makesWay(!model.hasChanges && model.working == nil)
             .background { AresiumWall() }
+            .navigationTitle(model.editsSaved ? Text("Edit balance") : Text("Type balance"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -85,19 +85,6 @@ struct TypedBalanceSheet: View {
             if LaunchArguments.current.contains("-typedBalanceStale") { model.debugStale() }
             #endif
         }
-    }
-
-    /// What the sheet does over the account's name, under the header's two words (a title between them would not fit
-    /// in German).
-    private var title: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(model.editsSaved ? "Edit balance" : "Type balance")
-                .font(.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.muted)
-            Text(verbatim: model.name).font(.system(.title2, weight: .semibold)).foregroundStyle(AresiumColor.ink)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 
     /// The balance (euros, a sign allowed: the numbers-and-punctuation keyboard has the minus) and the day, today unless

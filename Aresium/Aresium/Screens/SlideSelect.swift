@@ -49,7 +49,7 @@ final class SlideTracker {
     var isSliding: Bool { slide != nil }
 
     /// Where a touch at this point of the list starts: a row's circle column (from the list's margin to where the row's
-    /// day tile starts), elsewhere on a tickable row, or nothing a slide starts from (no row there, a covered row, the
+    /// content starts), elsewhere on a tickable row, or nothing a slide starts from (no row there, a covered row, the
     /// list not selecting).
     func place(at point: CGPoint) -> SlideStart.Place {
         rows = shownRows()

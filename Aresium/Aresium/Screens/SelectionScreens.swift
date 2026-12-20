@@ -44,13 +44,12 @@ private struct FadeIn: ViewModifier {
 enum SelectionLook {
     /// The circle's size: a little smaller than the day's tile beside it.
     static let circle: CGFloat = 22
-    /// How far the rows slide right: the circle and its gap to the day's tile.
-    static let inset: CGFloat = 34
-    /// The circle's place from the row's edge, where the day's tile starts while not selecting.
+    /// The circle's place from the row's leading edge.
     static let edge: CGFloat = 12
+    /// The leading space reserved for the circle, with a gap before the row's content.
+    static let column = edge + circle + 12
     /// The fade of a row that cannot be selected.
     static let unavailable: Double = 0.45
-    static let column: CGFloat = edge + inset
 }
 
 extension View {
@@ -72,7 +71,7 @@ private struct SelectionMarkLook: ViewModifier {
             .environment(\.rowSelects, mark != nil)
             // Slid right by the circle and its gap (in `SelectionMotion`, set by whoever starts or ends selecting), and
             // kept off the highlight's right edge by as much room as the circle has on its left.
-            .padding(.leading, mark == nil ? 0 : SelectionLook.inset)
+            .padding(.leading, mark == nil ? 0 : SelectionLook.column)
             .padding(.trailing, mark == nil ? 0 : SelectionLook.edge)
             .contentShape(Rectangle())
             .background {
@@ -88,7 +87,7 @@ private struct SelectionMarkLook: ViewModifier {
                     SelectionCircle(ticked: ticked, palette: mark.palette)
                         .padding(.leading, SelectionLook.edge)
                         // It comes in with the row from the left, as Mail's (in the motion of whoever starts selecting).
-                        .transition(.offset(x: -SelectionLook.inset).combined(with: .opacity))
+                        .transition(.offset(x: -SelectionLook.column).combined(with: .opacity))
                 }
             }
             .opacity(mark != nil && mark?.ticked == nil ? SelectionLook.unavailable : 1)

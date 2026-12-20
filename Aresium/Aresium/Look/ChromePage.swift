@@ -128,8 +128,7 @@ struct ChromeHeader<Trailing: View>: View {
             let layout = stacked ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 7))
             layout {
                 if let symbol { LookSymbol(name: symbol, drawn: .title) }
-                LongWords(title).font(.system(.headline))
-                    .multilineTextAlignment(.center)
+                ChromePageTitle(title: title)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
@@ -143,6 +142,16 @@ struct ChromeHeader<Trailing: View>: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+struct ChromePageTitle: View {
+    let title: String
+
+    var body: some View {
+        LongWords(title).font(.system(.headline))
+            .multilineTextAlignment(.center)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
@@ -162,6 +171,43 @@ struct ChromeIconButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: label))
+    }
+}
+
+/// The actions offered by the list on screen.
+struct ListActionsMenu: View {
+    struct Sums {
+        let on: Bool
+        let toggle: () -> Void
+    }
+
+    let select: (() -> Void)?
+    let sums: ListActionsMenu.Sums?
+
+    var body: some View {
+        Menu {
+            if let select {
+                Button("Select", action: select)
+            }
+            if let sums {
+                Button(action: sums.toggle) {
+                    if sums.on {
+                        Label("Sum same names", systemImage: "checkmark")
+                    } else {
+                        Text("Sum same names")
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .scaledFont(18, weight: .medium)
+                .foregroundStyle(AresiumColor.steel)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("More"))
+        .accessibilityIdentifier("listActions")
     }
 }
 
@@ -204,9 +250,36 @@ struct ChromeFigure: View {
     }
 }
 
-/// A tab's total at the start of its page (History, Accounts): the amount in the big chrome at the leading margin and
-/// the words after it in grey ("spent"). Where both do not fit on one line the words go under the amount at its full
-/// size; only an amount too wide on its own steps down to smaller sizes rather than leaving the screen.
+/// A page’s main amount and its optional caption, centred under the header.
+struct PageFigure: View {
+    let amount: String
+    var caption: String? = nil
+    var size: CGFloat = 42
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ViewThatFits(in: .horizontal) {
+                ForEach([1.0, 0.8, 0.62, 0.48], id: \.self) { step in
+                    ChromeFigure(hero: MonthRoot.Hero(amount), size: size * min(scale, 1.6) * step,
+                                 reduceMotion: reduceMotion)
+                }
+            }
+            if let caption {
+                Text(verbatim: caption).font(.system(.body)).foregroundStyle(AresiumColor.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .wrapsBetweenWords()
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: [amount, caption].compactMap { $0 }.joined(separator: ", ")))
+    }
+}
+
+/// A list’s signed total beside its payment count.
 struct ChromeTotal: View {
     let amount: String
     var caption: String? = nil

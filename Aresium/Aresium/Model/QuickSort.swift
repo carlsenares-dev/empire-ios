@@ -262,7 +262,7 @@ nonisolated enum QuickSortWording {
 
     /// The line over the tiles: what one tap does.
     static func tapLine(_ count: Int, language: AppLanguage = .current) -> String {
-        language.string("A tap sorts all \(count) and Aresium remembers the name.")
+        language.string("Sort all \(count) and remember the name.")
     }
 
     /// The months of a group's payments, as the other month ranges write them (`DayWording.months`).

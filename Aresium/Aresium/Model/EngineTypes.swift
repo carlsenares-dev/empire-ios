@@ -50,6 +50,14 @@ nonisolated struct CategoryCatalog: Codable, Equatable, Sendable {
     }
 
     func look(_ id: String) -> CategoryLook { looks[id] ?? custom }
+
+    /// An unresolved category, including Not sorted when no phone catalog has been loaded.
+    static func fallbackLook(named name: String?, in catalog: Self?) -> CategoryLook {
+        if name == CategoryName.uncategorised {
+            return catalog?.look(notSorted) ?? CategoryLook(icon: "CircleHelp", color: "#767B80") // Engine's Not sorted.
+        }
+        return catalog?.custom ?? CategoryLook(icon: "Tag", color: "#9A9FA6") // Engine's custom look.
+    }
 }
 
 nonisolated struct BankTxn: Codable, Equatable, Sendable {

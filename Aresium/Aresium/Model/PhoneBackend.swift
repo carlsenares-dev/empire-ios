@@ -301,12 +301,13 @@ final class PhoneBackend {
 
     private func buildDetail(id: String) async throws -> TransactionDetail {
         let observer = await ledger.batchObserver()
+        let catalog = try await catalogValue()
         for _ in 0..<3 {
             let token = observer.token
-            var detail = try await ledger.namedDetail(id: id, engine: engine, catalog: catalogValue(), language: .current, enabled: ownNames)
+            var detail = try await ledger.namedDetail(id: id, engine: engine, catalog: catalog, language: .current, enabled: ownNames)
             let dashboard = try await buildDashboard()
             guard token == dashboard.ledgerRevision, token == observer.token else { continue }
-            detail.applyDashboard(from: dashboard)
+            detail.applyDashboard(from: dashboard, catalog: catalog)
             let links = try await ledger.storedPaybackLinks(for: id, matching: dashboard)
             guard token == observer.token else { continue }
             if detail.amount < 0 {
@@ -790,16 +791,13 @@ nonisolated enum PhoneDashboard {
         }
     }
 
-    /// The dashboard's own name and look for payments without a category (the engine's `UNCATEGORISED`).
-    static let uncategorised = (name: "Uncategorised", color: "#9ca3af")
-
     static func detail(_ payment: LedgerPayment, account: LedgerAccount?, list: PhoneCategoryList) -> TransactionDetail {
         let category = payment.category.flatMap { list.name(of: $0) }
         return TransactionDetail(
             id: payment.id, place: payment.place, amount: payment.amountValue, currency: payment.currency,
             bookingDate: payment.bookingDate, valueDate: payment.valueDate, balance: payment.balance.flatMap(Double.init),
-            category: category ?? uncategorised.name,
-            categoryColor: payment.category.map { list.look(of: $0).color } ?? uncategorised.color,
+            category: category ?? CategoryName.uncategorised,
+            categoryColor: payment.category.map { list.look(of: $0).color } ?? list.catalog.look(CategoryCatalog.notSorted).color,
             tags: payment.extraCategories.compactMap { list.name(of: $0) },
             categorySource: category == nil ? nil : payment.categorySource.rawValue, categorized: category != nil,
             description: payment.text, counterparty: payment.counterparty, account: account?.name, iban: account?.iban,

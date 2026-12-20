@@ -83,7 +83,7 @@ struct QuickSortSheet: View {
     }
 }
 
-/// How far through the cards: the list's thin bar (`ValueRow`'s), in ink.
+/// How far through the cards: a thin bar, in ink.
 private struct QuickSortProgress: View {
     let fraction: Double
     let palette: Palette

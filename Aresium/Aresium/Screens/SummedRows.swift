@@ -1,10 +1,7 @@
 import SwiftUI
 
-/// The symbols of adding up: the category's switch is the sum sign (on: on a steel disc, `SumCategoryButton`); a summed
-/// row keeps its category's symbol, its count says it adds up; the swipe's and the long press's actions show what they
-/// do to the rows (fold them into one, unfold them).
+/// The symbols for folding several payments into one row and separating them again.
 enum SumSymbol {
-    static let category = "sum"
     static let addUp = "rectangle.compress.vertical"
     static let separate = "rectangle.expand.vertical"
 }
@@ -39,6 +36,7 @@ struct SummedPaymentGroup: View {
     /// Screenshots only: the summed row shown so far left, as halfway through a swipe.
     var shownAt: CGFloat? = nil
     var selection: SelectionMark? = nil
+    var showsCategory = true
     var select: () -> Void = {}
     let open: (Transaction) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -49,7 +47,7 @@ struct SummedPaymentGroup: View {
         VStack(spacing: 0) {
             SummedPaymentRow(sum: sum, store: store, palette: palette, menu: menu, shortcuts: shortcuts, isOpen: isOpen,
                              toggle: selection == nil ? toggle : select, separate: separate, allFrom: allFrom,
-                             shownAt: shownAt, selection: selection)
+                             shownAt: shownAt, selection: selection, showsCategory: showsCategory)
             if isOpen {
                 // A hairline between the sum and its payments, as the start screen sets the Cash row apart.
                 Rectangle().fill(AresiumColor.rowLine).frame(height: 1).padding(.horizontal, 12)
@@ -57,7 +55,7 @@ struct SummedPaymentGroup: View {
                 ForEach(sum.rows) { row in
                     // No day headings inside the card: each payment's line starts with its day.
                     PaymentRow(row: row, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
-                               allFrom: allFrom, dated: true, open: open)
+                               allFrom: allFrom, dated: true, showsCategory: showsCategory, open: open)
                 }
                 .transition(.opacity)
             }
@@ -90,11 +88,13 @@ struct SummedPaymentRow: View {
     let allFrom: (DashboardRoute) -> Void
     var shownAt: CGFloat? = nil
     var selection: SelectionMark? = nil
+    var showsCategory = true
 
     var body: some View {
         Button(action: toggle) {
             let category = store.categoryLook(named: sum.newest.categoryName)
-            SummedRowLabel(sum: sum, icon: category?.icon ?? "Tag", color: category?.color, palette: palette)
+            SummedRowLabel(sum: sum, icon: showsCategory ? (category?.icon ?? "Tag") : nil,
+                           color: category?.color, palette: palette)
                 .selectionMark(selection)
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous))
         }
@@ -137,7 +137,7 @@ struct SummedPaymentRow: View {
 struct SummedRowLabel: View {
     let sum: SummedPayments
     /// The symbol and stored colour of the category its newest payment is filed under, as that payment's row shows them.
-    let icon: String
+    let icon: String?
     let color: String?
     let palette: Palette
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -158,7 +158,10 @@ struct SummedRowLabel: View {
     var body: some View {
         let drop = symbolDrop
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            LookSymbol(name: CategorySymbol.name(for: icon), color: color).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + drop }
+            if let icon {
+                LookSymbol(name: CategorySymbol.name(for: icon), color: color)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + drop }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(Text(verbatim: MerchantNameRule.shown(sum.title, of: sum.newest)).foregroundStyle(AresiumColor.ink)) \(Text(verbatim: SumWording.count(sum.count)).foregroundStyle(AresiumColor.ink2))")
                     .aresiumType(.body).fixedSize(horizontal: false, vertical: true)
@@ -174,31 +177,5 @@ struct SummedRowLabel: View {
         .frame(minHeight: LookSpace.row)
         .rowGround()
         .contentShape(Rectangle())
-    }
-}
-
-struct SumCategoryButton: View {
-    let on: Bool
-    let palette: Palette
-    /// What it adds up, for VoiceOver: a list's same names, or on a name's page that name in every category.
-    var label = Text("Add up same names")
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            // A plain symbol as the header's others, no glass: steel while on, grey while off.
-            ZStack {
-                if on { Circle().fill(AresiumColor.steel).opacity(0.18).frame(width: 32, height: 32) }
-                Image(systemName: SumSymbol.category).foregroundStyle(on ? AresiumColor.steel : AresiumColor.muted)
-            }
-            .scaledFont(18, weight: .medium)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityValue(on ? Text("On") : Text("Off"))
-        .accessibilityAddTraits(.isToggle)
-        .accessibilityIdentifier("sumCategory")
     }
 }

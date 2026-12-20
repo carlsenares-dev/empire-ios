@@ -60,7 +60,7 @@ struct DashboardLayoutTests {
         #expect(DashboardLayout.allCases.map { $0.name(.german) } == ["Zahlen", "Kategorien", "Diagramm"])
     }
 
-    @Test func theStartScreen() {
+    @Test func theLayoutRoot() {
         #expect(DashboardLayout.numbers.start == .numbers)
         #expect(DashboardLayout.categories.start == .pages && DashboardLayout.categories.head(.current) == .threeNumbers)
         #expect(DashboardLayout.graph.start == .pages && DashboardLayout.graph.head(.current) == .dots)
@@ -115,7 +115,7 @@ struct DashboardLayoutTests {
 
     /// In Numbers the pages stand in for the start screen's, which offered the guide and the categories' card; a month's page
     /// in the other layouts never did.
-    @Test func thePagesOfNumbersOfferWhatTheStartScreenDid() {
+    @Test func theNumbersLayoutOffersTheSameControlsOnMonthPages() {
         #expect(DashboardLayout.allCases.map(\.pagesOfferTheStart) == [true, false, false])
     }
 
@@ -128,7 +128,6 @@ struct DashboardLayoutTests {
         place.open(DashboardRoute(monthPage: "2025-09", side: .expenses))
         place.open(store.route(category: "Groceries", side: .expenses, scope: .month("2025-09")))
         place.payment = store.dashboard?.transactions.first
-        place.day = DayRoute(date: "2025-09-05", side: .expenses)
         return place
     }
 
@@ -138,12 +137,12 @@ struct DashboardLayoutTests {
 
         var place = deep(layout, in: store)
         place.follow(.start, in: store)
-        #expect(place.path.isEmpty && place.current && place.side == .expenses && place.day == nil)
+        #expect(place.path.isEmpty && place.current && place.side == .expenses)
         #expect(store.currentMonth?.key == "2025-10", "the newest month, as the widget shows it")
 
         place = deep(layout, in: store)
         place.follow(.review("2025-09"), in: store)
-        #expect(place.path.isEmpty && place.current && place.side == .expenses && place.day == nil)
+        #expect(place.path.isEmpty && place.current && place.side == .expenses)
         #expect(store.currentMonth?.key == "2025-09", "the review's month")
         #expect(store.result(.current)?.value == -60)
 
@@ -195,8 +194,8 @@ struct DashboardLayoutTests {
         #expect(cover.tab == .month)
         let place = cover.places.month
         #expect(place.path.isEmpty && place.current && place.side == .expenses)
-        #expect(place.day == nil && place.payment == nil && place.selection == nil && place.quickSort == nil)
-        #expect(cover.places.history.path.isEmpty && cover.places.history.day == nil, "every tab")
+        #expect(place.payment == nil && place.selection == nil && place.quickSort == nil)
+        #expect(cover.places.history.path.isEmpty, "every tab")
         #expect(store.currentChoice == nil && store.currentMonth?.key == "2025-10")
     }
 

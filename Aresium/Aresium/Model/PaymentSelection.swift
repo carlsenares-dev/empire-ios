@@ -225,7 +225,7 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
                               current: currentCategory,
                               currentColor: currentCategory.flatMap {
                                   dashboardStore.category($0, side: summary.side ?? side)?.color
-                              } ?? "#9ca3af",
+                              } ?? CategoryCatalog.fallbackLook(named: currentCategory, in: picks.list?.catalog).color,
                               selection: true)
     }
     var loadError: String? { nil }

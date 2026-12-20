@@ -77,7 +77,7 @@ struct SupportContactTests {
         form.name = "Fictional Friend"
         form.email = "friend@example.invalid"
         let shown = try #require(form.sentDetails)
-        #expect(shown == "Aresium 1.0 (12) · iOS 27.0 · iPhone · Deutsch")
+        #expect(shown == "Aresium 1.0 (12), iOS 27.0, iPhone, Deutsch")
         await form.send()
         let body = try #require(Self.body(server.requests.first))
         let message = try #require(body["message"])
@@ -87,10 +87,13 @@ struct SupportContactTests {
         let topic = " · " + SupportKind.idea.englishName
         #expect(footer.hasSuffix(topic))
         let language = try #require(AppLanguage(rawValue: body["language"] ?? ""))
-        let carried = String(footer.dropLast(topic.count)) + " · " + language.name
+        let details = String(footer.dropLast(topic.count)).components(separatedBy: " · ")
+        let carried = (details + [language.name]).joined(separator: ", ")
         #expect(shown == carried)
         let english = SupportForm(sender: .contact(.aresium), device: { Self.device }, language: .english)
-        #expect(english.sentDetails == "Aresium 1.0 (12) · iOS 27.0 · iPhone · English")
+        #expect(english.sentDetails == "Aresium 1.0 (12), iOS 27.0, iPhone, English")
+        let arestemis = SupportForm(sender: .contact(.arestemis), device: { Self.device }, language: .english)
+        #expect(arestemis.sentDetails == "Arestemis 1.0 (12), iOS 27.0, iPhone, English")
     }
 
     /// The account form (an app with a login) asks for neither: the message alone makes Send possible.

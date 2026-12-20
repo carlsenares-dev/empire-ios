@@ -466,10 +466,7 @@ private struct PaymentDetailPage: View {
         VStack(spacing: 6) {
             PaymentBadge(detail: detail, category: badgeCategory(detail), palette: palette).padding(.bottom, 6)
             title(detail).tourAnchor(.paymentName)
-            // The amount in ink with its sign, as every amount in the app.
-            WholeWords(PaymentAmount.big(detail)).lookNumberFont(34, weight: .bold).tracking(-0.5)
-                .foregroundStyle(AresiumColor.ink)
-                .padding(.top, 2)
+            PageFigure(amount: PaymentAmount.big(detail), size: 34).padding(.top, 2)
             Text(page.date).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
         }
         .multilineTextAlignment(.center)

@@ -25,18 +25,10 @@ struct ContentView: View {
         get { cover.place }
         nonmutating set { cover.place = newValue }
     }
-    /// The layout today's screens use: the standard one in the new look, which offers no other (no chooser, no Dashboard
-    /// section), whatever an earlier version saved.
-    private var layout: DashboardLayout { redesign ? .standard : cover.layout.layout }
-    @AppStorage(GraphMotionSetting.key) private var graphMoves = GraphMotionSetting.movesByDefault
-    @AppStorage(SplitBarSetting.key) private var savedSplitBar = SplitBarSetting.shownByDefault
-    @State private var sampleSplitBar = SplitBarSetting.shownByDefault
-    private var splitBar: Binding<Bool> { sampleActive ? $sampleSplitBar : $savedSplitBar }
+    private let layout = DashboardLayout.standard
 
     /// Light or dark as Settings → Appearance (or the iPhone) says; red mode shows over it.
     @Environment(\.appearanceScheme) private var appearanceScheme
-    /// The launch's choice of screens for Month, Settings and the first screen.
-    @Environment(\.showsRedesign) private var redesign
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var theme: ThemeState
     private let pausedIntroProgress: Double?
@@ -184,7 +176,7 @@ struct ContentView: View {
         models = Self.liveModels
         #endif
         _receipts = State(initialValue: models.receipts)
-        let cover = testing?.cover ?? DashboardCover(layout: .forLaunch(arguments: arguments))
+        let cover = testing?.cover ?? DashboardCover(layout: LayoutChoice(.standard))
         _cover = State(initialValue: cover)
         _store = State(initialValue: models.holder.dashboard)
         _imports = State(initialValue: models.imports)
@@ -222,7 +214,6 @@ struct ContentView: View {
                 place.current = false
                 place.path = [.allPayments(month: month)]
             }
-            if let month = LaunchArguments.value("-openAccounts") { place.path = [.accounts(month: month)] }
             // `-openMonthSide <YYYY-MM>`: that month's page on the side (`-sampleIncome`: Income); `-openCategory <name>`:
             // the category's page on that side, on `-sampleMonth <YYYY-MM>` where given, after the month's page if any;
             // `-categoryPeriod <YYYY|all>`: counting that period, as History opens it.
@@ -235,10 +226,7 @@ struct ContentView: View {
                                                        period: period)
                 place.path = (LaunchArguments.value("-openMonthSide") == nil ? [] : place.path) + [page]
             }
-            if let day = LaunchArguments.value("-openDay") {
-                let side: DashboardSide = LaunchArguments.value("-daySide") == "income" ? .income : .expenses
-                place.day = DayRoute(date: day, side: side)
-            }
+            if let day = LaunchArguments.value("-openDay") { place.path = [.dayPage(day)] }
             if arguments.contains("-openSearch") { place.path = [.search] }
             if let opened = LaunchArguments.value("-openFixedCosts") {
                 let side: DashboardSide = opened == "income" ? .income : .expenses
@@ -289,8 +277,7 @@ struct ContentView: View {
                     // The tour or Look around in place of the dashboard; the person's own stays as it was, untouched.
                     if let tour, tour.guided {
                         TourScreen(tour: tour, palette: palette, band: tourBand(in: geometry)) { route, openSettings in
-                            header(route, in: tour.world?.dashboard, imports: route == nil ? tourImport(tour) : nil,
-                                   search: route == nil ? tourSearch(tour) : nil, openSettings: openSettings)
+                            if let route { header(route, in: tour.world?.dashboard, openSettings: openSettings) }
                         }
                         .transition(.opacity)
                     } else if let tour {
@@ -302,16 +289,17 @@ struct ContentView: View {
                 case .opening:
                     // The phone's store is opening, or did not open.
                     VStack(spacing: 0) {
-                        header()
+                        TabRootHeader(openSettings: { cover.showsSettings = true })
                         StoreStatusScreen(holder: holder, palette: palette)
                     }
-                case .firstScreen where redesign:
-                    FirstRunScreen(imports: imports, band: band(in: geometry), restoreProblem: phoneData.problem,
+                case .firstScreen:
+                    FirstRunScreen(imports: imports, band: band(in: geometry), catalog: holder.phone?.catalog,
+                                   restoreProblem: phoneData.problem,
                                    importChoices: phoneImportChoices, openGuide: { showsGuide = true },
                                    lookAround: startLookAround, canRestore: phoneData.canRestore,
                                    dataBusy: phoneData.isWorking, restore: { restoringExport = true },
                                    openSettings: { cover.showsSettings = true })
-                case .firstScreen, .dashboard:
+                case .dashboard:
                     dashboard(in: geometry)
                 }
             }
@@ -354,13 +342,6 @@ struct ContentView: View {
             .task { await outbox.sendWaiting() }
             #if DEBUG
             .task { await startPhoneSample() }
-            .task(id: store.dashboard == nil) {
-                // `-sampleIncome` without a page: the income side of the month shown, which only a page shows in Numbers
-                // (the Month screen shows both sides).
-                guard sampleActive, !redesign, layout.start == .numbers, cover.tab == .month, place.path.isEmpty,
-                      let month = store.currentMonth, LaunchArguments.current.contains("-sampleIncome") else { return }
-                place.path = [DashboardRoute(monthPage: month.key, side: .income)]
-            }
             #endif
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { cover.appLeft(store) }
@@ -404,10 +385,7 @@ struct ContentView: View {
                                                 licences: [.marcellus(), .shopList(), .localPlaces()] + BundledLicence.enginePackages()),
                                identity: .aresium, sample: sampleActive) {
                     // Look and Lists open their own pages; data, the lock and messages stay on the first page.
-                    SettingsPagesSection(holder: holder, sums: holder.phone != nil ? store.sums : nil, redesign: redesign) {
-                        DashboardSettingsSection(layout: layout, chooseLayout: { openChooser(from: .settings) },
-                                                 splitBar: splitBar)
-                    }
+                    SettingsPagesSection(holder: holder, sums: holder.phone != nil ? store.sums : nil)
                     if holder.phone != nil { PhoneSettingsSection(holder: holder, data: phoneData, palette: palette) }
                     LockSettingsSection(lock: lock).makesWay()
                     if holder.phone != nil, let messages = store.messages {
@@ -421,31 +399,17 @@ struct ContentView: View {
                     }
                     .buttonStyle(SettingsRowStyle())
                     SettingsDivider()
-                    if redesign {
-                        Button {
-                            cover.showsSettings = false
-                            startLookAround()
-                        } label: {
-                            SettingsRow(symbol: "eye", title: String(localized: "Sample data"), trailing: .none)
-                        }
-                        .buttonStyle(SettingsRowStyle())
-                        .accessibilityIdentifier("settingsLookAround")
-                    } else {
-                        Button {
-                            cover.showsSettings = false
-                            startTour()
-                        } label: {
-                            SettingsRow(title: String(localized: "Tour of Aresium"),
-                                        subtitle: String(localized: "With made-up sample data"), trailing: .none)
-                        }
-                        .buttonStyle(SettingsRowStyle())
+                    Button {
+                        cover.showsSettings = false
+                        startLookAround()
+                    } label: {
+                        SettingsRow(symbol: "eye", title: String(localized: "Sample data"), trailing: .none)
                     }
+                    .buttonStyle(SettingsRowStyle())
+                    .accessibilityIdentifier("settingsLookAround")
                 }
                 .offersWineOnlyWhileShown()
                 .settingsRowsOnWall()
-            }
-            .background {
-                LayoutChooserWindow(content: cover.chooser.map { layoutChooser($0, in: geometry) }, locked: lock.isLocked)
             }
             .sheet(isPresented: $showsGuide, onDismiss: importPickedInGuide) {
                 BankGuideSheet(importing: guideImport { showsGuide = false }, outbox: outbox)
@@ -513,7 +477,6 @@ struct ContentView: View {
         .readsWindows(cover.windows)
         .asksForWindow({ askedWindows }, again: askAgain)
         .environment(\.dashboardCover, cover)
-        .environment(\.showsSplitBar, splitBar.wrappedValue)
         .task { store.installMessages(lock: lock, active: messagesActive) }
         .task { handOverForgotCode() }
         // Clean up tour folders left by earlier launches.
@@ -523,73 +486,18 @@ struct ContentView: View {
         }
         #if DEBUG
         .task { await startDebugTour() }
-        .task(id: store.dashboard == nil) {
-            // `-openLayouts start|settings`: the chooser, over the start screen or over Settings.
-            guard sampleActive, store.dashboard != nil, let origin = LaunchArguments.value("-openLayouts") else { return }
-            try? await Task.sleep(for: .seconds(1))
-            openChooser(from: origin == "settings" ? .settings : .start)
-        }
         #endif
     }
 
-    /// The person's dashboard: the first screen on Month's stack, or the three tabs; over either, once, the windows its pages
-    /// ask for, over the place of the tab shown.
     private func dashboard(in geometry: GeometryProxy) -> some View {
-        ZStack {
-            if mainScreen == .firstScreen {
-                DashboardStack(store: store, palette: palette, place: $cover.places.month, layout: layout,
-                               graphMoves: graphMoves, band: band(in: geometry),
-                               openGuide: { showsGuide = true }) { route in
-                    header(route, dropPoint: takesDrops)
-                } root: {
-                    PhoneFirstScreen(imports: imports, palette: palette, band: band(in: geometry),
-                                     restoreProblem: phoneData.problem, importChoices: phoneImportChoices,
-                                     startTour: startTour, openGuide: { showsGuide = true },
-                                     restore: { restoringExport = true })
-                }
-            } else {
-                DashboardShell(cover: cover, store: store, palette: palette, layout: layout, graphMoves: graphMoves,
-                               band: band(in: geometry), showsSearch: store.offersSearch,
-                               chooseLayout: offersChooser ? { openChooser(from: .start) } : nil,
-                               openGuide: { showsGuide = true }, openSettings: { cover.showsSettings = true }) { route in
-                    if route != nil || !redesign {
-                        header(route, imports: route == nil ? dashboardImport : nil,
-                               search: route == nil && store.offersSearch ? { cover.open(.search, in: cover.tab) } : nil,
-                               dropPoint: takesDrops,
-                               chooseLayout: route == nil && offersChooser ? { openChooser(from: .start) } : nil)
-                    }
-                } month: {
-                    if redesign {
-                        monthRoot
-                    } else {
-                        VStack(spacing: 0) {
-                            if imports.paymentsToCheck > 0 {
-                                ListCard(symbol: "doc.on.doc", title: ImportPresentation.openChecks(imports.paymentsToCheck),
-                                         line: ImportPresentation.checkLine(), palette: palette, open: imports.reviewPayments)
-                                    .fixedSize(horizontal: false, vertical: true)   // its words wrap, never cut
-                                    .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 8)
-                            }
-                            StartScreen(store: store, palette: palette, current: .constant(true),
-                                        side: $cover.places.month.side, layout: layout, graphMoves: graphMoves,
-                                        band: band(in: geometry), picksRange: false, rest: .keeps(cover.startScroll),
-                                        openGuide: { showsGuide = true }, openDay: { place.day = $0 },
-                                        openCategories: { place.choosesCategories = true }, openImports: openImports) {
-                                cover.open($0, in: .month)
-                            }
-                        }
-                    }
-                } history: {
-                    StartScreen(store: store, palette: palette, current: .constant(false),
-                                side: $cover.places.history.side, layout: layout, graphMoves: graphMoves,
-                                band: band(in: geometry), picksRange: false,
-                                openGuide: { showsGuide = true }, openDay: { place.day = $0 },
-                                openCategories: { place.choosesCategories = true }, openImports: openImports) {
-                        cover.open($0, in: .history)
-                    }
-                } bottom: {
-                    bottomNotices
-                }
-            }
+        DashboardShell(cover: cover, store: store, palette: palette,
+                       band: band(in: geometry), showsSearch: store.offersSearch,
+                       openSettings: { cover.showsSettings = true }) { route in
+            if let route { header(route, dropPoint: takesDrops) }
+        } month: {
+            monthRoot
+        } bottom: {
+            bottomNotices
         }
         .dashboardWindows(store: store, palette: palette, shown: $cover.place, every: cover.everyPlace)
     }
@@ -647,7 +555,7 @@ struct ContentView: View {
     /// still closes. First where something from outside leads, then what was asked for and never came, then what the app asks
     /// by itself.
     private func takeTurn() {
-        guard holder.state == .open, !lock.isLocked, tour == nil || tour?.phase == .ended, cover.chooser == nil,
+        guard holder.state == .open, !lock.isLocked, tour == nil || tour?.phase == .ended,
               !cover.windows.areOpen else { return }
         // A month needs the first dashboard, and holds nothing back until there is one.
         if let link = cover.link, link == .importData || store.dashboard != nil {
@@ -719,7 +627,6 @@ struct ContentView: View {
                                                   reviewPayments: imports.reviewPayments,
                                                   openImports: openImports,
                                                   openSettings: { cover.showsSettings = true },
-                                                  openHistory: { cover.tab = .history },
                                                   band: {
             // Wine on or off at once: the window, its sheets and the cover follow red mode's flag.
             guard !theme.isAnimating else { return }
@@ -731,14 +638,6 @@ struct ContentView: View {
         guard holder.phone != nil else { return }
         phoneData.opensImports = true
         cover.showsSettings = true
-    }
-
-    private func startTour() {
-        guard tour == nil else { return }
-        cover.forgetLink()
-        let model = TourModel(layout: layout, newLook: redesign)
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { tour = model }
-        Task { await model.start() }
     }
 
     /// Look around with sample data (First run, Settings → Help): the tabs over a made-up store of its own, in the slot
@@ -764,7 +663,7 @@ struct ContentView: View {
         if sampleActive, tour == nil, LaunchArguments.current.contains("-lookAround") { return startLookAround() }
         guard sampleActive, tour == nil, let value = LaunchArguments.value("-tour"),
               let step = Int(value).flatMap(TourStep.init(rawValue:)) else { return }
-        let model = TourModel(layout: layout, newLook: redesign)
+        let model = TourModel(layout: layout, newLook: true)
         tour = model
         await model.start(at: step)
         if LaunchArguments.current.contains("-tourSettings") { model.openSettings() }
@@ -854,9 +753,9 @@ struct ContentView: View {
     }
 
     /// A window of the app's is open or asked for (the dashboard's own windows aside, which `AppWindows` sees).
-    private var windowOpen: Bool { askedWindows.contains { $0 != nil } || cover.chooser != nil }
+    private var windowOpen: Bool { askedWindows.contains { $0 != nil } }
 
-    /// The app's windows that are open or asked for, each in its place (`asksForWindow`). The chooser has a window of its own.
+    /// The app's windows that are open or asked for, each in its place (`asksForWindow`).
     private var askedWindows: [AnyHashable?] {
         [cover.showsSettings, showsGuide, picksFiles, restoringExport, receipts.reading != nil, receipts.scanning,
          receipts.pickingPhoto, cashEntry != nil].map { $0 ? true : nil } + [openOwnWindow.map { AskedWindow(window: $0, ask: asks).id }]
@@ -1117,38 +1016,20 @@ struct ContentView: View {
     }
 
     /// The start screen's Import menu. The bundled sample shows the unavailable action.
-    private var dashboardImport: ScreenHeader.Import {
-        ScreenHeader.Import(store: imports, choices: holder.phone == nil ? nil : phoneImportChoices)
+    private var dashboardImport: ImportTray.Contents {
+        ImportTray.Contents(store: imports, choices: holder.phone == nil ? nil : phoneImportChoices)
     }
 
-    /// The tour's import button: every item only answers its step (`ImportChoices.tour`).
-    private func tourImport(_ tour: TourModel) -> ScreenHeader.Import? {
-        guard let world = tour.world else { return nil }
-        return ScreenHeader.Import(store: world.imports, choices: .tour { tour.importTapped() })
-    }
-
-    private func tourSearch(_ tour: TourModel) -> (() -> Void)? {
-        guard tour.world?.dashboard.offersSearch == true else { return nil }
-        return {
-            var place = tour.place
-            place.open(.search)
-            tour.update(place)
-        }
-    }
-
-    /// A screen's header; the tour's screens name its store (`in`) and open its own Settings. `imports`: the start
-    /// screen's import button; `search`: its search .
-    @ViewBuilder private func header(_ route: DashboardRoute? = nil, in dashboard: DashboardStore? = nil,
-                        imports: ScreenHeader.Import? = nil, search: (() -> Void)? = nil, dropPoint: Bool = false,
-                        chooseLayout: (() -> Void)? = nil, openSettings: (() -> Void)? = nil) -> some View {
+    /// The header for a pushed page, using the tour's store and Settings where it runs.
+    private func header(_ route: DashboardRoute, in dashboard: DashboardStore? = nil,
+                        dropPoint: Bool = false, openSettings: (() -> Void)? = nil) -> some View {
         let store = dashboard ?? store
-        let category = route.flatMap { route -> Category? in
-            if route.foreignCurrency { return ForeignCurrencyRow.tile() }
-            return route.cash || route.monthPage != nil || route.accountsMonth != nil || route.overview || route.fixedCosts ? nil
+        let category = { () -> Category? in
+            if route.foreignCurrency { return ForeignCurrencyRow.tile(catalog: store.phone?.catalog) }
+            return route.cash || route.monthPage != nil || route.overview || route.fixedCosts ? nil
                 : store.category(route.category, side: route.side)
-        }
-        let subtitle: String? = route.flatMap { route -> String? in
-            if route.accountsMonth != nil { return nil }
+        }()
+        let subtitle = { () -> String? in
             if route.search { return nil }
             if route.fixedCosts { return nil }
             if route.monthPage != nil || route.overview { return String(localized: "Expenses and income") }
@@ -1160,101 +1041,43 @@ struct ContentView: View {
                 return store.dashboard?.months.first { $0.key == key }?.title() ?? key
             }
             return route.side == .income ? String(localized: "Monthly income") : String(localized: "Monthly spend")
-        }
-        let title = route.map { route in
+        }()
+        let title = { () -> String in
             if route.search { return String(localized: "Search") }
             if route.fixedCosts { return FixedCostWords.title(route.side) }
-            if route.accountsMonth != nil { return String(localized: "Accounts") }
             if let month = route.monthPage { return store.monthTitle(month) }
             if route.overview { return String(localized: "Overview") }
             if route.foreignCurrency { return ForeignCurrencyRow.title() }
             if let name = route.name { return name.shownTitle(newest: store.dashboard?.nameGroups?[name.key]?.newestPayment) }
             return route.cash ? String(localized: "Cash") : CategoryName.shown(route.category)
-        } ?? "Aresium"
+        }()
         let leaveRed: () -> Void = {
             guard !theme.isAnimating, theme.red else { return }
             bandLanding = nil
             theme.send(.header, reduceMotion: reduceMotion)           // the X: back to light or dark
         }
-        if let route, redesign {
-            // A pushed page: the chrome header, its buttons plain symbols (Select, Add up, Wine's X, Settings), no glass;
-            // the name is VoiceOver's drop point for files, as in the old header.
-            ChromeHeader(title: title, subtitle: subtitle, symbol: category.map { CategorySymbol.name(for: $0.icon) },
-                         back: { back(route) }, dropPoint: dropPoint) {
-                if let select = selectIcon(route, in: store) {
-                    ChromeIconButton(symbol: "checkmark.circle", label: String(localized: "Select"), action: select)
-                        .tourAnchor(.selectIcon)
-                        .accessibilityIdentifier("selectPayments")
-                }
-                if let sums = sumsIcon(route, in: store) {
-                    SumCategoryButton(on: sums.on, palette: palette,
-                                      label: route.name != nil ? Text("Add up in every category") : Text("Add up same names"),
-                                      action: sums.toggle)
-                        .tourAnchor(.sumIcon)
-                        .transition(.opacity)
-                }
-                if palette.red, tour == nil {
-                    ChromeIconButton(symbol: "xmark", label: String(localized: "Exit Aresium mode"), action: leaveRed)
-                }
-                ChromeIconButton(symbol: "gearshape", label: String(localized: "Settings"),
-                                 action: openSettings ?? { cover.showsSettings = true })
-                    .tourAnchor(.settings)
+        return ChromeHeader(title: title, subtitle: subtitle, symbol: category.map { CategorySymbol.name(for: $0.icon) },
+                            back: { back(route) }, dropPoint: dropPoint) {
+            let select = selectAction(route, in: store)
+            let sums = sumsAction(route, in: store)
+            if select != nil || sums != nil {
+                ListActionsMenu(select: select, sums: sums)
+                    .tourAnchor(tour?.target == .sumIcon ? .sumIcon : .selectIcon)
             }
-        } else {
-        ScreenHeader(title: title, subtitle: subtitle,
-                            category: category, palette: palette,
-                            back: route == nil ? nil : { back(route) },
-                            select: route.flatMap { selectIcon($0, in: store) },
-                            sums: route.flatMap { sumsIcon($0, in: store) },
-                            search: search,
-                            imports: imports,
-                            dropPoint: dropPoint,
-                            chooseLayout: chooseLayout,
-                            leaveRed: tour != nil ? nil : leaveRed,
-                            openSettings: openSettings ?? { cover.showsSettings = true })
+            if palette.red, tour == nil {
+                ChromeIconButton(symbol: "xmark", label: String(localized: "Exit Aresium mode"), action: leaveRed)
+            }
+            ChromeIconButton(symbol: "gearshape", label: String(localized: "Settings"),
+                             action: openSettings ?? { cover.showsSettings = true })
+                .tourAnchor(.settings)
         }
     }
 
-    /// Over the start screen while it shows the person's months and nothing else is going on there; never in the new
-    /// look, which has one Month screen.
-    private var offersChooser: Bool {
-        !redesign && mainScreen == .dashboard && store.currentMonth != nil && !theme.isAnimating && !imports.isBusy
-    }
-
-    private func openChooser(from origin: LayoutChooser.Origin) {
-        guard !redesign, cover.chooser == nil,
-              origin == .settings || (offersChooser && !windowOpen && cover.tab == .month && place.path.isEmpty) else { return }
-        // The answer to the hold, at once: the cards take a moment to be drawn before the screen shrinks.
-        if origin == .start { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-        cover.openChooser(from: origin, hasStart: mainScreen == .dashboard)
-    }
-
-    private func layoutChooser(_ chooser: LayoutChooser, in geometry: GeometryProxy) -> some View {
-        LayoutChooserScreen(chooser: chooser, palette: palette,
-                            use: { cover.putInUse(from: chooser, in: store) },
-                            close: { cover.ended(chooser) }) { shown in
-            // Month's root as the tabs show it: as it stands in the layout in use, as it opens in the others.
-            let inUse = shown == chooser.inUse
-            VStack(spacing: 0) {
-                header(imports: dashboardImport, search: store.offersSearch ? {} : nil)
-                StartScreen(store: store, palette: palette, current: .constant(true),
-                            side: .constant(inUse ? cover.places.month.side : .expenses), layout: shown, graphMoves: graphMoves,
-                            band: band(in: geometry), asItOpens: !inUse, picksRange: false,
-                            rest: .picture(inUse ? cover.startScroll : nil, in: chooser),
-                            openGuide: {}, openDay: { _ in }, openCategories: {}) { _ in }
-            }
-            .background { Wall(palette: palette) }
-        }
-        // The chooser draws its copies of the dashboard in a separate window.
-        .environment(\.showsSplitBar, splitBar.wrappedValue)
-        .id(ObjectIdentifier(chooser))
-    }
-
-    private func sumsIcon(_ route: DashboardRoute, in store: DashboardStore) -> ScreenHeader.Sums? {
-        // A name's page: the sum sign adds the name up in every category's list, one row per month.
+    private func sumsAction(_ route: DashboardRoute, in store: DashboardStore) -> ListActionsMenu.Sums? {
+        // A name’s page toggles that name in every category’s list, one row per month.
         if let name = route.name, route.month == nil {
             guard store.offersSums else { return nil }
-            return ScreenHeader.Sums(on: store.sums.choices.sumsName(name.key)) {
+            return ListActionsMenu.Sums(on: store.sums.choices.sumsName(name.key)) {
                 let on = store.sums.choices.sumsName(name.key)
                 withAnimation(SumMotion.animation(reduceMotion: reduceMotion)) { store.sums.setName(name.key, sums: !on) }
             }
@@ -1265,13 +1088,13 @@ struct ContentView: View {
         let category = store.sumCategoryKey(route.category)
         // On while the list shows every name with two or more payments as one row; the tap reads the list
         // again, in case the dashboard changed since the header was drawn.
-        return ScreenHeader.Sums(on: list.allSummed) {
+        return ListActionsMenu.Sums(on: list.allSummed) {
             let names = store.paymentList(route).sumKeys
             withAnimation(SumMotion.animation(reduceMotion: reduceMotion)) { store.sums.toggleCategory(category, names: names) }
         }
     }
 
-    private func selectIcon(_ route: DashboardRoute, in store: DashboardStore) -> (() -> Void)? {
+    private func selectAction(_ route: DashboardRoute, in store: DashboardStore) -> (() -> Void)? {
         guard store.offersSelection(on: route) else { return nil }
         return {
             withAnimation(SelectionMotion.animation(reduceMotion: reduceMotion)) {

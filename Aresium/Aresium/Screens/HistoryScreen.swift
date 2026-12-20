@@ -23,15 +23,16 @@ struct HistoryScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 LookStatus(store: store).padding(.horizontal, LookSpace.margin - 4)
+                if page.shown != nil {
+                    HistorySummary(page: page, choose: choosePeriod)
+                        .padding(.horizontal, 20).padding(.top, 12)
+                }
                 SideTabs(tabs: Self.sides, chosen: place.side, namespace: chosenSide, reduceMotion: reduceMotion,
                          identifier: "historySide") { side in
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { place.side = side }
                 }
                 .padding(.horizontal, 20).padding(.top, 10)
                 if page.shown != nil {
-                    HistorySummary(page: page, reduceMotion: reduceMotion,
-                                   choose: choosePeriod)
-                        .padding(.horizontal, 20).padding(.top, 24)
                     if !page.graph.points.isEmpty {
                         // The graph has the period's months only: a tap opens that month's page on the side.
                         ChromeGraph(graph: page.graph, choose: { index in
@@ -109,7 +110,7 @@ struct HistoryScreen: View {
             }
             ForEach(section.rows) { row in
                 SideRow(symbol: row.symbol, color: row.color, name: row.name, detail: row.detail, amount: row.amount,
-                        share: row.share, asks: row.kind == .notSorted ? String(localized: "Sort") : nil) { open(row.route) }
+                        share: row.share, sortHint: row.kind == .notSorted) { open(row.route) }
                     .accessibilityIdentifier("history-\(row.identifier)")
             }
             if let note = section.note {
@@ -126,17 +127,16 @@ struct HistoryScreen: View {
 /// chrome.
 private struct HistorySummary: View {
     let page: HistoryPage
-    let reduceMotion: Bool
     let choose: @MainActor (HistoryPeriod) -> Void
     /// The period's chevron, growing with its words.
     @ScaledMetric(relativeTo: .subheadline) private var chevron: CGFloat = 10
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(spacing: 6) {
             period
             if let total = page.total { totalLine(total) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 
     /// "2026"; with more than one year, the way to the others and to every year: a chevron after it and the periods in
@@ -179,7 +179,7 @@ private struct HistorySummary: View {
     /// The total alone in the big chrome (the side's tab above says what it counts); one element for VoiceOver, the
     /// period, the total and what it counts.
     private func totalLine(_ total: String) -> some View {
-        ChromeTotal(amount: total, reduceMotion: reduceMotion)
+        PageFigure(amount: total)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: page.period))
             .accessibilityValue(Text(verbatim: "\(total) \(page.caption)"))

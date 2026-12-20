@@ -7,6 +7,15 @@ enum PhoneSample {
     static let chosen = TourData.chosen
     static var customName: String { TourData.customName() }
 
+    /// The sample names accepted by existing screenshot launch commands.
+    static func launchName(_ text: String) -> String {
+        switch text {
+        case "Restaurant Fiktiva": "Bistro am Lindenknick"
+        case "Mietstudio Fiktivform": SharedBill.house
+        default: text
+        }
+    }
+
     /// A store in a temporary folder of its own (never the phone's real one), filled unless `empty`.
     static func backend(empty: Bool, storage suppliedStorage: PhoneStorage? = nil) async throws -> (backend: PhoneBackend, storage: PhoneStorage) {
         let root = FileManager.default.temporaryDirectory.appending(path: "aresium-sample-phone-" + UUID().uuidString,
@@ -86,16 +95,16 @@ enum PhoneSample {
             files.append(ImportFile(name: "Umsaetze-Tier.csv", data: Data(petShopLines(now: .now).utf8)))
         }
         if LaunchArguments.current.contains("-sampleLoss") {
-            files.append(ImportFile(name: "Umsaetze-Umzug.csv", data: Data(line(monthsBack: 4, "Fiktiv Umzug & Moebel", -1_334).utf8)))
+            files.append(ImportFile(name: "Umsaetze-Umzug.csv", data: Data(line(monthsBack: 4, "Moebeltransporte Klappersteg", -1_334).utf8)))
         }
         // `-sampleLargeLoss`: a large made-up bill with cents two months back, for a long negative amount.
         if LaunchArguments.current.contains("-sampleLargeLoss") {
             files.append(ImportFile(name: "Umsaetze-Werkstatt.csv",
-                                    data: Data(line(monthsBack: 2, "Fiktiv Werkstatt", cents: -1_234_567).utf8)))
+                                    data: Data(line(monthsBack: 2, "Werkstatt am Ambossrain", cents: -1_234_567).utf8)))
         }
         if LaunchArguments.current.contains("-sampleLarge") {
-            files.append(ImportFile(name: "Umsaetze-Verkauf.csv", data: Data(line(monthsBack: 1, "Fiktiv Autohaus", 250_000).utf8)))
-            files.append(ImportFile(name: "Umsaetze-Kauf.csv", data: Data(line(monthsBack: 1, "Fiktiv Baugesellschaft", -132_700).utf8)))
+            files.append(ImportFile(name: "Umsaetze-Verkauf.csv", data: Data(line(monthsBack: 1, "Autohaus Kieselsteg", 250_000).utf8)))
+            files.append(ImportFile(name: "Umsaetze-Kauf.csv", data: Data(line(monthsBack: 1, "Baugesellschaft Ziegelfurt", -132_700).utf8)))
         }
         if LaunchArguments.current.contains("-sampleYears") {
             files.append(ImportFile(name: "Umsaetze-Archiv.csv", data: Data(yearsLines(now: .now).utf8)))
@@ -165,14 +174,14 @@ enum PhoneSample {
     static func sizedFile(size: Int, now: Date = .now) -> ImportFile {
         let calendar = ReceiptDay.calendar
         var lines = ["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
-        let shops = ["NIMBO Supermarkt GmbH", "Wolkora Supermarkt", "Fiktiva Cafe", "Fictional Employer", "Fiktiv Shop"]
+        let shops = ["NIMBO Supermarkt GmbH", "Wolkora Supermarkt", "Café am Mohnbogen", "Fictional Employer", "Krämerladen Zweigwinkel"]
         for index in 0..<size {
             let day = ReceiptDay.day(calendar.date(byAdding: .day, value: -(index % 365), to: now) ?? now)
             let parts = day.split(separator: "-")
             let date = "\(parts[2]).\(parts[1]).\(parts[0])"
             lines.append(";\(date);\(date);\(shops[index % shops.count]);Lastschrift;Fictional payment \(index);\(10 + index % 80),50;EUR;\(index % 5 == 3 ? "H" : "S");")
         }
-        return ImportFile(name: "Umsaetze-Fiktiv.csv", data: Data((lines.joined(separator: "\n") + "\n").utf8))
+        return ImportFile(name: "Umsaetze-Erlensteg.csv", data: Data((lines.joined(separator: "\n") + "\n").utf8))
     }
 
     private static func longNameLines(now: Date) -> String {
@@ -184,7 +193,7 @@ enum PhoneSample {
         formatter.dateFormat = "dd.MM.yyyy"
         let start = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
         let days = [1, 3, 5].map { formatter.string(from: calendar.date(byAdding: .day, value: $0, to: start) ?? start) }
-        let name = "FKV Fiktiv Secondhand-Marktplatz - Quarzo AG Europe"
+        let name = "Kieselkorb Secondhand-Marktplatz GmbH"
         return """
             IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung
             ;\(days[0]);\(days[0]);\(name);Lastschrift;Bestellung 1001;14,50;EUR;S;
@@ -246,7 +255,7 @@ enum PhoneSample {
         let day = formatter.string(from: first)
         return """
             IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung
-            ;\(day);\(day);Fiktiv Mode SE;Gutschrift;Retoure;40,00;EUR;H;
+            ;\(day);\(day);Fadenweide Mode SE;Gutschrift;Retoure;40,00;EUR;H;
 
             """
     }
@@ -283,7 +292,7 @@ enum PhoneSample {
             let month = calendar.date(byAdding: .month, value: -back, to: thisMonth) ?? thisMonth
             let date = ReceiptDay.day(calendar.date(byAdding: .day, value: day - 1, to: month) ?? month)
             let shown = date.split(separator: "-").reversed().joined(separator: ".")
-            return ";\(shown);\(shown);FIKTIV TIERBEDARF FIKTIVSTADT;Kartenzahlung;Einkauf;\(amount);EUR;S;"
+            return ";\(shown);\(shown);TIERBEDARF PFOTENWEIDE DORNFLETH;Kartenzahlung;Einkauf;\(amount);EUR;S;"
         }
         return (["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
                 + rows).joined(separator: "\n") + "\n"
@@ -311,12 +320,12 @@ enum PhoneSample {
         }
         var rows: [(String, String, String, String, String, String)] = []
         for back in 0..<7 {
-            rows.append((day(monthsBack: back, 2), "Basar Fiktiva", "Gutschrift", "Verkauf \(monthName(back))", "100,00", "H"))
-            rows.append((day(monthsBack: back, 4), "Jonas Fiktiv", "Überweisung", "Garage \(monthName(back))", "45,00", "S"))
+            rows.append((day(monthsBack: back, 2), "Trödelstube Birkenrain", "Gutschrift", "Verkauf \(monthName(back))", "100,00", "H"))
+            rows.append((day(monthsBack: back, 4), "Jonas Wiesensteg", "Überweisung", "Garage \(monthName(back))", "45,00", "S"))
         }
-        rows.append((day(monthsBack: 1, 19), "Basar Fiktiva", "Überweisung", "Kinokarten", "24,00", "S"))
+        rows.append((day(monthsBack: 1, 19), "Trödelstube Birkenrain", "Überweisung", "Kinokarten", "24,00", "S"))
         for (back, amount) in [(1, "18,40"), (2, "22,90"), (4, "15,60")] {
-            rows.append((day(monthsBack: back, 11), "Fiktiv Getraenkequelle", "Kartenzahlung", "Getränke", amount, "S"))
+            rows.append((day(monthsBack: back, 11), "Getraenkemarkt Quellbogen", "Kartenzahlung", "Getränke", amount, "S"))
         }
         let lines = rows.map { ";\($0.0);\($0.0);\($0.1);\($0.2);\($0.3);\($0.4);EUR;\($0.5);" }
         return (["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
@@ -338,9 +347,9 @@ enum PhoneSample {
         }
         var entries = ""
         for back in 1...7 {
-            add(day(back, 16), "Fiktiv Sparkonto", "Sparrate", "200,00", "S")
-            if back == 1 { add(day(back, 16), "Fiktiv Sparkonto", "Sparrate Extra", "50,00", "S") }
-            if back == 3 { add(day(back, 22), "Fiktiv Sparkonto", "Auszahlung", "650,00", "H") }
+            add(day(back, 16), "Erlensteg Sparkonto", "Sparrate", "200,00", "S")
+            if back == 1 { add(day(back, 16), "Erlensteg Sparkonto", "Sparrate Extra", "50,00", "S") }
+            if back == 3 { add(day(back, 22), "Erlensteg Sparkonto", "Auszahlung", "650,00", "H") }
             add(day(back, 2), "Tagesgeldkonto", "Umbuchung Rücklage", "400,00", "S")
             entries += """
                 <Ntry><Amt Ccy="EUR">400.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><AcctSvcrRef>FICTIONAL-387-\(back)</AcctSvcrRef>
@@ -352,7 +361,7 @@ enum PhoneSample {
         return (current.joined(separator: "\n") + "\n", """
             <?xml version="1.0" encoding="UTF-8"?>
             <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>
-            <Id>FICTIONAL-387</Id><Acct><Id><IBAN>\(iban)</IBAN></Id><Ccy>EUR</Ccy><Svcr><FinInstnId><Nm>Fiktivbank</Nm></FinInstnId></Svcr></Acct>
+            <Id>FICTIONAL-387</Id><Acct><Id><IBAN>\(iban)</IBAN></Id><Ccy>EUR</Ccy><Svcr><FinInstnId><Nm>Erlensteg Bank</Nm></FinInstnId></Svcr></Acct>
             \(entries)</Stmt></BkToCstmrStmt></Document>
             """)
     }
@@ -361,10 +370,10 @@ enum PhoneSample {
         lastMonthFile(now: now, [
             (3, PaybackGroupNames.pizzeria, "Kartenzahlung", "Pizza mit Freunden", "48,00", "S"),
             (10, PaybackGroupNames.grill, "Kartenzahlung", "Grillabend", "36,00", "S"),
-            (11, "Fiona Fiktiv", "Gutschrift", "Grillabend Anteil", "40,00", "H"),
-            (18, "Felix Fiktiv", "Gutschrift", "Essen zurück", "100,00", "H"),
+            (11, "Fiona Dünenried", "Gutschrift", "Grillabend Anteil", "40,00", "H"),
+            (18, "Felix Farbwinkel", "Gutschrift", "Essen zurück", "100,00", "H"),
             (6, PaybackGroupNames.vendor, "Gutschrift", PaybackGroupNames.allowance, "100,00", "H"),
-            (8, "Fiktiv Werkstatt", "Lastschrift", "Material", "200,00", "S"),
+            (8, "Werkstatt am Ambossrain", "Lastschrift", "Material", "200,00", "S"),
             (13, PaybackGroupNames.vendor, "Gutschrift", PaybackGroupNames.allowance, "100,00", "H"),
         ])
     }
@@ -387,8 +396,8 @@ enum PhoneSample {
     }
 
     private enum SharedBill {
-        static let house = "Mietstudio Fiktivform"
-        static let friends = ["Lena Fiktiv", "Jonas Fiktiv", "Mia Fiktiv"]
+        static let house = "Mietstudio Tonfenster"
+        static let friends = ["Lena Fiedelbogen", "Jonas Wiesensteg", "Mia Finkenbogen"]
         static let share = 120.0
 
         static func lines(now: Date) -> String {
@@ -414,10 +423,10 @@ enum PhoneSample {
     }
 
     private enum PaybackGroupNames {
-        static let pizzeria = "Pizzeria Fiktivo"
-        static let grill = "Fiktiv Grillhaus"
+        static let pizzeria = "Pizzeria del Forno Rivoalto"
+        static let grill = "Grillstube Glutwinkel"
         static let allowance = "Erlös Basar"
-        static let vendor = "Fiktiva Basar"
+        static let vendor = "Gebrauchtwaren am Erlenbogen"
     }
 
     /// The dinners into Eating out and the sales into Selling things, by hand, so the lists to select
@@ -462,46 +471,46 @@ enum PhoneSample {
             let name = monthNames[calendar.component(.month, from: month) - 1]
             // The months before the tour's statement (it starts eight months back): its regular payments go on.
             if back >= 9 {
-                add(back, 1, "Fiktiv Werke GmbH", "Gehalt/Rente", "Gehalt \(name)", "3.000,00", "H")
-                add(back, 2, "Fiktiv Hausverwaltung", "Dauerauftrag", "Miete \(name)", "900,00", "S")
-                add(back, 3, "Fiktiva Basar", "Gutschrift", "Verkauf \(name)", "100,00", "H")
-                add(back, 5, "Stadtwerke Fiktivstadt", "Lastschrift", "Abschlag Strom \(name)", "45,00", "S")
-                add(back, 6, "Fiktiva Mobilfunk GmbH", "Lastschrift", "Mobilfunk \(name)", "30,00", "S")
+                add(back, 1, "Flintbogen Maschinenbau GmbH", "Gehalt/Rente", "Gehalt \(name)", "3.000,00", "H")
+                add(back, 2, "Hausverwaltung Dahlienwinkel", "Dauerauftrag", "Miete \(name)", "900,00", "S")
+                add(back, 3, "Gebrauchtwaren am Erlenbogen", "Gutschrift", "Verkauf \(name)", "100,00", "H")
+                add(back, 5, "Stadtwerke Dornfleth", "Lastschrift", "Abschlag Strom \(name)", "45,00", "S")
+                add(back, 6, "Farnwelle Mobilfunk GmbH", "Lastschrift", "Mobilfunk \(name)", "30,00", "S")
                 add(back, 7, "Verkehrsbetriebe Quarzstadt", "Lastschrift", "Monatskarte \(name)", "50,00", "S")
-                add(back, 8, "Musikabo Fiktiv", "Lastschrift", "Musikabo Fiktiv Premium", "10,00", "S")
-                add(back, 9, "Videoabo Fiktiv", "Lastschrift", "Videoabo Fiktiv Abo", "15,00", "S")
-                add(back, 18, "Geldautomat Fiktivbank", "Auszahlung", "Bargeldauszahlung", "100,00", "S")
+                add(back, 8, "Nadeltakt Musikabo", "Lastschrift", "Nadeltakt Musikabo Premium", "10,00", "S")
+                add(back, 9, "Flimmerhain Videoabo", "Lastschrift", "Flimmerhain Videoabo", "15,00", "S")
+                add(back, 18, "Geldautomat Erlensteg Bank", "Auszahlung", "Bargeldauszahlung", "100,00", "S")
                 // Groceries at changing amounts (a fixed seed, as the tour's), so they never look like a contract.
                 for week in 0..<4 {
                     add(back, 4 + week * 7, "NIMBO Supermarkt GmbH", "Kartenzahlung", "NIMBO Supermarkt", euros(2_000 + next(4_500)), "S")
                     add(back, 6 + week * 7, "Wolkora Supermarkt", "Kartenzahlung", "Wolkora sagt Danke", euros(900 + next(2_500)), "S")
                 }
             }
-            add(back, 11, "StreamFiktiv", "Lastschrift", "StreamFiktiv Abo", "8,00", "S")
-            add(back, 14, "StreamFiktiv", "Lastschrift", "StreamFiktiv Abo", "12,00", "S")
-            if back >= 4 { add(back, 10, "Fiktiv Fitness GmbH", "Lastschrift", "Mitgliedsbeitrag \(name)", "30,00", "S") }
+            add(back, 11, "Flimmerhain", "Lastschrift", "Flimmerhain Abo", "8,00", "S")
+            add(back, 14, "Flimmerhain", "Lastschrift", "Flimmerhain Abo", "12,00", "S")
+            if back >= 4 { add(back, 10, "Fitnessstudio Trittbogen GmbH", "Lastschrift", "Mitgliedsbeitrag \(name)", "30,00", "S") }
             if back == 13 || back == 1 {
-                add(back, 15, "Fiktiv Versicherung AG", "Lastschrift", "Haftpflichtversicherung Jahresbeitrag", "498,00", "S")
+                add(back, 15, "Morgensteg Versicherung AG", "Lastschrift", "Haftpflichtversicherung Jahresbeitrag", "498,00", "S")
             }
-            if back % 3 == 1 { add(back, 28, "Fiktiv Bank", "Entgelt", "Kontoführung Quartal", "15,00", "S") }
+            if back % 3 == 1 { add(back, 28, "Erlensteg Bank", "Entgelt", "Kontoführung Quartal", "15,00", "S") }
         }
         return lines.joined(separator: "\n") + "\n"
     }
 
     /// The contracts' categories (by hand, so the page shows the same tiles whatever the sorting makes of the names).
     private enum FixedCostSample {
-        static let categories = ["StreamFiktiv": "subscriptions", "Fiktiv Versicherung AG": "insurance",
-                                 "Fiktiv Bank": "fees", "Fiktiv Fitness GmbH": "sports-fitness"]
+        static let categories = ["Flimmerhain": "subscriptions", "Morgensteg Versicherung AG": "insurance",
+                                 "Erlensteg Bank": "fees", "Fitnessstudio Trittbogen GmbH": "sports-fitness"]
     }
 
     private enum MadeUpContracts {
         /// The tour's name → the made-up one and the category the tour's name is sorted into, set by hand (the
         /// sorting knows nothing of the made-up names), so the totals and tiles stay the tour's.
         static let names: [String: (name: String, category: String)] = [
-            "Fiktiva Mobilfunk GmbH": ("Fiktiva Mobilfunk GmbH", "internet-phone"),
-            "Verkehrsbetriebe Quarzstadt": ("Verkehrsbetriebe Fiktivstadt", "bus-train"),
-            "Musikabo Fiktiv": ("Musik Fiktiv", "subscriptions"),
-            "Videoabo Fiktiv": ("StreamFiktiv", "subscriptions"),
+            "Farnwelle Mobilfunk GmbH": ("Farnwelle Mobilfunk GmbH", "internet-phone"),
+            "Verkehrsbetriebe Quarzstadt": ("Verkehrsbetriebe Dornfleth", "bus-train"),
+            "Nadeltakt Musikabo": ("Nadeltakt Musik", "subscriptions"),
+            "Flimmerhain Videoabo": ("Flimmerhain", "subscriptions"),
         ]
 
         static func rename(_ csv: String) -> String {
@@ -640,18 +649,18 @@ enum PhoneSample {
         _ = try await phone.saveReceipt(draft(ReceiptSample.shop, day(-1), 27.65, .card, "groceries",
                                               rows: ReceiptSample.textRows))
         if let withdrawal = payments.last(where: { $0.counterparty?.contains("Geldautomat") == true }) {
-            _ = try await phone.saveReceipt(draft("Cafe Fiktiva", day(2, from: withdrawal.bookingDate), 8.40, .cash,
-                                                  "eating-out", rows: ["CAFE FIKTIVA", "Cappuccino 3,40", "Croissant 2,20",
+            _ = try await phone.saveReceipt(draft("Café am Mohnbogen", day(2, from: withdrawal.bookingDate), 8.40, .cash,
+                                                  "eating-out", rows: ["CAFÉ AM MOHNBOGEN", "Cappuccino 3,40", "Croissant 2,20",
                                                                        "Apfelschorle 2,80", "8,40"]))
         }
         if let nimbo = payments.first(where: { $0.bookingDate.hasPrefix(month) && $0.counterparty == "NIMBO Supermarkt GmbH" }) {
             let total = -nimbo.amountValue
             let amount = ReceiptAmount.field(total, language: .german)
             _ = try await phone.saveReceipt(draft("NIMBO", nimbo.bookingDate, total, .card, "groceries",
-                                                  rows: ["NIMBO Supermarkt GmbH", "Fiktivstraße 1", "SUMME EUR \(amount)",
+                                                  rows: ["NIMBO Supermarkt GmbH", "Erlenknick 1", "SUMME EUR \(amount)",
                                                          "Geg. Mastercard EUR \(amount)"]))
         }
-        _ = try await phone.saveReceipt(draft("Fiktiv Buchladen", day(-3), 12.40, .card, nil, currency: "GBP",
+        _ = try await phone.saveReceipt(draft("Wrenstile Books", day(-3), 12.40, .card, nil, currency: "GBP",
                                               rows: ["FICTIONAL BOOKSHOP", "1 Example Lane, Quarzstadt", "TOTAL £12.40",
                                                      "CARD PAYMENT"]))
     }
@@ -723,7 +732,7 @@ enum PhoneSample {
             return "\(parts[2]).\(parts[1]).\(parts[0])"
         }
         let receipts: [(shop: String, day: Int, total: Double, category: String)] = [
-            ("Mustermarkt Linde", -3, 30.00, "groceries"), ("Pizzeria Fiktiva", -2, 20.00, "eating-out"),
+            ("Mustermarkt Linde", -3, 30.00, "groceries"), ("Pizzeria del Forno Rivoalto", -2, 20.00, "eating-out"),
         ]
         var rows = ["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
         for (index, receipt) in receipts.enumerated() {
@@ -745,7 +754,7 @@ enum PhoneSample {
     static func unknownBankFile() -> ImportFile? {
         guard let url = Bundle.main.url(forResource: "sample-unknown-bank", withExtension: "csv"),
               let data = try? Data(contentsOf: url) else { return nil }
-        return ImportFile(name: "Fiktivbank-Umsaetze.csv", data: data)
+        return ImportFile(name: "Erlensteg-Bank-Umsaetze.csv", data: data)
     }
 }
 #endif

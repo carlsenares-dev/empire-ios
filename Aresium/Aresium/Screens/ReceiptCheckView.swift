@@ -68,15 +68,11 @@ struct ReceiptCheckView: View {
     private var intro: some View {
         VStack(alignment: .leading, spacing: 6) {
             Group {
-                if model.editing != nil { Text("This is the receipt as you saved it.") }
-                else if model.nothingRead { Text("Aresium couldn’t read this receipt. Type what it says:") }
-                else { Text("This is what Aresium read from the receipt:") }
+                if model.nothingRead { Text("Enter the details from your receipt.") }
+                else { Text("Check the receipt details.") }
             }
             .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
-            if !model.nothingRead || model.editing != nil {
-                Text("Something wrong? Tap it and change it.")
-                    .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted).lineSpacing(2)
-            }
+
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 4).padding(.top, 16)
@@ -313,7 +309,7 @@ struct ReceiptQuestionView: View {
                 Text("Is this the same payment?").font(Font.system(.title3, weight: .bold)).foregroundStyle(AresiumColor.ink)
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.top, 16)
                     .accessibilityAddTraits(.isHeader)
-                Text("Your bank statement has payments that may be this receipt. Tap the one it belongs to, so it counts once.")
+                Text("Link the matching payment so it counts once.")
                     .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.top, 8)
                 SettingsSection(String(localized: "Receipt")) {
@@ -350,7 +346,7 @@ struct ReceiptQuestionView: View {
                 .buttonStyle(LookWordButtonStyle())
                 .whileWorking(answering != nil, tapped: answering == .some(nil))
                 .padding(.top, 18)
-                FormNote(text: String(localized: "Then the receipt waits for the bank statement and counts on its own until then."))
+                FormNote(text: String(localized: "Until linked, the receipt counts on its own."))
                     .padding(.top, 10)
             }
             .padding(.horizontal, 18).padding(.bottom, 24)

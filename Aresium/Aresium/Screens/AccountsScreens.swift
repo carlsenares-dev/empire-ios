@@ -43,13 +43,13 @@ struct AccountsScreen: View {
     }
 
     @ViewBuilder private func content(_ tab: AccountsTab) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(spacing: 6) {
             Text("Today on your accounts").font(.system(.subheadline, weight: .medium))
                 .foregroundStyle(AresiumColor.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .wrapsBetweenWords()
             if let total = tab.total {
-                ChromeTotal(amount: total, reduceMotion: reduceMotion)
+                PageFigure(amount: total)
             } else if let known = tab.known {
                 // Some balances known: no total (the engine gives none), said in words rather than drawn as a
                 // number, and how many are known under it.
@@ -63,6 +63,8 @@ struct AccountsScreen: View {
             }
         }
         .accessibilityElement(children: .ignore)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
         .accessibilityLabel(Text("Today on your accounts"))
         .accessibilityValue(Text(verbatim: [tab.total ?? (tab.known == nil ? String(localized: "No balance")
                                                                          : String(localized: "No total yet")),
@@ -234,23 +236,16 @@ struct AccountPageScreen: View {
         }
     }
 
-    /// Under the graph, quietly: the month's change ("+€897 in November") and, on its own line, where the balance comes
-    /// from ("From the file, 30 November").
+    /// The balance’s source and the change for its month.
     @ViewBuilder private func sourceLine(_ page: BankAccountPage) -> some View {
-        let change = page.change.map { Text(verbatim: $0).accessibilityIdentifier("accountChange") }
-        let source = page.source.map { Text(verbatim: $0).accessibilityIdentifier("accountSource") }
-        Group {
-            if let change, let source {
-                VStack(alignment: .leading, spacing: 2) {
-                    change.fixedSize(horizontal: false, vertical: true)
-                    source.fixedSize(horizontal: false, vertical: true)
-                }
-            } else if let line = change ?? source {
-                line.fixedSize(horizontal: false, vertical: true)
-            }
+        let details = [page.source, page.change].compactMap { $0 }
+        if !details.isEmpty {
+            Text(verbatim: details.joined(separator: " · "))
+                .font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .wrapsBetweenWords()
+                .accessibilityIdentifier("accountSource")
         }
-        .font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
-        .wrapsBetweenWords()
     }
 
     private func choose(_ key: String) {

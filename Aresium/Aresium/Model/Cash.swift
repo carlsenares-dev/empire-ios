@@ -179,7 +179,7 @@ nonisolated enum CashWording {
     static func withdrawn(_ language: AppLanguage = .current) -> String { language.string("Withdrawn") }
     static func received(_ language: AppLanguage = .current) -> String { language.string("Received") }
     static func spent(_ language: AppLanguage = .current) -> String { language.string("Spent") }
-    static func unaccounted(_ language: AppLanguage = .current) -> String { language.string("of withdrawals without a receipt") }
+    static func unaccounted(_ language: AppLanguage = .current) -> String { language.string("Withdrawals without a receipt or cash entry.") }
 }
 
 /// The categories a receipt or entry can go to, by which way the money went: spending categories for money out,

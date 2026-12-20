@@ -38,9 +38,8 @@ nonisolated enum MessageWording {
 
     /// The page's quiet note: made on this iPhone, nothing sent; with the lock on, also that they show no numbers.
     static func note(lockOn: Bool, language: AppLanguage = .current) -> String {
-        let made = language.string("These messages are made on this iPhone. Nothing is sent anywhere.")
-        guard lockOn else { return made }
-        return made + " " + language.string("While the lock is on, they show no numbers.")
+        lockOn ? language.string("While locked, notifications hide amounts.")
+               : language.string("Notifications stay on this iPhone.")
     }
 }
 

@@ -136,13 +136,14 @@ nonisolated struct PaybackDetailLink: Codable, Equatable, Identifiable, Sendable
 }
 
 extension TransactionDetail {
-    mutating func applyDashboard(from dashboard: Dashboard) {
+    mutating func applyDashboard(from dashboard: Dashboard, catalog: CategoryCatalog) {
         let rows = Dictionary(dashboard.transactions.filter { $0.receiptId == nil && $0.coveredBy == nil }
             .map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         guard let row = rows[id] else { return }
         if dashboard.categoryChangedPaymentIds?.contains(id) == true {
             category = row.categoryName
-            categoryColor = dashboard.categories.first { $0.name == category }?.color ?? PhoneDashboard.uncategorised.color
+            categoryColor = dashboard.categories.first { $0.name == category }?.color
+                ?? CategoryCatalog.fallbackLook(named: category, in: catalog).color
             categorized = category != CategoryName.uncategorised
             categorySource = nil
         }

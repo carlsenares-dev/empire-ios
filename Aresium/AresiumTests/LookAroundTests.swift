@@ -47,7 +47,7 @@ struct LookAroundTests {
     private static func empty(_ tabs: DashboardCover) -> Bool {
         DashboardTab.allCases.allSatisfy { tab in
             let place = tabs.places[tab]
-            return place.path.isEmpty && place.day == nil && place.payment == nil && place.selection == nil
+            return place.path.isEmpty && place.payment == nil && place.selection == nil
                 && place.quickSort == nil && place.typedBalance == nil && !place.choosesCategories
         } && !tabs.showsSettings
     }
@@ -110,7 +110,7 @@ struct LookAroundTests {
                 model.tabs.places.search.open(.search)
                 model.tabs.tab = .history
                 if point == .windowsOpen {
-                    model.tabs.places.history.day = DayRoute(date: "\(month)-01", side: .expenses)
+                    model.tabs.places.history.open(.dayPage("\(month)-01"))
                     model.openSettings()
                     model.setCategoriesShown(true)
                     model.showsGuide = true
@@ -170,7 +170,7 @@ struct LookAroundTests {
         app.cover.places.history.path = [DashboardRoute(monthPage: "2025-09", side: .income)]
         app.cover.places.search.path = [.search]
         app.cover.tab = .history
-        try await app.wait("the person's page") { app.rests && app.control("Expenses and income") != nil }
+        try await app.wait("the person's page") { app.rests && app.control(id: "pageTitle")?.accessibilityLabel == "September 2025" }
     }
 
     private static func tempFolders() -> Set<String> {
@@ -209,7 +209,7 @@ struct LookAroundTests {
         try await app.wait("its Settings closed") { app.lookAroundShows }
 
         try await app.endLookAround()
-        try await app.wait("the person's app") { app.rests && app.control("Expenses and income") != nil }
+        try await app.wait("the person's app") { app.rests && app.control(id: "pageTitle")?.accessibilityLabel == "September 2025" }
         try await Task.sleep(for: .milliseconds(300))
         #expect(Persons(app) == before)
         #expect(!app.cover.showsSettings && app.cover.link == nil && app.windows.isEmpty)

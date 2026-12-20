@@ -107,11 +107,11 @@ struct FixedCostsScreen: View {
     /// The page's total as the other pages' (`ChromeTotal`): the monthly total with "a month" after it, and under it
     /// what it makes a year. The page's name says the side. VoiceOver reads it as one.
     private func total(_ page: FixedCostPage) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ChromeTotal(amount: page.total, caption: FixedCostWords.perMonth(), reduceMotion: reduceMotion)
+        VStack(spacing: 4) {
+            PageFigure(amount: page.total, caption: FixedCostWords.perMonth())
             LookText(page.year, .note, ink: AresiumColor.ink2)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 

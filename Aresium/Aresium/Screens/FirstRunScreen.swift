@@ -1,13 +1,10 @@
 import SwiftUI
 
-/// First run in the new look, full screen while Aresium has no data: what it does, then Import (its menu: the import's
-/// choices) and three ways on in steel: how to get the file, a look around with made-up data, restoring an export (off,
-/// and saying why, where Settings has it off). Ink
-/// on the ground, no card around the words; the gear for Settings at the top. VoiceOver reads the title first, then
-/// Import, then the rest. It ends with the band, as the first screen always has.
+/// The empty ledger, with a sample month and the ways to get started.
 struct FirstRunScreen: View {
     let imports: ImportStore
     let band: AresiumBand
+    let catalog: CategoryCatalog?
     /// Why the last restore did not go through.
     var restoreProblem: String?
     /// Import: Choose file, Scan receipt (where the iPhone can), Choose receipt photo, Add cash.
@@ -26,9 +23,11 @@ struct FirstRunScreen: View {
     /// The scroll view's height, and the heights of the words and the actions: the actions stand at the end of the first
     /// screenful, as far below the words as it leaves room for.
     @State private var visibleHeight: CGFloat = 0
-    @State private var wordsHeight: CGFloat = 0
+    @State private var exampleHeight: CGFloat = 0
     @State private var actionsHeight: CGFloat = 0
     @Environment(\.windowLook) private var windowLook
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.locale) private var locale
 
     var body: some View {
         WordmarkScrollView {
@@ -38,48 +37,71 @@ struct FirstRunScreen: View {
                 .onGeometryChange(for: CGFloat.self) { $0.bounds(of: .scrollView)?.height ?? 0 } action: {
                     visibleHeight = $0
                 }
-                .overlay(alignment: .topTrailing) { settings }  // scrolls with the words, never over them
         } band: { _ in band }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            TabRootHeader(dropPoint: true, openSettings: openSettings)
+                .background(alignment: .top) { HeaderGround() }
+        }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.hidden)
         .accessibilityElement(children: .contain)
         .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
     }
 
-    /// Above the words: room for the gear. Below the actions: a little room before the screenful ends.
-    private static let top: CGFloat = 64
+    private static let top: CGFloat = 24
     private static let bottom: CGFloat = 12
-    /// At least this much between the words and the actions.
-    private static let gap: CGFloat = 40
+    private static let gap: CGFloat = 24
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            words
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wordsHeight = $0 }
+        let extra = max(0, visibleHeight - Self.top - Self.bottom - Self.gap - exampleHeight - actionsHeight)
+        return VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: extra / 2)
+                .accessibilityHidden(true)
+            example
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { exampleHeight = $0 }
             Color.clear
-                .frame(height: max(Self.gap, visibleHeight - Self.top - Self.bottom - wordsHeight - actionsHeight))
+                .frame(height: Self.gap + extra / 2)
                 .accessibilityHidden(true)
             actions
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { actionsHeight = $0 }
         }
     }
 
-    /// The title (where VoiceOver can drop files) and what Aresium does.
-    private var words: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Start with your bank’s file").aresiumType(.title).foregroundStyle(AresiumColor.ink)
+    private var example: some View {
+        let language = AppLanguage.preferred([locale.identifier])
+        let rows = catalog.map { TourData.exampleMonth(catalog: $0, language: language) } ?? []
+        let total = rows.reduce(0) { $0 + $1.cents }
+        return VStack(spacing: 10) {
+            Text("Example").aresiumType(.note).foregroundStyle(AresiumColor.muted)
                 .accessibilityAddTraits(.isHeader)
-                .modifier(FileDropPoint(on: true))
-            Text("Aresium sorts the payments in it into categories and adds them up. Everything stays on this iPhone.")
-                .aresiumType(.body).foregroundStyle(AresiumColor.ink2)
+            if let bar = IncomeBar(side: .expenses, income: total, expenses: total, rows: rows, withCents: false,
+                                   language: language) {
+                IncomeBarView(bar: bar, showsCaption: false)
+            }
+            if !typeSize.isAccessibilitySize, let catalog {
+                let ids = ["rent", "groceries", "cash"]
+                ForEach(Array(zip(ids, rows.prefix(3))), id: \.0) { id, row in
+                    SideRow(symbol: CategorySymbol.name(for: catalog.look(id).icon), color: row.color, name: row.name,
+                            amount: Money.total(Double(row.cents) / 100, language: language),
+                            share: ExpenseShares.label(Int128(row.cents), of: Int128(total), language: language))
+                }
+            }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilitySortPriority(3)
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("firstRunExample")
     }
 
     /// Import, then the three ways on and, after a restore that did not go through, why.
     private var actions: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Text("Sorts your bank's payments. Everything stays on this iPhone.")
+                .font(.caption2)
+                .foregroundStyle(AresiumColor.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, -4)
+                .padding(.bottom, 12)
             ImportMenu(choices: importChoices) {
                 BusyLabel(text: imports.isBusy ? Text("Reading the file…") : Text("Import"), busy: imports.isBusy,
                           tint: AresiumColor.ground.color(windowLook))
@@ -87,7 +109,6 @@ struct FirstRunScreen: View {
             .buttonStyle(FirstRunImportStyle(busy: imports.isBusy))
             .allowsHitTesting(!imports.isBusy)
             .accessibilityIdentifier("firstRunImport")
-            .accessibilitySortPriority(2)
             VStack(alignment: .leading, spacing: 0) {
                 link(Text("How do I get my file?"), id: "firstRunGuide", action: openGuide)
                 link(Text("Look around with sample data"), id: "lookAround", action: lookAround)
@@ -102,7 +123,6 @@ struct FirstRunScreen: View {
                 }
             }
             .padding(.top, 12)
-            .accessibilitySortPriority(1)
             if let restoreProblem { FormProblem(text: restoreProblem).padding(.top, 8) }
         }
     }
@@ -121,18 +141,6 @@ struct FirstRunScreen: View {
         .accessibilityIdentifier(id)
     }
 
-    /// Settings, as on every screen: the gear at the top, read last.
-    private var settings: some View {
-        Button(action: openSettings) {
-            Image(systemName: "gearshape").scaledFont(19, weight: .semibold)
-                .foregroundStyle(AresiumColor.steel)
-                .frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(FirstRunLinkStyle())
-        .accessibilityLabel(Text("Settings"))
-        .accessibilitySortPriority(-1)
-        .padding(.trailing, 12).padding(.top, 4)
-    }
 }
 
 /// Import on First run: filled as the other main buttons are (`FormButtonStyle`), the panel's radius; the words wrap

@@ -55,8 +55,8 @@ nonisolated enum Cents {
 }
 
 /// A month's statement as shown: income, expenses and the result, each rounded to whole euros as `Money` rounds them.
-/// Where the rounded income less the rounded expenses would not be the rounded result, all three show cents. The result
-/// is always the month's own (`MonthResult.value`), never worked out again from the rounded totals.
+/// Where rounded income and expenses would not reconcile, they show cents. The month's own result shows cents
+/// only for a nonzero amount under one euro.
 nonisolated struct StatementFigures: Equatable {
     /// "+" while there is any (`+€2,664`).
     let income: String
@@ -70,7 +70,7 @@ nonisolated struct StatementFigures: Equatable {
     /// The same two totals as numbers, euros with cents, without a sign.
     let incomeValue: Double
     let expensesValue: Double
-    /// Whole euros would not add up, so all three show cents.
+    /// Whole euros would not add up, so the sides show cents.
     let withCents: Bool
     /// The running month: its numbers can still change.
     let soFar: Bool
@@ -81,7 +81,8 @@ nonisolated struct StatementFigures: Equatable {
         self.withCents = withCents
         self.income = Cents.signed(income, withCents: withCents, language: language)
         self.expenses = Cents.signed(-expenses, withCents: withCents, language: language)
-        self.result = Cents.signed(result, withCents: withCents, language: language)
+        let resultAmount = Money.totalOrCents(Double(result.magnitude) / 100, language: language)
+        self.result = result == 0 ? resultAmount : (result < 0 ? "−" : "+") + resultAmount
         incomeAmount = Cents.unsigned(income, withCents: withCents, language: language)
         expensesAmount = Cents.unsigned(expenses, withCents: withCents, language: language)
         incomeValue = Double(income) / 100

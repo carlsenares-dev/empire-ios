@@ -28,7 +28,11 @@ struct MonthSideScreen: View {
         let page = store.monthCategories(month: month, side: side)
         ChromePage(title: page.title, store: store, back: back) {
             VStack(spacing: 0) {
-                SideTabs(tabs: page.tabs.map(SideTabs.Tab.init), chosen: side, namespace: tabLine,
+                if let total = page.tabs.first(where: { $0.side == side }), !total.amount.isEmpty {
+                    PageFigure(amount: Money.totalOrCents(total.value))
+                        .padding(.horizontal, 20).padding(.top, 8)
+                }
+                SideTabs(tabs: page.tabs.map { .init(side: $0.side, title: $0.title) }, chosen: side, namespace: tabLine,
                          reduceMotion: reduceMotion) { chosen in
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { side = chosen }
                 }
@@ -44,13 +48,16 @@ struct MonthSideScreen: View {
                 if let bar = page.bar {
                     IncomeBarView(bar: bar).padding(.horizontal, 20).padding(.top, 26)
                 }
+                if page.paymentCount > 0 {
+                    Button { open(.allPayments(month: page.key)) } label: {
+                        QuietLink(title: CategoryPage.paymentsLink(page.paymentCount), ink: AresiumColor.link)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(.isLink)
+                    .accessibilityIdentifier("allPayments")
+                }
                 section(page.section).padding(.top, 14).padding(.horizontal, 20)
                 notCounted(page)
-                if page.showsAllPayments {
-                    MoreLink(title: MonthRootWording.allPayments()) { open(.allPayments(month: page.key)) }
-                        .accessibilityIdentifier("allPayments")
-                        .padding(.top, 20)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -67,7 +74,7 @@ struct MonthSideScreen: View {
             }
             ForEach(section.rows) { row in
                 SideRow(symbol: row.symbol, color: row.color, name: row.name, detail: row.detail, amount: row.amount,
-                        share: row.share, asks: row.kind == .notSorted ? String(localized: "Sort") : nil) { open(row.route) }
+                        share: row.share, sortHint: row.kind == .notSorted) { open(row.route) }
                     .accessibilityIdentifier(row.identifier)
                     .tourAnchor(row.tourTarget)
             }
@@ -98,8 +105,8 @@ struct MonthSideScreen: View {
                     .accessibilityIdentifier("notCounted-\(row.meaning)")
                 }
                 if let foreign = page.foreignCurrency {
-                    let tile = ForeignCurrencyRow.tile()
-                    SideRow(symbol: CategorySymbol.name(for: tile.icon), name: ForeignCurrencyRow.title(),
+                    let tile = ForeignCurrencyRow.tile(catalog: store.phone?.catalog)
+                    SideRow(symbol: CategorySymbol.name(for: tile.icon), color: tile.color, name: tile.name,
                             detail: ForeignCurrencyRow.caption(),
                             amount: foreign.sums.map { $0.text() }.joined(separator: "\n"), quiet: true) {
                         open(store.foreignCurrencyRoute(month: page.key, side: .expenses))
@@ -248,43 +255,43 @@ struct SideRow: View {
     var share: String? = nil
     /// An amount that counts in no total: in a quieter ink.
     var quiet = false
-    /// What the row asks the person to do (Not sorted's "Sort"): its name then stands in semibold, and the word in
-    /// steel under it, so the one row that wants something does not look like every other while its figures keep the
-    /// column every row's figures stand in.
-    var asks: String? = nil
-    let action: () -> Void
+    var sortHint = false
+    var action: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Button(action: action) {
-            // Below the accessibility sizes the figures always stand at the right and a long name wraps between its words,
-            // so every row of both sides lays out alike, whatever the width of its amount.
-            Group {
-                if typeSize.isAccessibilitySize { stacked } else { sideBySide }
+        Group {
+            if let action {
+                Button(action: action) { row.contentShape(Rectangle()) }
+                    .buttonStyle(LookPressStyle())
+                    .accessibilityAddTraits(.isButton)
+            } else {
+                row
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(LookPressStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [name, amount?.replacingOccurrences(of: "\n", with: ", ")]
             .compactMap { $0 }.joined(separator: ", ")))
-        .accessibilityValue(Text(verbatim: [share, detail, asks].compactMap { $0 }.joined(separator: ", ")))
-        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(Text(verbatim: [share, detail].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityHint(sortHint ? Text("Sort") : Text(verbatim: ""))
+    }
+
+    @ViewBuilder private var row: some View {
+        if typeSize.isAccessibilitySize { stacked } else { sideBySide }
     }
 
     private var sideBySide: some View {
         HStack(spacing: 13) {
             LookSymbol(name: symbol, color: color, drawn: .row)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: name).font(.system(.callout, weight: asks == nil ? .regular : .semibold))
+                Text(verbatim: name).font(.system(.callout, weight: sortHint ? .semibold : .regular))
                     .fixedSize(horizontal: false, vertical: true)
                     .wrapsBetweenWords()
                 if let detail { detailText(detail) }
-                if let asks { askText(asks) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             figures(alignment: .trailing).fixedSize()
-            chevron
+            if action != nil { chevron }
         }
         .padding(.vertical, 7)
         .frame(minHeight: 54)
@@ -296,22 +303,17 @@ struct SideRow: View {
             if !typeSize.isAccessibilitySize { LookSymbol(name: symbol, color: color, drawn: .row) }
             VStack(alignment: .leading, spacing: 4) {
                 if typeSize.isAccessibilitySize { LookSymbol(name: symbol, color: color, drawn: .row) }
-                Text(verbatim: name).font(.system(.callout, weight: asks == nil ? .regular : .semibold))
+                Text(verbatim: name).font(.system(.callout, weight: sortHint ? .semibold : .regular))
                     .fixedSize(horizontal: false, vertical: true)
                     .wrapsBetweenWords()
                 if let detail { detailText(detail) }
                 figures(alignment: .leading)
-                if let asks { askText(asks) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            chevron
+            if action != nil { chevron }
         }
         .padding(.vertical, 10)
         .frame(minHeight: 54)
-    }
-
-    private func askText(_ text: String) -> some View {
-        Text(verbatim: text).font(.system(.callout, weight: .medium)).foregroundStyle(AresiumColor.steel)
     }
 
     private func detailText(_ text: String) -> some View {

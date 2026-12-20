@@ -58,37 +58,6 @@ struct ImportMenu<Label: View>: View {
     }
 }
 
-struct ImportButton: View {
-    let store: ImportStore
-    let palette: Palette
-    /// Import's menu choices. The bundled sample has only the unavailable action.
-    var choices: ImportChoices? = nil
-
-    var body: some View {
-        Group {
-            if let choices {
-                ImportMenu(choices: choices) { icon }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(store.isBusy ? Text("Importing bank files") : Text("Import"))
-            } else {
-                Button { store.showSampleUnavailable() } label: { icon }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Import bank files")
-            }
-        }
-        .disabled(store.isBusy)
-    }
-
-    private var icon: some View {
-        Group {
-            if store.isBusy { ProgressView().tint(AresiumColor.ink2) }
-            else { Image(systemName: ImportSymbol.name) }
-        }
-        .headerButtonFace()
-        .foregroundStyle(AresiumColor.ink2)
-    }
-}
-
 struct ImportFeedback: View {
     let store: ImportStore
     let palette: Palette

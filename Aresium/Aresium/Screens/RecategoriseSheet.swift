@@ -30,8 +30,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                                 }
                                     .disabled(window.newCategory.isMaking)   // the new category is picked in the mode it was asked in
                             }
-                            Text(verbatim: CategoryWindowWording.modeLine(window.mode, current: heading.current,
-                                                                          selection: heading.selection))
+                            Text(verbatim: CategoryWindowWording.modeLine(window.mode))
                                 .lookFont(13).foregroundStyle(palette.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             tiles
@@ -124,7 +123,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                                 prompt: CategorySearch.prompt(), palette: palette, focused: $searching)
                         .disabled(window.newCategory.isMaking)
                 }
-                if let category = window.picks.switchOnlyCategory {
+                if window.offersAdd, let category = window.picks.switchOnlyCategory {
                     FormNote(text: CategoryWindowWording.switchOnly(category))
                 }
                 CategoryGrid(window: window, palette: palette)
@@ -158,9 +157,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                 WholeWords(heading.title).lookFont(22, weight: .bold)
                     .accessibilityAddTraits(.isHeader)
                 if let amount = heading.amount {
-                    WholeWords(Money.transaction(amount)).lookNumberFont(20, weight: .bold)
-                        .foregroundStyle(window.countsOnNoSide ? palette.ink
-                                         : palette.ink)
+                    PageFigure(amount: Money.transaction(amount), size: 28)
                         .accessibilityIdentifier("selectionTotal")
                 }
             }

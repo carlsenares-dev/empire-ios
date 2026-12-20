@@ -126,7 +126,15 @@ struct LockScreen: View {
     var body: some View {
         ZStack {
             Color("LaunchBackground").ignoresSafeArea()
-            if lock.hasCode {
+            if lock.unreadable {
+                GeometryReader { proxy in
+                    ScrollView {
+                        unreadableLayout
+                            .frame(minHeight: proxy.size.height)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+            } else if lock.hasCode {
                 GeometryReader { proxy in codeLayout(width: proxy.size.width, height: proxy.size.height) }
             } else {
                 // Measured over the whole screen, as the cover is, so the band sits exactly where the cover has it.
@@ -137,6 +145,26 @@ struct LockScreen: View {
         .deleteQuestion(Text("Forgot the code?"), isPresented: $confirmsForgot, delete: Text("Delete Aresium data"),
                         message: Text("A forgotten code can’t be reset. Deleting Aresium’s data on this iPhone removes the code with it; afterwards you can restore an export."),
                         deletes: forget)
+    }
+
+    private var unreadableLayout: some View {
+        VStack(spacing: 16) {
+            Text("Aresium couldn’t read the lock settings.")
+                .aresiumType(.body)
+                .foregroundStyle(AresiumColor.ink)
+                .multilineTextAlignment(.center)
+            Button(action: lock.retryReadingSettings) {
+                Text("Retry")
+                    .aresiumType(.bodyStrong)
+                    .foregroundStyle(AresiumColor.steel)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: with a code

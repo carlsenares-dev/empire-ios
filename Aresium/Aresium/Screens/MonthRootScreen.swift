@@ -9,8 +9,6 @@ struct MonthRootActions {
     let reviewPayments: () -> Void
     let openImports: () -> Void
     let openSettings: () -> Void
-    /// "Overview ›" beside Months: the History tab; nil: no link (the guided tour, which has no tabs).
-    let openHistory: (() -> Void)?
     /// The band at the end: Wine on, or off back to the appearance chosen before; nil: the band is only the word (Look
     /// around changes no setting).
     let band: (() -> Void)?
@@ -24,7 +22,7 @@ struct MonthRootScreen: View {
     let store: DashboardStore
     let paymentsToCheck: Int
     /// The import button's menu; nil while there is none (the bundled sample has its own action).
-    let imports: ScreenHeader.Import?
+    let imports: ImportTray.Contents?
     /// VoiceOver's drop point for files is the name's at the top.
     var dropPoint = false
     /// The window shows Wine (the band's words say what a tap does).
@@ -54,7 +52,7 @@ struct MonthRootScreen: View {
             // The buttons stay at the top; what scrolls goes under them on the wall, fading out above it.
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
-                    MonthHeader(imports: imports, dropPoint: dropPoint, openSettings: actions.openSettings, leave: leave)
+                    TabRootHeader(imports: imports, dropPoint: dropPoint, openSettings: actions.openSettings, leave: leave)
                     LookStatus(store: store).padding(.horizontal, LookSpace.margin)
                 }
                 .background(alignment: .top) { HeaderGround() }
@@ -123,37 +121,10 @@ struct MonthRootScreen: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func overviewLink(_ openHistory: @escaping () -> Void) -> some View {
-        Button(action: openHistory) {
-            QuietLink(title: String(localized: "Overview"), ink: AresiumColor.link)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("overviewLink")
-    }
-
-    /// "Months" with "Overview ›" (where it leads somewhere) and every month by year.
     private func months(_ root: MonthRoot) -> some View {
         VStack(spacing: 0) {
-            Group {
-                if let openHistory = actions.openHistory {
-                    // Side by side where both fit on one line, else the link under the heading (never a word broken).
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            monthsHeading
-                            Spacer(minLength: 0)
-                            overviewLink(openHistory)
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            monthsHeading
-                            overviewLink(openHistory)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                } else {
-                    monthsHeading.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
-            }
-            .padding(.horizontal, 36).padding(.bottom, 8)
+            monthsHeading.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 36).padding(.bottom, 8)
             monthRows(root)
                 .padding(.top, 6).padding(.horizontal, 20)
         }
@@ -197,51 +168,69 @@ struct MonthRootScreen: View {
 
 // MARK: - The top
 
-/// The import at the start, "ARESIUM" in the middle, the gear (Settings) at the end as on every other page, each button
-/// a plain symbol in steel (as the pages' back chevron, `LookBack`); in Look around "Done" before the import, a plain
-/// word.
-private struct MonthHeader: View {
-    let imports: ScreenHeader.Import?
-    let dropPoint: Bool
+/// A tab’s title, a settings button and the tab’s leading actions.
+struct TabRootHeader: View {
+    var title: String? = nil
+    var imports: ImportTray.Contents? = nil
+    var dropPoint = false
     let openSettings: () -> Void
-    let leave: (() -> Void)?
+    var leave: (() -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 8) {
-                if let leave {
-                    Button(action: leave) {
-                        Text("Done", tableName: "Shared").scaledFont(17, weight: .semibold)
-                            .padding(.horizontal, 4).frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                    .accessibilityIdentifier("endLookAround")
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 4) {
+                    HStack { leading; Spacer(minLength: 0); gear }
+                    name
                 }
-                if let imports { ImportTray(imports: imports) }
+            } else {
+                HStack(spacing: 0) {
+                    leading.frame(maxWidth: .infinity, alignment: .leading)
+                    name
+                    gear.frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: "ARESIUM").font(AresiumFont.wordmark(19)).tracking(3.8)
-                .padding(.leading, 3.8)                         // the tracking after the last letter, before the first too
-                .chromeText(\.word)
-                .fixedSize()
-                .accessibilityLabel(Text(verbatim: "Aresium"))
-                .accessibilityAddTraits(.isHeader)
-                .modifier(FileDropPoint(on: dropPoint))
-            Button(action: openSettings) {
-                Image(systemName: "gearshape").scaledFont(19, weight: .semibold)
-                    .foregroundStyle(AresiumColor.steel)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Settings"))
-            .tourAnchor(.settings)
-            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .foregroundStyle(AresiumColor.ink)
         .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 8)
+    }
+
+    private var leading: some View {
+        HStack(spacing: 8) {
+            if let leave {
+                Button(action: leave) {
+                    Text("Done", tableName: "Shared").scaledFont(17, weight: .semibold)
+                        .padding(.horizontal, 4).frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .accessibilityIdentifier("endLookAround")
+            }
+            if let imports { ImportTray(imports: imports) }
+        }
+    }
+
+    private var name: some View {
+        Group {
+            if let title {
+                ChromePageTitle(title: title)
+            } else {
+                Text(verbatim: "ARESIUM").font(AresiumFont.wordmark(19)).tracking(3.8)
+                    .padding(.leading, 3.8)
+                    .chromeText(\.word)
+                    .fixedSize()
+                    .accessibilityLabel(Text(verbatim: "Aresium"))
+            }
+        }
+        .accessibilityAddTraits(.isHeader)
+        .modifier(FileDropPoint(on: dropPoint))
+    }
+
+    private var gear: some View {
+        ChromeIconButton(symbol: "gearshape", label: String(localized: "Settings"), action: openSettings)
+            .tourAnchor(.settings)
     }
 }
 
@@ -269,8 +258,13 @@ struct HeaderGround: View {
 
 /// The import button, a plain symbol in steel: a document with a plus (`ImportSymbol`), its menu (Choose file, Scan receipt, …); a spinner while an import runs. The
 /// bundled sample has no menu, only the action that says it cannot import.
-private struct ImportTray: View {
-    let imports: ScreenHeader.Import
+struct ImportTray: View {
+    struct Contents {
+        let store: ImportStore
+        let choices: ImportChoices?
+    }
+
+    let imports: ImportTray.Contents
 
     var body: some View {
         Group {

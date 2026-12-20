@@ -44,10 +44,7 @@ struct MessagesSettingsScreen: View {
                 if preferences.enabled {
                     which.padding(.top, 16).transition(.opacity)
                     time.padding(.top, 16).transition(.opacity)
-                } else {
-                    FormNote(text: String(localized: "Aresium can remind you to import your bank’s file and sum up each month."))
-                        .padding(.top, 10)
-                        .transition(.opacity)
+
                 }
                 if let error = messages.error { FormProblem(text: error).padding(.top, 12) }
                 FormNote(text: MessageWording.note(lockOn: lock.isOn)).padding(.top, 14)
@@ -69,7 +66,7 @@ struct MessagesSettingsScreen: View {
     /// switches keep what was chosen.
     @ViewBuilder private var deniedRows: some View {
         SettingsDivider()
-        Text("iOS has notifications off for Aresium, so no messages come.")
+        Text("Notifications are off in iOS Settings.")
             .font(Font.system(.footnote, weight: .medium)).foregroundStyle(FormProblem.ink).lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -87,7 +84,7 @@ struct MessagesSettingsScreen: View {
     private var which: some View {
         VStack(spacing: 0) {
             SwitchRow(title: Text("Import reminder"),
-                      line: Text("A reminder to import your bank’s new file, counted from your last import."),
+                      line: Text("Starts from your last import."),
                       isOn: binding(\.importReminder))
             if preferences.importReminder {
                 SettingsDivider()

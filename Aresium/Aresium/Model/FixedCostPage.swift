@@ -77,7 +77,7 @@ nonisolated struct FixedCostPage {
         running = list.running.map { row($0, change: .takeOut) }
         ended = list.ended.map { row($0, change: .takeOut) }
         takenOut = list.takenOut.map { row($0, change: .countAgain) }
-        total = Money.total(Double(list.monthlyCents) / 100, language: language)
+        total = Money.totalOrCents(Double(list.monthlyCents) / 100, language: language)
         year = FixedCostWords.perYear(list.monthlyCents * 12, language: language)
     }
 
@@ -157,14 +157,14 @@ nonisolated enum FixedCostWords {
 
     /// At the page's end, once: how they are found, and the long press.
     static func howFound(language: AppLanguage = .current) -> String {
-        language.string("Found in payments of the same name with about the same amount at the same interval, monthly to yearly. Hold a row to take it out.")
+        language.string("Recurring payments with similar amounts.")
     }
 
     /// Nothing found yet: when one shows up.
     static func empty(_ side: DashboardSide, language: AppLanguage = .current) -> String {
         side == .expenses
-            ? language.string("No fixed costs found yet. They show up after three payments of one name at the same interval, a yearly one after two.")
-            : language.string("No regular income found yet. It shows up after three payments of one name at the same interval, a yearly one after two.")
+            ? language.string("No fixed costs found yet.")
+            : language.string("No regular income found yet.")
     }
 
     /// The long press's entry.

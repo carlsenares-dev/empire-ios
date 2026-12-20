@@ -225,8 +225,8 @@ struct MonthCategories {
     let bar: IncomeBar?
     let notCounted: [NotCountedRow]
     let foreignCurrency: ForeignCurrencyRow?
-    /// "All payments ›": the page will list rows.
-    let showsAllPayments: Bool
+    /// Number of payments on the page reached by the count under the bar.
+    let paymentCount: Int
 }
 
 /// What `monthRoot` built last: for the store's revision, the month shown, the day the app opened on and the language.
@@ -240,11 +240,6 @@ struct MonthRootCache {
 }
 
 extension MonthRoot {
-    /// "9 payments this month" under Not sorted.
-    static func paymentsThisMonth(_ count: Int, language: AppLanguage = .current) -> String {
-        count == 1 ? language.string("1 payment this month") : language.string("\(count) payments this month")
-    }
-
     /// A paid-back note under the side it belongs to ("excluding €64 paid back", "including €64 paid back"): whole
     /// euros, with cents where whole euros would say €0.
     static func paybackLine(_ note: PaybackNote, language: AppLanguage = .current) -> String {
@@ -395,7 +390,7 @@ extension DashboardStore {
                                bar: incomeBar(side, scope: scope, withCents: statement?.withCents ?? false,
                                               language: language),
                                notCounted: notCounted(month: key), foreignCurrency: foreignCurrency(month: key),
-                               showsAllPayments: !monthPayments(key).isEmpty)
+                               paymentCount: monthPayments(key).count)
     }
 
     /// The side's bar against the month's income, from the month's counted totals and the side's rows in cents.
@@ -426,7 +421,7 @@ extension DashboardStore {
             return MonthRoot.Row(id: .category(name), kind: notSorted ? .notSorted : .category,
                                  symbol: CategorySymbol.name(for: row.category.icon), color: row.category.color,
                                  name: CategoryName.shown(name, language: language),
-                                 detail: notSorted ? MonthRoot.paymentsThisMonth(count, language: language) : nil,
+                                 detail: notSorted ? SelectionWording.payments(count, language: language) : nil,
                                  share: shares?.shares.indices.contains(index) == true ? shares?.shares[index].label : nil,
                                  amount: Money.totalOrCents(row.total, language: language), route: route)
         }

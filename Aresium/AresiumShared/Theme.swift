@@ -37,31 +37,28 @@ struct Palette {
     /// The month picked in Numbers' list: a quiet fill under its row inside the months' card.
     var pickedRow: Color { red ? card2 : dark ? Color(hex: "262930") : Color(hex: "EEF0F4") }
     var pickedEdge: Color { red ? line : .clear }
-    var chooserBackdrop: Color { Color(hex: red ? "1C0309" : dark ? "17181E" : "D9DCE4") }
-    var chooserEdge: Color { red ? Color(hex: "FFD2D8").opacity(0.24) : dark ? Color.white.opacity(0.16) : Color(hex: "0F1428").opacity(0.20) }
-    var chooserShadow: Color { dark ? Color.black.opacity(0.5) : Color(hex: "0F1628").opacity(0.26) }
-    var chooserButton: Color { red ? Color(hex: "43101C") : Color(hex: dark ? "26282F" : "F7F8FB") }
     var expense: Color { red ? ink : Color(hex: dark ? "FF2D4B" : "E11030") }
     var expenseText: Color { red ? ink : Color(hex: dark ? "FF5269" : "BA0D27") }
+    // The engine's generic income-bucket fallback. The widget has no engine catalog.
     var income: Color { Color(hex: "34E27A") }
     /// The start screen's and Overview's bars of money out or in: the category set's red and green, calmer
     /// than the side's own bright colours, so a row of bars doesn't shout; red mode's ink.
     func chartColor(income: Bool) -> Color {
-        red ? ink : (income ? CategoryHue.green : CategoryHue.red).color(dark: dark)
+        red ? ink : Color(hex: income ? (dark ? "62AE74" : "36884D") : (dark ? "E18577" : "B95F51"))
     }
     var incomeText: Color { dark ? income : Color(hex: "0F7046") }
     func sideName(income: Bool) -> Color { red ? secondary : income ? incomeText : expenseText }
     /// Numbers' bar of a month that kept money (v3: a little colour where it carries meaning, the sums stay ink): the
     /// category set's green, calmer than the income's bright one on the dark wall, where eight bars of it glared; red
     /// mode's ink.
-    var gainBar: Color { red ? ink : CategoryHue.green.color(dark: dark) }
+    var gainBar: Color { red ? ink : Color(hex: dark ? "62AE74" : "36884D") }
 
     func categoryMark(_ stored: String?) -> Color {
-        red ? secondary : CategoryHue.of(stored).color(dark: dark)
+        CategoryHue.of(stored).color(dark: dark)
     }
-    /// The small square under a category's symbol: its colour, faint (red mode: the quiet well).
+    /// The small square under a category's symbol: its colour, faint.
     func categorySquare(_ stored: String?) -> Color {
-        red ? categoryWell : CategoryHue.of(stored).color(dark: dark).opacity(dark ? 0.17 : 0.12)
+        CategoryHue.of(stored).color(dark: dark).opacity(dark ? 0.17 : 0.12)
     }
     /// The fill of the change window's tiles and of a category's chip: neutral.
     var categoryTile: Color { card2 }
@@ -132,14 +129,18 @@ private struct WallLinear: View {
 
 extension CategoryHue {
     /// The hue's tone in that mode.
-    func color(dark: Bool) -> Color { Color(hex: dark ? self.dark : light) }
+    func color(dark: Bool) -> Color { dark ? self.dark.color : light.color }
     /// Both tones, following the window's look: for the screens drawn in the shared ink (Settings' category list).
-    var color: Color { Color(light: Color(hex: light), dark: Color(hex: dark)) }
+    var color: Color { Color(light: light.color, dark: dark.color) }
+}
+
+private extension CategoryHue.RGB {
+    var color: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: 1) }
 }
 
 extension Color {
     init(hex: String) {
-        let value = UInt64(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0x9AA6B8
+        let value = UInt64(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0x9A9FA6 // Engine's custom grey.
         self.init(.sRGB, red: Double((value >> 16) & 255) / 255,
                   green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255, opacity: 1)
     }

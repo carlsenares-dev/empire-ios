@@ -32,11 +32,6 @@ struct CashEntryView: View {
                         }
                     }
                     .padding(.top, 16)
-                    Text(model.direction == .out ? "Cash you paid with, when there is no receipt to scan."
-                                                 : "Cash you got that never came from your bank: a gift, money from selling something.")
-                        .lookFont(13.5).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4).padding(.top, 12)
                     VStack(spacing: 0) {
                         FieldRow(label: String(localized: "Amount")) {
                             HStack(spacing: 8) {
@@ -81,8 +76,7 @@ struct CashEntryView: View {
                             .buttonStyle(SettingsRowStyle())
                         }
                         .padding(.top, 20)
-                        FormNote(text: String(localized: "Automatic takes it from the latest withdrawal or cash received up to this day."))
-                            .padding(.top, 10)
+
                     }
                 }
                 .padding(.horizontal, 18).padding(.bottom, 24)
@@ -204,12 +198,10 @@ struct PaidFromList: View {
         let sources = sources()
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                FormNote(text: String(localized: "Where this cash came from. Automatic takes it from the latest withdrawal or cash received up to this day."))
-                    .padding(.top, 16)
                 if let sources {
                     let groups = CashPage.split(sources, before: day, selected: selected)
                     SettingsSection(String(localized: "Paid from")) {
-                        row(id: nil, title: CashWording.choice(nil), line: nil)
+                        row(id: nil, title: CashWording.choice(nil), line: String(localized: "Uses the latest cash source by this date."))
                         ForEach(groups.recent) { source in
                             SettingsDivider()
                             sourceRow(source)
@@ -324,10 +316,6 @@ struct CashScreen: View {
                     let movements = page?.movements(in: month) ?? []
                     if movements.isEmpty {
                         EmptyMessage(text: String(localized: "No cash this month."), palette: palette)
-                        Text("Withdrawals from your bank, cash you received and what you paid with it show here.")
-                            .lookFont(13.5).foregroundStyle(AresiumColor.ink2).multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.top, -14)
                         buttons.padding(.top, 22)
                     } else {
                         numbers(page?.month(month) ?? .none)
@@ -406,11 +394,7 @@ struct CashScreen: View {
     /// (`ChromeTotal`), then withdrawn, received and spent, on the wall.
     private func numbers(_ tally: CashMonth) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ChromeTotal(amount: Money.precise(tally.unaccounted), caption: CashWording.unaccounted(),
-                        reduceMotion: reduceMotion)
-            LookText(String(localized: "The part of the withdrawals that no receipt or entry covers: still in your wallet, or spent without a receipt."), .note, ink: AresiumColor.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
+            PageFigure(amount: Money.totalOrCents(tally.unaccounted), caption: CashWording.unaccounted())
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                                                       : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
             // Whenever the figure is not just the withdrawn amount (`CashMonth.showsBreakdown`): cash came in or went

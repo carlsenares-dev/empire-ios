@@ -53,7 +53,7 @@ nonisolated enum SearchPage {
     /// The field's prompt and the page's line before anything is typed.
     static func prompt(language: AppLanguage = .current) -> String { language.string("Search names") }
     static func hint(language: AppLanguage = .current) -> String {
-        language.string("Finds your own names and the bank’s.")
+        language.string("Search your names or the bank’s.")
     }
 
     /// The heading over the newest names before anything is typed.

@@ -10,8 +10,7 @@ struct RedesignLookTests {
 
     /// Without any launch argument, as a release build starts, and with the arguments that chose it before (still
     /// accepted), Aresium shows the new look, and Aresium's own identity besides.
-    @Test(arguments: [[], ["-sampleData"], ["-samplePhone"], ["-sampleData", "-sampleRed"], ["-redesignLook"],
-                      ["-lookSampler"]])
+    @Test(arguments: [[], ["-sampleData"], ["-samplePhone"], ["-sampleData", "-sampleRed"], ["-redesignLook"]])
     func aresiumRunsInTheNewLookInEveryLaunch(arguments: [String]) {
         #expect(AresiumLaunchLook.showsRedesign(arguments: arguments))
         let identity = AresiumLaunchLook.identity(arguments: arguments)

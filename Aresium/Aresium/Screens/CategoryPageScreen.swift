@@ -27,7 +27,8 @@ struct CategoryPageScreen: View {
     }
 
     var body: some View {
-        if let page = store.categoryPage(route.category, side: route.side, month: month, period: route.period) {
+        if let page = store.categoryPage(route.category, side: route.side, month: month, period: route.period,
+                                         allMonths: route.fromMonth != nil) {
             ChromePage(title: page.title, subtitle: page.subtitle, symbol: page.symbol, store: store, back: back) {
                 content(page)
             }

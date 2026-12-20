@@ -79,7 +79,7 @@ struct OwnCategoryLookTests {
         #expect(looks.map(\.color) == OwnCategoryLook.colors)
         // All taken: the least used, the first again; lower case counts as the same colour.
         #expect(OwnCategoryLook.color(besides: OwnCategoryLook.colors) == OwnCategoryLook.colors[0])
-        #expect(OwnCategoryLook.color(besides: ["#ff9f1c"]) == OwnCategoryLook.colors[1])
+        #expect(OwnCategoryLook.color(besides: [OwnCategoryLook.colors[0].lowercased()]) == OwnCategoryLook.colors[1])
     }
 
     @Test func theColoursAreNotTheDefaultCategories() async throws {
@@ -108,9 +108,9 @@ struct OwnCategoryLookTests {
         let looks = OwnCategoryLook.fill([("Hund", nil), ("Katze", kept), ("Fictional", nil), ("Hund 2", nil)])
         #expect(looks[1] == kept)
         // The first Hund's dog is taken by the kept look: the paw, then the first free colour.
-        #expect(looks[0] == CategoryLook(icon: "PawPrint", color: "#FF9F1C"))
-        #expect(looks[2] == CategoryLook(icon: "Tag", color: "#818CF8"))
-        #expect(looks[3].icon == "Star" && looks[3].color == "#F472B6")
+        #expect(looks[0] == CategoryLook(icon: "PawPrint", color: "#C78B28"))
+        #expect(looks[2] == CategoryLook(icon: "Tag", color: "#6799B7"))
+        #expect(looks[3].icon == "Star" && looks[3].color == "#8B8C14")
     }
 
     // MARK: stored with the category
@@ -123,9 +123,9 @@ struct OwnCategoryLookTests {
         let dog = try await phone.addCustom(named: "Hund", side: .spend)
         let club = try await phone.addCustom(named: "Fictional club", side: .spend)
         let list = try await phone.categories()
-        #expect(list.look(of: gym) == CategoryLook(icon: "Dumbbell", color: "#FF9F1C"))
-        #expect(list.look(of: dog) == CategoryLook(icon: "Dog", color: "#2DD4BF"))
-        #expect(list.look(of: club) == CategoryLook(icon: "Tag", color: "#818CF8"))
+        #expect(list.look(of: gym) == CategoryLook(icon: "Dumbbell", color: "#C78B28"))
+        #expect(list.look(of: dog) == CategoryLook(icon: "Dog", color: "#6799B7"))
+        #expect(list.look(of: club) == CategoryLook(icon: "Tag", color: "#8B8C14"))
         #expect(list.look(of: "groceries") == list.catalog.look("groceries"), "the default categories keep the engine's")
 
         // The picker, the dashboard and a payment's page show the stored look.
@@ -136,17 +136,17 @@ struct OwnCategoryLookTests {
         _ = try await phone.switchCategory(id: payment.id, to: "Fitness")
         let dashboard = try await phone.dashboard()
         let fitness = try #require(dashboard.categories.first { $0.name == "Fitness" })
-        #expect(fitness.icon == "Dumbbell" && fitness.color == "#FF9F1C")
-        #expect(try await phone.transactionDetail(id: payment.id).categoryColor == "#FF9F1C")
+        #expect(fitness.icon == "Dumbbell" && fitness.color == "#C78B28")
+        #expect(try await phone.transactionDetail(id: payment.id).categoryColor == "#C78B28")
 
         // Removing one frees its icon for the next; the others never change, also after the store is opened again.
         try await phone.unchoose(dog, moveTo: nil)
         let cat = try await phone.addCustom(named: "Hund", side: .spend)
         let reopened = try await PhoneTest.backend(storage: storage)
         let again = try await reopened.categories()
-        #expect(again.look(of: gym) == CategoryLook(icon: "Dumbbell", color: "#FF9F1C"))
-        #expect(again.look(of: club) == CategoryLook(icon: "Tag", color: "#818CF8"))
-        #expect(again.look(of: cat) == CategoryLook(icon: "Dog", color: "#2DD4BF"))
+        #expect(again.look(of: gym) == CategoryLook(icon: "Dumbbell", color: "#C78B28"))
+        #expect(again.look(of: club) == CategoryLook(icon: "Tag", color: "#8B8C14"))
+        #expect(again.look(of: cat) == CategoryLook(icon: "Dog", color: "#6799B7"))
     }
 
     @Test func exportAndRestoreCarryTheLooks() async throws {
@@ -169,8 +169,8 @@ struct OwnCategoryLookTests {
         let third = try await PhoneTest.backend()
         try await third.restore(try JSONSerialization.data(withJSONObject: old))
         let restored = try await third.ledger.chosen()
-        #expect(restored.map(\.look) == [nil, CategoryLook(icon: "Tag", color: "#FF9F1C"),
-                                         CategoryLook(icon: "Coffee", color: "#2DD4BF")])
+        #expect(restored.map(\.look) == [nil, CategoryLook(icon: "Tag", color: "#C78B28"),
+                                         CategoryLook(icon: "Coffee", color: "#6799B7")])
     }
 
     // MARK: a store made before (schema 3)
@@ -188,10 +188,10 @@ struct OwnCategoryLookTests {
         #expect(chosen.map { $0.name ?? $0.id }
                 == ["groceries", "eating-out", "Fitnessstudio", "Hund", "Fictional club", "Coffee to go"])
         #expect(chosen.prefix(2).allSatisfy { $0.look == nil }, "the default categories keep the engine's look")
-        #expect(chosen.dropFirst(2).map(\.look) == [CategoryLook(icon: "Dumbbell", color: "#FF9F1C"),
-                                                     CategoryLook(icon: "Dog", color: "#2DD4BF"),
-                                                     CategoryLook(icon: "Tag", color: "#818CF8"),
-                                                     CategoryLook(icon: "Coffee", color: "#F472B6")])
+        #expect(chosen.dropFirst(2).map(\.look) == [CategoryLook(icon: "Dumbbell", color: "#C78B28"),
+                                                     CategoryLook(icon: "Dog", color: "#6799B7"),
+                                                     CategoryLook(icon: "Tag", color: "#8B8C14"),
+                                                     CategoryLook(icon: "Coffee", color: "#A8855D")])
         let payments = try await ledger.payments()
         let dog = try #require(chosen.first { $0.name == "Hund" })
         #expect(payments.first { $0.counterparty == "Fictional Pet Shop" }?.category == dog.id)
@@ -202,6 +202,6 @@ struct OwnCategoryLookTests {
         let reopened = try await Task.detached { try storage.open() }.value
         let again = try await reopened.chosen()
         #expect(again.dropLast().map(\.look) == chosen.map(\.look))
-        #expect(again.last?.look == CategoryLook(icon: "Flower2", color: "#4ADE80"))
+        #expect(again.last?.look == CategoryLook(icon: "Flower2", color: "#7AB05A"))
     }
 }

@@ -10,7 +10,7 @@
     </Ntry>
     <Ntry><Amt Ccy="EUR">23.45</Amt><CdtDbtInd>CRDT</CdtDbtInd><AcctSvcrRef>FICTIONAL-CAMT-2</AcctSvcrRef>
       <BookgDt><DtTm>2025-02-05T12:34:56Z</DtTm></BookgDt>
-      <NtryDtls><TxDtls><RltdPties><Dbtr><Nm>Fiktivbüro</Nm></Dbtr></RltdPties>
+      <NtryDtls><TxDtls><RltdPties><Dbtr><Nm>Büroservice Federknick</Nm></Dbtr></RltdPties>
         <RmtInf><Ustrd>Erstattung Bücher</Ustrd></RmtInf>
       </TxDtls></NtryDtls>
     </Ntry>

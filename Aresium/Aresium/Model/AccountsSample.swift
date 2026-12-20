@@ -22,11 +22,11 @@ enum AccountsSample {
             return date <= today ? date : nil
         }
 
-        // Fiktivbank: a side job's pay, a fund savings plan, a fund sold four months back, two own transfers two back.
+        // Erlensteg Bank: a side job's pay, a fund savings plan, a fund sold four months back, two own transfers two back.
         struct Entry { let day: String; let cents: Int; let party: String; let text: String }
         var entries: [Entry] = []
         for back in (0...8).reversed() {
-            if let day = day(back, 3) { entries.append(Entry(day: day, cents: 30_000, party: "Fiktiv Nebenjob", text: "Lohn")) }
+            if let day = day(back, 3) { entries.append(Entry(day: day, cents: 30_000, party: "Papieratelier Abendfarn", text: "Lohn")) }
             if back == 2, let day = day(back, 6) {
                 entries.append(Entry(day: day, cents: -5_000, party: "Eigenes Konto", text: "Umbuchung Notgroschen"))
             }
@@ -34,10 +34,10 @@ enum AccountsSample {
                 entries.append(Entry(day: day, cents: 35_000, party: "Eigenes Konto", text: "Umbuchung vom Sparbuch"))
             }
             if let day = day(back, 16) {
-                entries.append(Entry(day: day, cents: -25_000, party: "Fiktiv Depotbank", text: "Sparplan Fiktivfonds"))
+                entries.append(Entry(day: day, cents: -25_000, party: "Depotbank Weidensteg", text: "Sparplan Weidensteg Fonds"))
             }
             if back == 4, let day = day(back, 22) {
-                entries.append(Entry(day: day, cents: 50_000, party: "Fiktiv Depotbank", text: "Verkauf Fiktivfonds"))
+                entries.append(Entry(day: day, cents: 50_000, party: "Depotbank Weidensteg", text: "Verkauf Weidensteg Fonds"))
             }
         }
         func camt(_ rows: [Entry], opening: Int?, closing: Int?, from: String?, to: String?, id: String) -> String {
@@ -62,7 +62,7 @@ enum AccountsSample {
             return """
                 <?xml version="1.0" encoding="UTF-8"?>
                 <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt><Id>FICTIONAL-ACCOUNT-\(id)</Id>
-                <Acct><Id><IBAN>\(iban)</IBAN></Id><Ccy>EUR</Ccy><Svcr><FinInstnId><Nm>Fiktivbank</Nm></FinInstnId></Svcr></Acct>
+                <Acct><Id><IBAN>\(iban)</IBAN></Id><Ccy>EUR</Ccy><Svcr><FinInstnId><Nm>Erlensteg Bank</Nm></FinInstnId></Svcr></Acct>
                 \(body)</Stmt></BkToCstmrStmt></Document>
                 """
         }
@@ -72,12 +72,12 @@ enum AccountsSample {
             let opening = 200_000
             let middle = before.reduce(opening) { $0 + $1.cents }
             let closing = after.reduce(middle) { $0 + $1.cents } - 1_000
-            files.append(ImportFile(name: "Kontoauszug-Fiktivbank-1.xml", data: Data(camt(
+            files.append(ImportFile(name: "Kontoauszug-Erlensteg-1.xml", data: Data(camt(
                 before, opening: opening, closing: middle, from: before.first?.day, to: before.last?.day, id: "A").utf8)))
-            files.append(ImportFile(name: "Kontoauszug-Fiktivbank-2.xml", data: Data(camt(
+            files.append(ImportFile(name: "Kontoauszug-Erlensteg-2.xml", data: Data(camt(
                 after, opening: middle, closing: closing, from: lastMonthStart, to: today, id: "B").utf8)))
         } else {
-            files.append(ImportFile(name: "Kontoauszug-Fiktivbank.xml", data: Data(camt(
+            files.append(ImportFile(name: "Kontoauszug-Erlensteg.xml", data: Data(camt(
                 entries, opening: nil, closing: nil, from: nil, to: nil, id: "C").utf8)))
         }
 
@@ -92,9 +92,9 @@ enum AccountsSample {
                           + "FICTIONAL-ACCOUNT-\(code),\(cents < 0 ? "Debit" : "Credit"),")
         }
         for back in (0...8).reversed() {
-            pay(day(back, 2), "Erika Fiktiv", 4_000, "IN-\(back)")
-            pay(day(back, 8), "Fiktiv Buchladen", -(1_490 + back * 110), "BOOK-\(back)")
-            pay(day(back, 20), "Fiktiv Spieleladen", -999, "GAME-\(back)")
+            pay(day(back, 2), "Erika Wacholdersteg", 4_000, "IN-\(back)")
+            pay(day(back, 8), "Wrenstile Books", -(1_490 + back * 110), "BOOK-\(back)")
+            pay(day(back, 20), "Spieleladen Würfelwinkel", -999, "GAME-\(back)")
             if back == 3 { pay(day(back, 14), concertShop, -8_400, "CONCERT") }
             if back == 2 { pay(day(back, 4), concertFriend, 4_200, "HALF") }
         }
@@ -102,8 +102,8 @@ enum AccountsSample {
         return files
     }
 
-    private static let concertShop = "Fiktiv Konzertkasse"
-    private static let concertFriend = "Max Fiktiv"
+    private static let concertShop = "Kartenkasse Klangfarn"
+    private static let concertFriend = "Max Ufersteg"
 
     /// After the import: the transfers' categories by hand, the concert's half linked as paid back, a cash entry, the
     /// typed balances; `failure` makes the backend send the accounts as a failure.
@@ -111,7 +111,7 @@ enum AccountsSample {
         let ledger = backend.ledger
         let payments = try await ledger.allStoredPayments()
         for payment in payments {
-            if payment.text.contains("Sparplan Fiktivfonds") || payment.text.contains("Verkauf Fiktivfonds") {
+            if payment.text.contains("Sparplan Weidensteg Fonds") || payment.text.contains("Verkauf Weidensteg Fonds") {
                 try await ledger.setCategory(payment.id, category: CategoryCatalog.savings, source: .manual)
             } else if payment.text.contains("Umbuchung Notgroschen") || payment.text.contains("Umbuchung vom Sparbuch") {
                 try await ledger.setCategory(payment.id, category: CategoryCatalog.ownTransfers, source: .manual)
@@ -127,14 +127,14 @@ enum AccountsSample {
         if let month = calendar.date(byAdding: .month, value: -2, to: thisMonth),
            let day = calendar.date(byAdding: .day, value: 4, to: month) {
             _ = try await backend.addCashEntry(CashEntryDraft(direction: .out, amount: 60, date: ReceiptDay.day(day),
-                                                              what: "Fiktiv Flohmarkt"))
+                                                              what: "Flohmarkt am Krähengarten"))
         }
         let today = ReceiptDay.day(now)
-        let fiktivbank = payments.first { $0.text.contains("Sparplan Fiktivfonds") }?.account
-        let paypal = payments.first { $0.counterparty == "Fiktiv Spieleladen" }?.account
+        let erlensteg = payments.first { $0.text.contains("Sparplan Weidensteg Fonds") }?.account
+        let paypal = payments.first { $0.counterparty == "Spieleladen Würfelwinkel" }?.account
         var typed: [(String?, Int)] = []
         switch setup {
-        case .known: typed = [(fiktivbank, 186_000), (paypal, 6_200)]
+        case .known: typed = [(erlensteg, 186_000), (paypal, 6_200)]
         case .break: typed = [(paypal, 6_200)]
         case .partial, .failure: break
         }

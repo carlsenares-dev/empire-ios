@@ -26,7 +26,6 @@ struct DashboardTabsTests {
         cover.places.month.open(DashboardRoute(monthPage: "2025-09", side: .expenses))
         cover.places.month.open(store.route(category: "Groceries", side: .expenses, scope: .month("2025-09")))
         cover.places.month.payment = store.dashboard?.transactions.first
-        cover.places.month.day = DayRoute(date: "2025-09-05", side: .expenses)
         cover.places.history.open(store.route(category: "Groceries", side: .expenses, scope: .overview))
         cover.places.search.open(DashboardRoute(name: nimbo))
         cover.places.accounts.open(.allPayments(month: "2025-09"))
@@ -58,11 +57,11 @@ struct DashboardTabsTests {
         }
 
         var month = follow(.start).places.month
-        #expect(month.path.isEmpty && month.current && month.side == .expenses && month.day == nil && month.payment == nil)
+        #expect(month.path.isEmpty && month.current && month.side == .expenses && month.payment == nil)
         #expect(store.currentMonth?.key == "2025-10", "the newest month, as the widget shows it")
 
         month = follow(.review("2025-09")).places.month
-        #expect(month.path.isEmpty && month.current && month.side == .expenses && month.day == nil)
+        #expect(month.path.isEmpty && month.current && month.side == .expenses)
         #expect(store.currentMonth?.key == "2025-09", "the review's month")
 
         month = follow(.category("Groceries")).places.month
@@ -72,7 +71,7 @@ struct DashboardTabsTests {
         #expect(month.path.isEmpty, "a stale name opens Month's root")
 
         let imported = follow(.importData)
-        #expect(imported.places.month.path.count == 2 && imported.places.month.day != nil, "Import leaves every page")
+        #expect(imported.places.month.path.count == 2, "Import leaves every page")
     }
 
     /// The data gone, or another layout put in use: every tab starts anew, on Month.
@@ -83,14 +82,14 @@ struct DashboardTabsTests {
         cover.receive(.review("2025-09"), in: store)
         cover.closeAll()
         #expect(cover.tab == .month && cover.link == nil)
-        for each in DashboardTab.allCases { #expect(cover.places[each].path.isEmpty && cover.places[each].day == nil) }
+        for each in DashboardTab.allCases { #expect(cover.places[each].path.isEmpty) }
 
         cover = deep(in: store, showing: tab)
         cover.showStart(in: store)
         #expect(cover.tab == .month && store.currentChoice == nil && store.currentMonth?.key == "2025-10")
         for each in DashboardTab.allCases {
             let place = cover.places[each]
-            #expect(place.path.isEmpty && place.side == .expenses && place.day == nil && place.payment == nil)
+            #expect(place.path.isEmpty && place.side == .expenses && place.payment == nil)
             #expect(place.selection == nil && place.quickSort == nil && place.typedBalance == nil)
         }
         #expect(cover.places.month.current && !cover.places.history.current)
@@ -101,10 +100,9 @@ struct DashboardTabsTests {
         let store = try await store()
         let cover = deep(in: store, showing: .history)
         let before = cover.places
-        cover.place.day = DayRoute(date: "2025-08-05", side: .expenses)
-        cover.place.back()
-        #expect(cover.places.history.day?.date == "2025-08-05" && cover.places.history.path.isEmpty)
-        #expect(cover.places.month.path == before.month.path && cover.places.month.day == before.month.day)
+        cover.place.path = [.dayPage("2025-08-05")]
+        #expect(cover.places.history.path == [.dayPage("2025-08-05")])
+        #expect(cover.places.month.path == before.month.path)
         cover.tab = .search
         #expect(cover.place.path == [DashboardRoute(name: nimbo)])
     }
@@ -256,14 +254,13 @@ struct DashboardTabsTests {
         #expect(cover.tab == .search && cover.places.search.path.isEmpty)
 
         var month = DashboardPlace()
-        month.path = [.accounts(month: "2025-09")]
         cover = DashboardCover(layout: LayoutChoice(layout))
-        cover.showLaunched(month, arguments: [])
-        #expect(cover.tab == .month && cover.places.month.path == [.accounts(month: "2025-09")] && cover.places.month.current)
+        cover.showLaunched(month, arguments: ["-openAccounts", "2025-09"])
+        #expect(cover.tab == .accounts && cover.places.accounts.path.isEmpty && cover.places.accounts.current)
 
         cover = DashboardCover(layout: LayoutChoice(layout))
         cover.showLaunched(month, arguments: ["-tab", "history"])
-        #expect(cover.tab == .history && cover.places.history.path == [.accounts(month: "2025-09")])
+        #expect(cover.tab == .history && cover.places.history.path.isEmpty)
         #expect(DashboardTab(launch: ["-tab", "search"]) == .search)
         cover = DashboardCover(layout: LayoutChoice(layout))
         cover.showLaunched(DashboardPlace(), arguments: ["-tab", "accounts"])

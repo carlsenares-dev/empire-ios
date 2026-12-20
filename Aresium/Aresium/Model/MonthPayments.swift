@@ -9,6 +9,11 @@ struct MonthPayments {
     /// The days with a payment on either side.
     let days: [DayPayments]
     var isEmpty: Bool { days.isEmpty }
+
+    /// Payments listed on both sides count once in the link to this month.
+    var count: Int {
+        Set(days.flatMap { day in day.expenses.rows.map(\.id) + day.income.rows.map(\.id) }).count
+    }
 }
 
 extension DashboardStore {

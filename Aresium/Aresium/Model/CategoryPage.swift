@@ -87,7 +87,7 @@ extension DashboardStore {
     /// or every year) where History has it, with the category's total over the months History counts (`YearFigures`);
     /// else on the month Current shows, else the newest. nil when the dashboard has no such category.
     func categoryPage(_ name: String, side: DashboardSide, month: String?, period: HistoryPeriod? = nil,
-                      language: AppLanguage = .current) -> CategoryPage? {
+                      allMonths: Bool = false, language: AppLanguage = .current) -> CategoryPage? {
         guard let dashboard, let category = category(name, side: side) else { return nil }
         let selectable = dashboard.selectableMonths
         let asked = month.flatMap { key in selectable.contains { $0.key == key } ? key : nil }
@@ -106,7 +106,11 @@ extension DashboardStore {
                                        spoken: amount.map { "\(shown), \($0)" } ?? shown)
         }
         let figures = counted.map { YearFigures(dashboard, period: $0, side: side) }
-        let amount: String? = if let figures {
+        let amount: String? = if allMonths {
+            Money.totalOrCents(Double(Cents.clamped(Cents.sum(selectable.lazy.map {
+                self.categoryAmount(name, side: side, month: $0.key)
+            }))) / 100, language: language)
+        } else if let figures {
             Money.totalOrCents(Double(figures.rows.first { $0.name == name }?.cents ?? 0) / 100, language: language)
         } else {
             key.flatMap { key in
@@ -125,8 +129,9 @@ extension DashboardStore {
             symbol: CategorySymbol.name(for: category.icon), side: side,
             subtitle: CategoryPage.subtitle(side, language: language), month: key, period: counted,
             amount: amount,
-            monthName: counted.map { HistoryPage.period($0, language: language) }
-                ?? chosen.map { MonthRoot.pageTitle($0, language: language) } ?? "",
+            monthName: allMonths ? language.string("All months")
+                : counted.map { HistoryPage.period($0, language: language) }
+                    ?? chosen.map { MonthRoot.pageTitle($0, language: language) } ?? "",
             average: average.map { CategoryPage.average($0, language: language) },
             averageSpoken: average.map { CategoryPage.averageSpoken($0, language: language) },
             payments: payments,

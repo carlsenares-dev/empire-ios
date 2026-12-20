@@ -104,13 +104,13 @@ struct ReceiptPageView: View {
     private var isEntry: Bool { model.receipt?.kind == .manual }
 
     @ViewBuilder private func page(_ receipt: LedgerReceipt) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(spacing: 7) {
             Text(verbatim: ReceiptPageWording.title(receipt)).font(Font.system(.title2, weight: .bold)).foregroundStyle(AresiumColor.ink)
-            Text(verbatim: ReceiptPageWording.amount(receipt)).font(Font.system(.largeTitle, weight: .bold).monospacedDigit())
-                .foregroundStyle(AresiumColor.ink)
+            PageFigure(amount: ReceiptPageWording.amount(receipt), size: 34)
             Text(verbatim: PaymentWording.date(receipt.date) ?? receipt.date).font(Font.system(.footnote, weight: .medium))
                 .foregroundStyle(AresiumColor.ink2)
         }
+        .multilineTextAlignment(.center)
         .padding(.bottom, 20)
         if let openName, let line = nameLine?(), let name = line.route.name {
             Button { openName(line.route) } label: { AllFromLine(name: name, group: line.group, palette: palette, month: line.route.month) }
@@ -161,7 +161,7 @@ struct ReceiptPageView: View {
             if receipt.state != .joined {
                 line(String(localized: "Category")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        WholeWords(CategoryName.shown(model.categoryName ?? PhoneDashboard.uncategorised.name))
+                        WholeWords(CategoryName.shown(model.categoryName ?? CategoryName.uncategorised))
                         Menu {
                             Picker(String(localized: "Category"), selection: Binding(
                                 get: { receipt.category },

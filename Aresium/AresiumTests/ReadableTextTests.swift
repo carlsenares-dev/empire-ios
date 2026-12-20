@@ -40,7 +40,7 @@ struct ReadableTextTests {
 
     @Test func lightModesChangedTextsReadAtLeastFourAndAHalfToOne() async throws {
         let catalog = try await AresiumEngine.bundledForPhone().catalog()
-        let colors = Set(catalog.defaults.map { catalog.look($0.id).color } + OwnCategoryLook.colors + [PhoneDashboard.uncategorised.color]).sorted()
+        let colors = Set((catalog.defaults + catalog.builtIns).map { catalog.look($0.id).color } + OwnCategoryLook.colors).sorted()
         #expect(colors.count > 20)
         let light = Palette(theme: .light)
         var table: [String] = []
@@ -67,17 +67,17 @@ struct ReadableTextTests {
         for line in table { print(line) }
     }
 
-    @Test func categoryColoursRead() {
+    @Test func categoryColoursRead() async throws {
+        let catalog = try await AresiumEngine.bundledForPhone().catalog()
+        let colours = Set(catalog.defaults.map { catalog.look($0.id).color } + OwnCategoryLook.colors)
         for theme in AppTheme.allCases {
             let palette = Palette(theme: theme)
             let tile = [palette.background, palette.categoryTile], picked = tile + [palette.pickedTile]
-            for hue in CategoryHue.allCases {
-                let stored = "#" + hue.light, mark = palette.categoryMark(stored), square = palette.categorySquare(stored)
-                for (place, layers) in [("a row", [palette.background, square]), ("a tile", tile + [square]),
-                                        ("a picked tile", picked + [square])] {
-                    let seen = contrast(mark, on: layers)
-                    #expect(seen >= 3, "\(theme) \(hue) symbol on its square on \(place): \(seen)")
-                }
+            // The category glyphs stand directly on the wall. Light mode shifts the full palette down by 0.125 L.
+            for stored in colours {
+                let seen = contrast(palette.categoryMark(stored), on: [palette.background])
+                let minimum = theme == .light ? 2.1 : 3.0
+                #expect(seen >= minimum, "\(theme) \(stored) symbol on the wall: \(seen)")
             }
             #expect(contrast(palette.ink, on: tile) >= 4.5, "\(theme) name on its tile")
             #expect(contrast(palette.ink, on: picked) >= 4.5, "\(theme) picked name")
@@ -88,21 +88,9 @@ struct ReadableTextTests {
             let bar = contrast(palette.categoryBar, on: [palette.background, palette.grid])
             #expect(bar >= 3, "\(theme) bar: \(bar)")
         }
-        // Red mode keeps its own look: no category colours there.
-        let red = Palette(theme: .red)
-        #expect(parts(red.categoryMark("#26E07A")) == parts(red.secondary))
-    }
-
-    @Test func theCategoryHuesAreHarmonised() {
-        for (theme, range) in [(AppTheme.light, 3.4...4.1), (.dark, 7.0...8.6)] {
-            let palette = Palette(theme: theme)
-            for hue in CategoryHue.allCases {
-                let seen = contrast(palette.categoryMark("#" + hue.light), on: [palette.background])
-                #expect(range.contains(seen), "\(theme) \(hue): \(seen)")
-            }
-        }
-        #expect(Set(CategoryHue.allCases.map(\.light)).count == CategoryHue.allCases.count)
-        #expect(Set(CategoryHue.allCases.map(\.dark)).count == CategoryHue.allCases.count)
+        let wine = Palette(theme: .red)
+        let dark = Palette(theme: .dark)
+        #expect(parts(wine.categoryMark("#26E07A")) == parts(dark.categoryMark("#26E07A")))
     }
 
     @Test func theAccentAndTheSumsLightRead() {

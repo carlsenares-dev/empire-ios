@@ -4,14 +4,10 @@ import SwiftUI
 
 /// The top of Aresium's Settings: Look (the accent, the chrome, the category symbols, the tab bar, the app icon) and
 /// Lists (how payments are listed), each a page of its own, in one card without a heading.
-struct SettingsPagesSection<Dashboard: View>: View {
+struct SettingsPagesSection: View {
     let holder: PhoneStoreHolder
     /// The person's choices of adding up; nil in the bundled sample.
     let sums: PaymentSums?
-    /// The new look: the chrome choices on Look; the old look: the dashboard's choices on Lists.
-    let redesign: Bool
-    /// The old look's dashboard choices, on Lists.
-    @ViewBuilder let dashboard: () -> Dashboard
     #if DEBUG
     /// Screenshots: `-openLook` opens Settings → Look at once, `-openLists` Settings → Lists.
     @State private var showsLook = LaunchArguments.current.contains("-openLook")
@@ -22,7 +18,7 @@ struct SettingsPagesSection<Dashboard: View>: View {
     #endif
 
     /// Lists has rows: the old look's dashboard choices, or the person's own data's.
-    private var offersLists: Bool { !redesign || holder.phone != nil }
+    private var offersLists: Bool { holder.phone != nil }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,20 +38,19 @@ struct SettingsPagesSection<Dashboard: View>: View {
         }
         .glassCard()
         .padding(.top, 26)
-        .navigationDestination(isPresented: $showsLook) { LookSettingsScreen(redesign: redesign) }
+        .navigationDestination(isPresented: $showsLook) { LookSettingsScreen() }
         .navigationDestination(isPresented: $showsLists) {
-            ListsSettingsScreen(holder: holder, sums: sums, redesign: redesign, dashboard: dashboard)
+            ListsSettingsScreen(holder: holder, sums: sums)
         }
     }
 }
 
 /// Settings → Look: the accent and the chrome's choices (new look only), then the app icon.
 struct LookSettingsScreen: View {
-    let redesign: Bool
 
     var body: some View {
         SettingsPage(title: String(localized: "Look")) {
-            if redesign { DisplaySettingsSection() }
+            DisplaySettingsSection()
             AppIconSettingsSection()
         }
     }
@@ -63,11 +58,9 @@ struct LookSettingsScreen: View {
 
 /// Settings → Lists: adding up same names, own names and taking off money paid back, and in the old look the
 /// dashboard's choices.
-struct ListsSettingsScreen<Dashboard: View>: View {
+struct ListsSettingsScreen: View {
     let holder: PhoneStoreHolder
     let sums: PaymentSums?
-    let redesign: Bool
-    @ViewBuilder let dashboard: () -> Dashboard
 
     var body: some View {
         SettingsPage(title: String(localized: "Lists")) {
@@ -85,7 +78,6 @@ struct ListsSettingsScreen<Dashboard: View>: View {
                 .glassCard()
                 .padding(.top, 26)
             }
-            if !redesign { dashboard() }
         }
     }
 }

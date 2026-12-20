@@ -311,19 +311,15 @@ extension CategoryWindow {
 
 nonisolated enum CategoryWindowWording {
     static func switchOnly(_ category: String, language: AppLanguage = .current) -> String {
-        language.string("“\(category)” can only be chosen with \(RecategorisationMode.switchCategory.title(language: language)).")
+        language.string("“\(category)” is only available in Switch.")
     }
 
-    /// The line under Switch and Add: what the mode does.
-    static func modeLine(_ mode: RecategorisationMode, current: String?, selection: Bool,
-                         language: AppLanguage = .current) -> String {
-        switch (mode, selection) {
-        case (.switchCategory, false): language.string("Wrong category? Pick the right one and it moves there.")
-        case (.switchCategory, true): language.string("Wrong category? Pick the right one and they move there.")
-        case (.add, false):
-            language.string("Also show this under other categories. It stays counted once (in \(CategoryName.shown(current ?? "", language: language))), so nothing is double-counted.")
-        case (.add, true):
-            language.string("Also show these under other categories. Each stays counted once, so nothing is double-counted.")
+    /// How switching or adding affects the payments.
+    static func modeLine(_ mode: RecategorisationMode, language: AppLanguage = .current) -> String {
+        switch mode {
+        case .switchCategory: language.string("Move to another category.")
+        case .add: language.string("Show in another category and count once.")
         }
     }
+
 }

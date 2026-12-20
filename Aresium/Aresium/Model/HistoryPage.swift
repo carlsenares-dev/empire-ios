@@ -212,7 +212,7 @@ extension DashboardStore {
         return HistoryPage(
             side: side, years: years, shown: shown, year: year,
             period: HistoryPage.period(shown, language: language),
-            total: Money.total(Double(figures.totalCents) / 100, language: language),
+            total: Money.totalOrCents(Double(figures.totalCents) / 100, language: language),
             caption: HistoryPage.caption(side, language: language),
             average: average.map { CategoryPage.average($0, language: language) },
             averageAmount: average.map { Money.total($0.amount, language: language) },

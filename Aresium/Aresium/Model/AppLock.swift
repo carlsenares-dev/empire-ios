@@ -450,7 +450,7 @@ final class AppLock {
 
     /// The scene comes back from the background, before it is shown: more than 10 seconds away locks again.
     func willEnterForeground() {
-        readAgainIfNeeded()
+        retryReadingSettings()
         if (isOn || unreadable) && LockTiming.locksAgain(leftAt: leftAt, now: now()) { setLocked(true) }
         leftAt = nil
     }
@@ -458,14 +458,14 @@ final class AppLock {
     /// The scene is active (shown and taking touches): while locked with Face ID on, Face ID is offered once by itself.
     func becameActive() {
         Task { [weak self] in await self?.refreshAvailability() }
-        readAgainIfNeeded()
+        retryReadingSettings()
         guard isLocked, faceID, !offeredBiometrics, !isAuthenticating else { return }
         offeredBiometrics = true
         Task { await unlockWithBiometrics() }
     }
 
     /// Settings that could not be read at launch are read again; when there is no lock after all, the app opens.
-    private func readAgainIfNeeded() {
+    func retryReadingSettings() {
         guard unreadable else { return }
         load()
         if !unreadable && !isOn { setLocked(false) }

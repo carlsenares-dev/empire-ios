@@ -25,10 +25,10 @@ struct CoverSheetTests {
     }
 
     private struct Dashboard: Equatable {
-        let path: [DashboardRoute], payment: String?, day: DayRoute?, month: String?
+        let path: [DashboardRoute], payment: String?, month: String?
         @MainActor init(_ app: ShownApp) {
             let place = app.cover.place
-            (path, payment, day, month) = (place.path, place.payment?.id, place.day, app.store.currentMonth?.key)
+            (path, payment, month) = (place.path, place.payment?.id, app.store.currentMonth?.key)
         }
     }
 
@@ -73,9 +73,8 @@ struct CoverSheetTests {
         switch held {
         case .nameOverMonth, .nameOverDay:
             if held == .nameOverDay {
-                app.cover.place.path = []
-                app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses)
-                try await app.wait("the day's page") { app.windows.count == 1 }
+                app.cover.place.path = [.dayPage("2025-09-05")]
+                try await app.wait("the day’s page") { app.control(nimboRow) != nil }
             }
             try await app.tap(nimboRow)
             try await app.tap("Rename")
@@ -129,11 +128,6 @@ struct CoverSheetTests {
             try await app.wait("the saved name") { app.store.dashboard?.transactions.contains { $0.place == "Corner shop" } == true }
             #expect(app.cover.link == link && app.windows.first === windows.first, "the page is the person's to close")
             try await app.tap("Done")
-            if held == .nameOverDay {
-                try await app.wait("the day's page") { app.windows.count == 1 }
-                #expect(app.cover.link == link)
-                try await app.tap("Done")
-            }
         case .category: try await app.tap("Cancel")
         case .bank: app.window.rootViewController?.dismiss(animated: true)              // a swipe down
         case .newCategory:
@@ -158,13 +152,12 @@ struct CoverSheetTests {
 
     // MARK: windows that make way
 
-    enum Free: CaseIterable { case settings, day, payment, quickSort }
+    enum Free: CaseIterable { case settings, payment, quickSort }
 
     private func open(_ window: Free, in app: ShownApp) {
         somewhere(in: app)
         switch window {
         case .settings: app.cover.showsSettings = true
-        case .day: app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses)
         case .payment:
             app.cover.place.payment = app.store.transactions(category: "Groceries", month: "2025-09", side: .expenses).first?.transaction
         case .quickSort: app.cover.place.quickSort = QuickSortFlow(store: app.store)
@@ -186,34 +179,7 @@ struct CoverSheetTests {
             try await Task.sleep(for: .milliseconds(5))
         }
         try await expectFollowed(link, in: app)
-        #expect(!app.cover.showsSettings && app.cover.place.day == nil && app.cover.place.payment == nil && app.cover.place.quickSort == nil)
-    }
-
-    /// Settings, with the chooser over them and the card of a layout just tapped: that layout is in use, and where the link leads
-    /// isn't replaced by its start screen. Without a link Settings close the same way, under the chooser. (Today's chooser,
-    /// which only today's look shows.)
-    @Test(arguments: [LayoutChooser.Origin.start, .settings], [links[0], links[2], nil])
-    func theChooserGoesWithTheLayoutTakenInUse(origin: LayoutChooser.Origin, link: AresiumURL?) async throws {
-        let app = try await ShownApp(todaysLook: true)
-        defer { app.close() }
-        if origin == .settings {
-            app.cover.showsSettings = true
-            try await app.wait("Settings") { app.windows.count == 1 && app.rests }
-        }
-        app.cover.openChooser(from: origin, hasStart: true)
-        let chooser = try #require(app.cover.chooser)
-        try await app.wait("the cards") { chooser.standsInRow }
-        chooser.move(to: LayoutChooser.place(of: .graph))
-        #expect(chooser.leave(with: .graph))
-        if let link {
-            app.receive(link)
-            try await expectFollowed(link, in: app)
-        } else {
-            app.cover.putInUse(from: chooser, in: app.store)
-            app.cover.ended(chooser)
-            try await app.wait("the start screen") { app.windows.isEmpty && app.cover.chooser == nil }
-        }
-        #expect(app.cover.layout.layout == .graph && app.cover.chooser == nil && !app.cover.showsSettings)
+        #expect(!app.cover.showsSettings && app.cover.place.payment == nil && app.cover.place.quickSort == nil)
     }
 
     /// "All from" closes the payment's page (over a day's, then that too), and then shows the name's page: what came from outside
@@ -223,10 +189,10 @@ struct CoverSheetTests {
         let app = try await ShownApp()
         defer { app.close() }
         somewhere(in: app)
-        if overDay { app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses) }
+        if overDay { app.cover.place.path = [.dayPage("2025-09-05")] }
         try await app.tap(nimboRow)
         try await app.tap("All from NIMBO Supermarkt")
-        if late { try await app.wait("the page on its way out") { app.cover.place.day == nil && app.cover.place.payment == nil } }
+        if late { try await app.wait("the page on its way out") { app.cover.place.payment == nil } }
         app.receive(.category("Groceries"))
         var pages: Set<String> = []
         try await app.until("the link followed at rest (link waits: \(app.cover.link != nil), at rest: \(app.rests))",
@@ -240,7 +206,7 @@ struct CoverSheetTests {
 
     // MARK: windows on their way
 
-    enum Asked: CaseIterable { case day, payment, paymentOfAName, quickSort }
+    enum Asked: CaseIterable { case payment, paymentOfAName, quickSort }
 
     /// A window just asked for isn't there for iOS yet, and what waits for the screen (here the category list) must not ask too.
     @Test(arguments: Asked.allCases)
@@ -255,7 +221,6 @@ struct CoverSheetTests {
         try await app.wait("the row") { app.rests && row("60.00", in: app) != nil }
         #expect(!app.cover.windows.areOpen)
         switch asked {
-        case .day: app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses)
         case .payment, .paymentOfAName: _ = row("60.00", in: app)?.accessibilityActivate()
         case .quickSort: app.cover.place.quickSort = QuickSortFlow(store: app.store)
         }
@@ -277,7 +242,7 @@ struct CoverSheetTests {
         let app = try await ShownApp()
         defer { app.close() }
         somewhere(in: app)
-        if overDay { app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses) }
+        if overDay { app.cover.place.path = [.dayPage("2025-09-05")] }
         try await app.tap(nimboRow)
         // The line names the shop as its rows and the page it opens do, not by the bank's text.
         try await app.wait("the All from line") { app.control("All from NIMBO Supermarkt") != nil }
@@ -619,7 +584,7 @@ struct CoverSheetTests {
     private func page(_ tab: DashboardTab) -> String {
         switch tab {
         case .month: "Groceries in every month"
-        case .history: "Expenses and income"
+        case .history: "September 2025"
         case .accounts: "Friday"
         case .search: "All payments"
         }
@@ -686,8 +651,8 @@ struct CoverSheetTests {
             try await openGuide(in: app)
             try await app.type("Fiktivbank Nord")
         } else {
-            app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses)
-            try await app.wait("the day's page") { app.windows.count == 1 && app.rests }
+            app.cover.place.quickSort = QuickSortFlow(store: app.store)
+            try await app.wait("Quick sort") { app.windows.count == 1 && app.rests }
         }
         let windows = app.windows
         try await app.openLink(.review("2025-08"))
@@ -697,7 +662,7 @@ struct CoverSheetTests {
             app.window.rootViewController?.dismiss(animated: true)                      // a swipe down
         }
         try await expectFollowed(.review("2025-08"), in: app, over: tab)
-        #expect(app.cover.places[tab].day == nil)
+        #expect(app.cover.places[tab].quickSort == nil)
     }
 
     /// A link that comes while Look around runs, on a page of its own in another tab than the person's, ends Look around
@@ -747,18 +712,10 @@ struct CoverSheetTests {
             try await app.wait("\(shown)") { app.rests && app.control(page(shown)) != nil }
         }
         let other = try #require(DashboardTab.allCases.first { $0 != tab })
-        app.cover.places[other].day = DayRoute(date: "2025-09-05", side: .expenses)
+        app.cover.places[other].quickSort = QuickSortFlow(store: app.store)
         try await Task.sleep(for: .milliseconds(300))
         #expect(app.windows.isEmpty && !app.cover.windows.areOpen, "a tab that does not show asks for nothing")
-        app.cover.places[other].day = nil
-
-        app.cover.place.day = DayRoute(date: "2025-09-05", side: .expenses)
-        try await app.wait("the day's page") { app.windows.count == 1 && app.rests }
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(app.windows.count == 1 && app.cover.tab == tab)
-        app.window.rootViewController?.dismiss(animated: true)
-        try await app.wait("its end") { app.windows.isEmpty && !app.cover.windows.areOpen }
-        #expect(app.cover.place.day == nil)
+        app.cover.places[other].quickSort = nil
 
         app.cover.place.quickSort = QuickSortFlow(store: app.store)
         try await app.wait("the quick sort") { app.windows.count == 1 && app.rests }

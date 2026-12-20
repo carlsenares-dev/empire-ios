@@ -230,7 +230,8 @@ struct LockTests {
         #expect(!again.isOn && !again.isLocked && storage.state == nil && !marker.exists)
     }
 
-    @Test func anUnreadableKeychainKeepsItLockedUntilItCanBeRead() {
+    @Test(arguments: [false, true])
+    func anUnreadableKeychainKeepsItLockedUntilItCanBeRead(hasCode: Bool) {
         final class Unreadable: LockStorage {
             var fails = true
             var state: LockState?
@@ -239,12 +240,15 @@ struct LockTests {
             func delete() throws { state = nil }
         }
         let storage = Unreadable()
+        if hasCode { storage.state = withCode() }
         let lock = AppLock(storage: storage, marker: nil, authenticator: SampleAuthenticator(answer: .cancelled),
                            widget: nil, rounds: 1_000)
         #expect(lock.isLocked && lock.unreadable)
-        storage.fails = false                                           // the iPhone was unlocked: no lock after all
-        lock.becameActive()
-        #expect(!lock.isLocked && !lock.unreadable)
+        lock.retryReadingSettings()
+        #expect(lock.isLocked && lock.unreadable)
+        storage.fails = false
+        lock.retryReadingSettings()
+        #expect(!lock.unreadable && lock.isLocked == hasCode && lock.hasCode == hasCode)
     }
 
     // Synthetic controllers can verify UIKit flags. They cannot prove what VoiceOver

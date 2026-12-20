@@ -313,18 +313,9 @@ struct SelectionScreensTests {
         let heading = try #require(single.heading)
         #expect(heading.title == row.place && heading.amount == nil && !heading.selection)
         #expect(single.choices.contains { $0.name == "Groceries" }, "one payment's current category shows as current")
-        #expect(CategoryWindowWording.modeLine(.switchCategory, current: "Groceries", selection: false)
-                == "Wrong category? Pick the right one and it moves there.")
-        for language in [AppLanguage.english, .german] {
-            let line = CategoryWindowWording.modeLine(.switchCategory, current: "Groceries", selection: true,
-                                                      language: language)
-            #expect(line == (language == .english ? "Wrong category? Pick the right one and they move there."
-                                                  : "Falsche Kategorie? Wähl die richtige, dann wandern die Buchungen dorthin."))
-            let add = CategoryWindowWording.modeLine(.add, current: "Groceries", selection: true, language: language)
-            #expect(add == (language == .english
-                ? "Also show these under other categories. Each stays counted once, so nothing is double-counted."
-                : "Zeig sie auch unter anderen Kategorien. Jede wird nur einmal gezählt, nichts doppelt."))
-        }
+        #expect(CategoryWindowWording.modeLine(.switchCategory) == "Move to another category.")
+        #expect(CategoryWindowWording.modeLine(.add) == "Show in another category and count once.")
+        #expect(CategoryWindowWording.modeLine(.add, language: .german) == "Auch anderswo anzeigen und einmal zählen.")
     }
 
     // MARK: one name

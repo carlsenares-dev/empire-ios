@@ -405,7 +405,7 @@ nonisolated struct AccountsPage {
 
     static func balance(_ cents: Int, language: AppLanguage = .current) -> String {
         let value = Double(cents) / 100
-        let amount = Money.total(abs(value), language: language)
+        let amount = Money.totalOrCents(abs(value), language: language)
         return value <= -0.5 ? "−" + amount : amount
     }
 

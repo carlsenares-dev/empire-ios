@@ -4,8 +4,6 @@ import SwiftUI
 @MainActor @Observable
 final class DashboardCover {
     let layout: LayoutChoice
-    /// Where the start screen's lists rest, for the chooser's card of the layout in use.
-    let startScroll = StartScroll()
     /// The tab shown.
     var tab = DashboardTab.month
     /// Where each tab's stack is (pushed screens, the page, the open payment), kept while another tab shows.
@@ -19,8 +17,6 @@ final class DashboardCover {
     /// Every tab's place, for what the data changes on their pages.
     var everyPlace: EveryPlace { EveryPlace { [self] change in places.changeEach(change) } }
     var showsSettings = false
-    /// The chooser of the layouts while it is open, over the start screen or over Settings.
-    private(set) var chooser: LayoutChooser?
     /// The slot: where something from outside leads, not followed yet.
     private(set) var link: AresiumURL?
     /// How many links followed led to Month's root (`start`, a month's `review`): the Month screen shows its top for each,
@@ -80,16 +76,8 @@ final class DashboardCover {
         if link == nil { places[tab].open(route) }
     }
 
-    /// A layout just taken in the chooser is in use first, so its start screen doesn't come after what was led to.
     func makeWay(in store: DashboardStore) {
-        let chooser = chooser
-        if let chooser {
-            putInUse(from: chooser, in: store)
-            chooser.giveWay()
-        }
-        // In an update of its own: in one with the new layout, the start screen kept the old month's name over the new month's
-        // sums (a `ViewThatFits` under a sheet that goes at once).
-        Task { closeWindow(under: chooser) }
+        Task { windows.makeWay(animated: true) {} }
     }
 
     /// The data is gone or opens anew: nothing stays, and nothing waits.
@@ -97,24 +85,7 @@ final class DashboardCover {
         places = DashboardPlaces()
         tab = .month
         showsSettings = false
-        chooser = nil
         link = nil
-    }
-
-    // MARK: the chooser
-
-    func openChooser(from origin: LayoutChooser.Origin, hasStart: Bool) {
-        guard chooser == nil else { return }
-        chooser = LayoutChooser(origin: origin, inUse: layout.layout, hasStart: hasStart)
-    }
-
-    /// The layout taken in a chooser is put in use and the start screen shows as it opens in it: once, when its card fills the
-    /// screen, or before that when something from outside comes. An old chooser's end changes nothing.
-    func putInUse(from chooser: LayoutChooser, in store: DashboardStore) {
-        guard chooser === self.chooser, let taken = chooser.takenOnce() else { return }
-        layout.use(taken)
-        showStart(in: store)
-        startScroll.reset()
     }
 
     /// The start screen as it opens: Month's root on its own month, expenses, and nothing pushed in any tab. So it shows when
@@ -125,19 +96,6 @@ final class DashboardCover {
         store.showReview(month: nil)
     }
 
-    /// A chooser's own way out is over: what is under it looks as its last card does. After a layout was put in use Settings,
-    /// which it was opened from, go with it.
-    func ended(_ chooser: LayoutChooser) {
-        guard chooser === self.chooser else { return }
-        if chooser.hasStart, layout.layout != chooser.inUse { closeWindow(under: chooser) } else { self.chooser = nil }
-    }
-
-    /// The window that holds nothing closes; under the chooser at once and unseen, and the chooser goes after it.
-    private func closeWindow(under chooser: LayoutChooser?) {
-        windows.makeWay(animated: chooser == nil) { [self] in
-            if let chooser, chooser === self.chooser { self.chooser = nil }
-        }
-    }
 }
 
 #if DEBUG
@@ -152,6 +110,7 @@ extension DashboardCover {
             place.path.removeFirst()                            // the Search tab's root is that page
             tab = .search
         }
+        if arguments.contains("-openAccounts") { tab = .accounts }
         tab = DashboardTab(launch: arguments) ?? tab
         place.current = tab != .history
         places[tab] = place

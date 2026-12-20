@@ -25,11 +25,11 @@ extension PhoneSample {
         for back in 1..<120 {
             guard let month = calendar.date(byAdding: .month, value: -back, to: thisMonth) else { continue }
             func day(_ number: Int) -> Date { calendar.date(byAdding: .day, value: number - 1, to: month) ?? month }
-            lines.append(trialRow(day(1), "Fiktiv Arbeitgeber GmbH", cents: 265_000 + (back % 7) * 3_500, purpose: "Gehalt"))
-            lines.append(trialRow(day(3), "Fiktiv Wohnbau eG", cents: -92_000, purpose: "Miete"))
+            lines.append(trialRow(day(1), "Siebfarn Anlagenbau GmbH", cents: 265_000 + (back % 7) * 3_500, purpose: "Gehalt"))
+            lines.append(trialRow(day(3), "Wohnbaugenossenschaft Flechtweide eG", cents: -92_000, purpose: "Miete"))
             lines.append(trialRow(day(15), "KORNBLICK SAGT DANKE 0412", cents: -(28_000 + (back % 5) * 2_300),
                                   purpose: "Kartenzahlung"))
-            if back % 11 == 4 { lines.append(trialRow(day(20), "Fiktiv Reisebuero", cents: -340_000, purpose: "Reise")) }
+            if back % 11 == 4 { lines.append(trialRow(day(20), "Reisebuero Kofferfarn", cents: -340_000, purpose: "Reise")) }
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -56,10 +56,10 @@ extension PhoneSample {
 
     /// `-sampleOdd`'s own category, with a name of 40 characters, and the payment sorted into it (`finishOdd`).
     static let oddCategoryName = "Haushaltswaren und andere Kleinigkeiten!"
-    static let oddCategoryShop = "Fiktiv Sonderposten"
+    static let oddCategoryShop = "Sonderposten am Kramsteg"
     /// `-sampleOdd`'s name of 80 characters with spaces and its word of 60 letters.
-    static let oddLongName = "Fiktiv Gesellschaft fuer ausgesprochen lange Namen und noch viel laengere Zeilen"
-    static let oddLongWord = "Fiktivdonaudampfschifffahrtsgesellschaftskapitaensmuetzenlad"
+    static let oddLongName = "Eichenklamm Gesellschaft fuer Schreibwaren und Handwerksbedarf mit Hauslieferung"
+    static let oddLongWord = "Dornflethdampfschifffahrtsgesellschaftskapitaensmuetzenladen"
 
     /// `-sampleOdd`: made-up payments no screen may break on. Today: 9,999,999.99 out and 1,234,567.89 in (a month over a
     /// million on both sides), names of 80 characters and of one 60-letter word, emoji, Arabic, Hebrew, Chinese, all
@@ -74,46 +74,46 @@ extension PhoneSample {
         func day(_ number: Int, of month: Date) -> Date { calendar.date(byAdding: .day, value: number - 1, to: month) ?? month }
         let paypal = "PayPal Europe S.a.r.l. et Cie S.C.A"
         let today: [(String, Int, String)] = [
-            ("Fiktiv Juwelier Grossauftrag", -999_999_999, "Rechnung 1"),
-            ("Fiktiv Lotterie Gewinnausschuettung", 123_456_789, "Gewinn"),
+            ("Juwelier Silberknick", -999_999_999, "Rechnung 1"),
+            ("Finkenbogen Losverein", 123_456_789, "Gewinn"),
             (oddLongName, -4_990, "Kartenzahlung"), (oddLongWord, -1_290, "Kartenzahlung"),
-            ("🍕 Pizzeria Fiktiva 🎉", -2_350, "Kartenzahlung"), ("مخبز الخيال", -480, "Kartenzahlung"),
+            ("🍕 Pizzeria del Forno Rivoalto 🎉", -2_350, "Kartenzahlung"), ("مخبز الخيال", -480, "Kartenzahlung"),
             ("מאפיית הדמיון", -620, "Kartenzahlung"), ("虚构面包店", -730, "Kartenzahlung"),
-            ("FIKTIV GROSSHANDEL FUER BUEROBEDARF", -8_900, "Kartenzahlung"), ("fiktiv kiosk am eck", -250, "Kartenzahlung"),
+            ("FEDERKNICK GROSSHANDEL FUER BUEROBEDARF", -8_900, "Kartenzahlung"), ("kieselwinkel kiosk am eck", -250, "Kartenzahlung"),
             ("4711 0815 2342", -1_000, "Kartenzahlung"), ("!!! ??? ...", -1_100, "Kartenzahlung"),
             ("", -1_200, "Kartenzahlung"), ("   ", -1_300, "Kartenzahlung"),
-            ("Fik\u{200B}tiv\u{200D}la\u{2060}den", -1_400, "Kartenzahlung"), ("Fiktiv\u{0007}Glocke\u{0001}", -1_500, "Kartenzahlung"),
-            ("Fiktiv Nullbuchung", 0, "Storno"), ("Fiktiv Centartikel", -1, "Kartenzahlung"),
-            ("Fiktiv Apotheke", -1_890, "Kartenzahlung"), ("Fiktiv Tankstelle", -6_420, "Kartenzahlung"),
-            ("Fiktiv Kino", -1_200, "Kartenzahlung"), ("Fiktiv Friseur", -2_800, "Kartenzahlung"),
-            ("Fiktiv Buchhandlung", -1_999, "Kartenzahlung"), ("Fiktiv Restaurant", -4_350, "Kartenzahlung"),
-            ("Fiktiv Hotel", -12_900, "Kartenzahlung"), ("Fiktiv Optik", -19_900, "Kartenzahlung"),
-            ("Fiktiv Zahnarztpraxis", -9_000, "Rechnung"), ("Fiktiv Versicherung AG", -8_123, "Beitrag"),
-            ("Fiktiv Stadtwerke", -7_500, "Abschlag Strom"), ("Fiktiv Fitnessstudio", -2_990, "Beitrag"),
-            ("Fiktiv Tierarzt", -6_500, "Rechnung"), ("Fiktiv Baumarkt", -3_456, "Kartenzahlung"),
-            ("Fiktiv Parkhaus", -400, "Kartenzahlung"), ("Fiktiv Blumenladen", -1_650, "Kartenzahlung"),
+            ("Farn\u{200B}bogen\u{200D}la\u{2060}den", -1_400, "Kartenzahlung"), ("Glocken\u{0007}steg\u{0001}", -1_500, "Kartenzahlung"),
+            ("Kramladen am Schleifsteg", 0, "Storno"), ("Knopftruhe am Erlenrain", -1, "Kartenzahlung"),
+            ("Apotheke am Lindenknick", -1_890, "Kartenzahlung"), ("Tankstelle am Karrenbogen", -6_420, "Kartenzahlung"),
+            ("Kino Lichtschwalbe", -1_200, "Kartenzahlung"), ("Friseurstube Haarklee", -2_800, "Kartenzahlung"),
+            ("Buchhandlung Lesefarn", -1_999, "Kartenzahlung"), ("Gasthaus Kesselwinkel", -4_350, "Kartenzahlung"),
+            ("Hotel am Federsteg", -12_900, "Kartenzahlung"), ("Optik am Brillensteg", -19_900, "Kartenzahlung"),
+            ("Zahnarztpraxis am Weidenknick", -9_000, "Rechnung"), ("Morgensteg Versicherung AG", -8_123, "Beitrag"),
+            ("Stadtwerke Dornfleth", -7_500, "Abschlag Strom"), ("Studio Hantelhain", -2_990, "Beitrag"),
+            ("Tierarztpraxis am Pfotenrain", -6_500, "Rechnung"), ("Baumarkt Schraubensteg", -3_456, "Kartenzahlung"),
+            ("Parkhaus Karrenwinkel", -400, "Kartenzahlung"), ("Blumenstube Blütenrain", -1_650, "Kartenzahlung"),
             (oddCategoryShop, -2_222, "Kartenzahlung"),
-            (paypal, -2_499, "PP.4711.PP . Fiktiv Spielwaren, Ihr Einkauf bei Fiktiv Spielwaren"),
-            (paypal, -1_250, "Ihr Einkauf bei Fiktiv Spielwaren"),
+            (paypal, -2_499, "PP.4711.PP . Spielwaren Kreiselrain, Ihr Einkauf bei Spielwaren Kreiselrain"),
+            (paypal, -1_250, "Ihr Einkauf bei Spielwaren Kreiselrain"),
             ("PayPal (Europe) S.a r.l. et Cie, S.C.A.", -380, "Ihr Einkauf bei Baeckerei bei der Kirche"),
             (paypal, -1_500, "Ihr Einkauf bei Lena Beispiel"), (paypal, -1_799, "Your purchase at Fictional Books"),
             (paypal, -990, "Ihr Einkauf bei "), (paypal, -2_000, "PP.4712.PP . Guthaben"),
-            ("Klarna Bank AB (publ)", -5_990, "Ihr Einkauf bei Fiktiv Mode"),
-            ("Fiktivpay Europe GmbH", -1_000, "Ihr Einkauf bei Fiktiv Mode"),
+            ("Klarna Bank AB (publ)", -5_990, "Ihr Einkauf bei Fadenweide Mode"),
+            ("Kassenfarn Zahlungsdienste GmbH", -1_000, "Ihr Einkauf bei Fadenweide Mode"),
         ]
         var lines = [trialHeader] + today.map { trialRow(now, $0.0, cents: $0.1, purpose: $0.2) }
-        let machines = ["Fiktiv Snackautomat", "Fiktiv Kopierladen", "Fiktiv Parkuhr", "Fiktiv Waschsalon"]
+        let machines = ["Snackautomat am Kieselsteg", "Kopierladen Federknick", "Parkuhr am Weidenbogen", "Waschsalon Seifenrain"]
         for index in 0..<200 {
             lines.append(trialRow(day(10, of: lastMonth), machines[index % 4], cents: -(100 + (index * 37) % 900),
                                   purpose: "Kartenzahlung"))
         }
-        lines.append(trialRow(day(12, of: lastMonth), "Fiktiv Immobilien Holding", cents: -5_000_000_000, purpose: "Kaufpreis"))
+        lines.append(trialRow(day(12, of: lastMonth), "Ziegelfurt Immobilien GmbH", cents: -5_000_000_000, purpose: "Kaufpreis"))
         let incomeOnly = calendar.date(byAdding: .month, value: -24, to: thisMonth) ?? thisMonth
-        lines.append(trialRow(day(5, of: incomeOnly), "Fiktiv Arbeitgeber GmbH", cents: 210_000, purpose: "Gehalt"))
+        lines.append(trialRow(day(5, of: incomeOnly), "Siebfarn Anlagenbau GmbH", cents: 210_000, purpose: "Gehalt"))
         let millennium = calendar.date(from: DateComponents(year: 1999, month: 12, day: 31)) ?? thisMonth
-        lines.append(trialRow(millennium, "Fiktiv Jahrtausendladen", cents: -1_999, purpose: "Kartenzahlung"))
+        lines.append(trialRow(millennium, "Trödelstube Zeigerwinkel", cents: -1_999, purpose: "Kartenzahlung"))
         let nextYear = calendar.date(byAdding: .year, value: 1, to: now) ?? now
-        lines.append(trialRow(nextYear, "Fiktiv Zukunftsabo", cents: -4_200, purpose: "Abo"))
+        lines.append(trialRow(nextYear, "Wetterbrief Wolkensteg", cents: -4_200, purpose: "Abo"))
         return lines.joined(separator: "\n") + "\n"
     }
 
@@ -127,8 +127,8 @@ extension PhoneSample {
     /// `-sampleBig <euros>`: yesterday, so much (and 45.67 €) in and 83 % of it out.
     static func bigLines(euros: Int, now: Date) -> String {
         let day = ReceiptDay.calendar.date(byAdding: .day, value: -1, to: now) ?? now
-        return [trialHeader, trialRow(day, "Fiktiv Grundstuecksverkauf", cents: euros * 100 + 4_567, purpose: "Kaufpreis"),
-                trialRow(day, "Fiktiv Bautraeger GmbH", cents: -(euros * 83 + 1_234), purpose: "Rechnung 3901")]
+        return [trialHeader, trialRow(day, "Grundstuecksbuero Ziegelfurt", cents: euros * 100 + 4_567, purpose: "Kaufpreis"),
+                trialRow(day, "Lehmfurt Bautraeger GmbH", cents: -(euros * 83 + 1_234), purpose: "Rechnung 3901")]
             .joined(separator: "\n") + "\n"
     }
 }

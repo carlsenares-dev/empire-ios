@@ -70,22 +70,19 @@ private struct LookAroundShell<Header: View>: View {
     @ViewBuilder let header: (DashboardRoute) -> Header
 
     var body: some View {
-        DashboardShell(cover: tabs, store: world.dashboard, palette: palette, layout: tour.layout,
-                       graphMoves: tour.graphMoves, band: band, showsSearch: world.dashboard.offersSearch,
-                       openGuide: { tour.showsGuide = true }, openSettings: tour.openSettings, leave: tour.end) { route in
+        DashboardShell(cover: tabs, store: world.dashboard, palette: palette, band: band, showsSearch: world.dashboard.offersSearch,
+                       openSettings: tour.openSettings, leave: tour.end) { route in
             if let route { header(route) }
         } month: {
             MonthRootScreen(store: world.dashboard, paymentsToCheck: 0,
-                            imports: ScreenHeader.Import(store: world.imports, choices: nil), wine: false,
+                            imports: ImportTray.Contents(store: world.imports, choices: nil), wine: false,
                             toTop: tabs.monthRootLinks,
                             actions: MonthRootActions(open: { tabs.open($0, in: .month) },
                                                       chooseCategories: openCategories,
                                                       reviewPayments: {}, openImports: {},
                                                       openSettings: tour.openSettings,
-                                                      openHistory: { tabs.tab = .history }, band: nil),
+                                                      band: nil),
                             leave: tour.end)
-        } history: {
-            EmptyView()                                         // History is the shell's own screen
         } bottom: {
             // "Not available with sample data" from the import button.
             ImportFeedback(store: world.imports, palette: palette) { tour.showsGuide = true }

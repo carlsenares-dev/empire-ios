@@ -28,20 +28,7 @@ struct SearchAndDayScreensTests {
 
     // MARK: a day's page
 
-    @Test func aShortTapOnADayOpensThatDayOnThePagesSide() async throws {
-        let store = await store(try await phone())
-        #expect(store.dayRoute(atChartIndex: 11, side: .income, scope: .month("2025-10"))
-                == DayRoute(date: "2025-10-12", side: .income))
-        #expect(store.dayRoute(atChartIndex: 0, side: .expenses, scope: .month("2025-10"))
-                == DayRoute(date: "2025-10-01", side: .expenses))
-        let current = try #require(store.currentMonth?.key)
-        #expect(store.dayRoute(atChartIndex: 13, side: .expenses, scope: .current)?.date == current + "-14",
-                "Current's graph is its month's days")
-        #expect(store.dayRoute(atChartIndex: 2, side: .expenses, scope: .overview) == nil, "Overview's points are months")
-        #expect(store.dayRoute(atChartIndex: 31, side: .expenses, scope: .month("2025-10")) == nil, "past the month's end")
-        #expect(store.dayRoute(atChartIndex: -1, side: .expenses, scope: .month("2025-10")) == nil)
-        #expect(store.dayRoute(atChartIndex: 3, side: .expenses, scope: .month("2019-01")) == nil, "a month not there")
-    }
+
 
     @Test func aDaysPageSaysItsDayAndAnEmptySideInOneLine() async throws {
         #expect(DayPageWording.title("2025-10-14", language: .english) == "Tuesday, 14\u{a0}October 2025")
@@ -170,7 +157,7 @@ struct SearchAndDayScreensTests {
         #expect(latest.map(\.shownName) == ["NIMBO Supermarkt GmbH", "Quarzo, UAB"])
         #expect(latest.allSatisfy { $0.matchedName == nil })
         #expect(store.latestNames(limit: 1).count == 1)
-        #expect(SearchPage.hint(language: .german) == "Findet deine eigenen Namen und die der Bank.")
+        #expect(SearchPage.hint(language: .german) == "Such deine Namen oder die der Bank.")
         #expect(SearchPage.prompt(language: .german) == "Namen suchen")
         #expect(SearchPage.latestHeading(language: .german) == "Zuletzt")
         #expect(await self.store().latestNames().isEmpty, "bundled sample: none")
