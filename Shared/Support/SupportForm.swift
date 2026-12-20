@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// The state of the "Contact & support" form (`SupportSheet`): what is written, and how sending goes.
-/// A signed-in sender uses account feedback. A contact sender supplies an email for replies.
+/// A signed-in sender uses account feedback. A contact sender can leave an email for replies.
 /// In sample mode nothing is sent.
 @MainActor @Observable
 final class SupportForm {
@@ -11,7 +11,7 @@ final class SupportForm {
 
     var kind: SupportKind = .problem
     var text = ""
-    /// Without a login: the sender's name (required) and where the answer goes.
+    /// Optional reply address and name for senders without a login.
     var email = ""
     var name = ""
     private(set) var phase: Phase = .writing
@@ -51,12 +51,10 @@ final class SupportForm {
     }
     var isTooLong: Bool { length > maxLength }
 
-    /// Something written, within the limit (and, without a login, a name and an email to answer to), and not already
-    /// on its way or sent. The text it opened with alone is nothing written yet. Whether the email is an address is
-    /// checked on Send (`SupportFailure.invalidEmail`).
+    /// Something written beyond the starting text, within the limit and still to be sent.
+    /// Any email entered is validated on Send (`SupportFailure.invalidEmail`).
     var canSend: Bool {
         guard (1...maxLength).contains(length), wroteSomething else { return false }
-        if sendsWithoutLogin, !hasReplyDetails { return false }
         return phase != .sending && phase != .sent
     }
 
@@ -65,9 +63,11 @@ final class SupportForm {
         return ContactMessage.details(app: app, device: device()) + " · " + language.name
     }
 
-    /// Without a login: a name (a name of only spaces is none) and an email are filled in.
-    private var hasReplyDetails: Bool {
-        !ContactMessage.sentName(name).isEmpty && !AccountInput.trimmedEmail(email).isEmpty
+    var sentReplyLine: String {
+        if sendsWithoutLogin, AccountInput.trimmedEmail(email).isEmpty {
+            return language.string(LocalizedStringResource("Without an email there's no reply.", table: "Shared"))
+        }
+        return language.string(LocalizedStringResource("If it needs an answer, it comes by email.", table: "Shared"))
     }
 
     /// Closing would lose what was written (the form asks first); the text it opened with alone is not.

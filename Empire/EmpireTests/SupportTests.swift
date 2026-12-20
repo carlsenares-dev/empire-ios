@@ -79,6 +79,7 @@ struct SupportTests {
         await form.send()
 
         #expect(form.phase == .sent)
+        #expect(form.sentReplyLine == "Braucht es eine Antwort, kommt sie per E-Mail.")
         #expect(server.requests.count == 1)
         let request = server.requests.first
         #expect(request?.url == URL(string: "https://auth.ares-empire.de/api/collections/feedback/records"))

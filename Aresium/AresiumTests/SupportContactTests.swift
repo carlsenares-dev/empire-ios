@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Aresium
 
-/// The contact form uses the open collection and includes the sender's name, a reply address and an app footer.
+/// The contact form uses the open collection with optional reply details and an app footer.
 @MainActor
 struct SupportContactTests {
     static let device = SupportDevice(appVersion: "1.0 (12)", system: "iOS 27.0 · iPhone")
@@ -16,17 +16,13 @@ struct SupportContactTests {
         request?.httpBody.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
     }
 
-    @Test func withoutALoginItBuildsAContactRecord() async {
+    @Test func withoutALoginItSendsTextOnly() async {
         let server = RoutedTransport()
         server.answer("POST /api/collections/contact/records", 200, ["id": "fictional"])
         let form = form(server: server)
         #expect(form.sendsWithoutLogin && form.name.isEmpty && form.email.isEmpty && !form.canSend)
         form.kind = .question
         form.text = "  Can I import two banks?  "
-        #expect(!form.canSend)                                          // a name and an email are needed
-        form.name = "  Fictional Friend "
-        #expect(!form.canSend)                                          // an email to answer to is needed
-        form.email = " friend@example.invalid "
         #expect(form.canSend)
         await form.send()
         #expect(form.phase == .sent && server.requests.count == 1)
@@ -34,28 +30,40 @@ struct SupportContactTests {
         #expect(request?.url == URL(string: "https://auth.ares-empire.de/api/collections/contact/records"))
         #expect(request?.httpMethod == "POST" && request?.value(forHTTPHeaderField: "Authorization") == nil)
         #expect(Self.body(request) == [
-            "name": "Fictional Friend", "email": "friend@example.invalid",
+            "name": "", "email": "",
             "message": "Can I import two banks?\n\n— Aresium 1.0 (12) · iOS 27.0 · iPhone · Question",
             "language": "de", "website": "",
         ])
+        #expect(form.sentReplyLine == "Ohne E-Mail gibt es keine Antwort.")
     }
 
-    @Test func sendNeedsAName() async {
+    @Test func itTrimsReplyDetailsAndShowsTheEmailReplyLine() async {
         let server = RoutedTransport()
+        server.answer("POST /api/collections/contact/records", 200, ["id": "fictional"])
         let form = form(server: server)
         form.text = "Fictional question"
-        form.email = "friend@example.invalid"
-        #expect(!form.canSend)
-        for blank in [" ", "   ", "\t", " \n "] {
-            form.name = blank
-            #expect(!form.canSend, "a name of \(blank.debugDescription) counts as none")
-        }
-        await form.send()                                               // Send can't go without one
-        #expect(form.phase == .writing && server.requests.isEmpty)
-        form.name = "F"
-        #expect(form.canSend)
-        form.email = "  "
-        #expect(!form.canSend)                                          // the email is still needed as before
+        form.name = "  Fictional Friend "
+        form.email = " friend@example.invalid "
+        await form.send()
+        #expect(form.phase == .sent && server.requests.count == 1)
+        let body = Self.body(server.requests.first)
+        #expect(body?["name"] == "Fictional Friend")
+        #expect(body?["email"] == "friend@example.invalid")
+        #expect(form.sentReplyLine == "Braucht es eine Antwort, kommt sie per E-Mail.")
+    }
+
+    @Test func whitespaceInReplyFieldsIsSentAsEmptyStrings() async {
+        let server = RoutedTransport()
+        server.answer("POST /api/collections/contact/records", 200, ["id": "fictional"])
+        let form = form(server: server)
+        form.text = "Fictional problem"
+        form.name = " \n "
+        form.email = " \t "
+        await form.send()
+        #expect(form.phase == .sent && server.requests.count == 1)
+        let body = Self.body(server.requests.first)
+        #expect(body?["name"] == "" && body?["email"] == "")
+        #expect(form.sentReplyLine == "Ohne E-Mail gibt es keine Antwort.")
     }
 
     /// The line under the box shows what the message carries besides what was typed: the footer's app, version and
@@ -119,12 +127,6 @@ struct SupportContactTests {
             try ContactMessage(kind: .problem, text: "   ", email: "a@example.invalid", name: "Fictional", app: .aresium,
                                device: Self.device)
         }
-        for blank in ["", "   ", "\n\t"] {
-            #expect(throws: ContactMessage.Invalid.name) {
-                try ContactMessage(kind: .problem, text: "Fictional", email: "a@example.invalid", name: blank, app: .aresium,
-                                   device: Self.device)
-            }
-        }
         let long = try ContactMessage(kind: .idea, text: "Fictional", email: "a@example.invalid",
                                       name: String(repeating: "n", count: 140), app: .aresium, device: Self.device)
         #expect(long.name.count == ContactMessage.maxNameLength)
@@ -154,6 +156,7 @@ struct SupportContactTests {
         form.text = "Fictional problem"
         form.name = "Fictional Friend"
         form.email = "friend@nowhere"
+        #expect(form.canSend)
         await form.send()
         #expect(form.phase == .failed(.invalidEmail) && server.requests.isEmpty)   // checked before sending
         form.email = "friend@example.invalid"

@@ -89,7 +89,7 @@ struct SupportSheet: View {
                     replyBox.padding(.top, 10)
                     // The values themselves (Apple's optional-disclosure exception: clear what is sent), from the
                     // same function that writes them into the message.
-                    Text("Sent with your message: \(details). The answer comes by email, to this address.",
+                    Text("Sent with your message: \(details).",
                          tableName: "Shared")
                         .lookFont(12).foregroundStyle(look.muted).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -162,12 +162,12 @@ struct SupportSheet: View {
     private var replyBox: some View {
         VStack(spacing: 0) {
             FormField(placeholder: String(localized: LocalizedStringResource(
-                          "Name", table: "Shared", locale: .appLanguage, comment: "Contact form: the sender's name")),
+                          "Name (optional)", table: "Shared", locale: .appLanguage)),
                       text: $form.name, kind: .name)
                 .focused($replyField, equals: .name).submitLabel(.next).onSubmit { replyField = .email }
             SettingsDivider()
-            FormField(placeholder: String(localized: LocalizedStringResource("Email", table: "Shared",
-                                                                             locale: .appLanguage)),
+            FormField(placeholder: String(localized: LocalizedStringResource(
+                          "Email, only for a reply", table: "Shared", locale: .appLanguage)),
                       text: $form.email, kind: .email)
                 .textContentType(.emailAddress)
                 .focused($replyField, equals: .email).submitLabel(.done)
@@ -192,7 +192,7 @@ struct SupportSheet: View {
 
     private var sent: some View {
         CalmDone(title: Text("Thanks, it's arrived.", tableName: "Shared"),
-                 text: Text("If it needs an answer, it comes by email.", tableName: "Shared"), highlight: highlight)
+                 text: Text(verbatim: form.sentReplyLine), highlight: highlight)
     }
 
     // MARK: the button
