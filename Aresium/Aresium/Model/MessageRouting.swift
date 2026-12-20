@@ -27,7 +27,7 @@ extension DashboardStore {
         #endif
         let messages = AresiumMessages.live
         self.messages = messages
-        messages.setContext(MessageContext(storeOpen: phone != nil, locked: lock.isOn || lock.unreadable))
+        messages.setContext(MessageContext(storeOpen: phone != nil, locked: lock.hidesAmounts))
         messages.setStore(phone?.ledger)
         messages.dashboardBuilt(dashboard)
         lock.messagePrivacyChanged = { [weak messages] locked in messages?.setLocked(locked) }

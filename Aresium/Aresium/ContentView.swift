@@ -362,9 +362,6 @@ struct ContentView: View {
                 }
                 if new == .open { Task { await imports.storeOpened() } }
             }
-            .onChange(of: lock.isOn) { _, on in
-                if !on { store.republishWidget() }            // the lock kept no numbers for the widgets
-            }
             .onChange(of: lock.isLocked) { _, locked in
                 guard !locked, !heldFiles.isEmpty else { return }
                 let files = heldFiles

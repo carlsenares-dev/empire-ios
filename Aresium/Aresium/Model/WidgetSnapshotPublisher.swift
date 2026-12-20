@@ -90,11 +90,6 @@ struct WidgetSnapshotPublisher {
         gate.open()
     }
 
-    /// The lock's earlier call: on hides the amounts, off allows them.
-    func setLocked(_ locked: Bool) throws {
-        if locked { try hideAmounts() } else { try allowAmounts() }
-    }
-
     /// Removes the snapshot (checked gone) whatever the gate.
     func clear() throws {
         try store.delete()

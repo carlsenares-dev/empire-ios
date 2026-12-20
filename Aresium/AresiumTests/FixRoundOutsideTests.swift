@@ -122,7 +122,7 @@ struct FixRoundOutsideTests {
 
         await #expect(throws: (any Error).self) { try await lock.setCode(code) }
         #expect(!lock.isOn)
-        #expect(!marker.exists)
+        #expect(!FileManager.default.fileExists(atPath: marker.url.path))
         #expect(storage.saveCount == 0)
         #expect(storage.state == nil)
 
@@ -138,13 +138,13 @@ struct FixRoundOutsideTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let marker = LockInstallMarker(url: folder.appending(path: "install/lock-in-use"))
         let storage = FallibleStorage()
-        storage.willSave = { #expect(marker.exists, "the marker exists when the code is saved") }
+        storage.willSave = { #expect((try? marker.isPresent()) == true, "the marker exists when the code is saved") }
         let lock = makeLock(storage, marker: marker)
-        try #require(!marker.exists)
+        try #require(try !marker.isPresent())
 
         try await lock.setCode(code)
         #expect(lock.isOn)
-        #expect(marker.exists)
+        #expect(try marker.isPresent())
         #expect(storage.state?.isOn == true)
 
         let fresh = makeLock(storage, marker: marker)
@@ -164,14 +164,14 @@ struct FixRoundOutsideTests {
 
         storage.deleteFails = true
         #expect(throws: StorageError.unavailable) { try lock.removeCode() }
-        #expect(marker.exists)
+        #expect(try marker.isPresent())
         #expect(storage.state?.isOn == true)
         #expect(makeLock(storage, marker: marker).isLocked)
 
         storage.deleteFails = false
         try lock.removeCode()
         #expect(storage.state == nil)
-        #expect(!marker.exists)
+        #expect(try !marker.isPresent())
         #expect(!lock.isOn)
     }
 
@@ -209,17 +209,18 @@ struct FixRoundOutsideTests {
         #expect(storage.state?.isOn == true)
         #expect(lock.isLocked)
         #expect(lock.unreadable)
-        #expect(!marker.exists)
+        #expect(try marker.isPresent(), "the marker stays until the Keychain item is gone")
 
         lock.retryReadingSettings()
         #expect(storage.state?.isOn == true)
         #expect(lock.isLocked)
         #expect(lock.unreadable)
+        #expect(try marker.isPresent())
 
         storage.deleteFails = false
         lock.retryReadingSettings()
         #expect(storage.state == nil)
-        #expect(!marker.exists)
+        #expect(try !marker.isPresent())
         #expect(!lock.unreadable)
         #expect(!lock.isOn)
         #expect(!lock.isLocked)

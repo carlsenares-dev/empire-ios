@@ -292,14 +292,14 @@ struct LockTests {
         let storage = MemoryLockStorage(withCode())
         // The Keychain kept the lock, the deleted app's container did not keep the marker: no lock.
         let fresh = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil, rounds: 1_000)
-        #expect(!fresh.isOn && !fresh.isLocked && storage.state == nil && !marker.exists)
+        #expect(try !fresh.isOn && !fresh.isLocked && storage.state == nil && !marker.isPresent())
         // A lock set in this install keeps its marker, and opens locked at the next launch.
         storage.state = withCode()
         try marker.set(true)
         let again = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil, rounds: 1_000)
-        #expect(again.isOn && again.isLocked && marker.exists)
+        #expect(try again.isOn && again.isLocked && marker.isPresent())
         again.reset()                                                   // "Forgot the code?" after the data went
-        #expect(!again.isOn && !again.isLocked && storage.state == nil && !marker.exists)
+        #expect(try !again.isOn && !again.isLocked && storage.state == nil && !marker.isPresent())
     }
 
     @Test(arguments: [false, true])
@@ -334,7 +334,8 @@ struct LockTests {
         let lock = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(answer: .success),
                            widget: nil, rounds: 1_000)
         await #expect(throws: (any Error).self) { try await lock.setCode("123456") }
-        #expect(!lock.isOn && !lock.hasCode && storage.state == nil && !marker.exists, "nothing was saved")
+        #expect(!lock.isOn && !lock.hasCode && storage.state == nil, "nothing was saved")
+        #expect(!FileManager.default.fileExists(atPath: marker.url.path))
         #expect(await lock.setFaceID(true) == false)
         #expect(!lock.faceID && storage.state == nil)
         // The next launch has no lock to remove as an earlier install's: none was reported on.
@@ -351,12 +352,12 @@ struct LockTests {
         let lock = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil,
                            rounds: 1_000)
         try await lock.setCode("123456")
-        #expect(lock.hasCode && storage.state?.code != nil && marker.exists)
+        #expect(try lock.hasCode && storage.state?.code != nil && marker.isPresent())
         let next = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil,
                            rounds: 1_000)
         #expect(next.isOn && next.isLocked && storage.state?.code != nil, "kept, and locked at the next launch")
         try next.removeCode()
-        #expect(!next.isOn && storage.state == nil && !marker.exists)
+        #expect(try !next.isOn && storage.state == nil && !marker.isPresent())
     }
 
     @Test func forgettingWhereTheSettingsCannotBeReadOpensOnlyWhenTheLockIsGone() throws {
@@ -372,15 +373,17 @@ struct LockTests {
         let lock = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(answer: .cancelled),
                            widget: publisher, rounds: 1_000)
         #expect(lock.unreadable && lock.isLocked)
-        // The lock can't be removed either: still locked, the unreadable screen again, the widgets locked.
+        // The lock can't be removed either: still locked, the unreadable screen again, the widgets locked; the marker
+        // stays until the Keychain item is gone.
         lock.reset()
         #expect(lock.isLocked && lock.unreadable && files.isLocked)
-        #expect(storage.state != nil && !marker.exists)
-        // Once the Keychain answers, the item without its marker goes, and the (empty) app opens.
+        #expect(try storage.state != nil && marker.isPresent())
+        // Once the Keychain answers, Retry removes the item, then the marker, and the (empty) app opens.
         storage.readFails = false
         storage.deleteFails = false
         lock.retryReadingSettings()
         #expect(!lock.isLocked && !lock.unreadable && !lock.isOn && storage.state == nil && !files.isLocked)
+        #expect(try !marker.isPresent())
         // Removed at once: it opens.
         let other = FailingStorage(withCode())
         other.readFails = true
