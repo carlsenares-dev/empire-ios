@@ -628,7 +628,7 @@ struct TourTests {
         let insurance = try #require(list.running.first { $0.name == "Morgensteg Versicherung AG" })
         let insuranceCategory = try #require(try await world.phone.categories().name(of: "insurance"))
         #expect(insurance.category.name == insuranceCategory)
-        let shopping = ["NIMBO", "WOLKORA", "Finkenkorb", "Lumora", "Baeckerei"]
+        let shopping = ["NIMBO", "WOLKORA", "Finkenkorb", "Lindenhain", "Baeckerei"]
         for entry in list.running + list.ended + list.takenOut {
             #expect(!shopping.contains { entry.name.localizedCaseInsensitiveContains($0) }, "\(entry.name) is shopping")
         }

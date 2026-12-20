@@ -94,7 +94,7 @@ nonisolated enum TourData {
                 -(1_640 + back * 37))
             add(1 + (back * 7 + 3) % 28, "Supermarkt Finkenkorb", "Kartenzahlung", "Supermarkt Finkenkorb Dornfleth",
                 -(2_180 - back * 23))
-            add(1 + (back * 9 + 6) % 28, "Lumora Drogerie", "Kartenzahlung", "Lumora Dornfleth",
+            add(1 + (back * 9 + 6) % 28, "Drogerie Lindenhain", "Kartenzahlung", "Drogerie Lindenhain Dornfleth",
                 -(800 + next(2_200)))
             add(1 + (back * 11 + 9) % 28, "Bistro am Lindenknick", "Kartenzahlung", "Bistro am Lindenknick",
                 -(1_800 + next(3_000)))
