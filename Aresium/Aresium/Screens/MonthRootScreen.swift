@@ -34,6 +34,8 @@ struct MonthRootScreen: View {
     var leave: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var chosenMonth
+    /// The year a tap opened in the month list (`YearList`): 0: every year closed; nil: the chosen month's (or the newest).
+    @State private var openedYear: Int?
 
     var body: some View {
         let root = store.monthRoot(paymentsToCheck: paymentsToCheck)
@@ -83,7 +85,7 @@ struct MonthRootScreen: View {
     @ViewBuilder private func content(_ root: MonthRoot) -> some View {
         VStack(spacing: 0) {
             if let statement = root.statement {
-                MonthHero(figures: statement, title: root.title, showsTitle: root.key == nil || root.chosen != root.key,
+                MonthHero(figures: statement, title: root.title, showsTitle: !root.showsChosenRow(opened: openedYear),
                           reduceMotion: reduceMotion)
                     .padding(.top, 30)
             } else if !root.title.isEmpty {
@@ -133,7 +135,7 @@ struct MonthRootScreen: View {
 
     /// Every month by year (`YearList`): a tap on the chosen month opens its page on Expenses, as the Expenses card does.
     private func monthRows(_ root: MonthRoot) -> some View {
-        YearList(years: root.years, chosen: root.chosen, namespace: chosenMonth,
+        YearList(years: root.years, chosen: root.chosen, opened: $openedYear, namespace: chosenMonth,
                  openChosen: root.cards.isEmpty ? nil : { key in
                      actions.open(.monthCategories(month: key, side: .expenses))
                  }) { key in
@@ -619,14 +621,14 @@ struct MonthList: View {
 private struct YearList: View {
     let years: [MonthRoot.ListYear]
     let chosen: String?
+    /// The year a tap opened; 0: every year closed; nil: the chosen month's (or the newest).
+    @Binding var opened: Int?
     let namespace: Namespace.ID
     let openChosen: ((String) -> Void)?
     let choose: (String) -> Void
-    /// The year a tap opened; 0: every year closed; nil: the chosen month's (or the newest).
-    @State private var opened: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var openYear: Int? { opened ?? chosen.flatMap { Int($0.prefix(4)) } ?? years.first?.year }
+    private var openYear: Int? { YearListOpen.year(opened: opened, chosen: chosen, years: years.map(\.year)) }
 
     var body: some View {
         ScrollViewReader { proxy in rows(proxy) }
@@ -863,5 +865,20 @@ nonisolated enum YearListOpen {
     static func kept(_ opened: Int?, years: [Int]) -> Int? {
         guard let opened, opened != 0, !years.contains(opened) else { return opened }
         return nil
+    }
+
+    /// The year whose months show: the one a tap opened (0: none), else the chosen month's, else the newest.
+    static func year(opened: Int?, chosen: String?, years: [Int]) -> Int? {
+        opened ?? chosen.flatMap { Int($0.prefix(4)) } ?? years.first
+    }
+}
+
+extension MonthRoot {
+    /// Whether the year list shows the big figure's month as its chosen row, its year the open one (`opened` as
+    /// `YearList` keeps it): only then does the figure go without its month's name under it.
+    func showsChosenRow(opened: Int?) -> Bool {
+        guard let key, key == chosen,
+              let open = YearListOpen.year(opened: opened, chosen: chosen, years: years.map(\.year)) else { return false }
+        return years.contains { $0.year == open && $0.months.contains { $0.key == key } }
     }
 }

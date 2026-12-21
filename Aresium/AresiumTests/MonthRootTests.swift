@@ -24,6 +24,23 @@ struct MonthRootTests {
 
     // MARK: a month
 
+    /// The big figure's month is named under it unless the year list shows it as its chosen row: not while every year
+    /// is closed, nor while another year is open.
+    @Test func theFiguresMonthIsNamedWhileItsRowIsHidden() async throws {
+        let (_, store) = try await T.store([
+            T.payment("pay12", "2024-12-02", "1000.00", category: "salary", name: "Fiktiv Werke"),
+            T.payment("pay1", "2025-01-02", "1000.00", category: "salary", name: "Fiktiv Werke"),
+            T.payment("pay2", "2025-02-02", "1000.00", category: "salary", name: "Fiktiv Werke"),
+        ], today: "2025-02-27")
+        store.showCurrent(month: "2025-01")
+        let root = store.monthRoot(language: .english)
+        try #require(root.key == "2025-01" && root.chosen == "2025-01" && root.years.map(\.year) == [2025, 2024])
+        #expect(root.showsChosenRow(opened: nil), "the chosen month's year opens with it")
+        #expect(root.showsChosenRow(opened: 2025))
+        #expect(!root.showsChosenRow(opened: 0), "every year closed")
+        #expect(!root.showsChosenRow(opened: 2024), "another year open")
+    }
+
     /// November and December 2024, January 2025: each year with its months, its result their results added up.
     @Test func theYearsWithTheirResults() async throws {
         let (_, store) = try await T.store([
