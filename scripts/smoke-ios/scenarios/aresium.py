@@ -1,7 +1,6 @@
 """Check the Month screen (its month list, All months, its month's page and a category's page with a category change),
 History, Accounts with an account's page, Display, First run with Look around, and the lock, using invented
 payments."""
-import time
 from decimal import Decimal
 import re
 
@@ -75,14 +74,6 @@ def shown_month(r):
     return r.wait_for(id='heroMonth')[0]['AXLabel']
 
 
-def wait_shown(r, title, present=True, timeout=20):
-    """Waits until the Month screen shows (or no longer shows) the month `title`."""
-    end = time.monotonic() + timeout
-    while (title in shown_month(r)) != present:
-        r.require(time.monotonic() < end, f'The Month screen {"shows" if present else "no longer shows"} {title!r}')
-        time.sleep(0.5)
-
-
 def pick_month(r):
     """A tap on another month in the list: the line under the number shows that month ("January 2026", which only
     that line shows: the list names it without its year); the newest month chosen again brings the first back."""
@@ -94,13 +85,13 @@ def pick_month(r):
     title = f'{other["AXLabel"].split(", ")[0]} {other["AXUniqueId"].removeprefix("month-")[:4]}'
     r.scroll_to(id=other['AXUniqueId'], bottom=760)
     r.tap(id=other['AXUniqueId'])
-    wait_shown(r, title)
+    r.expect(title, literal=True, contains=True)       # the result's label or the line under it names the month
     shown = shown_month(r)
     r.require(is_shown(other, shown), f'The month chosen is shown: {shown!r}, chosen {other["AXLabel"]!r}')
     r.expect(id='heroResult')
     r.screenshot('month-picked')
     r.tap(id=newest['AXUniqueId'])
-    wait_shown(r, title, present=False)
+    r.expect(title, literal=True, contains=True, present=False)
     shown = shown_month(r)
     r.require(shown == first, f'The newest month is shown again: {shown!r}, first {first!r}')
 
@@ -113,6 +104,7 @@ def older_year(r):
     year = int(newest['AXUniqueId'][len('month-'):][:4])
     r.scroll_to(id=f'year-{year - 1}', bottom=760)
     r.tap(id=f'year-{year - 1}')
+    r.expect(id=f'month-{year - 1}-', contains=True)
     r.still()
     shown_ids = [e['AXUniqueId'] for e in month_rows(r)]
     r.require(bool(shown_ids) and all(i.startswith(f'month-{year - 1}-') for i in shown_ids),
@@ -121,14 +113,17 @@ def older_year(r):
     r.scroll_to(id=oldest_on_page(r), bottom=760)
     oldest = oldest_on_page(r)
     label = next(e for e in month_rows(r) if e['AXUniqueId'] == oldest)
+    title = f'{label["AXLabel"].split(", ")[0]} {year - 1}'
     r.tap(id=oldest)
+    r.expect(title, literal=True, contains=True)
     shown = shown_month(r)
     r.require(is_shown(label, shown), f'The month chosen in {year - 1} is shown: {shown!r}, chosen {label["AXLabel"]!r}')
     r.scroll_to(id=f'year-{year}', bottom=760)
     r.tap(id=f'year-{year}')
+    r.expect(id=f'month-{year}-', contains=True)
     r.still()
     r.tap(id=newest['AXUniqueId'])
-    r.expect(id=oldest, present=False)
+    r.expect(title, literal=True, contains=True, present=False)
 
 
 def oldest_on_page(r):
