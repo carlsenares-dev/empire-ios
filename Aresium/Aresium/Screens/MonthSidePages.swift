@@ -250,7 +250,7 @@ struct SwitchTabs<Value: Hashable & RawRepresentable>: View where Value.RawValue
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
+        .buttonElement { choose(tab.side) }
         .accessibilityLabel(Text(verbatim: tab.title))
         .accessibilityValue(Text(verbatim: tab.amount ?? ""))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)

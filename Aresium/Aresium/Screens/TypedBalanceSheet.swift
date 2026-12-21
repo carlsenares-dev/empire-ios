@@ -109,17 +109,14 @@ struct TypedBalanceSheet: View {
             .contentShape(Rectangle())
             .onTapGesture { typing = true }
             hairline
-            Button {
-                typing = false
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { picksDay.toggle() }
-            } label: {
+            Button(action: toggleDay) {
                 row(label: Text("Date")) {
                     Text(verbatim: day).font(.system(.body)).foregroundStyle(AresiumColor.ink)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
+            .buttonElement(toggleDay)
             .accessibilityLabel(Text("Date"))
             .accessibilityValue(Text(verbatim: day))
             .accessibilityAddTraits(picksDay ? [.isButton, .isSelected] : .isButton)
@@ -138,6 +135,12 @@ struct TypedBalanceSheet: View {
             hairline
         }
         .disabled(!model.editable)
+    }
+
+    /// Opens the calendar under the day or closes it, the keyboard put away.
+    private func toggleDay() {
+        typing = false
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { picksDay.toggle() }
     }
 
     /// A row of the form: its name at the start, its value at the end; under each other at the accessibility sizes.

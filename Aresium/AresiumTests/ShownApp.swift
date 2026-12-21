@@ -308,7 +308,7 @@ final class ShownApp {
 }
 
 /// SwiftUI makes its controls known only while something reads them, as VoiceOver or a UI test does.
-private enum Accessibility {
+enum Accessibility {
     static let turnOn: Void = {
         typealias Switch = @convention(c) (Int32) -> Void
         guard let library = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW),

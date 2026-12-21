@@ -264,7 +264,7 @@ private struct HistoryFigures: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
+        .buttonElement(openFixedCosts)
         .accessibilityLabel(Text(verbatim: page.fixedSpoken ?? page.fixed ?? ""))
         .accessibilityAddTraits([.isButton, .isLink])
         .accessibilityIdentifier("fixedCostsLine")
