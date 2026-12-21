@@ -617,3 +617,9 @@ final class DashboardStore {
         }
     }
 }
+
+extension DashboardSide {
+    /// The sides as every pair on screen puts them, income first (a month's page, History, Cash, All payments, a day's
+    /// page). `allCases` keeps its own order, which category search and a layout's pages use.
+    static let shown: [DashboardSide] = [.income, .expenses]
+}

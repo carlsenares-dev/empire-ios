@@ -30,7 +30,7 @@ struct IncomeBarTests {
         #expect(bar.segments.map(\.fraction) == [78_000, 42_200, 15_000, 10_000, 23_800].map { Double($0) / 260_000 })
         #expect(bar.empty == 0.35)
         #expect(abs(bar.segments.map(\.fraction).reduce(0, +) + bar.empty - 1) < 1e-12)
-        #expect(bar.caption == .left(spent: "65%", left: "€910"))
+        #expect(bar.caption == .left("€910"))
     }
 
     @Test func spentMoreThanCameInFillsTheBarAndSaysHowMuchMore() throws {
@@ -40,10 +40,10 @@ struct IncomeBarTests {
                                          withCents: false, language: .english))
         #expect(bar.empty == 0, "no part is left")
         #expect(bar.segments.map(\.fraction) == [100_000.0 / 112_300, 12_300.0 / 112_300], "the bar is the spending")
-        #expect(bar.caption == .over(spent: "112%", over: "€123"))
+        #expect(bar.caption == .over("€123"))
         let german = try #require(IncomeBar(side: .expenses, income: 100_000, expenses: 112_300, rows: [],
                                             withCents: false, language: .german))
-        #expect(german.caption == .over(spent: "112\u{a0}%", over: "123\u{a0}€"))
+        #expect(german.caption == .over("123\u{a0}€"))
     }
 
     @Test func spendingAsMuchAsCameInLeavesNothing() throws {
@@ -51,7 +51,7 @@ struct IncomeBarTests {
                                          rows: [Row(name: "Rent", cents: 50_000, color: nil)], withCents: false,
                                          language: .english))
         #expect(bar.empty == 0 && bar.segments.map(\.fraction) == [1])
-        #expect(bar.caption == .left(spent: "100%", left: "€0"))
+        #expect(bar.caption == .left("€0"))
     }
 
     @Test func aMonthWithoutIncomeIsTheExpensesAlone() throws {
@@ -68,7 +68,7 @@ struct IncomeBarTests {
         let bar = try #require(IncomeBar(side: .expenses, income: 100_000, expenses: 0, rows: [], withCents: false,
                                          language: .english))
         #expect(bar.segments.isEmpty && bar.empty == 1)
-        #expect(bar.caption == .left(spent: "0%", left: "€1,000"))
+        #expect(bar.caption == .left("€1,000"))
     }
 
     @Test func nothingToMeasureHasNoBar() {
@@ -104,7 +104,7 @@ struct IncomeBarTests {
             let bar = try #require(IncomeBar(side: .expenses, income: 100_000, expenses: 60_000, rows: rows,
                                              withCents: false, language: .english))
             #expect(bar.segments == [IncomeBar.Segment(part: .whole, cents: 60_000, fraction: 0.6, rank: nil, color: nil)])
-            #expect(bar.empty == 0.4 && bar.caption == .left(spent: "60%", left: "€400"))
+            #expect(bar.empty == 0.4 && bar.caption == .left("€400"))
         }
     }
 
@@ -153,22 +153,7 @@ struct IncomeBarTests {
         #expect(IncomeBar.segments(withZero, whole: total, scale: 300_000).count == 4)
     }
 
-    // MARK: the share of the income
-
-    @Test func aShareBelowHalfAPercentSaysLessThanOne() throws {
-        func spent(_ cents: Int, _ language: AppLanguage = .english) throws -> String {
-            let bar = try #require(IncomeBar(side: .expenses, income: 100_000, expenses: cents, rows: [],
-                                             withCents: false, language: language))
-            guard case let .left(spent, _) = bar.caption else { Issue.record("\(bar.caption)"); return "" }
-            return spent
-        }
-        #expect(try spent(400) == "<1%")
-        #expect(try spent(499) == "<1%")
-        #expect(try spent(500) == "1%", "half a percent rounds up")
-        #expect(try spent(1) == "<1%", "any spending is more than 0 %")
-        #expect(try spent(64_500) == "65%")
-        #expect(try spent(400, .german) == "<1\u{a0}%")
-    }
+    // MARK: what is left or more
 
     /// The words come from the amount as it shows: in whole euros a shortfall below half a euro reads €0, so it is
     /// nothing left, never "€0 more than came in"; from half a euro on it is €1 more.
@@ -177,20 +162,20 @@ struct IncomeBarTests {
             try #require(IncomeBar(side: .expenses, income: 100_000, expenses: expenses, rows: [], withCents: withCents,
                                    language: .english)).caption
         }
-        #expect(try caption(100_001) == .left(spent: "100%", left: "€0"))
-        #expect(try caption(100_049) == .left(spent: "100%", left: "€0"))
-        #expect(try caption(100_050) == .over(spent: "100%", over: "€1"))
-        #expect(try caption(100_001, withCents: true) == .over(spent: "100%", over: "€0.01"), "cents show the cent")
-        #expect(try caption(99_951) == .left(spent: "100%", left: "€0"))
+        #expect(try caption(100_001) == .left("€0"))
+        #expect(try caption(100_049) == .left("€0"))
+        #expect(try caption(100_050) == .over("€1"))
+        #expect(try caption(100_001, withCents: true) == .over("€0.01"), "cents show the cent")
+        #expect(try caption(99_951) == .left("€0"))
     }
 
     @Test func amountsKeepTheirCentsWhereTheStatementShowsCents() throws {
         let cents = try #require(IncomeBar(side: .expenses, income: 100_050, expenses: 50_000, rows: [], withCents: true,
                                            language: .english))
-        #expect(cents.caption == .left(spent: "50%", left: "€500.50"))
+        #expect(cents.caption == .left("€500.50"))
         let over = try #require(IncomeBar(side: .expenses, income: 100_000, expenses: 100_001, rows: [], withCents: true,
                                           language: .german))
-        #expect(over.caption == .over(spent: "100\u{a0}%", over: "0,01\u{a0}€"))
+        #expect(over.caption == .over("0,01\u{a0}€"))
     }
 
     @Test func hugeAmountsNeverTrap() throws {
@@ -207,18 +192,15 @@ struct IncomeBarTests {
     // MARK: the words
 
     @Test func theWordsInBothLanguages() {
-        #expect(IncomeBarWording.spent("65%", language: .english) == "65% of your income spent")
         #expect(IncomeBarWording.left("€897", language: .english) == "€897 left")
         #expect(IncomeBarWording.over("€123", language: .english) == "€123 more than came in")
         #expect(IncomeBarWording.noIncome(language: .english) == "No income this month")
-        #expect(IncomeBarWording.spent("65\u{a0}%", language: .german) == "65\u{a0}% deiner Einnahmen ausgegeben")
         #expect(IncomeBarWording.left("897\u{a0}€", language: .german) == "897\u{a0}€ übrig")
         #expect(IncomeBarWording.over("123\u{a0}€", language: .german) == "123\u{a0}€ mehr ausgegeben")
         #expect(IncomeBarWording.noIncome(language: .german) == "Keine Einnahmen in diesem Monat")
-        #expect(IncomeBarWording.spoken(.left(spent: "65%", left: "€897"), language: .english)
-                    == "65% of your income spent, €897 left")
-        #expect(IncomeBarWording.spoken(.over(spent: "112%", over: "€123"), language: .english)
-                    == "112% of your income spent, €123 more than came in")
+        #expect(IncomeBarWording.spoken(.left("€897"), language: .english) == "€897 left")
+        #expect(IncomeBarWording.spoken(.over("€123"), language: .english)
+                == "€123 more than came in")
         #expect(IncomeBarWording.spoken(.noIncome, language: .english) == "No income this month")
     }
 
@@ -253,7 +235,7 @@ struct IncomeBarTests {
                                          withCents: false, language: .english))
         #expect(bar.segments.map(\.part) == [.category("Groceries"), .category("Rent"), .category("Hobbies")])
         #expect(close(bar.segments.map(\.fraction), [0.5, 1.0 / 3, 1.0 / 6]) && bar.empty == 0)
-        #expect(bar.incomeMark == 40_000 && bar.caption == .over(spent: "150%", over: "€200"))
+        #expect(bar.incomeMark == 40_000 && bar.caption == .over("€200"))
         let layout = bar.layout(in: 64, gap: 2)
         #expect(close(layout.segments, [30, 20, 10]) && layout.empty == 0)
         #expect(abs(try #require(layout.incomeEnd) - 42) < 1e-9)

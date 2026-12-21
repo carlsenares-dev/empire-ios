@@ -17,6 +17,10 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
     let supportSender: SupportForm.Sender
     /// Where Privacy and Legal notice in About lead (`EmpireAppIdentity.legalSite`).
     let legalSite: URL
+    /// Appearance is on the app's own look page, not under General (`EmpireAppIdentity.appearanceInOwnLook`).
+    let appearanceInOwnLook: Bool
+    /// Pages pushed here go back with a plain chevron (`EmpireAppIdentity.plainSettingsBack`, `settingsBack()`).
+    let plainSettingsBack: Bool
     var sample = false                  // sample mode: a made-up email, nothing is sent
     let logOut: (() -> Void)?
     let appSection: AppSection
@@ -38,18 +42,11 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
     @State private var showsLanguage = false
     #endif
     #if DEBUG
-    /// Screenshots: `-openAppearance` opens Settings → Appearance at once.
-    @State private var showsAppearance = LaunchArguments.current.contains("-openAppearance")
-    #else
-    @State private var showsAppearance = false
-    #endif
-    #if DEBUG
     /// Screenshots: `-openFonts` opens Settings → About → Fonts & licences at once.
     @State private var showsFonts = LaunchArguments.current.contains("-openFonts")
     #else
     @State private var showsFonts = false
     #endif
-    @AppStorage(Appearance.key) private var appearance = Appearance.iPhone.rawValue
     @Environment(\.drawnLook) private var look
     @State private var path: [AccountPage] = []
     @State private var logOutQuestion = LogOutQuestion()
@@ -60,6 +57,8 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
         self.session = session
         self.supportSender = .login(session)
         self.legalSite = session.app.legalSite
+        self.appearanceInOwnLook = session.app.appearanceInOwnLook
+        self.plainSettingsBack = session.app.plainSettingsBack
         self.sample = sample
         self.logOut = logOut
         self.appSection = appSection()
@@ -75,6 +74,8 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
         self.session = nil
         self.supportSender = .contact(identity)
         self.legalSite = identity.legalSite
+        self.appearanceInOwnLook = identity.appearanceInOwnLook
+        self.plainSettingsBack = identity.plainSettingsBack
         self.sample = sample
         self.logOut = nil
         self.appSection = appSection()
@@ -133,6 +134,7 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
                 }
             }
         }
+        .environment(\.plainSettingsBack, plainSettingsBack)
         .inAppBrowser(browser)
         .tint(look.ownAccent ?? look.ink)
         .toggleStyle(EmpireSwitchStyle(accent: app.accent))
@@ -155,19 +157,11 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
                             value: AppLanguage.current.name)
             }
             .buttonStyle(SettingsRowStyle())
-            .navigationDestination(isPresented: $showsLanguage) { LanguageScreen(app: app) }
-            SettingsDivider()
-            ExtraAppearanceFlag(extra: look.extraAppearance) { extraOn in
-                let setting = AppearanceSetting(saved: Appearance(saved: appearance), extraOn: extraOn.wrappedValue,
-                                                offered: look.extraAppearance)
-                Button { showsAppearance = true } label: {
-                    SettingsRow(symbol: "circle.lefthalf.filled", title: String(localized: LocalizedStringResource("Appearance", table: "Shared",
-                                                                                 locale: .appLanguage)),
-                                value: setting.name(of: setting.chosen))
-                }
-                .buttonStyle(SettingsRowStyle())
+            .navigationDestination(isPresented: $showsLanguage) { LanguageScreen(app: app).settingsBack() }
+            if !appearanceInOwnLook {
+                SettingsDivider()
+                AppearanceSettingsRow(app: app)
             }
-            .navigationDestination(isPresented: $showsAppearance) { AppearanceScreen(app: app) }
             if app.sendsNotifications {
                 SettingsDivider()
                 Button { open(UIApplication.openNotificationSettingsURLString) } label: {
@@ -217,7 +211,7 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
                                                                              locale: .appLanguage)))
             }
             .buttonStyle(SettingsRowStyle())
-            .navigationDestination(isPresented: $showsFonts) { FontsScreen(accent: app.accent, licences: app.licences) }
+            .navigationDestination(isPresented: $showsFonts) { FontsScreen(accent: app.accent, licences: app.licences).settingsBack() }
             SettingsDivider()
             HStack {
                 if look.look.rowSymbols { SettingsRowSymbol(name: "info.circle").padding(.trailing, 2) }
@@ -527,7 +521,7 @@ struct FontsScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         #if DEBUG
         .navigationDestination(item: $shown) { licence in
-            LicenceScreen(title: licence.name, text: licence.text(), accent: accent, links: licence.links)
+            LicenceScreen(title: licence.name, text: licence.text(), accent: accent, links: licence.links).settingsBack()
         }
         .task {
             let arguments = LaunchArguments.current
@@ -543,7 +537,7 @@ struct FontsScreen: View {
         ForEach(Array(licences.enumerated()), id: \.element.id) { index, licence in
             if index > 0 { SettingsDivider() }
             NavigationLink {
-                LicenceScreen(title: licence.name, text: licence.text(), accent: accent, links: licence.links)
+                LicenceScreen(title: licence.name, text: licence.text(), accent: accent, links: licence.links).settingsBack()
             } label: {
                 row(Text(verbatim: licence.name).lookFont(15, weight: .medium),
                     detail: "\(licence.purpose), \(licence.licenceName)")
@@ -557,7 +551,7 @@ struct FontsScreen: View {
         ForEach(Array(BundledFont.allCases.enumerated()), id: \.element) { index, font in
             if index > 0 { SettingsDivider() }
             NavigationLink {
-                LicenceScreen(title: font.rawValue, text: font.licence(), accent: accent)
+                LicenceScreen(title: font.rawValue, text: font.licence(), accent: accent).settingsBack()
             } label: {
                 row(Text(verbatim: font.rawValue)
                         .font(font == .jetBrainsMono ? AppFont.number(15, weight: .medium) : AppFont.text(15, weight: .medium)),

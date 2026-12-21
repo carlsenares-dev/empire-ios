@@ -17,6 +17,24 @@ struct ChromeStyleTests {
         #expect(ChromeFinish.silver.tint == nil)
     }
 
+    /// The chosen tab on the system's tab bar: a bright silver without a hue on Silver (near white on the dark walls, near
+    /// black on the light one); another finish's own light metal whatever its scope.
+    @Test func theChosenTabTakesABrightSilverOrItsFinishsMetal() {
+        func rgb(_ color: Color) -> [Float] {
+            let resolved = color.resolve(in: EnvironmentValues())
+            return [resolved.red, resolved.green, resolved.blue]
+        }
+        for theme in [ChromeTheme.dark, .wine] {
+            #expect(rgb(ChromeStyle(theme: theme).tabTint).allSatisfy { $0 > 0.9 })
+        }
+        let light = ChromeStyle(theme: .light)
+        #expect(rgb(light.tabTint).allSatisfy { $0 < 0.1 })
+        let gold = ChromeStyle(theme: .dark, level: .numberAndGraph, finish: .gold)
+        #expect(rgb(gold.tabTint) == rgb(ChromeStyle(theme: .dark, level: .numberAndGraph, finish: .gold,
+                                                       scope: .everything).tabTint))
+        #expect(rgb(gold.tabTint) != rgb(ChromeStyle(theme: .dark).tabTint))
+    }
+
     /// Reference stops with their tinted values: one per finish at strengths 1, 0.85 and 0.75, and the
     /// opacity of an rgba stop kept.
     @Test func eachFinishTintsToItsReferenceValues() {
@@ -44,20 +62,16 @@ struct ChromeStyleTests {
     /// The style applies each part's strength: the big number and the wordmarks at full, small chrome and the category
     /// symbols at 75 %, the bar's metal at 85 %.
     @Test func eachPartTakesItsStrength() {
-        let gold = ChromeStyle(theme: .dark, level: .subtle, finish: .gold)
+        let gold = ChromeStyle(theme: .dark, level: .numberAndGraph, finish: .gold)
         #expect(gold.big.layers[0].stops[3].color == color(0xE1B653))
         #expect(gold.big.layers[1].stops[1].color == ChromeColor(red: 239, green: 216, blue: 162, opacity: 0.95))
         #expect(ChromeStyle(theme: .wine, level: .strong, finish: .roseGold).big.layers[0].stops[3].color == color(0xAD4F3D))
         #expect(ChromeStyle(theme: .dark, level: .strong, finish: .blue).glyph.stops[2].color == color(0x4A78B1))
-        #expect(ChromeStyle(theme: .dark, level: .subtle, finish: .green).glyph.stops[1].color == color(0xB7D6CA))
         #expect(ChromeStyle(theme: .dark, level: .strong, finish: .red).barShades[0].stops[2].color == color(0xD56B76))
-        #expect(ChromeStyle(theme: .dark, level: .subtle, finish: .gold).barShades[1].stops[1].color == color(0xE9D5A8))
-        #expect(ChromeStyle(theme: .light, level: .subtle, finish: .roseGold).big.layers[0].stops[6].color
+        #expect(ChromeStyle(theme: .dark, level: .strong, finish: .gold).barShades[1].stops[1].color == color(0xE9D5A8))
+        #expect(ChromeStyle(theme: .light, level: .numberAndGraph, finish: .roseGold).big.layers[0].stops[6].color
                     == color(0x2C140F))
-        #expect(ChromeStyle(theme: .light, level: .subtle, finish: .green).big.layers[0].stops[2].color == color(0x3B7E64))
-        #expect(ChromeStyle(theme: .light, level: .subtle, finish: .red).small.layers[0].stops[0].color == color(0x2C0F12))
-        #expect(ChromeStyle(theme: .dark, level: .subtle, finish: .blue).name.layers[0].stops[3].color
-                    == ChromeColor(red: 40, green: 84, blue: 137, opacity: 0.55))
+        #expect(ChromeStyle(theme: .light, level: .numberAndGraph, finish: .green).big.layers[0].stops[2].color == color(0x3B7E64))
     }
 
     // MARK: scope, level, theme
@@ -75,16 +89,14 @@ struct ChromeStyleTests {
         #expect(all.small != silver.small && all.barShades != silver.barShades)
     }
 
-    /// Strong (the default) and Subtle are two sets of stops: Wine has the dark values, light mode graphite.
+    /// Strong and Number and graph are two sets of stops: Wine has the dark values, light mode graphite.
     @Test func levelsAndThemesPickTheirParts() {
         let strong = ChromeStyle(theme: .dark)
         #expect(strong.level == .strong && strong.finish == .silver && strong.scope == .everything)
         #expect(strong.big.layers[0].stops.map(\.color.hex)
                     == [0xFFFFFF, 0xF5F7F9, 0xB7BEC8, 0x6C7581, 0xA3ABB6, 0xEEF1F4, 0xFFFFFF])
-        #expect(ChromeStyle(theme: .dark, level: .subtle).big.layers[0].stops[3].color.hex == 0x959DAA)
+        #expect(ChromeStyle(theme: .dark, level: .numberAndGraph).big.layers[0].stops[3].color.hex == 0x959DAA)
         #expect(ChromeStyle(theme: .light).big.layers[0].stops.first?.color.hex == 0x1B1E23, "graphite")
-        #expect(ChromeStyle(theme: .light, level: .subtle).word.layers[0].stops.map(\.color.hex)
-                    == [0x23272E, 0x3D434D, 0x6B7380])
         for level in ChromeLevel.allCases {
             let wine = ChromeStyle(theme: .wine, level: level), dark = ChromeStyle(theme: .dark, level: level)
             #expect(wine.big == dark.big, "\(level)")
@@ -98,7 +110,7 @@ struct ChromeStyleTests {
             }
         }
         // Every fill has its metal; the text parts have their light over it.
-        for style in [strong, ChromeStyle(theme: .light, level: .subtle)] {
+        for style in [strong, ChromeStyle(theme: .light)] {
             #expect(style.big.layers.count == 2 && style.small.layers.count == 2 && style.name.layers.count == 2)
             #expect(style.word.layers.count == 1 && style.barShades.count == 4)
         }
@@ -119,7 +131,12 @@ struct ChromeStyleTests {
 
     /// A stop past the end becomes the colour the gradient has there, as CSS draws it.
     @Test func stopsPastTheEndAreCut() {
-        let name = ChromeStyle(theme: .dark, level: .subtle).name.layers[0]
+        let name = ChromeGradient(axis: .angle(177), stops: [
+            ChromeStop(color: color(0xFFFFFF), location: 0), ChromeStop(color: color(0xE3E7EB), location: 0.26),
+            ChromeStop(color: color(0x9AA2AD), location: 0.56),
+            ChromeStop(color: ChromeColor(red: 90, green: 97, blue: 108, opacity: 0.55), location: 0.84),
+            ChromeStop(color: ChromeColor(red: 127, green: 127, blue: 127, opacity: 0.12), location: 1.16),
+        ])
         #expect(name.stops.last?.location == 1.16)
         let clipped = name.clippedStops
         #expect(clipped.map(\.location) == [0, 0.26, 0.56, 0.84, 1])
@@ -159,7 +176,7 @@ struct ChromeStyleTests {
         #expect(dark.rim.axis == .angle(160) && dark.rim.stops.map(\.color.opacity) == [0.62, 0.13, 0.04, 0.34])
         #expect(dark.rim.stops.map(\.location) == [0, 0.26, 0.6, 1] && dark.shadows.isEmpty)
         #expect(ChromeStyle(theme: .wine).glass == dark)
-        #expect(ChromeStyle(theme: .dark, level: .subtle, finish: .gold).glass == dark, "not tinted")
+        #expect(ChromeStyle(theme: .dark, level: .numberAndGraph, finish: .gold).glass == dark, "not tinted")
 
         let light = ChromeStyle(theme: .light).glass
         #expect(light.fill.stops.map(\.color.opacity) == [0.9, 0.7] && light.topLine == color(0xFFFFFF))
@@ -169,34 +186,15 @@ struct ChromeStyleTests {
 
     }
 
-    /// The tab bar has each wall's own see-through fill, edge and fade into the ground, and no finish changes it.
-    @Test func theTabBarFollowsTheThemeOnly() {
-        let dark = ChromeStyle(theme: .dark).tabBar
-        #expect(dark.fill == ChromeColor(red: 38, green: 38, blue: 42, opacity: 0.52))
-        #expect(dark.edge.opacity == 0.16 && dark.topLine.opacity == 0.10 && dark.shadow.blur == 24 && dark.shadow.y == 8)
-        #expect(dark.item == ChromeColor(red: 255, green: 255, blue: 255, opacity: 0.78))
-        #expect(dark.fade.stops.map(\.color.opacity) == [0, 0.8, 0.92] && dark.fadeHeight == 150 && dark.fadeAbove == 60)
-        #expect(ChromeStyle(theme: .dark, level: .subtle, finish: .blue).tabBar == dark, "not tinted")
-
-        let light = ChromeStyle(theme: .light).tabBar
-        #expect(light.fill == ChromeColor(red: 255, green: 255, blue: 255, opacity: 0.66))
-        #expect(light.item == ChromeColor(red: 10, green: 12, blue: 18, opacity: 0.6))
-        #expect(light.fade.stops.last == ChromeStop(color: color(0xF4F5F8), location: 0.72))
-
-        let wine = ChromeStyle(theme: .wine).tabBar
-        #expect(wine.fill == ChromeColor(red: 78, green: 12, blue: 28, opacity: 0.55))
-        #expect(wine.item == ChromeColor(red: 255, green: 236, blue: 238, opacity: 0.72))
-        #expect(wine.fade.stops.last == ChromeStop(color: color(0x34060F), location: 0.72))
-    }
-
     // MARK: the stored choices
 
     @Test func storedChoicesReadLeniently() {
         #expect(ChromeChoice.finish(nil) == .silver && ChromeChoice.finish("roseGold") == .roseGold)
         #expect(ChromeChoice.finish("platinum") == .silver)
         #expect(ChromeChoice.scope(nil) == .numberAndName && ChromeChoice.scope("everything") == .everything)
-        #expect(ChromeChoice.level(nil) == .strong && ChromeChoice.level("subtle") == .subtle)
-        #expect(ChromeChoice.level("x") == .strong && ChromeChoice.level("strong") == .strong)
+        #expect(ChromeChoice.level(nil) == .numberAndGraph && ChromeChoice.level("subtle") == .numberAndGraph, "no longer offered")
+        #expect(ChromeChoice.level("numberAndGraph") == .numberAndGraph)
+        #expect(ChromeChoice.level("x") == .numberAndGraph && ChromeChoice.level("strong") == .strong)
         #expect(ChromeChoice.icons(nil) == .steel && ChromeChoice.icons("steel") == .steel)
         #expect(ChromeFinish.allCases == [.silver, .gold, .roseGold, .blue, .green, .red])
         #expect(Set([ChromeChoice.finishKey, ChromeChoice.scopeKey, ChromeChoice.levelKey, ChromeChoice.iconsKey]).count == 4)
@@ -206,13 +204,13 @@ struct ChromeStyleTests {
         AppLanguage.$scoped.withValue(.english) {
             #expect(ChromeFinish.allCases.map(\.name) == ["Silver", "Gold", "Rose gold", "Blue", "Green", "Red"])
             #expect(ChromeScope.allCases.map(\.name) == ["Everything", "Number and name"])
-            #expect(ChromeLevel.allCases.map(\.name) == ["Strong", "Subtle", "Number and graph"])
+            #expect(ChromeLevel.allCases.map(\.name) == ["Everywhere", "Number and graph only"])
             #expect(CategoryIconStyle.allCases.map(\.name) == ["Steel", "Colour"])
         }
         AppLanguage.$scoped.withValue(.german) {
             #expect(ChromeFinish.allCases.map(\.name) == ["Silber", "Gold", "Roségold", "Blau", "Grün", "Rot"])
             #expect(ChromeScope.allCases.map(\.name) == ["Alles", "Zahl und Name"])
-            #expect(ChromeLevel.allCases.map(\.name) == ["Kräftig", "Dezent", "Zahl und Kurve"])
+            #expect(ChromeLevel.allCases.map(\.name) == ["Überall", "Nur Zahl und Kurve"])
             #expect(CategoryIconStyle.allCases.map(\.name) == ["Stahl", "Farbig"])
         }
     }
@@ -222,10 +220,10 @@ struct ChromeStyleTests {
 struct ChromeDefaultsTests {
     private func isFlat(_ gradient: ChromeGradient) -> Bool { Set(gradient.stops.map(\.color)).count == 1 }
 
-    @Test func nothingStoredUsesStrongChromeWithTheFinishOnNumberAndName() {
-        #expect(ChromeChoice.level(nil) == .strong && ChromeChoice.scope(nil) == .numberAndName)
-        #expect(ChromeChoice.level("unknown") == .strong && ChromeChoice.scope("unknown") == .numberAndName)
-        #expect(ChromeChoice.level("strong") == .strong && ChromeChoice.level("subtle") == .subtle)
+    @Test func nothingStoredUsesChromeOnNumberAndGraphWithTheFinishOnNumberAndName() {
+        #expect(ChromeChoice.level(nil) == .numberAndGraph && ChromeChoice.scope(nil) == .numberAndName)
+        #expect(ChromeChoice.level("unknown") == .numberAndGraph && ChromeChoice.scope("unknown") == .numberAndName)
+        #expect(ChromeChoice.level("strong") == .strong && ChromeChoice.level("subtle") == .numberAndGraph)
         #expect(ChromeChoice.scope("everything") == .everything)
     }
 
@@ -248,8 +246,6 @@ struct ChromeDefaultsTests {
         #expect((style.barShades + [style.barRest]).allSatisfy(isFlat))
         #expect(style.barSweep.stops.allSatisfy { $0.color.opacity == 0 })
         #expect(style.barTopEdge.opacity == 0 && style.barBottomEdge.opacity == 0)
-        let subtle = ChromeStyle(theme: theme, level: .subtle, finish: .silver, scope: .numberAndName)
-        #expect(style.big == subtle.big && style.wire == subtle.wire, "the metal of the subtle level")
     }
 
     /// The flat parts' steel is the look's steel token.

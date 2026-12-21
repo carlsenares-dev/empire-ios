@@ -1,29 +1,29 @@
 import SwiftUI
 
-// MARK: - Settings → Display
+// MARK: - Settings → Look
 
-/// Settings → Look's chrome choices in the new look: the accent's finish, what it colours, how strongly the chrome
-/// shines, how category symbols are drawn and the tab bar (Add up same names is on Lists).
+/// Settings → Look's choices, grouped by what they change: Colours (the appearance, the accent's finish and what it
+/// colours, how category symbols are drawn) and Chrome (where it shines). The app icon follows.
 struct DisplaySettingsSection: View {
-    /// The person's choices of adding up; nil in the bundled sample.
-    var sums: PaymentSums? = nil
     @AppStorage(ChromeChoice.finishKey) private var finish: String?
     @AppStorage(ChromeChoice.scopeKey) private var scope: String?
     @AppStorage(ChromeChoice.levelKey) private var level: String?
     @AppStorage(ChromeChoice.iconsKey) private var icons: String?
-    @AppStorage(ChromeChoice.tabBarKey) private var tabBar: String?
+
+    private var choices: DisplayChoices {
+        DisplayChoices(finish: ChromeChoice.finish(finish), scope: ChromeChoice.scope(scope),
+                       level: ChromeChoice.level(level), icons: ChromeChoice.icons(icons))
+    }
 
     var body: some View {
-        SettingsSection(String(localized: "Style")) {
-            DisplaySettingsRows(
-                choices: DisplayChoices(finish: ChromeChoice.finish(finish), scope: ChromeChoice.scope(scope),
-                                        level: ChromeChoice.level(level), icons: ChromeChoice.icons(icons),
-                                        tabBar: ChromeChoice.tabBar(tabBar)),
-                chooseFinish: { finish = $0.rawValue },
-                sumsEverywhere: sums.map { sums in
-                    Binding(get: { sums.choices.everywhere }, set: { sums.setEverywhere($0) })
-                },
-                opens: true)
+        SettingsSection(String(localized: "Colours")) {
+            // Shared Settings leaves it out of General for this app (`EmpireAppIdentity.appearanceInOwnLook`).
+            AppearanceSettingsRow(app: SettingsApp(name: "Aresium", accent: Palette.appAccent))
+            SettingsDivider()
+            DisplaySettingsRows(choices: choices, part: .colours, chooseFinish: { finish = $0.rawValue }, opens: true)
+        }
+        SettingsSection(String(localized: "Chrome")) {
+            DisplaySettingsRows(choices: choices, part: .chrome, opens: true)
         }
     }
 }
@@ -34,51 +34,48 @@ struct DisplayChoices: Equatable {
     var scope = ChromeChoice.defaultScope
     var level = ChromeChoice.defaultLevel
     var icons = ChromeChoice.defaultIcons
-    var tabBar = TabBarStyle.own
+
+    /// Accent on changes something only for a finish other than silver, the chrome's own.
+    var offersScope: Bool { finish != .silver }
 }
 
-/// Settings → Display's rows (one place for their words and look): the accent's swatches, Accent on, Chrome, Category
-/// icons, Tab bar, then Add up same names. The person's Settings binds them to the saved settings and opens each choice's page;
-/// the tour's Settings shows them as a picture of the same state (nothing chosen, nothing opens).
+/// Settings → Look's rows of one group (one place for their words and look). Colours: the accent's swatches, Accent on
+/// (while it changes something), Category icons. Chrome: Chrome. The person's Settings binds them to the
+/// saved settings and opens each choice's page.
 struct DisplaySettingsRows: View {
+    enum Part { case colours, chrome }
+
     let choices: DisplayChoices
+    let part: Part
     /// A swatch was tapped.
     var chooseFinish: (ChromeFinish) -> Void = { _ in }
-    /// Add up same names everywhere; nil: unavailable in the bundled sample.
-    var sumsEverywhere: Binding<Bool>? = nil
     /// The choice rows open their pages.
     let opens: Bool
-    @Environment(\.drawnLook) private var look
 
     var body: some View {
-        AccentSwatches(chosen: choices.finish, choose: chooseFinish)
-        SettingsDivider()
-        choiceRow(String(localized: "Accent on"), value: choices.scope.name, id: "accentScope") {
-            DisplayChoiceScreen(title: String(localized: "Accent on"), key: ChromeChoice.scopeKey,
-                                fallback: ChromeChoice.defaultScope, name: \.name, id: "accentScope",
-                                note: nil)
-        }
-        SettingsDivider()
-        choiceRow(String(localized: "Chrome"), value: choices.level.name, id: "chromeLevel") {
-            DisplayChoiceScreen(title: String(localized: "Chrome"), key: ChromeChoice.levelKey,
-                                fallback: ChromeChoice.defaultLevel, name: \.name, id: "chromeLevel",
-                                note: nil)
-        }
-        SettingsDivider()
-        choiceRow(String(localized: "Category icons"), value: choices.icons.name, id: "categoryIconStyle") {
-            DisplayChoiceScreen(title: String(localized: "Category icons"), key: ChromeChoice.iconsKey,
-                                fallback: ChromeChoice.defaultIcons, name: \.name, id: "categoryIconStyle",
-                                note: nil)
-        }
-        SettingsDivider()
-        choiceRow(String(localized: "Tab bar"), value: choices.tabBar.name, id: "tabBarStyle") {
-            DisplayChoiceScreen(title: String(localized: "Tab bar"), key: ChromeChoice.tabBarKey,
-                                fallback: TabBarStyle.own, name: \.name, id: "tabBarStyle",
-                                note: nil)
-        }
-        if let sumsEverywhere {
+        switch part {
+        case .colours:
+            AccentSwatches(chosen: choices.finish, choose: chooseFinish)
+            if choices.offersScope {
+                SettingsDivider()
+                choiceRow(String(localized: "Accent on"), value: choices.scope.name, id: "accentScope") {
+                    DisplayChoiceScreen(title: String(localized: "Accent on"), key: ChromeChoice.scopeKey,
+                                        fallback: ChromeChoice.defaultScope, name: \.name, id: "accentScope",
+                                        note: nil)
+                }
+            }
             SettingsDivider()
-            AddUpSameNamesRow(isOn: sumsEverywhere)
+            choiceRow(String(localized: "Category icons"), value: choices.icons.name, id: "categoryIconStyle") {
+                DisplayChoiceScreen(title: String(localized: "Category icons"), key: ChromeChoice.iconsKey,
+                                    fallback: ChromeChoice.defaultIcons, name: \.name, id: "categoryIconStyle",
+                                    note: nil)
+            }
+        case .chrome:
+            choiceRow(String(localized: "Chrome"), value: choices.level.name, id: "chromeLevel") {
+                DisplayChoiceScreen(title: String(localized: "Chrome"), key: ChromeChoice.levelKey,
+                                    fallback: ChromeChoice.defaultLevel, name: \.name, id: "chromeLevel",
+                                    note: nil)
+            }
         }
     }
 
@@ -87,7 +84,6 @@ struct DisplaySettingsRows: View {
         switch id {
         case "accentScope": "paintbrush"
         case "chromeLevel": "sun.max"
-        case "tabBarStyle": "dock.rectangle"
         default: "circle.grid.2x2"
         }
     }
@@ -97,7 +93,7 @@ struct DisplaySettingsRows: View {
                                        @ViewBuilder page: @escaping () -> Page) -> some View {
         let row = SettingsRow(symbol: Self.symbol(id), title: title, value: value, trailing: opens ? .push : .none)
         if opens {
-            NavigationLink { page() } label: { row }
+            NavigationLink { page().settingsBack() } label: { row }
                 .buttonStyle(SettingsRowStyle())
                 .accessibilityIdentifier(id)
         } else {
@@ -272,18 +268,8 @@ extension ChromeScope {
 extension ChromeLevel {
     var name: String {
         switch self {
-        case .strong: String(localized: "Strong")
-        case .subtle: String(localized: "Subtle")
-        case .numberAndGraph: String(localized: "Number and graph")
-        }
-    }
-}
-
-extension TabBarStyle {
-    var name: String {
-        switch self {
-        case .system: String(localized: "Apple")
-        case .own: String(localized: "Aresium")
+        case .strong: String(localized: "Everywhere")
+        case .numberAndGraph: String(localized: "Number and graph only")
         }
     }
 }

@@ -204,7 +204,7 @@ struct MonthLookTests {
             app.cover.places.month.path == [expenses] && app.rests && app.control(id: "allPayments") != nil
         }
         let payments = try #require(app.control(id: "allPayments"))
-        #expect(payments.accessibilityLabel == CategoryPage.paymentsLink(app.store.monthPayments(month).count))
+        #expect(payments.accessibilityLabel == "\(MonthRootWording.allPayments()), \(app.store.monthPayments(month).count)")
         _ = payments.accessibilityActivate()
         try await app.wait("All payments' page") {
             app.cover.places.month.path == [expenses, .allPayments(month: month)]
@@ -241,7 +241,7 @@ struct MonthLookTests {
             }
         }
         #expect(days.map(\.date) == ["2025-10-06", "2025-10-05"], "newest day first")
-        #expect(days.map { $0.rows.map(Self.side) } == [["expenses"], ["expenses", "income"]])
+        #expect(days.map { $0.rows.map(Self.side) } == [["expenses"], ["income", "expenses"]], "income first")
         for (date, rows) in days {
             try await app.tap(DayPageWording.title(date))
             try await app.wait("\(date)'s page") {

@@ -236,17 +236,33 @@ extension Transaction {
     var listedAmount: Double? { countsOnNoSide || uncountedCurrency != nil ? nil : countedAmount }
 }
 
-/// A day's heading in a payment list, as All payments writes it (`PaymentDayLine`): the day and, where the list gives
-/// one, the day's total; a heading for VoiceOver with the whole date.
+/// A day's heading in a payment list (`PaymentDayLine`): the day and the day's total where the list gives one. With
+/// `open`, a row's chevron and a tap anywhere on it opens the day's page, which shows each side's subtotal and the whole
+/// day; without it (Cash, whose days are its own movements), a plain heading. A heading for VoiceOver with the whole date.
 struct PaymentDayHeading: View {
     let date: String
     var total: String? = nil
+    /// Opens the day's page; nil: the heading only names the day.
+    var open: (() -> Void)? = nil
 
-    var body: some View {
-        PaymentDayLine(date: date, total: total)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: PaymentDayLine.spoken(date, total: total)))
-            .accessibilityAddTraits(.isHeader)
+    /// The space over every day's heading but the first, the same in every payment list.
+    static let gap: CGFloat = 8
+
+    @ViewBuilder var body: some View {
+        if let open {
+            Button(action: open) {
+                PaymentDayLine(date: date, total: total, opens: true)
+            }
+            .buttonStyle(LookPressStyle())
+            .accessibilityLabel(Text(verbatim: PaymentDayLine.spoken(date, total: total)))   // the whole date, year included
+            .accessibilityAddTraits([.isHeader, .isLink])
+            .accessibilityIdentifier("day-\(date)")
+        } else {
+            PaymentDayLine(date: date, total: total)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: PaymentDayLine.spoken(date, total: total)))
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 }
 
@@ -301,13 +317,16 @@ struct PaymentDayLine: View {
 }
 
 /// A payment list's figure at its top (`ListTotal`), as the other pages open with theirs (`ChromeTotal`): the amount,
-/// signed, in the big chrome and how many payments it adds up after it in grey. VoiceOver reads it as one.
+/// signed, in the big chrome and, where `showsCount`, how many payments it adds up after it in grey. VoiceOver reads it
+/// as one.
 struct PaymentListTotal: View {
     let total: ListTotal
+    /// The count after the amount; off on the lists whose day headings and rows already say what they hold.
+    var showsCount = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ChromeTotal(amount: PaymentDays.totalText(total.amount), caption: String(localized: "\(total.payments) payments"),
+        ChromeTotal(amount: PaymentDays.totalText(total.amount), caption: showsCount ? String(localized: "\(total.payments) payments") : nil,
                     reduceMotion: reduceMotion)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)

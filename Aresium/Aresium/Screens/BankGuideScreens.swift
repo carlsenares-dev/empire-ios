@@ -163,7 +163,7 @@ struct BankGuideList: View {
     /// A bank: its name and where the file can be had (website, app or both).
     private func row(_ bank: BankGuide.Bank, guide: BankGuide) -> some View {
         NavigationLink {
-            BankGuidePage(bank: bank, guide: guide, importing: importing, outbox: outbox)
+            BankGuidePage(bank: bank, guide: guide, importing: importing, outbox: outbox).settingsBack()
         } label: {
             SettingsRow(title: bank.title(), subtitle: bank.isOther ? String(localized: "Its usual steps")
                                                                     : Self.where(bank))

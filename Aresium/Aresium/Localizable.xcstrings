@@ -263,16 +263,6 @@
         }
       }
     },
-    "%@ of your income spent" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ deiner Einnahmen ausgegeben"
-          }
-        }
-      }
-    },
     "%@ out, %@ in" : {
       "localizations" : {
         "de" : {
@@ -2761,28 +2751,6 @@
         }
       }
     },
-    "Apple" : {
-      "comment" : "The tab bar choice: the system’s own bar",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple"
-          }
-        }
-      }
-    },
-    "Aresium" : {
-      "comment" : "The tab bar choice: the app’s own bar",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aresium"
-          }
-        }
-      }
-    },
     "Aresium can’t read a PDF. Your bank also offers a file it can read." : {
       "localizations" : {
         "de" : {
@@ -3642,6 +3610,16 @@
         }
       }
     },
+    "Colours" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farbe"
+          }
+        }
+      }
+    },
     "Column %lld" : {
       "localizations" : {
         "de" : {
@@ -4202,6 +4180,16 @@
         }
       }
     },
+    "Enter earlier balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Früheren Kontostand eintragen"
+          }
+        }
+      }
+    },
     "Enter it again" : {
       "localizations" : {
         "de" : {
@@ -4348,6 +4336,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alles ist sortiert."
+          }
+        }
+      }
+    },
+    "Everywhere" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überall"
           }
         }
       }
@@ -6318,16 +6316,6 @@
         }
       }
     },
-    "No total yet" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch keine Summe"
-          }
-        }
-      }
-    },
     "No withdrawal or cash received on or before this day yet." : {
       "localizations" : {
         "de" : {
@@ -6568,12 +6556,12 @@
         }
       }
     },
-    "Number and graph" : {
+    "Number and graph only" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zahl und Kurve"
+            "value" : "Nur Zahl und Kurve"
           }
         }
       }
@@ -7538,6 +7526,16 @@
         }
       }
     },
+    "Received or spent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erhalten oder ausgegeben"
+          }
+        }
+      }
+    },
     "Recent" : {
       "localizations" : {
         "de" : {
@@ -8454,16 +8452,6 @@
         }
       }
     },
-    "Spent or received" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausgegeben oder erhalten"
-          }
-        }
-      }
-    },
     "Starts from your last import." : {
       "localizations" : {
         "de" : {
@@ -8510,42 +8498,12 @@
         }
       }
     },
-    "Strong" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kräftig"
-          }
-        }
-      }
-    },
     "Study & work" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Studium & Arbeit"
-          }
-        }
-      }
-    },
-    "Style" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stil"
-          }
-        }
-      }
-    },
-    "Subtle" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dezent"
           }
         }
       }
@@ -8652,16 +8610,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tabulator"
-          }
-        }
-      }
-    },
-    "Tab bar" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Leiste"
           }
         }
       }

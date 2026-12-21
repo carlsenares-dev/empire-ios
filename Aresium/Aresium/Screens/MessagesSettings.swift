@@ -18,7 +18,7 @@ struct MessagesSettingsSection: View {
                             value: MessageWording.state(messages.preferences, authorization: messages.authorization))
             }
             .buttonStyle(SettingsRowStyle())
-            .navigationDestination(isPresented: $showsPage) { MessagesSettingsScreen(messages: messages, lock: lock) }
+            .navigationDestination(isPresented: $showsPage) { MessagesSettingsScreen(messages: messages, lock: lock).settingsBack() }
         }
     }
 }

@@ -8,6 +8,10 @@ import SwiftUI
 struct IncomeBarView: View {
     let bar: IncomeBar
     var showsCaption = true
+    /// The category whose piece stands out while the others step back (`BarMatch`); nil: all alike.
+    var matched: IncomeBar.Part? = nil
+    /// Tap to match: a tap on a category's own piece names it; nil: the pieces take no taps.
+    var tapPiece: ((IncomeBar.Part) -> Void)? = nil
     @Environment(\.chrome) private var chrome
     @Environment(\.categoryIcons) private var icons
     @Environment(\.windowLook) private var look
@@ -18,6 +22,8 @@ struct IncomeBarView: View {
     static let outer: CGFloat = 9
     static let inner: CGFloat = 4
     static let mark: CGFloat = 2
+    /// The pieces' opacity while another stands out: clearly behind it, still seen on the dark walls.
+    static let stepBack: Double = 0.55
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -59,7 +65,14 @@ struct IncomeBarView: View {
                 let shape = corners(first: piece.first, last: piece.last)
                 shape.fill(fill(piece.segment, size: CGSize(width: piece.width, height: Self.height)))
                     .overlay { edges.clipShape(shape) }
+                    .overlay {
+                        if matched == piece.segment.part { shape.strokeBorder(AresiumColor.ink.color(look), lineWidth: 2) }
+                    }
+                    .opacity(matched == nil || matched == piece.segment.part ? 1 : Self.stepBack)
                     .frame(width: piece.width)
+                    .contentShape(shape)
+                    .gesture(TapGesture().onEnded { tapPiece?(piece.segment.part) },
+                             isEnabled: tapPiece != nil && piece.segment.rank != nil)
             }
             if hasEmpty {
                 let shape = corners(first: pieces.isEmpty, last: true)
@@ -135,12 +148,10 @@ struct IncomeBarView: View {
 
     @ViewBuilder private var caption: some View {
         switch bar.caption {
-        case let .left(spent, left):
-            captionLine(IncomeBarWording.spent(spent), figure: spent,
-                        end: IncomeBarWording.left(left), endFigure: left)
-        case let .over(spent, over):
-            captionLine(IncomeBarWording.spent(spent), figure: spent,
-                        end: IncomeBarWording.over(over), endFigure: over)
+        case let .left(left):
+            captionLine(IncomeBarWording.left(left), figure: left)
+        case let .over(over):
+            captionLine(IncomeBarWording.over(over), figure: over)
         case .noIncome:
             Text(verbatim: IncomeBarWording.noIncome()).font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -150,21 +161,12 @@ struct IncomeBarView: View {
         }
     }
 
-    /// Two parts at either end of the line, each with its figure set apart; under each other where they do not fit.
-    private func captionLine(_ start: String, figure: String, end: String, endFigure: String) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(emphasised(start, figure: figure)).fixedSize()
-                Spacer(minLength: 0)
-                Text(emphasised(end, figure: endFigure)).fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(emphasised(start, figure: figure)).fixedSize(horizontal: false, vertical: true)
-                Text(emphasised(end, figure: endFigure)).fixedSize(horizontal: false, vertical: true)
-            }
+    /// The one line under the bar, its figure set apart.
+    private func captionLine(_ text: String, figure: String) -> some View {
+        Text(emphasised(text, figure: figure))
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .wrapsBetweenWords()
+            .wrapsBetweenWords()
     }
 
     /// `text` in the caption's grey with `figure` in it larger and in ink.

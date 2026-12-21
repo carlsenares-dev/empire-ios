@@ -195,7 +195,7 @@ struct DisplayAndFirstRunTests {
         try await app.tap(id: "settingsLook")
         try await app.wait("Look") { app.rests && app.identified("accent-silver") != nil }
         #expect(app.identified("sumEverywhere") == nil, "Add up same names is on Lists")
-        #expect(app.control("Style") != nil, "the new look's Settings headings are not in capitals")
+        #expect(app.control("Colours") != nil && app.control("Style") == nil, "the new look's Settings headings are not in capitals")
         for gone in ["layout", "graphMoves", "splitBar", "silverLight"] { #expect(app.identified(gone) == nil, "\(gone)") }
         #expect(app.control("DASHBOARD") == nil && app.control("Dashboard") == nil)
         // Six swatches, Silver chosen; each choice's row says its default.
@@ -204,8 +204,8 @@ struct DisplayAndFirstRunTests {
             #expect(swatch.accessibilityTraits.contains(.selected) == (finish == .silver), "\(finish)")
         }
         #expect(app.identified("accent-gold")?.accessibilityLabel == "Gold")
-        for (id, words) in [("accentScope", ["Accent on", "Number and name"]),
-                            ("chromeLevel", ["Chrome", "Strong"]),
+        #expect(app.identified("accentScope") == nil, "Accent on shows only with a colour")
+        for (id, words) in [("chromeLevel", ["Chrome", "Number and graph only"]),
                             ("categoryIconStyle", ["Category icons", "Steel"])] {
             let label = try #require(app.identified(id)?.accessibilityLabel, "\(id)")
             #expect(words.allSatisfy(label.contains), "\(label)")
@@ -239,7 +239,7 @@ struct DisplayAndFirstRunTests {
         }
         for (row, first, other, stored, name) in [
             ("accentScope", "numberAndName", "everything", ChromeChoice.scopeKey, "Everything"),
-            ("chromeLevel", "strong", "subtle", ChromeChoice.levelKey, "Subtle"),
+            ("chromeLevel", "numberAndGraph", "strong", ChromeChoice.levelKey, "Everywhere"),
             ("categoryIconStyle", "steel", "colour", ChromeChoice.iconsKey, "Colour"),
         ] {
             try await app.tap(id: row)
@@ -256,6 +256,57 @@ struct DisplayAndFirstRunTests {
                 app.rests && app.identified(row)?.accessibilityLabel?.hasSuffix(name) == true
             }
         }
+    }
+
+    /// Aresium's Settings shows Appearance on Look, not under General; Accent on only for a finish other than silver.
+    @Test func appearanceIsOnLookNotUnderGeneral() async throws {
+        let app = try await LookedApp(arguments: ["-redesignLook"], payments: true)
+        defer { app.close() }
+        app.cover.showsSettings = true
+        try await app.wait("Settings") {
+            app.rests && app.identified("settingsLook") != nil && app.control("Language") != nil
+        }
+        #expect(app.control("Appearance") == nil, "not under General")
+        try await app.tap(id: "settingsLook")
+        try await app.wait("Look") { app.rests && app.identified("chromeLevel") != nil }
+        #expect(app.control("Appearance") != nil)
+        #expect(app.identified("accentScope") == nil, "silver colours nothing")
+        try await app.tap(id: "accent-gold")
+        try await app.wait("Accent on for gold") { app.identified("accentScope") != nil }
+    }
+
+    /// Shared Settings keeps Appearance under General unless the app's identity puts it on its own look page, in every
+    /// look the app chooses.
+    @Test(arguments: [true, false])
+    func sharedSettingsPlaceAppearanceByTheIdentity(underGeneral: Bool) async throws {
+        let identity: EmpireAppIdentity = underGeneral ? .arestemis : .aresium
+        let screen = try HostedScreen(SettingsScreen(app: SettingsApp(name: identity.name), identity: identity) {
+            EmptyView()
+        })
+        defer { screen.close() }
+        try await screen.wait("Settings") { screen.rests && screen.control("Language") != nil }
+        #expect((screen.control("Appearance") != nil) == underGeneral, "\(identity.name)")
+        #expect(identity.styled(.aresium).appearanceInOwnLook == !underGeneral)
+    }
+
+    /// A stored chrome level no longer offered ("subtle") reads as the default on Look and on Chrome's page, and stays
+    /// stored as it was.
+    @Test func anOldChromeLevelReadsAsTheDefaultAndStaysStored() async throws {
+        let app = try await LookedApp(arguments: ["-redesignLook"], payments: true)
+        defer { app.close() }
+        app.defaults.set("subtle", forKey: ChromeChoice.levelKey)
+        let fallback = ChromeChoice.defaultLevel
+        #expect(ChromeChoice.level(app.defaults.string(forKey: ChromeChoice.levelKey)) == fallback)
+        app.cover.showsSettings = true
+        try await app.tap(id: "settingsLook")
+        try await app.wait("Look's Chrome row") {
+            app.rests && app.identified("chromeLevel")?.accessibilityLabel?.hasSuffix(fallback.name) == true
+        }
+        try await app.tap(id: "chromeLevel")
+        try await app.wait("Chrome's page") { app.rests && app.identified("chromeLevel-\(fallback.rawValue)") != nil }
+        #expect(app.identified("chromeLevel-\(fallback.rawValue)")?.accessibilityTraits.contains(.selected) == true)
+        #expect(app.identified("chromeLevel-subtle") == nil)
+        #expect(app.defaults.string(forKey: ChromeChoice.levelKey) == "subtle", "stored as it was")
     }
 
     // MARK: First run
@@ -419,11 +470,12 @@ struct DisplayAndFirstRunTests {
         }
     }
 
-    /// At the step that points at Look and Lists, with the person's chrome on Subtle: a tap on them only moves the tour
-    /// on (to Contact & support), and the person's choice stays Subtle.
+    /// At the step that points at Look and Lists, with the person's chrome on a level other than the default: a tap on
+    /// them only moves the tour on (to Contact & support), and the person's choice stays as it was.
     @Test func theToursLookRowsOnlyPoint() async throws {
         let defaults = PhoneTest.defaults()
-        defaults.set(ChromeLevel.subtle.rawValue, forKey: ChromeChoice.levelKey)
+        let chosen: ChromeLevel = ChromeChoice.defaultLevel == .strong ? .numberAndGraph : .strong
+        defaults.set(chosen.rawValue, forKey: ChromeChoice.levelKey)
         let (tour, screen, close) = try await hostedTour([], defaults: defaults, at: .dashboardSettings)
         defer { close() }
         #expect(tour.phase == .running && tour.step == .dashboardSettings)
@@ -435,6 +487,6 @@ struct DisplayAndFirstRunTests {
         _ = row.accessibilityActivate()
         try await screen.wait("the next step") { tour.step == .contact }
         try await Task.sleep(for: .milliseconds(300))
-        #expect(defaults.string(forKey: ChromeChoice.levelKey) == "subtle", "the person's choice as it was")
+        #expect(defaults.string(forKey: ChromeChoice.levelKey) == chosen.rawValue, "the person's choice as it was")
     }
 }

@@ -51,3 +51,31 @@ struct AppearanceScreen: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
+
+/// Settings' Appearance row with the chosen appearance, opening `AppearanceScreen`: under General, or on the app's own
+/// look page where `EmpireAppIdentity.appearanceInOwnLook` says so.
+struct AppearanceSettingsRow: View {
+    let app: SettingsApp
+    @AppStorage(Appearance.key) private var saved = Appearance.iPhone.rawValue
+    @Environment(\.drawnLook) private var look
+    #if DEBUG
+    /// Screenshots: `-openAppearance` opens Appearance at once.
+    @State private var showsAppearance = LaunchArguments.current.contains("-openAppearance")
+    #else
+    @State private var showsAppearance = false
+    #endif
+
+    var body: some View {
+        ExtraAppearanceFlag(extra: look.extraAppearance) { extraOn in
+            let setting = AppearanceSetting(saved: Appearance(saved: saved), extraOn: extraOn.wrappedValue,
+                                            offered: look.extraAppearance)
+            Button { showsAppearance = true } label: {
+                SettingsRow(symbol: "circle.lefthalf.filled", title: String(localized: LocalizedStringResource("Appearance", table: "Shared",
+                                                                             locale: .appLanguage)),
+                            value: setting.name(of: setting.chosen))
+            }
+            .buttonStyle(SettingsRowStyle())
+        }
+        .navigationDestination(isPresented: $showsAppearance) { AppearanceScreen(app: app).settingsBack() }
+    }
+}

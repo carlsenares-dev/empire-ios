@@ -41,6 +41,16 @@ struct MonthRootTests {
         #expect(store.monthRoot(language: .german).years.map(\.total) == ["−200\u{a0}€", "+449\u{a0}€"])
     }
 
+    @Test func aMonthPagesRowsFindTheirBarPieces() async throws {
+        let (_, store) = try await T.store(Self.twoMonths)
+        let page = store.monthCategories(month: "2025-09", side: .expenses, language: .english)
+        let ranks = BarMatch.ranks(page.bar)
+        #expect(!ranks.isEmpty && ranks.count == (page.bar?.segments.filter { $0.rank != nil }.count ?? -1))
+        // Each piece of its own has its row, found by the category's name.
+        let found = page.section.rows.compactMap { BarMatch.piece(of: $0, ranks: ranks)?.rank }
+        #expect(found.sorted() == Array(0..<ranks.count))
+    }
+
     @Test func aFinishedMonth() async throws {
         let (_, store) = try await T.store(Self.twoMonths)
         store.showCurrent(month: "2025-09")
@@ -486,7 +496,7 @@ struct MonthRootTests {
         let expenses = try #require(page(store, "2025-09", .expenses).bar)
         #expect(expenses.segments.map(\.part) == [.category("Groceries"), .category("Hobbies")])
         #expect(expenses.segments.map(\.fraction) == [0.15, 0.05] && expenses.empty == 0.8)
-        #expect(expenses.caption == .left(spent: "20%", left: "€1,600"))
+        #expect(expenses.caption == .left("€1,600"))
         let income = try #require(page(store, "2025-09", .income).bar)
         #expect(income.segments.map(\.fraction) == [1] && income.caption == .none)
         // October: Not sorted is a row of each side, and the bar still adds up to the side's total.
@@ -502,7 +512,7 @@ struct MonthRootTests {
         ])
         let whole = try #require(page(overlapping, "2025-10", .expenses).bar)
         #expect(whole.segments.map(\.part) == [.whole] && whole.segments.map(\.cents) == [40_000])
-        #expect(whole.caption == .left(spent: "40%", left: "€600"))
+        #expect(whole.caption == .left("€600"))
     }
 
     @Test func theBarsEdgeCasesOnAMonthsPage() async throws {
@@ -512,7 +522,7 @@ struct MonthRootTests {
             T.payment("rent", "2025-09-02", "-1123.00", category: "other"),
         ])
         let full = try #require(page(over, "2025-09", .expenses).bar)
-        #expect(full.empty == 0 && full.caption == .over(spent: "112%", over: "€123"))
+        #expect(full.empty == 0 && full.caption == .over("€123"))
         // No income: the expenses alone, and no bar on the income side.
         let (_, none) = try await T.store([T.payment("food", "2025-10-05", "-40.00", category: "groceries")])
         #expect(page(none, "2025-10", .expenses).bar?.caption == .noIncome)

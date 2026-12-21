@@ -148,8 +148,10 @@ struct NameMonthScreen: View {
                                                                 amount: $0.transaction.listedAmount) })
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         if let day = PaymentDays.heading(at: index, days: days) {
-                            PaymentDayHeading(date: day, total: totals[day].map { PaymentDays.totalText($0) })
-                                .padding(.top, index == 0 ? 0 : 16)
+                            PaymentDayHeading(date: day, total: totals[day].map { PaymentDays.totalText($0) }) {
+                                pick(.dayPage(day))
+                            }
+                            .padding(.top, index == 0 ? 0 : PaymentDayHeading.gap)
                         }
                         // `namePage`: no "All with this name" for the name this page is of; its link is below.
                         PaymentRow(row: row, store: store, palette: palette, menu: menu, shortcuts: shortcuts,

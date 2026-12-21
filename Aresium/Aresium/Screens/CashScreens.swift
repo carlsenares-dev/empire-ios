@@ -22,11 +22,11 @@ struct CashEntryView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    // Spent | Received as a month's page switches its sides.
-                    SideTabs(tabs: [SideTabs.Tab(side: .expenses, title: String(localized: "Spent")),
-                                    SideTabs.Tab(side: .income, title: String(localized: "Received"))],
+                    // Received | Spent, income first as a month's page switches its sides.
+                    SideTabs(tabs: [SideTabs.Tab(side: .income, title: String(localized: "Received")),
+                                    SideTabs.Tab(side: .expenses, title: String(localized: "Spent"))],
                              chosen: model.direction == .out ? .expenses : .income, namespace: chosenDirection,
-                             reduceMotion: reduceMotion, identifier: "cashDirection", label: String(localized: "Spent or received")) { side in
+                             reduceMotion: reduceMotion, identifier: "cashDirection", label: String(localized: "Received or spent")) { side in
                         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
                             model.direction = side == .expenses ? .out : .in
                         }

@@ -391,6 +391,7 @@ struct ContentView: View {
                 } help: {
                     NavigationLink {
                         BankGuideList(importing: guideImport { cover.showsSettings = false }, outbox: outbox)
+                            .settingsBack()
                     } label: {
                         SettingsRow(symbol: "building.columns", title: String(localized: "File from your bank"))
                     }

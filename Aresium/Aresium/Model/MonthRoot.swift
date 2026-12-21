@@ -225,7 +225,7 @@ struct MonthCategories {
     let bar: IncomeBar?
     let notCounted: [NotCountedRow]
     let foreignCurrency: ForeignCurrencyRow?
-    /// Number of payments on the page reached by the count under the bar.
+    /// The payments All payments lists, a payment on both sides once: the count on its row.
     let paymentCount: Int
 }
 

@@ -48,12 +48,13 @@ struct ReceiptPageView: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
-        .navigationDestination(isPresented: $choosingPayment) { ReceiptJoinList(model: model, palette: palette) }
+        .navigationDestination(isPresented: $choosingPayment) { ReceiptJoinList(model: model, palette: palette).settingsBack() }
         .navigationDestination(isPresented: $choosingSource) {
             PaidFromList(sources: { model.cash == nil ? nil : model.sources }, day: model.receipt?.date ?? "",
                          selected: model.receipt?.paidFrom) { source in
                 Task { await model.setPaidFrom(source) }
             }
+            .settingsBack()
         }
         .sheet(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.endEdit() } })) {
             ReceiptEditSheet(page: model, palette: palette)
@@ -431,6 +432,7 @@ struct ReceiptListView: View {
                                     ReceiptPageView(model: ReceiptPageModel(id: receipt.id, phone: phone) {
                                         await changed()
                                     }, palette: palette)
+                                    .settingsBack()
                                 } label: {
                                     ReceiptSummaryRow(receipt: receipt, palette: palette, showsState: true)
                                         .contentShape(Rectangle())

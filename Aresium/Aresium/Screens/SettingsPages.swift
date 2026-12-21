@@ -2,15 +2,17 @@ import SwiftUI
 
 // MARK: - Settings → Look and Lists
 
-/// The top of Aresium's Settings: Look (the accent, the chrome, the category symbols, the tab bar, the app icon) and
+/// The top of Aresium's Settings: Look (the appearance, the accent, the category symbols, the chrome, the app icon) and
 /// Lists (how payments are listed), each a page of its own, in one card without a heading.
 struct SettingsPagesSection: View {
     let holder: PhoneStoreHolder
     /// The person's choices of adding up; nil in the bundled sample.
     let sums: PaymentSums?
     #if DEBUG
-    /// Screenshots: `-openLook` opens Settings → Look at once, `-openLists` Settings → Lists.
+    /// Screenshots: `-openLook` opens Settings → Look at once (`-openAppearance` Look and then Appearance on it),
+    /// `-openLists` Settings → Lists.
     @State private var showsLook = LaunchArguments.current.contains("-openLook")
+        || LaunchArguments.current.contains("-openAppearance")
     @State private var showsLists = LaunchArguments.current.contains("-openLists")
     #else
     @State private var showsLook = false
@@ -38,14 +40,13 @@ struct SettingsPagesSection: View {
         }
         .glassCard()
         .padding(.top, 26)
+        // Both are `SettingsPage`s, whose frame already goes back as Settings asks (`settingsBack`).
         .navigationDestination(isPresented: $showsLook) { LookSettingsScreen() }
-        .navigationDestination(isPresented: $showsLists) {
-            ListsSettingsScreen(holder: holder, sums: sums)
-        }
+        .navigationDestination(isPresented: $showsLists) { ListsSettingsScreen(holder: holder, sums: sums) }
     }
 }
 
-/// Settings → Look: the accent and the chrome's choices (new look only), then the app icon.
+/// Settings → Look: every display choice, grouped by what it changes (Colours, Chrome), then the app icon.
 struct LookSettingsScreen: View {
 
     var body: some View {

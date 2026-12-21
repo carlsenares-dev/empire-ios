@@ -51,6 +51,33 @@ struct MonthPaymentsTests {
         #expect(receipt.expenses.rows.first?.transaction.receiptId != nil)
     }
 
+    /// The link to a month counts the payments its page lists, each once: in a month with both sides, and with a
+    /// payment listed on both sides of its day.
+    @Test func theCountHasEachListedPaymentOnce() async throws {
+        let store = try await store()
+        let month = store.monthPayments("2025-09")
+        let expenses = Set(month.days.flatMap { $0.expenses.rows.map(\.id) })
+        let income = Set(month.days.flatMap { $0.income.rows.map(\.id) })
+        #expect(income.contains("pay") && expenses.isSuperset(of: ["atm", "shop", "other"]), "a month with both sides")
+        #expect(expenses.isDisjoint(with: income))
+        #expect(month.count == expenses.count + income.count)
+
+        // The same payment on both sides of its day is one payment.
+        var dashboard = try #require(store.dashboard)
+        let salary = try #require(dashboard.transactions.first { $0.id == "pay" }?.incomeBuckets.first)
+        let index = try #require(dashboard.transactions.firstIndex { $0.id == "other" })
+        // The engine never lists one payment on both sides; a copy with an income bucket added stands in for it.
+        var both = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(dashboard.transactions[index]))
+            as? [String: Any])
+        both["incomeBuckets"] = [salary]
+        dashboard.transactions[index] = try JSONDecoder().decode(Transaction.self,
+                                                                 from: JSONSerialization.data(withJSONObject: both))
+        let day = DayPayments(date: "2025-09-05", dashboard: dashboard)
+        #expect(day.expenses.rows.map(\.id) == ["other"] && day.income.rows.map(\.id) == ["other"])
+        let listed = MonthPayments(month: "2025-09", days: month.days.map { $0.date == day.date ? day : $0 })
+        #expect(listed.count == month.count)
+    }
+
     @Test func aMonthWithoutPaymentsIsEmpty() async throws {
         let store = try await store()
         #expect(store.monthPayments("2025-08").isEmpty)

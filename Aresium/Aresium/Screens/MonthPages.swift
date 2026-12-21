@@ -4,7 +4,7 @@ import SwiftUI
 // accounts. Payment rows open today's payment sheet and keep their long press and swipe.
 
 /// A month's payments by day, newest day first, both directions (`MonthPayments`): each day's heading opens the day's
-/// page, and under it the very rows that page lists, expenses and then income.
+/// page, and under it the very rows that page lists, income and then expenses.
 struct AllPaymentsScreen: View {
     let month: String
     let store: DashboardStore
@@ -25,16 +25,16 @@ struct AllPaymentsScreen: View {
                 if payments.isEmpty && store.dashboard != nil {
                     LookText(String(localized: "No payments this month."), ink: AresiumColor.ink2)
                 }
-                if let total = payments.total { PaymentListTotal(total: total).padding(.bottom, 20) }
+                if let total = payments.total { PaymentListTotal(total: total, showsCount: false).padding(.bottom, 20) }
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(payments.days.enumerated()), id: \.element.date) { index, day in
                         let total = PaymentDays.shownTotal(day.income.total - day.expenses.total,
                                                            payments: day.income.rows.count + day.expenses.rows.count)
-                        DayHeading(date: day.date, total: total.map { PaymentDays.totalText($0) }) {
+                        PaymentDayHeading(date: day.date, total: total.map { PaymentDays.totalText($0) }) {
                             open(.dayPage(day.date))
                         }
-                            .padding(.top, index == 0 ? 0 : 24)
-                        ForEach(DashboardSide.allCases, id: \.self) { side in
+                        .padding(.top, index == 0 ? 0 : PaymentDayHeading.gap)
+                        ForEach(DashboardSide.shown, id: \.self) { side in
                             ForEach(day[side].rows) { row in
                                 LookPaymentRow(row: row, side: side, store: store, menu: menu, shortcuts: shortcuts,
                                                open: open) { payment = $0 }
@@ -54,25 +54,7 @@ struct AllPaymentsScreen: View {
     }
 }
 
-/// A day's heading on All payments (`PaymentDayLine`): the day, the day's total on a day of two or more payments, and
-/// a row's chevron at the right end; a tap anywhere on it opens the day's page.
-private struct DayHeading: View {
-    let date: String
-    let total: String?
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            PaymentDayLine(date: date, total: total, opens: true)
-        }
-        .buttonStyle(LookPressStyle())
-        .accessibilityLabel(Text(verbatim: PaymentDayLine.spoken(date, total: total)))   // the whole date, year included
-        .accessibilityAddTraits([.isHeader, .isLink])
-        .accessibilityIdentifier("day-\(date)")
-    }
-}
-
-/// A day's page: Expenses and then Income, each with the side's total for the day and its rows, exactly as the day's
+/// A day's page: Income and then Expenses, each with the side's total for the day and its rows, exactly as the day's
 /// sheet lists them (`DashboardStore.day(_:)`).
 struct DayPageScreen: View {
     let date: String
@@ -89,7 +71,7 @@ struct DayPageScreen: View {
         ChromePage(title: MonthPagesWording.weekday(date), subtitle: MonthPagesWording.date(date), store: store, back: back) {
             if store.dashboard != nil {                 // before the numbers, only the loading line
                 VStack(alignment: .leading, spacing: LookSpace.section) {
-                    ForEach(DashboardSide.allCases, id: \.self) { side in
+                    ForEach(DashboardSide.shown, id: \.self) { side in
                         section(side, of: day)
                     }
                 }

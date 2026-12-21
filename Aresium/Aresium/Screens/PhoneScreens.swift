@@ -626,7 +626,7 @@ struct PhoneSettingsSection: View {
         }
         .navigationDestination(isPresented: $showsCategories) {
             if let picker {
-                CategoryPickerScreen(model: picker)
+                CategoryPickerScreen(model: picker).settingsBack()
             }
         }
         #if DEBUG
@@ -635,11 +635,13 @@ struct PhoneSettingsSection: View {
         .navigationDestination(isPresented: $showsReceipts) {
             if let phone = holder.phone {
                 ReceiptListView(phone: phone, palette: palette) { await holder.dashboard.reloadAfterTransactionChange() }
+                    .settingsBack()
             }
         }
         .navigationDestination(isPresented: $showsImports) {
             if let phone = holder.phone {
                 ImportHistoryScreen(phone: phone) { await holder.dashboard.reloadAfterTransactionChange() }
+                    .settingsBack()
             }
         }
         .onAppear {

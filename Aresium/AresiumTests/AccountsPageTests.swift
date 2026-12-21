@@ -452,8 +452,7 @@ extension AccountsPageTests {
         let november = try #require(page.account("vr", month: "2025-11"))
         #expect(november.name == "Sample Bank" && november.month == "2025-11")
         #expect(november.balance == "€4,897" && november.when == "End of November 2025")
-        #expect(november.change == "+€397 in November", "the engine's change, not a difference of two balances")
-        #expect(november.source == "From the file, 30\u{a0}November" && !november.editsTypedBalance)
+        #expect(!november.editsTypedBalance)
         #expect(november.keys == ["2025-09", "2025-10", "2025-11", "2025-12"])
         #expect(november.graph.chosen == 2 && november.graph.points.map(\.value) == [4_000, 4_500, 4_897, 5_000])
         #expect(november.months.map(\.key) == ["2025-12", "2025-11", "2025-10", "2025-09"])
@@ -466,24 +465,49 @@ extension AccountsPageTests {
     @Test @MainActor func anAccountsPageOpensOnTodayAndSaysWhereItsBalanceComesFrom() throws {
         let page = try #require(Self.page(Self.threeAccounts()))
         let today = try #require(page.account("vr", month: nil))
-        #expect(today.month == "2025-12" && today.when == "Today" && today.change == "+€103 in December")
+        #expect(today.month == "2025-12" && today.when == "Today")
         #expect(today.graph.chosen == 3)
         #expect(page.account("vr", month: "2024-01")?.month == "2025-12", "a month the accounts do not have: today's")
         // A typed balance: counted on from it, and the page offers to edit it.
         let typed = try #require(page.account("tr", month: "2025-11"))
-        #expect(typed.source == "Worked out from what you typed" && typed.editsTypedBalance)
-        #expect(typed.change == "+€200 in November" && typed.balance == "€1,200")
+        #expect(typed.editsTypedBalance)
+        #expect(typed.balance == "€1,200")
         // An account with a typed balance the month does not show is still edited there.
         #expect(try #require(Self.page(Self.threeAccounts(), typedBalances: ["vr"])).account("vr", month: nil)?
                     .editsTypedBalance == true)
-        // No balance today: none shown, never €0; the months it was not there yet have none either.
+        // No balance today: none shown, never €0; the months before its first balance are not listed.
         let new = try #require(page.account("nw", month: nil))
-        #expect(new.balance == nil && new.source == "Balance unknown" && new.name == "Account")
-        #expect(new.months.map(\.result) == [nil, "€50", nil, nil])
+        #expect(new.balance == nil && new.name == "Account")
+        #expect(new.months.map(\.result) == [nil, "€50"])
         #expect(new.months[0].spoken == "Today, No balance")
         let before = try #require(page.account("nw", month: "2025-10"))
-        #expect(before.balance == nil && before.change == nil && before.source == nil, "not in October's rows")
+        #expect(before.balance == nil, "not in October's rows")
         #expect(page.account("unknown", month: nil) == nil)
+    }
+
+    @Test @MainActor func anAccountsMonthsEndAtItsFirstKnownBalance() throws {
+        // No balance at all: today alone, where the balance is entered; no earlier row.
+        let neverPage = try #require(Self.page(Self.neverKnown()))
+        let never = try #require(neverPage.account("vr", month: nil))
+        #expect(never.months.map(\.key) == ["2025-12"] && never.offersBalanceEntry && never.earlierBalanceDay == nil)
+        // The first balance in the account's first month: no month before it to enter, so no row.
+        let three = try #require(Self.page(Self.threeAccounts()))
+        let new = try #require(three.account("nw", month: nil))
+        #expect(new.months.map(\.key) == ["2025-12", "2025-11"] && new.earlierBalanceDay == nil)
+        // A gap after the first balance keeps its month and the entry there.
+        #expect(new.months.first?.result == nil && new.offersBalanceEntry)
+        // A zero balance counts as the first; the month before it (with payments) gets the row, on its end.
+        let zeroPage = try #require(Self.page(Self.zeroFirst(october: nil)))
+        let zero = try #require(zeroPage.account("vr", month: nil))
+        #expect(zero.months.map(\.key) == ["2025-12", "2025-11"] && zero.months.last?.result == "€0")
+        #expect(zero.earlierBalanceDay == "2025-10-31")
+        #expect(zero.listsChosenMonth, "today’s row names the chosen month")
+        // An earlier balance entered: the list goes on to its month, and nothing before it offers an entry.
+        let enteredPage = try #require(Self.page(Self.zeroFirst(october: 7_000)))
+        let entered = try #require(enteredPage.account("vr", month: nil))
+        #expect(entered.months.map(\.key) == ["2025-12", "2025-11", "2025-10"] && entered.earlierBalanceDay == nil)
+        // A month before the first balance, opened from elsewhere, is not in the list: the figure keeps its line.
+        #expect(try #require(Self.page(Self.zeroFirst(october: nil))).account("vr", month: "2025-10")?.listsChosenMonth == false)
     }
 
     @Test @MainActor func anAccountsPageOffersToEnterABalanceForAnyMonthWithoutOne() throws {
@@ -500,6 +524,9 @@ extension AccountsPageTests {
         let older = try #require(Self.page(Self.unknownBeforeToday()))
         let unknown = try #require(older.account("vr", month: "2025-10"))
         #expect(unknown.balance == nil && unknown.offersBalanceEntry && unknown.balanceDay == "2025-10-31")
+        // From the list, the months before today's balance are reached by the row under it: November's end.
+        let listed = try #require(older.account("vr", month: nil))
+        #expect(listed.months.map(\.key) == ["2025-12"] && listed.earlierBalanceDay == "2025-11-30")
         #expect(older.account("vr", month: "2025-11")?.offersBalanceEntry == true,
                 "a month without payments of its own after the account's first ones")
         #expect(older.account("vr", month: nil)?.offersBalanceEntry == false)
@@ -511,8 +538,8 @@ extension AccountsPageTests {
     @Test @MainActor func anAccountsPageInGerman() throws {
         let page = try #require(Self.page(Self.threeAccounts(), language: .german))
         let november = try #require(page.account("vr", month: "2025-11"))
-        #expect(november.when == "Ende November 2025" && november.change == "+397\u{a0}€ im November")
-        #expect(november.balance == "4.897\u{a0}€" && november.source == "Aus der Datei, 30.\u{a0}November")
+        #expect(november.when == "Ende November 2025")
+        #expect(november.balance == "4.897\u{a0}€")
         #expect(page.account("vr", month: nil)?.when == "Heute")
         #expect(page.account("nw", month: nil)?.months.first?.spoken == "Heute, Kein Kontostand")
         #expect(page.tab().rows[2].spoken == "Konto, Kein Kontostand")
@@ -535,6 +562,32 @@ extension AccountsPageTests {
     /// One bank account in November and today (2 December): November's balance unknown, today's known.
     /// One account whose first payments are in October: September lists it without payments, October and November
     /// (without payments of its own) without a balance, today's balance is from the file.
+    /// One account whose balance is never known, with payments in every month.
+    private static func neverKnown() -> [String: Any] {
+        let october = month("2025-10-31", known: 0, count: 1, total: nil, rows: [
+            row("vr", balance: nil, change: -2_000, source: nil)])
+        let november = month("2025-11-30", known: 0, count: 1, total: nil, rows: [
+            row("vr", balance: nil, change: -1_000, source: nil)])
+        let today = [row("vr", balance: nil, change: 500, source: nil)]
+        let december = month("2025-12-02", known: 0, count: 1, total: nil, rows: today)
+        return projection(latest: point("2025-12-02", total: nil, known: 0, count: 1, rows: today),
+                          months: ["2025-10": october, "2025-11": november, "2025-12": december],
+                          absolute: [("2025-10-31", nil), ("2025-11-30", nil), ("2025-12-02", nil)])
+    }
+
+    /// One account: payments in October (its balance `october`), a typed balance of €0 at November's end, today known.
+    private static func zeroFirst(october balance: Int?) -> [String: Any] {
+        let october = month("2025-10-31", known: balance == nil ? 0 : 1, count: 1, total: balance, rows: [
+            row("vr", balance: balance, change: -2_000, source: balance == nil ? nil : "typed")])
+        let november = month("2025-11-30", known: 1, count: 1, total: 0, rows: [
+            row("vr", balance: 0, change: -1_000, source: "typed")])
+        let today = [row("vr", balance: 500, change: 500, source: "bank", day: "2025-12-02")]
+        let december = month("2025-12-02", known: 1, count: 1, total: 500, rows: today)
+        return projection(latest: point("2025-12-02", total: 500, known: 1, count: 1, rows: today),
+                          months: ["2025-10": october, "2025-11": november, "2025-12": december],
+                          absolute: [("2025-10-31", balance), ("2025-11-30", 0), ("2025-12-02", 500)])
+    }
+
     private static func unknownBeforeToday() -> [String: Any] {
         let september = month("2025-09-30", known: 0, count: 1, total: nil, rows: [
             row("vr", balance: nil, change: 0, source: nil)])
