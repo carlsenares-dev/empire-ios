@@ -152,6 +152,16 @@ final class ShownApp {
         return found
     }
 
+    /// The names on the system tab bar, in its order: its tabs' where it has them, else its items'.
+    var tabNames: [String] {
+        func tabs(_ controller: UIViewController) -> UITabBarController? {
+            controller as? UITabBarController ?? controller.children.lazy.compactMap(tabs).first
+        }
+        func bar(_ view: UIView) -> UITabBar? { view as? UITabBar ?? view.subviews.lazy.compactMap(bar).first }
+        if let shown = window.rootViewController.flatMap(tabs)?.tabs, !shown.isEmpty { return shown.map(\.title) }
+        return (bar(window)?.items ?? []).compactMap(\.title)
+    }
+
     /// The field on top.
     var field: UITextField? {
         func find(_ view: UIView) -> UITextField? { view as? UITextField ?? view.subviews.lazy.compactMap(find).first }

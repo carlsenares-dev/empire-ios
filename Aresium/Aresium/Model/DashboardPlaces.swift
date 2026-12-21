@@ -4,9 +4,6 @@ import SwiftUI
 nonisolated enum DashboardTab: String, CaseIterable, Hashable, Sendable {
     case month, history, accounts, search
 
-    /// The tabs on the new look's tab bar, in order; Search stands beside it.
-    static let onBar: [DashboardTab] = [.month, .history, .accounts]
-
     /// The tab's name, on the bar and for VoiceOver.
     func title(language: AppLanguage = .current) -> String {
         switch self {
@@ -26,9 +23,6 @@ nonisolated enum DashboardTab: String, CaseIterable, Hashable, Sendable {
         case .search: "magnifyingglass"
         }
     }
-
-    /// Whether the chosen tab's symbol is drawn filled: only Month's calendar, the others keep their lines.
-    var fillsWhenChosen: Bool { self == .month }
 }
 
 extension AresiumURL {

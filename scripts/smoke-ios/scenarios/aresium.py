@@ -28,7 +28,7 @@ def run(r):
     r.screenshot('month')
     pick_month(r)
     older_year(r)
-    expenses = r.wait_for(id='expensesCard')[0]['AXLabel']
+    expenses = r.wait_for(id='expensesCard')[0]['AXValue']   # the label is the card's name
     open_expenses(r)
     before = source_row(r)
     amount = open_payment(r, before)
@@ -195,7 +195,7 @@ def change_category(r, before_label, amount, expenses):
     target = r.wait_for(TARGET, literal=True, contains=True, type='Button')[0]['AXLabel']
     r.require(cents(target, r.language) + 100 >= amount, f'The payment is in {TARGET!r}: {target!r}, payment {amount}c')
     r.tap(id='chevron.left', type='Button')
-    total = r.wait_for(id='expensesCard')[0]['AXLabel']
+    total = r.wait_for(id='expensesCard')[0]['AXValue']
     r.require(total == expenses, f'The month\'s expenses stay {expenses!r}; shown {total!r}')
     r.screenshot('month-after')
 
