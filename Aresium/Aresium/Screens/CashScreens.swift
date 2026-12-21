@@ -420,11 +420,12 @@ struct CashScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Add spending and Add received cash: plain steel words side by side, one above the other where both do not fit.
+    /// Add received cash and Add spending, money in first as everywhere: plain steel words side by side, one above the
+    /// other where both do not fit.
     private var buttons: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 24) { addSpending; addReceived; Spacer(minLength: 0) }
-            VStack(alignment: .leading, spacing: 0) { addSpending; addReceived }
+            HStack(spacing: 24) { addReceived; addSpending; Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 0) { addReceived; addSpending }
         }
         .buttonStyle(CashWordStyle())
         .disabled(store.phone == nil)
