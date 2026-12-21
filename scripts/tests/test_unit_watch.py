@@ -227,7 +227,8 @@ class RunnerTests(Folder):
             #!/bin/bash
             trap 'exit 0' TERM
             echo '◇ Test run started.'; echo '◇ Test stub() started.'
-            while :; do sleep 0.1; done
+            while kill -0 "$PPID" 2>/dev/null; do sleep 0.1; done                # gone with the run, however that ended
+            exit 1
             """))
         for tool in tools.iterdir():
             tool.chmod(0o755)
