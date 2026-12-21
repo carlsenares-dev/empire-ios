@@ -96,10 +96,18 @@ def pick_month(r):
     r.require(shown == first, f'The newest month is shown again: {shown!r}, first {first!r}')
 
 
+def number_in_view(r):
+    """Brings the Month screen's number back into view when the list has scrolled it off the top: scroll_to only
+    scrolls down to find what is not yet shown."""
+    if not r.matches(r.still(), r.selector(id='heroResult')):
+        r.swipe(start=(200, 300), end=(200, 800))
+        r.expect(id='heroResult')
+
+
 def older_year(r):
     """The months are listed by year, the chosen month's year open; a tap on the year before shows its months in place
-    (the open year closes), and its oldest chosen there shows on the Month screen; the newest year and month again
-    bring the first back."""
+    (the open year closes), and its newest month chosen there shows on the Month screen; the newest year and month
+    again bring the first back. The number stays in view while a month is chosen, as it names the month."""
     newest = min(month_rows(r), key=lambda e: e['frame']['y'])
     year = int(newest['AXUniqueId'][len('month-'):][:4])
     r.scroll_to(id=f'year-{year - 1}', bottom=760)
@@ -110,28 +118,22 @@ def older_year(r):
     r.require(bool(shown_ids) and all(i.startswith(f'month-{year - 1}-') for i in shown_ids),
               f'Only {year - 1} is open: {shown_ids}')
     r.screenshot('older-year')
-    r.scroll_to(id=oldest_on_page(r), bottom=760)
-    oldest = oldest_on_page(r)
-    label = next(e for e in month_rows(r) if e['AXUniqueId'] == oldest)
+    number_in_view(r)
+    label = min((e for e in month_rows(r) if e['AXUniqueId'].startswith(f'month-{year - 1}-')),
+                key=lambda e: e['frame']['y'])
+    r.scroll_to(id=label['AXUniqueId'], bottom=760)
     title = f'{label["AXLabel"].split(", ")[0]} {year - 1}'
-    r.tap(id=oldest)
+    r.tap(id=label['AXUniqueId'])
     r.expect(title, literal=True, contains=True)
     shown = shown_month(r)
     r.require(is_shown(label, shown), f'The month chosen in {year - 1} is shown: {shown!r}, chosen {label["AXLabel"]!r}')
     r.scroll_to(id=f'year-{year}', bottom=760)
     r.tap(id=f'year-{year}')
     r.expect(id=f'month-{year}-', contains=True)
-    r.still()
+    number_in_view(r)
+    r.scroll_to(id=newest['AXUniqueId'], bottom=760)
     r.tap(id=newest['AXUniqueId'])
     r.expect(title, literal=True, contains=True, present=False)
-
-
-def oldest_on_page(r):
-    """The lowest month row the list shows at the moment, after the screen has settled."""
-    r.still()
-    rows = month_rows(r)
-    r.require(bool(rows), 'All months lists months')
-    return max(rows, key=lambda e: e['frame']['y'])['AXUniqueId']
 
 
 def open_expenses(r):
@@ -312,7 +314,8 @@ def lock(r):
     # The app locks after more than 10 s away; on a busy Mac a wait of 12 was as short as 10.8 for the app.
     r.background_and_return(20)
     r.wait_for('Enter your code')
-    allowed = {'Aresium', digit_count(r, 0), *map(str, range(10))}
+    # The name over the code is drawn a letter at a time; the tree lists its letters under the one "Aresium" element.
+    allowed = {'Aresium', *'ARESIUM', digit_count(r, 0), *map(str, range(10))}
     allowed.update(r.catalog.label(label, table='Localizable')
                    for label in ('Enter your code', 'Delete', 'Forgot the code?'))
     tree = r.accessibility_elements()
