@@ -586,10 +586,9 @@ struct TransactionsScreen: View {
                         // day of two or more payments; none while a row adds up payments of several days: then each
                         // row shows its own day (`PaymentList.headsDays`).
                         if list.headsDays, let day = PaymentDays.heading(at: index, days: days) {
-                            PaymentDayHeading(date: day, total: totals?[day].map { PaymentDays.totalText($0) }) {
-                                pick(.dayPage(day))
-                            }
-                            .allowsHitTesting(ticking == nil)
+                            // While selecting, a plain heading: neither a tap nor VoiceOver opens the day's page.
+                            PaymentDayHeading(date: day, total: totals?[day].map { PaymentDays.totalText($0) },
+                                              open: ticking == nil ? { pick(.dayPage(day)) } : nil)
                             .padding(.top, index == 0 ? 0 : PaymentDayHeading.gap)
                         }
                         let mark = ticking.map { SelectionMark(ticked: $0.isTicked(entry, in: store), palette: palette) }

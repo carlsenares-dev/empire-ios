@@ -186,6 +186,24 @@ struct MonthLookTests {
         #expect(app.identifiers("month-").count == year.months.count, "its year stays open")
     }
 
+    /// While payments are selected in a category's list, its day headings only name their days: neither a tap nor
+    /// VoiceOver can open a day's page, which would end the selecting.
+    @Test func aDayHeadingOpensNothingWhileSelecting() async throws {
+        let app = try await ShownApp(arguments: ["-redesignLook"], payments: [
+            ("01.10.2025", "Fiktiv Werke GmbH", "Gehalt", 200_000),
+            ("05.10.2025", "NIMBO Supermarkt GmbH", "NIMBO", -6_000),
+            ("12.10.2025", "NIMBO Supermarkt GmbH", "NIMBO", -7_000)])
+        defer { app.close() }
+        try await app.wait("the Month screen") { app.rests && app.control(id: "expensesCard") != nil }
+        let category = try #require(app.store.dashboard?.transactions.first { ($0.place ?? "").contains("NIMBO") }?.categoryName)
+        let route = DashboardRoute(category: category, side: .expenses, month: "2025-10")
+        app.cover.places.month.open(route)
+        try await app.wait("the list's day headings") { app.rests && app.identifiers("day-").count == 2 }
+        app.cover.places.month.selection = PaymentSelection(route: route)
+        try await app.wait("plain day headings while selecting") { app.rests && app.identifiers("day-").isEmpty }
+        #expect(app.cover.places.month.path == [route] && app.cover.places.month.selection != nil)
+    }
+
     /// The Month screen's cards and links push its pages on the Month tab's place, each card on its side, and their
     /// arrow back returns to it.
     @Test func theMonthScreenOpensItsCardsAllPaymentsAndADayAndComesBack() async throws {
