@@ -48,6 +48,9 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_27.2.app
           xcodebuild -version
           xcrun simctl list runtimes
+      # Nobody searches the runner: its index of the build output only takes processors and memory from the tests.
+      - name: Turn off Spotlight indexing
+        run: sudo mdutil -a -i off || true
       # The step stops before the job's limit, and test-unit.sh --ci ends a run that hangs four minutes before the step's
       # limit (scripts/test-unit-watch.py), so the steps below have time to keep what it left.
       - name: Unit tests

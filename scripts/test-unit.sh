@@ -94,11 +94,12 @@ shard_filters() {
     fi
 }
 
-# One xcodebuild test run into its own result bundle and log. Sets status.
-run_tests() {
-    local app="$1" bundle="$2" log="$3"
+# One xcodebuild run of an action (test, or on GitHub build-for-testing and test-without-building) for an app, added to
+# its log. Sets status.
+run_xcodebuild() {
+    local app="$1" action="$2" log="$3"
     shift 3
-    rm -rf "$bundle" "$log.stopped"
+    rm -f "$log.stopped"
     # Avoid a ten-minute simulator sysdiagnose after an assertion failure; test issues stay in the result bundle.
     # Ad-hoc signing preserves simulator entitlements (Keychain/App Groups) without an Apple account.
     env \
@@ -106,11 +107,10 @@ run_tests() {
         TEST_RUNNER_LOCAL_PLACES_MEASURE="$timing" TEST_RUNNER_LOCAL_PLACES_PACKED=1 \
         TEST_RUNNER_LOCAL_PLACES_SCRIPT="$PWD/Aresium/Aresium/Engine/aresium-engine.js" \
         TEST_RUNNER_LOCAL_PLACES_GZIP="$PWD/Aresium/Aresium/Engine/de.places.bin.gz" \
-        xcodebuild test -project "$app/$app.xcodeproj" -scheme "$app" -configuration Debug \
+        xcodebuild "$action" -project "$app/$app.xcodeproj" -scheme "$app" -configuration Debug \
         -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "build/test-unit/$app" \
-        -resultBundlePath "$bundle" -parallel-testing-enabled NO -collect-test-diagnostics never "$@" \
-        CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-        >"$log" 2>&1 &
+        "$@" CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+        >>"$log" 2>&1 &
     child=$!
     if (( ci )); then
         # On GitHub a run that hangs is ended in time, with a report of what the app was doing (test-unit-watch.py).
@@ -126,11 +126,47 @@ run_tests() {
         watcher=''
     fi
     # A run the watcher ended fails, whatever xcodebuild said as it went; the watcher marks it before its first signal.
-    if [[ -e "$log.stopped" ]]; then status=124; fi
+    if [[ -e "$log.stopped" ]]; then
+        echo "$app: $(cat "$log.stopped") (ended by test-unit-watch.py)"
+        status=124
+    fi
+}
+
+# One run of an app's tests into its own result bundle and log. Sets status.
+run_tests() {
+    local app="$1" bundle="$2" log="$3" action=test
+    shift 3
+    rm -rf "$bundle"
+    : >"$log"
+    if (( ci && ! timing )); then
+        # A hosted runner is small: nothing collects what nobody reads (code coverage), and the app is built before the
+        # simulator boots and the tests start only once that has settled. The build is reused by a rerun.
+        action=test-without-building
+        if (( ! built )); then
+            run_xcodebuild "$app" build-for-testing "$log" -enableCodeCoverage NO
+            if (( status )); then return; fi
+            built=1
+        fi
+        if (( ! booted )); then
+            # At most eight minutes, and never into the last ten of the run's time.
+            local patience=$((ci_limit - SECONDS - 600))
+            if (( patience > 480 )); then patience=480; fi
+            if (( patience > 0 )); then
+                python3 scripts/test-unit-boot.py "$udid" "$patience" &
+                child=$!
+                wait "$child" || true
+                child=''
+            fi
+            booted=1
+        fi
+        set -- -enableCodeCoverage NO "$@"
+    fi
+    run_xcodebuild "$app" "$action" "$log" -resultBundlePath "$bundle" -parallel-testing-enabled NO \
+        -collect-test-diagnostics never "$@"
 }
 
 mkdir -p build/test-unit
-udid='' child='' watcher='' summary=''
+udid='' child='' watcher='' summary='' built=0 booted=0
 # Seconds a --ci run may take in all: four minutes under the Unit tests step's limit in .github/workflows/ci.yml, so
 # the steps after it still keep the results.
 ci_limit=2760
@@ -216,6 +252,7 @@ for app in "${apps[@]}"; do
         echo "$app: 0 tests, 0 failures, 0.00s (no timing tests)"
         continue
     fi
+    built=0                                                                     # each app has a build of its own
     result="build/test-unit/$app.xcresult"
     log="build/test-unit/$app.log"
     started=$SECONDS

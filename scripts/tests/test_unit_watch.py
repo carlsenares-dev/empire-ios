@@ -1,28 +1,37 @@
-"""Tests of scripts/test-unit-watch.py and how scripts/test-unit.sh uses it, with made-up processes in place of
-xcodebuild and the simulator. Run: python3 -m unittest discover -s scripts/tests -v"""
+"""Tests of scripts/test-unit-watch.py, scripts/test-unit-boot.py and how scripts/test-unit.sh uses them, with made-up
+processes in place of xcodebuild and the simulator. Run: python3 -m unittest discover -s scripts/tests -v"""
 import importlib.util
-import json
+import io
+import itertools
 import os
 import pathlib
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import textwrap
+import threading
 import time
 import unittest
 from unittest import mock
 
-SCRIPTS = pathlib.Path(__file__).resolve().parent.parent
-UDID = "00000000-0000-0000-0000-00000000ABCD"
+from made_up_repo import SCRIPTS, UDID, Repo
+
+sys.path.insert(0, str(SCRIPTS))                                                # what the scripts import from each other
 FAST = "0.2,0.5,1"                                                            # poll, report after, stop after
 
 
-def load_watcher():
-    spec = importlib.util.spec_from_file_location("test_unit_watch_module", SCRIPTS / "test-unit-watch.py")
+def load(script):
+    spec = importlib.util.spec_from_file_location(script.removesuffix(".py").replace("-", "_") + "_module", SCRIPTS / script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+def load_watcher():
+    module = load("test-unit-watch.py")
     module.POLL, module.REPORT_AFTER, module.STOP_AFTER = (float(value) for value in FAST.split(","))
     module.TERM_WAIT, module.KILL_WAIT = 2, 2
     return module
@@ -118,6 +127,30 @@ class StoppingTests(Folder):
         self.assertFalse(self.report.exists())
 
 
+class BoundTests(Folder):
+    # What a killed command leaves behind can still hold its output open, as one stuck in the kernel does.
+    HANGS = ["bash", "-c", "sleep 20 & echo $! > \"$0\"; wait"]
+
+    def test_a_command_that_hangs_is_given_up_on_at_its_limit(self):
+        watcher = load_watcher()
+        began = time.monotonic()
+        self.assertIsNone(watcher.run([*self.HANGS, str(self.folder / "pid")], limit=1))
+        self.assertLess(time.monotonic() - began, 5)
+        os.kill(int((self.folder / "pid").read_text()), signal.SIGKILL)
+
+    def test_a_report_that_hangs_is_left_behind_with_what_it_had_written(self):
+        watcher = load_watcher()
+        watcher.REPORT_LIMIT = 0.5
+        hold = threading.Event()
+        self.addCleanup(hold.set)
+        watcher.run = lambda command, limit=None: "a line" if command[0] == "uptime" else hold.wait(20) and None
+        began = time.monotonic()
+        watcher.bounded_report(str(self.log), UDID, "App", str(self.report), 300, "idle")
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertIn("idle for 300 s", self.report.read_text())
+        self.assertIn("== load\na line", self.report.read_text())
+
+
 class ProcessTests(Folder):
     def test_a_ps_that_hangs_does_not_count_as_the_run_having_ended(self):
         watcher = load_watcher()
@@ -185,6 +218,20 @@ class ReadingTests(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_what_a_stopped_run_came_to_is_told_apart(self):
+        watcher = load_watcher()
+        passed = "\u200b✔ Test run with 516 tests in 53 suites passed after 380.639 seconds.\n"
+        every, ended, before = ("all tests passed, xcodebuild did not return", "the tests had ended, xcodebuild did not return",
+                                "stopped before its tests had ended")
+        for text, words in ((passed, every),
+                            ("✘ Test run with 5 tests in 2 suites failed after 3.0 seconds with 1 issue.\n", ended),
+                            ("Test Suite 'OldTests' failed at 2025-01-01 10:00:00.000.\n" + passed, ended),
+                            ("✔ Test a() passed after 0.1 seconds.\n✔ Suite A passed after 0.1 seconds.\n", before), ("", before)):
+            with tempfile.NamedTemporaryFile("w", suffix=".log") as log:
+                log.write(text)
+                log.flush()
+                self.assertEqual(watcher.outcome(log.name), words)
+
     def test_the_last_suite_and_test_started_are_named(self):
         watcher = load_watcher()
         with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as log:
@@ -200,45 +247,99 @@ class ReadingTests(unittest.TestCase):
 class RunnerTests(Folder):
     """test-unit.sh --ci with made-up xcrun and xcodebuild on PATH."""
 
-    def test_a_run_the_watcher_stopped_fails_even_when_xcodebuild_and_its_bundle_say_passed(self):
-        root = self.folder / "repo"
-        (root / "scripts").mkdir(parents=True)
-        for name in ("test-unit.sh", "test-unit-watch.py", "test-unit-result.py"):
-            shutil.copy(SCRIPTS / name, root / "scripts" / name)
-        tools = self.folder / "bin"
-        tools.mkdir()
-        runtimes = json.dumps({"runtimes": [{"identifier": "iOS-27-0", "isAvailable": True, "version": "27.0",
-                                             "name": "iOS 27.0"}]})
-        passed = json.dumps({"testFailures": [], "totalTestCount": 3, "skippedTests": 0, "failedTests": 0,
-                             "result": "Passed", "startTime": 0, "finishTime": 1})
+    # Runs until it is stopped, or the run that started it is gone, however that ended.
+    HANGS = """
+        trap 'exit 0' TERM
+        while kill -0 "$PPID" 2>/dev/null; do sleep 0.1; done
+        exit 1
+        """
+
+    def run_until_stopped(self, *lines):
+        """A run whose tests write these lines and then hang."""
         # The watcher dies right after its signal (its simulator shutdown kills it), so only the mark is left.
-        (tools / "xcrun").write_text(textwrap.dedent(f"""\
-            #!/bin/bash
-            case "$1 $2" in
-              "simctl list") echo '{runtimes}' ;;
-              "simctl create") echo {UDID} ;;
-              "simctl shutdown") kill -9 $PPID ;;
-              "simctl delete") ;;
-              "xcresulttool get") if [ "$4" = summary ]; then echo '{passed}'; else echo '{{"testNodes": []}}'; fi ;;
-              *) exit 1 ;;
-            esac
-            """))
-        (tools / "xcodebuild").write_text(textwrap.dedent("""\
-            #!/bin/bash
-            trap 'exit 0' TERM
-            echo '◇ Test run started.'; echo '◇ Test stub() started.'
-            while kill -0 "$PPID" 2>/dev/null; do sleep 0.1; done                # gone with the run, however that ended
-            exit 1
-            """))
-        for tool in tools.iterdir():
-            tool.chmod(0o755)
-        result = subprocess.run(
-            ["bash", str(root / "scripts" / "test-unit.sh"), "--ci", "Empire"],
-            env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "TEST_UNIT_WATCH_TIMES": FAST},
-            capture_output=True, text=True, timeout=120)
+        repo = Repo(self.folder, tests=f"printf '%s\\n' {shlex.join(lines)}\n" + textwrap.dedent(self.HANGS),
+                    shutdown="kill -9 $PPID")
+        result = repo.run("--ci", "Empire", TEST_UNIT_WATCH_TIMES=FAST)
+        self.assertTrue((repo.root / "build" / "test-unit" / "Empire.log.stopped").exists())
+        return result
+
+    def test_a_run_the_watcher_stopped_fails_even_when_xcodebuild_and_its_bundle_say_passed(self):
+        result = self.run_until_stopped("◇ Test run started.", "◇ Test stub() started.")
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("1 app runs failed", result.stdout)
-        self.assertTrue((root / "build" / "test-unit" / "Empire.log.stopped").exists())
+        self.assertIn("Empire: stopped before its tests had ended", result.stdout)
+
+    def test_a_run_that_hangs_after_its_last_test_fails_and_says_so(self):
+        result = self.run_until_stopped("◇ Test run started.", "✔ Test run with 3 tests in 1 suite passed after 1.000 seconds.")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("1 app runs failed", result.stdout)
+        self.assertIn("Empire: all tests passed, xcodebuild did not return", result.stdout)
+
+
+class OrderTests(Folder):
+    """What test-unit.sh starts, and when."""
+
+    def steps(self, repo):
+        return [call.split(" -")[0] for call in repo.calls if call.startswith(("xcodebuild", "simctl boot"))]
+
+    def test_on_github_the_app_is_built_before_the_simulator_boots_and_the_tests_come_last(self):
+        repo = Repo(self.folder)
+        result = repo.run("--ci", "Empire")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.steps(repo), ["xcodebuild build-for-testing", "simctl bootstatus", "xcodebuild test-without-building"])
+        self.assertTrue(all("-enableCodeCoverage NO" in call for call in repo.calls if call.startswith("xcodebuild")))
+
+    def test_every_app_is_built_and_the_simulator_boots_once(self):
+        repo = Repo(self.folder)
+        repo.run("--ci", "Empire", "Arestemis")
+        self.assertEqual(self.steps(repo), ["xcodebuild build-for-testing", "simctl bootstatus", "xcodebuild test-without-building",
+                                            "xcodebuild build-for-testing", "xcodebuild test-without-building"])
+
+    def test_a_broken_build_fails_without_a_boot_or_a_test(self):
+        repo = Repo(self.folder)
+        result = repo.run("--ci", "Empire", MADE_UP_BUILD_STATUS="65")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.steps(repo), ["xcodebuild build-for-testing"])
+        self.assertIn("1 app runs failed", result.stdout)
+
+    def test_a_local_run_is_one_xcodebuild_test(self):
+        repo = Repo(self.folder)
+        result = repo.run("Empire")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.steps(repo), ["xcodebuild test"])
+        self.assertFalse(any("-enableCodeCoverage" in call for call in repo.calls))
+
+
+class BootTests(unittest.TestCase):
+    """test-unit-boot.py with made-up answers in place of simctl and iostat."""
+
+    def wait(self, looks, limit=60):
+        """How many looks at the processors it took, and what it said."""
+        boot = load("test-unit-boot.py")
+        boot.LOOK_SECONDS, looks, taken = 0, iter(looks), []
+        def run(command, limit):
+            if command[0] != "iostat":
+                return ""
+            taken.append(1)
+            idle = next(looks)
+            return None if idle is None else f"      cpu\n us sy id\n 1 1 98  5.0 5.0 5.0\n {100 - idle} 0 {idle}  5.0 5.0 5.0\n"
+        boot.run = run
+        with mock.patch("sys.stdout", io.StringIO()) as said:
+            boot.main(UDID, limit)
+        return len(taken), said.getvalue()
+
+    def test_it_waits_for_three_quiet_looks_in_a_row(self):
+        looks, said = self.wait([5, 80, 80, 10, 60, 70, 80, 90])
+        self.assertEqual(looks, 7)
+        self.assertIn("quiet after", said)
+
+    def test_a_look_that_hangs_is_no_quiet_one(self):
+        self.assertEqual(self.wait([80, 80, None, 80, 80, 80])[0], 6)
+
+    def test_a_machine_that_never_settles_does_not_hold_the_tests_up_for_good(self):
+        began = time.monotonic()
+        self.assertIn("still busy", self.wait(itertools.repeat(3), limit=0.5)[1])
+        self.assertLess(time.monotonic() - began, 5)
 
 
 if __name__ == "__main__":
