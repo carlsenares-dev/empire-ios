@@ -3,37 +3,6 @@ import SwiftUI
 import Testing
 @testable import Aresium
 
-struct PushedPageSwipeTests {
-    @Test func thePanTakesHorizontalSwipesExceptTheFirstPagesBackSwipe() {
-        #expect(PushedPageSwipe.begins(dx: -20, dy: 3, second: false))
-        #expect(!PushedPageSwipe.begins(dx: 20, dy: 3, second: false))
-        #expect(PushedPageSwipe.begins(dx: 20, dy: -3, second: true))
-        #expect(PushedPageSwipe.begins(dx: -20, dy: -3, second: true), "a left swipe on page two cannot tap through")
-        #expect(!PushedPageSwipe.begins(dx: -3, dy: 20, second: false))
-        #expect(!PushedPageSwipe.begins(dx: 3, dy: -20, second: true))
-    }
-
-    @Test func theDragStaysBetweenPagesAndSettlesInItsProjectedDirection() {
-        #expect(PushedPageSwipe.offset(-450, width: 400, second: false) == -400)
-        #expect(PushedPageSwipe.offset(-20, width: 400, second: true) == 0)
-        #expect(PushedPageSwipe.turns(-150, velocity: 0, width: 400, second: false))
-        #expect(PushedPageSwipe.turns(60, velocity: 550, width: 400, second: true))
-        #expect(!PushedPageSwipe.turns(60, velocity: 0, width: 400, second: true))
-        #expect(!PushedPageSwipe.turns(150, velocity: -550, width: 400, second: true))
-        #expect(!PushedPageSwipe.turns(-150, velocity: 2500, width: 400, second: true))
-    }
-
-    @Test func theLineUnderTheThreeNumbersFollowsTheDrag() {
-        // The first page dragged left a quarter of the way, the second dragged right three quarters.
-        #expect(PushedPageSwipe.position(shown: 0, drag: -100, width: 400) == 0.25)
-        #expect(PushedPageSwipe.position(shown: 1, drag: 300, width: 400) == 0.25)
-        #expect(PushedPageSwipe.position(shown: 0, drag: 0, width: 400) == 0)
-        #expect(PushedPageSwipe.position(shown: 1, drag: 0, width: 400) == 1)
-        #expect(PushedPageSwipe.position(shown: 0, drag: -500, width: 400) == 1, "never past the other page")
-        #expect(PushedPageSwipe.position(shown: 1, drag: 10, width: 0) == 1, "no width yet: where the side shown is")
-    }
-}
-
 @MainActor
 struct ChartReadingTests {
     private static func points(_ count: Int) -> [ChartPoint] {
@@ -242,28 +211,6 @@ struct GraphMotionSettingTests {
                             store: defaults).wrappedValue)
     }
 
-    /// Not in the export: the export carries the data, not how the dashboard looks.
-    @Test func itIsNotInTheExport() throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Aresium/Model/LedgerExport.swift"), encoding: .utf8)
-        #expect(!source.contains("graphMoves") && !source.contains("GraphMotion"))
-    }
-
-    @MainActor @Test func thePagesLineUpWhenAScrollRests() {
-        let height: CGFloat = 235
-        #expect(GraphMotion.away(-40, graph: height) == 0, "pulled down to refresh: the graph is there")
-        #expect(GraphMotion.away(100, graph: height) == 100)
-        #expect(GraphMotion.away(900, graph: height) == height)
-        // The other page follows the graph partly away to the same place, whatever it was.
-        #expect(GraphMotion.follow(restingAt: 0, away: 100, graph: height) == 100)
-        #expect(GraphMotion.follow(restingAt: 700, away: 100, graph: height) == 100)
-        // Wholly away: a page at the top goes to where its graph is gone; one further down stays.
-        #expect(GraphMotion.follow(restingAt: 0, away: height, graph: height) == height)
-        #expect(GraphMotion.follow(restingAt: 600, away: height, graph: height) == nil)
-        #expect(GraphMotion.follow(restingAt: 100, away: 100, graph: height) == nil, "already there")
-        #expect(GraphMotion.follow(restingAt: 50, away: 0, graph: height) == 0, "back at the top: the graph is back")
-        #expect(GraphMotion.leastContent(visible: 600, graph: height) == 835)
-    }
 }
 
 @MainActor

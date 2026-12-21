@@ -102,13 +102,12 @@ struct TourTests {
         #expect(tour.step == .graph, "only Next goes on from the graph")
         #expect(tour.target == .graph, "the month's page has its own graph")
         place = tour.place
-        place.day = DayRoute(date: "2025-09-14", side: .expenses)
         tour.update(place)
         #expect(tour.step == .graph)
         tour.next()
 
         #expect(tour.step == .search)
-        #expect(tour.place.path.isEmpty && tour.place.day == nil, "back on the start screen, the day's sheet closed")
+        #expect(tour.place.path.isEmpty, "back on the start screen, the day's sheet closed")
         #expect(tour.target == .search && tour.holdsTheScreen)
         #expect(tour.number == 6)
         place = tour.place
@@ -506,7 +505,7 @@ struct TourTests {
                 #expect(tour.target == (tour.step == .graph ? .graph : .averageLine))
                 #expect(dashboard.fixedCosts(side: .expenses) != nil)
             case .search:
-                #expect(place.path.isEmpty && place.day == nil && tour.target == .search)
+                #expect(place.path.isEmpty && tour.target == .search)
             case .cards:
                 #expect(place.path.isEmpty && tour.target == .expensesCard)
             case .category:
@@ -622,14 +621,14 @@ struct TourTests {
         let dashboard = world.dashboard
         #expect(dashboard.monthlyAverage(side: .expenses) != nil)
         let list = try #require(dashboard.fixedCosts(side: .expenses))
-        for name in ["Fiktiv Hausverwaltung", "Musikabo Fiktiv", "Videoabo Fiktiv", "Fiktiv Versicherung AG"] {
+        for name in ["Hausverwaltung Dahlienwinkel", "Nadeltakt Musikabo", "Flimmerhain Videoabo", "Morgensteg Versicherung AG"] {
             let entry = try #require(list.running.first { $0.name == name }, "\(name) is running")
             #expect(entry.cadence == .monthly && entry.nextDue > entry.last)
         }
-        let insurance = try #require(list.running.first { $0.name == "Fiktiv Versicherung AG" })
+        let insurance = try #require(list.running.first { $0.name == "Morgensteg Versicherung AG" })
         let insuranceCategory = try #require(try await world.phone.categories().name(of: "insurance"))
         #expect(insurance.category.name == insuranceCategory)
-        let shopping = ["NIMBO", "WOLKORA", "Fiktivstern", "Lumora", "Baeckerei"]
+        let shopping = ["NIMBO", "WOLKORA", "Finkenkorb", "Lindenhain", "Baeckerei"]
         for entry in list.running + list.ended + list.takenOut {
             #expect(!shopping.contains { entry.name.localizedCaseInsensitiveContains($0) }, "\(entry.name) is shopping")
         }
@@ -729,7 +728,7 @@ struct TourTests {
         let personal = PhoneTest.storage()
         let person = try await PhoneTest.backend(storage: personal, chosen: ["groceries", "eating-out"])
         _ = try await person.importFiles([PhoneTest.vrBank([("01.10.2025", "NIMBO Supermarkt GmbH", "NIMBO", -2000),
-                                                           ("02.10.2025", "Fiktiv Laden", "Einkauf", -500)])])
+                                                           ("02.10.2025", "Tintenwinkel Schreibwaren", "Einkauf", -500)])])
         let payment = try #require(try await person.ledger.payments().first)
         let eatingOut = try #require(try await person.categories().name(of: "eating-out"))
         _ = try await person.switchCategory(id: payment.id, to: eatingOut)

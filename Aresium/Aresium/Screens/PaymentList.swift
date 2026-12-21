@@ -157,11 +157,11 @@ extension PaymentRow where Label == LookPaymentLabel {
 
     init(row: TransactionRow, store: DashboardStore, palette: Palette, menu: PaymentRowMenu, shortcuts: Bool = true,
          namePage: String? = nil, allFrom: ((DashboardRoute) -> Void)? = nil, addUp: (() -> Void)? = nil,
-         shownAt: CGFloat? = nil, selection: SelectionMark? = nil, dated: Bool = false,
+         shownAt: CGFloat? = nil, selection: SelectionMark? = nil, dated: Bool = false, showsCategory: Bool = true,
          open: @escaping (Transaction) -> Void) {
         self.init(transaction: row.transaction, store: store, menu: menu, shortcuts: shortcuts, namePage: namePage,
                   allFrom: allFrom, addUp: addUp, shownAt: shownAt, selection: selection, open: open) {
-            LookPaymentLabel(listed: row, store: store, dated: dated)
+            LookPaymentLabel(listed: row, store: store, dated: dated, showsCategory: showsCategory)
         }
     }
 }

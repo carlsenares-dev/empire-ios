@@ -87,9 +87,7 @@ extension EnvironmentValues {
     @Entry var showsRedesign = false
 }
 
-/// Which look Aresium runs in, chosen once at launch and nowhere else (never in a view): the new one, in every build and
-/// without any launch argument. DEBUG `-redesignLook` and the look sampler (`-lookSampler`) still launch it as before.
-/// Today's screens stay in the code until they are removed, but nothing in the app shows them any more.
+/// Aresium’s launch appearance.
 enum AresiumLaunchLook {
     /// Aresium in its look, with Wine's flag under this launch's key (a sample's own in a DEBUG sample).
     static func identity(arguments: [String] = LaunchArguments.current) -> EmpireAppIdentity {

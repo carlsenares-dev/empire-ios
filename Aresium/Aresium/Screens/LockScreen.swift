@@ -126,7 +126,15 @@ struct LockScreen: View {
     var body: some View {
         ZStack {
             Color("LaunchBackground").ignoresSafeArea()
-            if lock.hasCode {
+            if lock.unreadable {
+                GeometryReader { proxy in
+                    ScrollView {
+                        unreadableLayout
+                            .frame(minHeight: proxy.size.height)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+            } else if lock.hasCode {
                 GeometryReader { proxy in codeLayout(width: proxy.size.width, height: proxy.size.height) }
             } else {
                 // Measured over the whole screen, as the cover is, so the band sits exactly where the cover has it.
@@ -137,6 +145,47 @@ struct LockScreen: View {
         .deleteQuestion(Text("Forgot the code?"), isPresented: $confirmsForgot, delete: Text("Delete Aresium data"),
                         message: Text("A forgotten code can’t be reset. Deleting Aresium’s data on this iPhone removes the code with it; afterwards you can restore an export."),
                         deletes: forget)
+    }
+
+    /// The lock settings can't be read: Retry, and, as on the code's screen, "Forgot the code?" (it deletes Aresium's
+    /// data on this iPhone, then the lock; a lock that can't be removed either brings this screen back).
+    private var unreadableLayout: some View {
+        VStack(spacing: 16) {
+            Text("Aresium couldn’t read the lock settings.")
+                .aresiumType(.body)
+                .foregroundStyle(AresiumColor.ink)
+                .multilineTextAlignment(.center)
+            Button(action: lock.retryReadingSettings) {
+                Text("Retry")
+                    .aresiumType(.bodyStrong)
+                    .foregroundStyle(AresiumColor.steel)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(forgetting || lock.isRecovering)
+            forgotButton
+            if let forgotProblem {
+                FormProblem(text: forgotProblem)
+            } else if forgetting {
+                ProgressView().tint(AresiumColor.ink2)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
+    }
+
+    /// "Forgot the code?", quieter than the screen's own action: asks before deleting.
+    private var forgotButton: some View {
+        Button { confirmsForgot = true } label: {
+            Text("Forgot the code?").font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+                .multilineTextAlignment(.center)
+                .frame(minHeight: 44).padding(.horizontal, 16).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(forgetting)
     }
 
     // MARK: with a code
@@ -155,7 +204,7 @@ struct LockScreen: View {
                 CodeDots(count: entry.digits.count, shake: reduceMotion ? 0 : shake).padding(.top, 22)
                 status.frame(minHeight: 40).padding(.top, 10).padding(.horizontal, 24)
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    CodeKeypad(disabled: lock.remainingWait() > 0 || lock.isChecking || forgetting,
+                    CodeKeypad(disabled: lock.remainingWait() > 0 || lock.isChecking || forgetting || lock.isRecovering,
                                type: type, delete: { entry.delete() }) {
                         if lock.faceID {
                             Button { Task { await lock.unlockWithBiometrics() } } label: {
@@ -165,6 +214,7 @@ struct LockScreen: View {
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .disabled(lock.isRecovering)
                             .accessibilityLabel(Text(unlockWithBiometry))
                         } else {
                             Color.clear
@@ -173,13 +223,8 @@ struct LockScreen: View {
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                 .padding(.top, 24)
-                Button { confirmsForgot = true } label: {
-                    Text("Forgot the code?").font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
-                        .frame(minHeight: 44).padding(.horizontal, 16).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(forgetting)
-                .padding(.top, 14).padding(.bottom, 6)
+                forgotButton
+                    .padding(.top, 14).padding(.bottom, 6)
             }
             .frame(maxWidth: .infinity, minHeight: height)
         }
@@ -215,7 +260,7 @@ struct LockScreen: View {
         Task {
             let result = await lock.enterCode(typed)
             entry.clear()
-            if result != .right {
+            if result == .wrong || result == .waiting {       // a stale answer (the lock changed meanwhile) says nothing
                 wrongLine = result == .wrong
                 shake += 1
             }
@@ -255,7 +300,7 @@ struct LockScreen: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(lock.isAuthenticating)
+                .disabled(lock.isAuthenticating || lock.isRecovering)
                 .padding(.horizontal, 24)
                 .padding(.top, (height + band) / 2 + 44)
             }

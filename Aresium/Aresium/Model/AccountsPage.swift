@@ -403,10 +403,11 @@ nonisolated struct AccountsPage {
 
     // MARK: - amounts
 
+    /// A balance in whole euros, with cents under €1 (`Money.totalOrCents`), the minus before the amount below 0: an
+    /// amount below 0 is never shown as 0 (cents under €1 show as cents), so it always keeps its minus ("−€0.25").
     static func balance(_ cents: Int, language: AppLanguage = .current) -> String {
-        let value = Double(cents) / 100
-        let amount = Money.total(abs(value), language: language)
-        return value <= -0.5 ? "−" + amount : amount
+        let amount = Money.totalOrCents(Double(cents.magnitude) / 100, language: language)
+        return cents < 0 ? "−" + amount : amount
     }
 
     static func signed(_ cents: Int, language: AppLanguage = .current) -> String {

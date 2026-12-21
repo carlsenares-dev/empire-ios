@@ -1267,16 +1267,6 @@
         }
       }
     },
-    "%lld payments this month" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld Buchungen diesen Monat"
-          }
-        }
-      }
-    },
     "%lld payments to check" : {
       "localizations" : {
         "de" : {
@@ -1683,16 +1673,6 @@
         }
       }
     },
-    "1 payment this month" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 Buchung diesen Monat"
-          }
-        }
-      }
-    },
     "1 payment to check" : {
       "localizations" : {
         "de" : {
@@ -1883,56 +1863,6 @@
         }
       }
     },
-    "A reminder to import your bank’s new file, counted from your last import." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erinnert dich an die neue Datei deiner Bank, gerechnet ab deinem letzten Import."
-          }
-        }
-      }
-    },
-    "A tap sorts all %lld and Aresium remembers the name." : {
-      "localizations" : {
-        "de" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Einmal tippen sortiert sie, und Aresium merkt sich den Namen."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Einmal tippen sortiert alle %lld, und Aresium merkt sich den Namen."
-                }
-              }
-            }
-          }
-        },
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "A tap sorts it and Aresium remembers the name."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "A tap sorts all %lld and Aresium remembers the name."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "A transfer between your own accounts." : {
       "localizations" : {
         "de" : {
@@ -2059,16 +1989,6 @@
         }
       }
     },
-    "Add balance" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kontostand eintragen"
-          }
-        }
-      }
-    },
     "Add balances for %@" : {
       "localizations" : {
         "de" : {
@@ -2115,16 +2035,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Summieren"
-          }
-        }
-      }
-    },
-    "Add up in every category" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In jeder Kategorie summieren"
           }
         }
       }
@@ -2201,6 +2111,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "All from %1$@ in %2$@"
+          }
+        }
+      }
+    },
+    "All months" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Monate"
           }
         }
       }
@@ -2605,26 +2525,6 @@
         }
       }
     },
-    "Also show these under other categories. Each stays counted once, so nothing is double-counted." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeig sie auch unter anderen Kategorien. Jede wird nur einmal gezählt, nichts doppelt."
-          }
-        }
-      }
-    },
-    "Also show this under other categories. It stays counted once (in %@), so nothing is double-counted." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeig das auch unter anderen Kategorien. Gezählt wird es nur einmal (in %@), nichts wird doppelt gezählt."
-          }
-        }
-      }
-    },
     "Also the other %lld payments from %@?" : {
       "localizations" : {
         "de" : {
@@ -2883,16 +2783,6 @@
         }
       }
     },
-    "Aresium can remind you to import your bank’s file and sum up each month." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aresium kann dich an die Datei deiner Bank erinnern und jeden Monat zusammenfassen."
-          }
-        }
-      }
-    },
     "Aresium can’t read a PDF. Your bank also offers a file it can read." : {
       "localizations" : {
         "de" : {
@@ -2913,12 +2803,22 @@
         }
       }
     },
-    "Aresium couldn’t read this receipt. Type what it says:" : {
+    "Aresium couldn’t delete all of its data on this iPhone. Try again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aresium konnte diesen Beleg nicht lesen. Tipp ein, was draufsteht:"
+            "value" : "Aresium konnte nicht alle Daten auf diesem iPhone löschen. Versuch es noch mal."
+          }
+        }
+      }
+    },
+    "Aresium couldn’t read the lock settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aresium kann die Sperre gerade nicht lesen."
           }
         }
       }
@@ -2993,26 +2893,6 @@
         }
       }
     },
-    "Aresium sorts the payments from your bank’s file into categories and adds them up. Everything stays on this iPhone." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aresium sortiert die Buchungen aus der Datei deiner Bank in Kategorien und rechnet sie zusammen. Alles bleibt auf diesem iPhone."
-          }
-        }
-      }
-    },
-    "Aresium sorts the payments in it into categories and adds them up. Everything stays on this iPhone." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aresium sortiert die Buchungen darin in Kategorien und rechnet sie zusammen. Alles bleibt auf diesem iPhone."
-          }
-        }
-      }
-    },
     "Aresium sorts them again" : {
       "localizations" : {
         "de" : {
@@ -3049,16 +2929,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aresiums Rechenkern fehlt in der App."
-          }
-        }
-      }
-    },
-    "Aresium’s pill can be dragged." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aresiums Kapsel lässt sich ziehen."
           }
         }
       }
@@ -3119,16 +2989,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatisch"
-          }
-        }
-      }
-    },
-    "Automatic takes it from the latest withdrawal or cash received up to this day." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatisch heißt: aus der letzten Abhebung oder dem zuletzt erhaltenen Bargeld bis zu diesem Tag."
           }
         }
       }
@@ -3219,16 +3079,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kontostand"
-          }
-        }
-      }
-    },
-    "Balance %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kontostand %@"
           }
         }
       }
@@ -3491,26 +3341,6 @@
         }
       }
     },
-    "Cash you got that never came from your bank: a gift, money from selling something." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bargeld, das nicht von deiner Bank kam: ein Geschenk, Geld aus einem Verkauf."
-          }
-        }
-      }
-    },
-    "Cash you paid with, when there is no receipt to scan." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bargeld, mit dem du bezahlt hast, wenn es keinen Beleg zum Scannen gibt."
-          }
-        }
-      }
-    },
     "Cash, entered by hand" : {
       "localizations" : {
         "de" : {
@@ -3551,16 +3381,6 @@
         }
       }
     },
-    "Category shares" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anteile der Kategorien"
-          }
-        }
-      }
-    },
     "Change" : {
       "localizations" : {
         "de" : {
@@ -3597,16 +3417,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code ändern"
-          }
-        }
-      }
-    },
-    "Change layout" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ansicht ändern"
           }
         }
       }
@@ -3667,6 +3477,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beleg prüfen"
+          }
+        }
+      }
+    },
+    "Check the receipt details." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüf die Angaben auf dem Beleg."
           }
         }
       }
@@ -3747,6 +3567,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wähl die Währung."
+          }
+        }
+      }
+    },
+    "Choose your bank for export steps." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähl deine Bank für die Anleitung zum Export."
           }
         }
       }
@@ -3942,32 +3772,12 @@
         }
       }
     },
-    "Current" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktuell"
-          }
-        }
-      }
-    },
     "Currently in" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Derzeit in"
-          }
-        }
-      }
-    },
-    "Dashboard" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dashboard"
           }
         }
       }
@@ -4322,16 +4132,6 @@
         }
       }
     },
-    "Edit your typed balance" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deinen eingegebenen Kontostand bearbeiten"
-          }
-        }
-      }
-    },
     "End of %@" : {
       "localizations" : {
         "de" : {
@@ -4408,6 +4208,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gib ihn noch einmal ein"
+          }
+        }
+      }
+    },
+    "Enter the day’s closing balance, excluding pending payments." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib den gebuchten Tagessaldo ohne vorgemerkte Buchungen ein."
+          }
+        }
+      }
+    },
+    "Enter the details from your receipt." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib die Angaben vom Beleg ein."
           }
         }
       }
@@ -4542,6 +4362,16 @@
         }
       }
     },
+    "Example" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beispiel"
+          }
+        }
+      }
+    },
     "Excludes %@ paid back" : {
       "localizations" : {
         "de" : {
@@ -4642,26 +4472,6 @@
         }
       }
     },
-    "Find your bank: step by step, how to get a file of your payments out of it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Such deine Bank: Schritt für Schritt, wie du eine Datei mit deinen Buchungen bekommst."
-          }
-        }
-      }
-    },
-    "Finds your own names and the bank’s." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Findet deine eigenen Namen und die der Bank."
-          }
-        }
-      }
-    },
     "First payments" : {
       "localizations" : {
         "de" : {
@@ -4702,16 +4512,6 @@
         }
       }
     },
-    "For an account in the red, type a minus before the amount." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ist das Konto im Minus, setz ein Minus vor den Betrag."
-          }
-        }
-      }
-    },
     "For both messages" : {
       "localizations" : {
         "de" : {
@@ -4738,16 +4538,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code vergessen?"
-          }
-        }
-      }
-    },
-    "Found in payments of the same name with about the same amount at the same interval, monthly to yearly. Hold a row to take it out." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gefunden in Buchungen desselben Namens mit etwa gleichem Betrag im gleichen Abstand, monatlich bis jährlich. Halte eine Zeile gedrückt, um sie herauszunehmen."
           }
         }
       }
@@ -4904,16 +4694,6 @@
         }
       }
     },
-    "From result to accounts" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vom Ergebnis zu den Konten"
-          }
-        }
-      }
-    },
     "From spending" : {
       "localizations" : {
         "de" : {
@@ -5066,16 +4846,6 @@
         }
       }
     },
-    "Graph moves away" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diagramm weicht aus"
-          }
-        }
-      }
-    },
     "Green" : {
       "localizations" : {
         "de" : {
@@ -5102,16 +4872,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hilf Aresium, deine Bank zu lernen"
-          }
-        }
-      }
-    },
-    "Here you add up every name in this list." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hier summierst du alle Namen dieser Liste."
           }
         }
       }
@@ -5226,16 +4986,6 @@
         }
       }
     },
-    "How strongly numbers shine." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wie stark Zahlen glänzen."
-          }
-        }
-      }
-    },
     "How the file gets to Aresium" : {
       "localizations" : {
         "de" : {
@@ -5292,16 +5042,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bankdateien importieren"
-          }
-        }
-      }
-    },
-    "Import data" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Daten importieren"
           }
         }
       }
@@ -5456,16 +5196,6 @@
         }
       }
     },
-    "In use" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktiv"
-          }
-        }
-      }
-    },
     "Includes %@ paid back" : {
       "localizations" : {
         "de" : {
@@ -5482,16 +5212,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einnahmen"
-          }
-        }
-      }
-    },
-    "Investments" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geldanlagen"
           }
         }
       }
@@ -5746,16 +5466,6 @@
         }
       }
     },
-    "Layout" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ansicht"
-          }
-        }
-      }
-    },
     "Leave out" : {
       "localizations" : {
         "de" : {
@@ -5858,6 +5568,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verknüpfung entfernt."
+          }
+        }
+      }
+    },
+    "Link the matching payment so it counts once." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verknüpf die passende Buchung, damit sie einmal zählt."
           }
         }
       }
@@ -6092,12 +5812,32 @@
         }
       }
     },
+    "More" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr"
+          }
+        }
+      }
+    },
     "Move its payments to" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buchungen verschieben nach"
+          }
+        }
+      }
+    },
+    "Move to another category." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In eine andere Kategorie verschieben."
           }
         }
       }
@@ -6292,16 +6032,6 @@
         }
       }
     },
-    "No accounts for this month." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Konten für diesen Monat."
-          }
-        }
-      }
-    },
     "No balance" : {
       "localizations" : {
         "de" : {
@@ -6362,16 +6092,6 @@
         }
       }
     },
-    "No data yet" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch keine Daten"
-          }
-        }
-      }
-    },
     "No export on the iPhone?" : {
       "localizations" : {
         "de" : {
@@ -6382,12 +6102,12 @@
         }
       }
     },
-    "No fixed costs found yet. They show up after three payments of one name at the same interval, a yearly one after two." : {
+    "No fixed costs found yet." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Noch keine Fixkosten gefunden. Sie erscheinen nach drei Buchungen eines Namens im gleichen Abstand, jährliche nach zwei."
+            "value" : "Noch keine Fixkosten gefunden."
           }
         }
       }
@@ -6548,12 +6268,12 @@
         }
       }
     },
-    "No regular income found yet. It shows up after three payments of one name at the same interval, a yearly one after two." : {
+    "No regular income found yet." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Noch keine regelmäßigen Einnahmen gefunden. Sie erscheinen nach drei Buchungen eines Namens im gleichen Abstand, jährliche nach zwei."
+            "value" : "Noch keine regelmäßigen Einnahmen gefunden."
           }
         }
       }
@@ -6728,16 +6448,6 @@
         }
       }
     },
-    "Not included" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht enthalten"
-          }
-        }
-      }
-    },
     "Not now" : {
       "localizations" : {
         "de" : {
@@ -6834,6 +6544,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch nichts zu zeigen."
+          }
+        }
+      }
+    },
+    "Notifications are off in iOS Settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitteilungen sind in den iOS-Einstellungen aus."
+          }
+        }
+      }
+    },
+    "Notifications stay on this iPhone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitteilungen bleiben auf diesem iPhone."
           }
         }
       }
@@ -6974,16 +6704,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine von %lld Buchungen mit diesem Betrag"
-          }
-        }
-      }
-    },
-    "One row with the sum per name and month" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eine Zeile mit Summe je Name und Monat"
           }
         }
       }
@@ -7144,6 +6864,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importe öffnen"
+          }
+        }
+      }
+    },
+    "Open More and choose Sum same names." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Mehr und wähl Gleiche Namen summieren."
           }
         }
       }
@@ -7548,6 +7278,16 @@
         }
       }
     },
+    "Payments sort into the categories you tick." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buchungen werden in die gewählten Kategorien sortiert."
+          }
+        }
+      }
+    },
     "Pays back" : {
       "localizations" : {
         "de" : {
@@ -7644,16 +7384,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fragen, Ideen, Probleme? Schreib uns hier."
-          }
-        }
-      }
-    },
-    "Range" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeitraum"
           }
         }
       }
@@ -7814,6 +7544,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zuletzt"
+          }
+        }
+      }
+    },
+    "Recurring payments with similar amounts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiederkehrende Buchungen mit ähnlichen Beträgen."
           }
         }
       }
@@ -8354,6 +8094,16 @@
         }
       }
     },
+    "Search your names or the bank’s." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Such deine Namen oder die der Bank."
+          }
+        }
+      }
+    },
     "Select" : {
       "localizations" : {
         "de" : {
@@ -8494,6 +8244,16 @@
         }
       }
     },
+    "Show in another category and count once." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auch anderswo anzeigen und einmal zählen."
+          }
+        }
+      }
+    },
     "Show older" : {
       "localizations" : {
         "de" : {
@@ -8510,16 +8270,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eingeblendet"
-          }
-        }
-      }
-    },
-    "Shows its numbers above." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeigt oben seine Zahlen."
           }
         }
       }
@@ -8554,22 +8304,52 @@
         }
       }
     },
-    "Something wrong? Tap it and change it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stimmt etwas nicht? Tipp es an und ändere es."
-          }
-        }
-      }
-    },
     "Sort" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sortieren"
+          }
+        }
+      }
+    },
+    "Sort all %lld and remember the name." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sortier diese Buchung und merk dir den Namen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sortier alle %lld und merk dir den Namen."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sort this payment and remember the name."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sort all %lld and remember the name."
+                }
+              }
+            }
           }
         }
       }
@@ -8634,6 +8414,16 @@
         }
       }
     },
+    "Sorts your bank's payments. Everything stays on this iPhone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sortiert die Buchungen deiner Bank. Alles bleibt auf diesem iPhone."
+          }
+        }
+      }
+    },
     "Spending" : {
       "localizations" : {
         "de" : {
@@ -8674,42 +8464,12 @@
         }
       }
     },
-    "Split bar" : {
+    "Starts from your last import." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aufteilungsbalken"
-          }
-        }
-      }
-    },
-    "Split by category" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aufteilung nach Kategorie"
-          }
-        }
-      }
-    },
-    "Start tour" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tour starten"
-          }
-        }
-      }
-    },
-    "Start with your bank’s file" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fang mit der Datei deiner Bank an"
+            "value" : "Zählt ab deinem letzten Import."
           }
         }
       }
@@ -8822,6 +8582,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Suggestion %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Sum same names" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleiche Namen summieren"
           }
         }
       }
@@ -9242,6 +9012,16 @@
         }
       }
     },
+    "The lock changed meanwhile. Start again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Sperre hat sich inzwischen geändert. Fang noch mal an."
+          }
+        }
+      }
+    },
     "The month in three numbers, then the months" : {
       "localizations" : {
         "de" : {
@@ -9292,26 +9072,6 @@
         }
       }
     },
-    "The number by a category is how many of your payments it has, or would get once ticked." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Zahl bei einer Kategorie: wie viele deiner Buchungen sie hat oder bekäme, wenn du sie wählst."
-          }
-        }
-      }
-    },
-    "The part of the withdrawals that no receipt or entry covers: still in your wallet, or spent without a receipt." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Teil der Abhebungen, den kein Beleg und kein Eintrag abdeckt: noch im Portemonnaie oder ohne Beleg ausgegeben."
-          }
-        }
-      }
-    },
     "The payment you keep comes back into the numbers: %@." : {
       "localizations" : {
         "de" : {
@@ -9348,16 +9108,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Beleg ließ sich nicht lesen."
-          }
-        }
-      }
-    },
-    "The rest stays silver." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Rest bleibt Silber."
           }
         }
       }
@@ -9442,16 +9192,6 @@
         }
       }
     },
-    "Then the receipt waits for the bank statement and counts on its own until then." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dann wartet der Beleg auf den Kontoauszug und zählt bis dahin für sich."
-          }
-        }
-      }
-    },
     "Then they count only under %@." : {
       "localizations" : {
         "de" : {
@@ -9498,16 +9238,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diese Angaben unterscheiden sich: %@. Behalte beide Buchungen."
-          }
-        }
-      }
-    },
-    "These messages are made on this iPhone. Nothing is sent anywhere." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Mitteilungen entstehen auf diesem iPhone. Nichts wird irgendwohin gesendet."
           }
         }
       }
@@ -9712,26 +9442,6 @@
         }
       }
     },
-    "This is the receipt as you saved it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "So hast du den Beleg gespeichert."
-          }
-        }
-      }
-    },
-    "This is what Aresium read from the receipt:" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das hat Aresium vom Beleg gelesen:"
-          }
-        }
-      }
-    },
     "This month’s spending" : {
       "localizations" : {
         "de" : {
@@ -9862,16 +9572,6 @@
         }
       }
     },
-    "Tick the categories you use. Aresium sorts payments only into these; what fits none of them goes to Not sorted." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähl die Kategorien, die du nutzt. Aresium sortiert Buchungen nur in diese; was in keine passt, wartet unter „Nicht sortiert“."
-          }
-        }
-      }
-    },
     "Time" : {
       "localizations" : {
         "de" : {
@@ -9952,22 +9652,22 @@
         }
       }
     },
-    "Tour of Aresium" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tour durch Aresium"
-          }
-        }
-      }
-    },
     "Try again" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "Try the general export steps below." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versuch die allgemeinen Schritte unten."
           }
         }
       }
@@ -10092,16 +9792,6 @@
         }
       }
     },
-    "Type the booked balance at the end of that day, without pending payments. From it and the account’s payments, Aresium works out the balance." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gib den gebuchten Kontostand am Ende dieses Tages ein, ohne vorgemerkte Buchungen. Daraus und aus den Buchungen des Kontos berechnet Aresium den Kontostand."
-          }
-        }
-      }
-    },
     "Type the total." : {
       "localizations" : {
         "de" : {
@@ -10192,6 +9882,16 @@
         }
       }
     },
+    "Until linked, the receipt counts on its own." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis zur Verknüpfung zählt der Beleg einzeln."
+          }
+        }
+      }
+    },
     "Use" : {
       "localizations" : {
         "de" : {
@@ -10272,12 +9972,12 @@
         }
       }
     },
-    "Use this layout" : {
+    "Uses the latest cash source by this date." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Ansicht verwenden"
+            "value" : "Nutzt die letzte Bargeldquelle bis zu diesem Tag."
           }
         }
       }
@@ -10308,16 +10008,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wartet auf den Kontoauszug"
-          }
-        }
-      }
-    },
-    "We don’t know this bank yet. The general steps below may help." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Bank kennen wir noch nicht. Die allgemeinen Schritte unten helfen vielleicht."
           }
         }
       }
@@ -10432,16 +10122,6 @@
         }
       }
     },
-    "Where this cash came from. Automatic takes it from the latest withdrawal or cash received up to this day." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Woher dieses Bargeld kam. Automatisch heißt: aus der letzten Abhebung oder dem zuletzt erhaltenen Bargeld bis zu diesem Tag."
-          }
-        }
-      }
-    },
     "Which column is money in?" : {
       "localizations" : {
         "de" : {
@@ -10552,22 +10232,22 @@
         }
       }
     },
+    "While locked, notifications hide amounts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei aktiver Sperre bleiben Beträge verborgen."
+          }
+        }
+      }
+    },
     "While locked, widgets show no numbers." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gesperrt zeigen die Widgets keine Zahlen."
-          }
-        }
-      }
-    },
-    "While the lock is on, they show no numbers." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solange die Sperre an ist, zeigen sie keine Zahlen."
           }
         }
       }
@@ -10642,16 +10322,6 @@
         }
       }
     },
-    "With made-up sample data" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mit erfundenen Beispieldaten"
-          }
-        }
-      }
-    },
     "With sample data, Settings shows only these rows, and they change nothing." : {
       "localizations" : {
         "de" : {
@@ -10682,12 +10352,12 @@
         }
       }
     },
-    "Withdrawals from your bank, cash you received and what you paid with it show here." : {
+    "Withdrawals without a receipt or cash entry." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hier stehen Abhebungen von deiner Bank, erhaltenes Bargeld und was du damit bezahlt hast."
+            "value" : "Abhebungen ohne Beleg oder Bargeldeintrag."
           }
         }
       }
@@ -10728,26 +10398,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Berechnet aus deiner Eingabe"
-          }
-        }
-      }
-    },
-    "Wrong category? Pick the right one and it moves there." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falsche Kategorie? Wähl die richtige, dann wandert die Buchung dorthin."
-          }
-        }
-      }
-    },
-    "Wrong category? Pick the right one and they move there." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falsche Kategorie? Wähl die richtige, dann wandern die Buchungen dorthin."
           }
         }
       }
@@ -10852,16 +10502,6 @@
         }
       }
     },
-    "Your bank statement has payments that may be this receipt. Tap the one it belongs to, so it counts once." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auf deinem Kontoauszug sind Buchungen, die dieser Beleg sein können. Tipp auf die richtige, damit er nur einmal zählt."
-          }
-        }
-      }
-    },
     "Your bank’s name: %@" : {
       "localizations" : {
         "de" : {
@@ -10918,16 +10558,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eigene"
-          }
-        }
-      }
-    },
-    "Your payments are in. Aresium sorts them as you tick." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Buchungen sind da. Aresium sortiert sie, sobald du Kategorien wählst."
           }
         }
       }
@@ -11043,16 +10673,6 @@
         }
       }
     },
-    "iOS has notifications off for Aresium, so no messages come." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In iOS sind Mitteilungen für Aresium aus, deshalb kommen keine."
-          }
-        }
-      }
-    },
     "in full" : {
       "localizations" : {
         "de" : {
@@ -11119,16 +10739,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "nicht gezählt"
-          }
-        }
-      }
-    },
-    "of withdrawals without a receipt" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "von den Abhebungen ohne Beleg"
           }
         }
       }
@@ -11334,18 +10944,12 @@
         }
       }
     },
-    "“%@” can only be chosen with %@." : {
+    "“%@” is only available in Switch." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„%1$@“ gibt es nur unter „%2$@“."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "“%1$@” can only be chosen with %2$@."
+            "value" : "„%@“ geht nur mit „Verschieben“."
           }
         }
       }

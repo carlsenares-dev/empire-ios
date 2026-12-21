@@ -14,11 +14,18 @@ struct PhoneLookTests {
         #expect(CategoryName.shown("uncategorised", language: .english) == "uncategorised")
     }
 
-    @Test func theDashboardKeepsTheRealName() throws {
-        // The phone's dashboard and a payment's detail use the dashboard's own name; only the screens translate it.
-        let category = Category(name: CategoryName.uncategorised, icon: "CircleHelp", color: "#9ca3af", kind: .spend)
-        #expect(category.name == "Uncategorised" && category.id == "Uncategorised")
-        #expect(PhoneDashboard.uncategorised.name == CategoryName.uncategorised)
+    @Test func theNeutralLooksFollowTheBundledCatalog() async throws {
+        let catalog = try await PhoneTest.engine().catalog()
+        let notSorted = catalog.look(CategoryCatalog.notSorted)
+        let other = catalog.look("other")
+        #expect(notSorted.color == "#767B80")
+        #expect(other.color == "#9A9FA6")
+        #expect(other == CategoryLook(icon: "Ellipsis", color: catalog.custom.color))
+        #expect(CategoryHue.of(notSorted.color).light != CategoryHue.of(other.color).light)
+        #expect(CategoryHue.of(notSorted.color).dark != CategoryHue.of(other.color).dark)
+        #expect(CategoryCatalog.fallbackLook(named: CategoryName.uncategorised, in: nil) == notSorted)
+        #expect(CategoryCatalog.fallbackLook(named: nil, in: nil) == catalog.custom)
+        #expect(ForeignCurrencyRow.tile().color == catalog.look(CategoryCatalog.ownTransfers).color)
     }
 
     // MARK: the column check

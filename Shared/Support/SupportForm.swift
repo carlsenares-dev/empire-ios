@@ -60,7 +60,8 @@ final class SupportForm {
 
     var sentDetails: String? {
         guard case .contact(let app) = sender else { return nil }
-        return ContactMessage.details(app: app, device: device()) + " · " + language.name
+        let details = ContactMessage.details(app: app, device: device()).components(separatedBy: " · ")
+        return (details + [language.name]).joined(separator: ", ")
     }
 
     var sentReplyLine: String {

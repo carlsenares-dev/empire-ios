@@ -48,6 +48,8 @@ Run `node scripts/aresium-fixtures.mjs` with Node 22 or later to regenerate the 
 
 A simulator needs no signing file. Each project reads its own optional signing file for Release. For example, for an Aresium device release, create the ignored file `Aresium/Signing.local.xcconfig` with a line setting `DEVELOPMENT_TEAM` to your team identifier. Release includes it through `Aresium/Release.xcconfig`. Distribution also needs rights to the bundle and group identifiers. Keep any local signing changes out of patches.
 
+For an Aresium simulator launch that opens the local ledger, build with `CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO`. Ad hoc signing gives the simulator app its Keychain and App Group entitlements.
+
 The [engine revision](../Aresium/Aresium/Engine/engine-version.txt) must contain exactly one public commit ID. A pending revision blocks release. The app uses the SHA-256 digest of the bundled script to decide when to rebuild learned sorting keys. To refresh, set that file to the reviewed 40-character commit from [aresium](https://github.com/carlsenares-dev/aresium). Run `bash scripts/aresium-engine.sh` with Git, Node and npm. It fetches that commit into a temporary checkout, installs locked dependencies, builds the bundle and updates the database and notices, and copies both dashboard parity files and both timing inputs from `dist/`. The iPhone parser fixtures remain separate. This requires network access. Regenerate and review fixture results, then run the checks above.
 
 Before distributing any archive, audit the app inside it.

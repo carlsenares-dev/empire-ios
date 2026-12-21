@@ -16,8 +16,8 @@ enum ForeignCurrencySample {
             return ReceiptDay.day(date).split(separator: "-").reversed().joined(separator: ".")
         }
         var lines = ["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
-        for (day, who, text, amount, currency) in [(3, "Fiktiv Museum AG", "Eintritt", "80,50", "CHF"),
-                                                   (5, "Fiktiv Kantine", "Mittagessen", "40,00", "CHF"),
+        for (day, who, text, amount, currency) in [(3, "Museum am Spindelrain AG", "Eintritt", "80,50", "CHF"),
+                                                   (5, "Kantine am Kellenrain", "Mittagessen", "40,00", "CHF"),
                                                    (8, "Fictional Diner", "Card payment", "25,00", "USD")] {
             lines.append("\(iban);\(date(day));\(date(day));\(who);Kartenzahlung;\(text);\(amount);\(currency);S;")
         }

@@ -199,7 +199,7 @@ struct LockTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let files = WidgetSnapshotStore(directory: root)
-        let publisher = WidgetSnapshotPublisher(store: files, reloadTimelines: {})
+        let publisher = WidgetSnapshotPublisher(store: files, gate: WidgetGate(allowsAmounts: true), reloadTimelines: {})
         try publisher.publish(Dashboard.sample())
         #expect(files.load() != nil && !files.isLocked)
         let (lock, _, _) = makeLock(widget: publisher)
@@ -213,24 +213,97 @@ struct LockTests {
         #expect(files.load()?.phone == true)
     }
 
-    @Test func aLockLeftByAnEarlierInstallIsRemoved() {
+    /// Lock settings in a Keychain that fails as told.
+    final class FailingStorage: LockStorage {
+        var readFails = false
+        var deleteFails = false
+        var state: LockState?
+        init(_ state: LockState? = nil) { self.state = state }
+        func read() throws -> LockState? {
+            if readFails { throw KeychainError(status: -25308) }
+            return state
+        }
+        func save(_ state: LockState) throws { self.state = state }
+        func delete() throws {
+            if deleteFails { throw KeychainError(status: -25308) }
+            state = nil
+        }
+    }
+
+    /// The widgets' files in a folder of their own, with a gate of their own (open: as before any lock read none).
+    private func widgetFiles(open: Bool = true) throws -> (WidgetSnapshotStore, WidgetSnapshotPublisher, URL) {
+        let root = FileManager.default.temporaryDirectory.appending(path: "lock-widget-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let files = WidgetSnapshotStore(directory: root)
+        return (files, WidgetSnapshotPublisher(store: files, gate: WidgetGate(allowsAmounts: open), reloadTimelines: {}),
+                root)
+    }
+
+    @Test func unreadableSettingsLockTheWidgetsUntilANoLockIsRead() throws {
+        let (files, publisher, root) = try widgetFiles()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try publisher.publish(Dashboard.sample())
+        #expect(files.load() != nil && !files.isLocked)
+        let storage = FailingStorage()
+        storage.readFails = true
+        let lock = AppLock(storage: storage, marker: nil, authenticator: SampleAuthenticator(answer: .cancelled),
+                           widget: publisher, rounds: 1_000)
+        #expect(lock.unreadable && lock.isLocked)
+        #expect(files.isLocked && files.load() == nil, "no numbers while the settings can't be read")
+        try publisher.publish(Dashboard.sample())
+        #expect(files.load() == nil)
+        storage.readFails = false
+        lock.retryReadingSettings()
+        #expect(!lock.unreadable && !lock.isLocked && !files.isLocked, "a readable no-lock clears it")
+        try publisher.publish(Dashboard.sample())
+        #expect(files.load() != nil)
+    }
+
+    @Test func aDamagedLockFlagCountsAsLocked() throws {
+        let (files, publisher, root) = try widgetFiles()
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(!files.isLocked, "no flag: an app that never had a lock")
+        try publisher.publish(Dashboard.sample())
+        try Data("not a flag".utf8).write(to: root.appending(path: "widget-locked.json"))
+        #expect(files.isLocked)
+        try publisher.hideAmounts()
+        #expect(files.isLocked, "still locked")
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: "widget-snapshot.json").path),
+                "turning it on removes the numbers all the same")
+        try publisher.allowAmounts()
+        #expect(!files.isLocked)
+    }
+
+    @Test func whileLockedAnUnreadableSnapshotIsRemoved() throws {
+        let (files, publisher, root) = try widgetFiles(open: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try files.saveLocked(true)
+        let snapshot = root.appending(path: "widget-snapshot.json")
+        try Data("not a snapshot".utf8).write(to: snapshot)
+        #expect(files.load() == nil && FileManager.default.fileExists(atPath: snapshot.path))
+        try publisher.publish(Dashboard.sample())
+        #expect(!FileManager.default.fileExists(atPath: snapshot.path))
+    }
+
+    @Test func aLockLeftByAnEarlierInstallIsRemoved() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "lock-marker-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let marker = LockInstallMarker(url: root.appending(path: "Aresium/lock-in-use"))
         let storage = MemoryLockStorage(withCode())
         // The Keychain kept the lock, the deleted app's container did not keep the marker: no lock.
         let fresh = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil, rounds: 1_000)
-        #expect(!fresh.isOn && !fresh.isLocked && storage.state == nil && !marker.exists)
+        #expect(try !fresh.isOn && !fresh.isLocked && storage.state == nil && !marker.isPresent())
         // A lock set in this install keeps its marker, and opens locked at the next launch.
         storage.state = withCode()
-        marker.set(true)
+        try marker.set(true)
         let again = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil, rounds: 1_000)
-        #expect(again.isOn && again.isLocked && marker.exists)
+        #expect(try again.isOn && again.isLocked && marker.isPresent())
         again.reset()                                                   // "Forgot the code?" after the data went
-        #expect(!again.isOn && !again.isLocked && storage.state == nil && !marker.exists)
+        #expect(try !again.isOn && !again.isLocked && storage.state == nil && !marker.isPresent())
     }
 
-    @Test func anUnreadableKeychainKeepsItLockedUntilItCanBeRead() {
+    @Test(arguments: [false, true])
+    func anUnreadableKeychainKeepsItLockedUntilItCanBeRead(hasCode: Bool) {
         final class Unreadable: LockStorage {
             var fails = true
             var state: LockState?
@@ -239,12 +312,85 @@ struct LockTests {
             func delete() throws { state = nil }
         }
         let storage = Unreadable()
+        if hasCode { storage.state = withCode() }
         let lock = AppLock(storage: storage, marker: nil, authenticator: SampleAuthenticator(answer: .cancelled),
                            widget: nil, rounds: 1_000)
         #expect(lock.isLocked && lock.unreadable)
-        storage.fails = false                                           // the iPhone was unlocked: no lock after all
-        lock.becameActive()
-        #expect(!lock.isLocked && !lock.unreadable)
+        lock.retryReadingSettings()
+        #expect(lock.isLocked && lock.unreadable)
+        storage.fails = false
+        lock.retryReadingSettings()
+        #expect(!lock.unreadable && lock.isLocked == hasCode && lock.hasCode == hasCode)
+    }
+
+    @Test func turningTheLockOnFailsWhenItsMarkerCannotBeWritten() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "lock-marker-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        // A file where the marker's folder should be: the marker can't be written.
+        try Data().write(to: root.appending(path: "Aresium"))
+        let marker = LockInstallMarker(url: root.appending(path: "Aresium/lock-in-use"))
+        let storage = MemoryLockStorage()
+        let lock = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(answer: .success),
+                           widget: nil, rounds: 1_000)
+        await #expect(throws: (any Error).self) { try await lock.setCode("123456") }
+        #expect(!lock.isOn && !lock.hasCode && storage.state == nil, "nothing was saved")
+        #expect(!FileManager.default.fileExists(atPath: marker.url.path))
+        #expect(await lock.setFaceID(true) == false)
+        #expect(!lock.faceID && storage.state == nil)
+        // The next launch has no lock to remove as an earlier install's: none was reported on.
+        let next = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil,
+                           rounds: 1_000)
+        #expect(!next.isOn && !next.isLocked && storage.state == nil)
+    }
+
+    @Test func turningTheLockOnWritesItsMarker() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "lock-marker-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let marker = LockInstallMarker(url: root.appending(path: "Aresium/lock-in-use"))
+        let storage = MemoryLockStorage()
+        let lock = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil,
+                           rounds: 1_000)
+        try await lock.setCode("123456")
+        #expect(try lock.hasCode && storage.state?.code != nil && marker.isPresent())
+        let next = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(), widget: nil,
+                           rounds: 1_000)
+        #expect(next.isOn && next.isLocked && storage.state?.code != nil, "kept, and locked at the next launch")
+        try next.removeCode()
+        #expect(try !next.isOn && storage.state == nil && !marker.isPresent())
+    }
+
+    @Test func forgettingWhereTheSettingsCannotBeReadOpensOnlyWhenTheLockIsGone() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "lock-forgot-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (files, publisher, widgetRoot) = try widgetFiles()
+        defer { try? FileManager.default.removeItem(at: widgetRoot) }
+        let marker = LockInstallMarker(url: root.appending(path: "Aresium/lock-in-use"))
+        try marker.set(true)
+        let storage = FailingStorage(withCode())
+        storage.readFails = true
+        storage.deleteFails = true
+        let lock = AppLock(storage: storage, marker: marker, authenticator: SampleAuthenticator(answer: .cancelled),
+                           widget: publisher, rounds: 1_000)
+        #expect(lock.unreadable && lock.isLocked)
+        // The lock can't be removed either: still locked, the unreadable screen again, the widgets locked; the marker
+        // stays until the Keychain item is gone.
+        lock.reset()
+        #expect(lock.isLocked && lock.unreadable && files.isLocked)
+        #expect(try storage.state != nil && marker.isPresent())
+        // Once the Keychain answers, Retry removes the item, then the marker, and the (empty) app opens.
+        storage.readFails = false
+        storage.deleteFails = false
+        lock.retryReadingSettings()
+        #expect(!lock.isLocked && !lock.unreadable && !lock.isOn && storage.state == nil && !files.isLocked)
+        #expect(try !marker.isPresent())
+        // Removed at once: it opens.
+        let other = FailingStorage(withCode())
+        other.readFails = true
+        let opened = AppLock(storage: other, marker: nil, authenticator: SampleAuthenticator(answer: .cancelled),
+                             widget: nil, rounds: 1_000)
+        opened.reset()
+        #expect(!opened.isLocked && !opened.unreadable && other.state == nil)
     }
 
     // Synthetic controllers can verify UIKit flags. They cannot prove what VoiceOver

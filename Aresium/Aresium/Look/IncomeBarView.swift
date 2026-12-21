@@ -7,6 +7,7 @@ import SwiftUI
 /// colour, the rest flat grey, no light. Every piece has a fine light top edge and a dark bottom edge.
 struct IncomeBarView: View {
     let bar: IncomeBar
+    var showsCaption = true
     @Environment(\.chrome) private var chrome
     @Environment(\.categoryIcons) private var icons
     @Environment(\.windowLook) private var look
@@ -25,11 +26,11 @@ struct IncomeBarView: View {
             }
             .frame(height: Self.height)
             .accessibilityHidden(true)
-            caption
+            if showsCaption { caption }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: IncomeBarWording.spoken(bar.caption) ?? ""))
-        .accessibilityHidden(bar.caption == .none)
+        .accessibilityHidden(!showsCaption || bar.caption == .none)
         .accessibilityIdentifier("incomeBar")
     }
 

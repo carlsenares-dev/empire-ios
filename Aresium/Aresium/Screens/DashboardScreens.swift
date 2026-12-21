@@ -7,7 +7,6 @@ struct DashboardRoute: Hashable {
     var cash = false
     var name: PaymentNameRoute? = nil
     var monthPage: String? = nil
-    var accountsMonth: String? = nil
     var search = false
     var fixedCosts = false
     /// Phone category pages follow personal names by their stable id.
@@ -35,7 +34,6 @@ enum MonthScreenPage: Hashable {
     case allPayments
     /// `YYYY-MM-DD`
     case day(String)
-    case accounts
     /// One account (its id in the projection) over the months, opening on the route's month (the Accounts tab's rows).
     case account(String)
 }
@@ -43,10 +41,6 @@ enum MonthScreenPage: Hashable {
 extension DashboardRoute {
     init(monthPage key: String, side: DashboardSide) {
         self.init(category: "", side: side, monthPage: key)
-    }
-
-    static func accounts(month: String) -> DashboardRoute {
-        DashboardRoute(category: "", side: .expenses, accountsMonth: month)
     }
 
     /// Overview's page, opening on `side`.
@@ -66,11 +60,6 @@ extension DashboardRoute {
         DashboardRoute(category: "", side: .expenses, month: String(date.prefix(7)), monthScreenPage: .day(date))
     }
 
-    /// A month's accounts: how each changed in the month and its balance at the month's end.
-    static func monthAccounts(month: String) -> DashboardRoute {
-        DashboardRoute(category: "", side: .expenses, month: month, monthScreenPage: .accounts)
-    }
-
     /// A month's categories on one side, as the Month screen's cards open them.
     static func monthCategories(month: String, side: DashboardSide) -> DashboardRoute {
         DashboardRoute(category: "", side: side, month: month, monthScreenPage: .categories)
@@ -83,10 +72,10 @@ extension DashboardRoute {
     /// falls back to another month by itself).
     var singleMonth: String? {
         switch monthScreenPage {
-        case .categories, .allPayments, .accounts: month
+        case .categories, .allPayments: month
         case let .day(date): String(date.prefix(7))
         case .category, .account: nil
-        case nil: accountsMonth == nil ? (monthPage ?? month) : nil
+        case nil: monthPage ?? month
         }
     }
 
@@ -94,11 +83,11 @@ extension DashboardRoute {
     /// in a month, cash in a month, a month's payments by day, a day's): a link from it to a name opens the name in that
     /// month (`NameLink`). nil on pages of more than one month and on a name's own pages, whose links open every month.
     var paymentsMonth: String? {
-        guard name == nil, !search, !fixedCosts, !overview, accountsMonth == nil, monthPage == nil else { return nil }
+        guard name == nil, !search, !fixedCosts, !overview, monthPage == nil else { return nil }
         switch monthScreenPage {
         case .allPayments: return month
         case let .day(date): return String(date.prefix(7))
-        case .categories, .category, .accounts, .account: return nil
+        case .categories, .category, .account: return nil
         case nil: return month
         }
     }
@@ -108,7 +97,8 @@ extension DashboardRoute {
     /// `categoryPage` without a month opens it.
     var screenPage: MonthScreenPage? {
         if let monthScreenPage { return monthScreenPage }
-        let other = category.isEmpty || month != nil || cash || name != nil || monthPage != nil || accountsMonth != nil
+        if monthPage != nil { return .categories }
+        let other = category.isEmpty || month != nil || cash || name != nil || monthPage != nil
             || search || fixedCosts || overview || notCounted || foreignCurrency
         return other ? nil : .category
     }
@@ -144,7 +134,6 @@ struct DashboardPlace {
     var allYears = false
     /// The payment whose detail is open.
     var payment: Transaction?
-    var day: DayRoute?
     var selection: PaymentSelection?
     var quickSort: QuickSortFlow?
     /// An account's balance being typed (the Accounts page's "Type balance").
@@ -231,7 +220,6 @@ struct DashboardPlace {
         case .importData: return
         }
         payment = nil                                           // a list opened now would show it again, as its start screen the day
-        day = nil
     }
 
     /// One page back, as the header's arrow.
@@ -264,15 +252,12 @@ struct OfferedMonths {
     }
 }
 
-/// A tab's root headed by the navigation bar in place of the app's header: its title, and the gear to Settings; in Look
+/// A tab’s root header: its title, and the gear to Settings; in Look
 /// around "Done" before them, its way out.
 struct RootBar {
     let title: String
-    /// The gear; nil: none (the new look's History and Accounts, whose Settings are on the Month screen).
-    var openSettings: (() -> Void)? = nil
+    let openSettings: () -> Void
     var leave: (() -> Void)? = nil
-    /// The title large at the start, as a tab's root in the new look.
-    var large = false
 }
 
 /// One stack of the dashboard: its root and every page it pushes. The windows its pages ask for hang over the whole
@@ -281,14 +266,10 @@ struct DashboardStack<Top: View, Root: View>: View {
     let store: DashboardStore
     let palette: Palette
     @Binding var place: DashboardPlace
-    let layout: DashboardLayout
-    let graphMoves: Bool
     let band: AresiumBand
     var shortcuts = true
     var rowShortcuts: Bool? = nil
     private var rows: Bool { rowShortcuts ?? shortcuts }
-    var chooseLayout: (() -> Void)? = nil
-    var openGuide: (() -> Void)? = nil
     /// The root under the navigation bar; nil: under the header `top(nil)`, the bar hidden.
     var bar: RootBar? = nil
     /// The header (and any line under it) of the start screen (nil) or a pushed screen.
@@ -325,33 +306,18 @@ struct DashboardStack<Top: View, Root: View>: View {
         if let bar {
             root()
                 .background { Wall(palette: palette) }
-                .navigationTitle(bar.title)
-                .navigationBarTitleDisplayMode(bar.large ? .large : .inline)
-                .toolbar {
-                    if let leave = bar.leave {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button(action: leave) { Text("Done", tableName: "Shared") }
-                                .accessibilityIdentifier("endLookAround")
-                        }
-                        .sharedBackgroundVisibility(.hidden)            // a plain word, as the Month screen's Done
-                    }
-                    if let openSettings = bar.openSettings {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button(action: openSettings) {
-                                Image(systemName: "gearshape").foregroundStyle(AresiumColor.steel)
-                            }
-                            .accessibilityLabel(String(localized: "Settings"))
-                        }
-                        .sharedBackgroundVisibility(.hidden)            // a plain symbol, as the Month screen's gear
-                    }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    TabRootHeader(title: bar.title, openSettings: bar.openSettings, leave: bar.leave)
+                        .background(alignment: .top) { HeaderGround() }
                 }
+                .toolbar(.hidden, for: .navigationBar)
+                .tourSpotlight()
         } else {
             VStack(spacing: 0) {
                 top(nil)
                 root()
             }
             .background { Wall(palette: palette) }
-            .gesture(EmptySpotHold(held: chooseLayout))
             .toolbar(.hidden, for: .navigationBar)
             .tourSpotlight()
         }
@@ -381,18 +347,12 @@ struct DashboardStack<Top: View, Root: View>: View {
         } else if route.fixedCosts {
             FixedCostsScreen(side: route.side, store: store, palette: palette, band: band,
                              shortcuts: rows, pick: open)
-        } else if let month = route.accountsMonth {
-            AccountsMonthScreen(store: store, month: month, palette: palette, band: band, typeBalance: typeBalance)
-        } else if let month = route.monthPage {
-            pages(.month(month), opensOn: route.side)
-        } else if route.overview {
-            pages(.overview, opensOn: route.side)
         } else if let name = route.name, let month = route.month {
             NameMonthScreen(route: name, month: month, store: store, palette: palette, band: band,
                             shortcuts: rows, pick: open)
         } else if let name = route.name {
             NameScreen(route: name, month: route.fromMonth, store: store, palette: palette, band: band,
-                       showsGraph: layout.showsMonthsGraph, shortcuts: rows, pick: open)
+                       showsGraph: true, shortcuts: rows, pick: open)
         } else if route.cash, let month = route.month {
             CashScreen(month: month, store: store, palette: palette, band: band, shortcuts: rows,
                        pick: open)
@@ -415,7 +375,7 @@ struct DashboardStack<Top: View, Root: View>: View {
                                             set: { place.payment = $0 })
         switch page {
         case .categories:
-            MonthSideScreen(month: route.month ?? "", side: route.side, store: store, open: open, back: back)
+            MonthSideScreen(month: route.monthPage ?? route.month ?? "", side: route.side, store: store, open: open, back: back)
         case .category:
             CategoryPageScreen(route: route, store: store, open: open, back: back)
         case .allPayments:
@@ -424,8 +384,6 @@ struct DashboardStack<Top: View, Root: View>: View {
         case let .day(date):
             DayPageScreen(date: date, store: store, palette: palette, shortcuts: rows, payment: payment, open: open,
                           back: back)
-        case .accounts:
-            MonthAccountsScreen(month: route.month ?? "", store: store, typeBalance: typeBalance, back: back)
         case let .account(id):
             AccountPageScreen(id: id, month: route.month, store: store, typeBalance: typeBalance, back: back)
         }
@@ -439,21 +397,10 @@ struct DashboardStack<Top: View, Root: View>: View {
         place.typedBalance = TypedBalanceModel(accountID: accountID, name: name, store: store, purpose: purpose)
     }
 
-    /// A month's page or Overview's.
-    private func pages(_ scope: DashboardScope, opensOn side: DashboardSide) -> some View {
-        let offers = layout.pagesOfferTheStart
-        return PagesScreen(scope: scope, opensOn: side, store: store, palette: palette, layout: layout, graphMoves: graphMoves,
-                           band: band, swipes: shortcuts && place.selection == nil,
-                           openGuide: offers ? openGuide : nil, openDay: openDay,
-                           openCategories: offers ? { place.choosesCategories = true } : nil, pick: open)
-    }
-
     /// A page pushed (`DashboardPlace.open`), but not by a window that closes as a link waits: what came from outside wins.
     private func open(_ route: DashboardRoute) {
         if cover?.link == nil { place.open(route) }
     }
-
-    private func openDay(_ day: DayRoute) { place.day = day }
 
     /// One page back in this stack.
     private func back() { place.back() }
@@ -462,11 +409,9 @@ struct DashboardStack<Top: View, Root: View>: View {
 extension View {
     /// What hangs over a dashboard once, however many stacks it has (`DashboardStack`): its first load; the data's changes
     /// followed in every place (a category renamed or removed, a name moved, an import's payments taken away from a
-    /// selection); and the windows its pages ask for, over the place shown: a day's page, the quick sort and a typed
-    /// balance. `rows`: the day's rows take their swipe and long press.
-    func dashboardWindows(store: DashboardStore, palette: Palette, shown: Binding<DashboardPlace>, every: EveryPlace,
-                          rows: Bool = true) -> some View {
-        modifier(DashboardWindows(store: store, palette: palette, place: shown, every: every, rows: rows))
+    /// selection); and the quick sort and typed balance sheets over the place shown.
+    func dashboardWindows(store: DashboardStore, palette: Palette, shown: Binding<DashboardPlace>, every: EveryPlace) -> some View {
+        modifier(DashboardWindows(store: store, palette: palette, place: shown, every: every))
     }
 }
 
@@ -475,10 +420,6 @@ private struct DashboardWindows: ViewModifier {
     let palette: Palette
     @Binding var place: DashboardPlace
     let every: EveryPlace
-    let rows: Bool
-    /// A name's page asked for in the day's sheet (a row's All, a payment's "All from"): pushed once the sheet has
-    /// gone, so it is one on the stack shown with the arrow and the back swipe.
-    @State private var afterDay: DashboardRoute?
     /// Names moved (`DashboardStore.nameMoves`) that the pages follow once no window is open: one opened on a name's page
     /// shows the new name under it (`NameMonthScreen.shownRoute`), and the page under a window stays the one it came from.
     @State private var moves: [NameMoves] = []
@@ -509,27 +450,13 @@ private struct DashboardWindows: ViewModifier {
             .onChange(of: store.phone?.importEdit) { _, edit in
                 if let edit { every.change { $0.selection?.ids.subtract(edit.removed) } }
             }
-            .sheet(item: $place.day, onDismiss: dayClosed) { day in
-                DaySheet(day: day, store: store, palette: palette, shortcuts: rows) { route in
-                    afterDay = route
-                    place.day = nil
-                }
-                .presentationDetents([.medium, .large])
-            }
             .sheet(item: $place.quickSort) { flow in
                 QuickSortSheet(flow: flow, palette: palette)
             }
             .sheet(item: $place.typedBalance) { model in
                 TypedBalanceSheet(model: model)
             }
-            .asksForWindow { [place.day?.id, place.quickSort?.id, place.typedBalance?.id] }
-    }
-
-    /// The day's sheet closed: the name's page asked for in it, if any, unless a link waits.
-    private func dayClosed() {
-        guard let route = afterDay else { return }
-        afterDay = nil
-        if cover?.link == nil { place.open(route) }
+            .asksForWindow { [place.quickSort?.id, place.typedBalance?.id] }
     }
 
     /// The moved names' pages in every place, in place, without the push animation.
@@ -573,497 +500,6 @@ private struct PageHeader<Top: View>: View {
             }
         }
         .onChange(of: selecting) { _, now in if now { hasSelected = true } }
-    }
-}
-
-struct StartScreen: View {
-    let store: DashboardStore
-    let palette: Palette
-    /// Current (true) or Overview (false).
-    @Binding var current: Bool
-    @Binding var side: DashboardSide
-    let layout: DashboardLayout
-    /// The setting "Graph moves away when scrolling" (`GraphMotionSetting`), for the layout that follows it.
-    let graphMoves: Bool
-    let band: AresiumBand
-    /// Current on the month it opens on, whatever month was chosen since (`DashboardScope.opening`).
-    var asItOpens = false
-    /// The Current/Overview switch above the pages, and Overview a page of its own where the layout has it so (the tour). A
-    /// tab's root has neither: it shows the range `current` says, Month's or History's.
-    var picksRange = true
-    /// Where its lists rest (`StartScroll`); the chooser's cards are pictures of it.
-    var rest = StartRest.unkept
-    var openGuide: (() -> Void)? = nil
-    var openDay: ((DayRoute) -> Void)? = nil
-    var openCategories: (() -> Void)? = nil
-    var openImports: (() -> Void)? = nil
-    let pick: (DashboardRoute) -> Void
-
-    var body: some View {
-        let scope = DashboardScope(current: current || (picksRange && layout.overviewIsPage))
-        let shown = asItOpens && scope == .current ? .opening : scope
-        if layout.start == .numbers && scope.isMonth {
-            NumbersScreen(store: store, palette: palette, scope: shown, band: band, openGuide: openGuide,
-                          openCategories: openCategories, openImports: openImports, rest: rest, pick: pick)
-        } else {
-            VStack(spacing: 0) {
-                if picksRange {
-                    Picker("Range", selection: $current) {
-                        Text("Current").tag(true)
-                        Text("Overview").tag(false)
-                    }
-                    .pickerStyle(.segmented).frame(maxWidth: 260)
-                    .tourAnchor(.overview)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 14).padding(.bottom, 2)
-                }
-                DashboardStatus(store: store, palette: palette)
-                DashboardPages(store: store, palette: palette, scope: shown, side: $side,
-                               layout: layout, graphMoves: graphMoves, band: band, openGuide: openGuide, openDay: openDay,
-                               openCategories: openCategories, rest: rest, pick: pick)
-            }
-            .id(layout)                 // another layout starts at the top of its lists
-        }
-    }
-}
-
-struct PagesScreen: View {
-    let scope: DashboardScope
-    let store: DashboardStore
-    let palette: Palette
-    let layout: DashboardLayout
-    let graphMoves: Bool
-    let band: AresiumBand
-    let swipes: Bool
-    let openGuide: (() -> Void)?
-    let openDay: (DayRoute) -> Void
-    /// The category list, from the card shown while no category is chosen (nil: no card).
-    let openCategories: (() -> Void)?
-    let pick: (DashboardRoute) -> Void
-    @State private var side: DashboardSide
-
-    init(scope: DashboardScope, opensOn side: DashboardSide, store: DashboardStore, palette: Palette,
-         layout: DashboardLayout, graphMoves: Bool, band: AresiumBand, swipes: Bool, openGuide: (() -> Void)?,
-         openDay: @escaping (DayRoute) -> Void, openCategories: (() -> Void)?, pick: @escaping (DashboardRoute) -> Void) {
-        self.scope = scope
-        self.store = store
-        self.palette = palette
-        self.layout = layout
-        self.graphMoves = graphMoves
-        self.band = band
-        self.swipes = swipes
-        self.openGuide = openGuide
-        self.openDay = openDay
-        self.openCategories = openCategories
-        self.pick = pick
-        _side = State(initialValue: side)
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            DashboardStatus(store: store, palette: palette)
-            DashboardPages(store: store, palette: palette, scope: scope, side: $side, layout: layout,
-                           graphMoves: graphMoves, band: band, openGuide: openGuide, pushedSwipeEnabled: swipes, openDay: openDay,
-                           openCategories: openCategories, pick: pick)
-        }
-    }
-}
-
-struct DashboardPages: View {
-    let store: DashboardStore
-    let palette: Palette
-    let scope: DashboardScope
-    @Binding var side: DashboardSide
-    let layout: DashboardLayout
-    let graphMoves: Bool
-    let band: AresiumBand
-    var openGuide: (() -> Void)? = nil
-    /// A pushed screen's pages (Overview, a month's page): whether a sideways swipe turns them now (not while a list
-    /// selects); they use a pan that leaves the back swipes theirs (`PushedPageRecognizer`). Nil: the start screen's pager.
-    var pushedSwipeEnabled: Bool? = nil
-    var openDay: ((DayRoute) -> Void)? = nil
-    var openCategories: (() -> Void)? = nil
-    var rest = StartRest.unkept
-    /// The width and live drag offset of the pushed pages.
-    @State private var width: CGFloat = 0
-    @State private var drag: CGFloat = 0
-    let pick: (DashboardRoute) -> Void
-    /// How far the graph has gone up on the page shown, as its scroll last came to rest (0 at rest up to the graph's
-    /// height): the other page takes the same place while it is out of sight, so switching pages never makes the graph
-    /// jump (`GraphMotion`).
-    @State private var graphAway: CGFloat = 0
-    /// Where the pages stand while a finger or a tap moves them, for the line under the three numbers: read from the
-    /// start screen's pager, set by the pushed pages' pan.
-    @State private var turn = PageTurn()
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var head: DashboardLayout.Head { layout.head(scope) }
-    /// The three numbers are the first part of each page's list.
-    private var headScrolls: Bool { head == .threeNumbers && typeSize.isAccessibilitySize }
-
-    var body: some View {
-        if let swipes = pushedSwipes {
-            // A pushed screen's pages: the head is part of the swipe area, so a sideways swipe on the dots or the three
-            // numbers turns the pages as one on the pages does (a tap on them still picks a side).
-            column.contentShape(Rectangle()).gesture(pagePan(swipes: swipes))
-        } else {
-            column
-        }
-    }
-
-    /// The pushed screens' pan (Overview, a month's page), whether it may turn the pages now; nil on the start screen and
-    /// a chooser's picture.
-    private var pushedSwipes: Bool? { rest.isPicture ? nil : pushedSwipeEnabled }
-
-    private var column: some View {
-        VStack(spacing: 0) {
-            switch head {
-            case .dots:
-                // The area of the dots reaching over the pages below lies above them (`zIndex`).
-                PageDots(side: $side, palette: palette).tourAnchor(.sides).padding(.vertical, 2).zIndex(1)
-            case .threeNumbers:
-                if !headScrolls { threeNumbers(shown: true).zIndex(1) }
-            }
-            if case let .picture(_, chooser) = rest {
-                // A card of the chooser: the page shown alone, cut off above the home indicator as the pager cuts it.
-                page(side).modifier(PagerCut(chooser: chooser))
-            } else if pushedSwipes != nil {
-                pushedPages
-            } else {
-                TabView(selection: $side) {
-                    ForEach(head.sides, id: \.self) { page in
-                        self.page(page).tag(page)
-                            .onGeometryChange(for: CGFloat?.self) { [sides = head.sides] proxy in
-                                PageTurn.position(of: page, in: sides, proxy: proxy)
-                            } action: { _, position in
-                                if let position { turn.position = position }
-                            }
-                    }
-                }.tabViewStyle(.page(indexDisplayMode: .never))
-                .coordinateSpace(.named(GraphMotion.pages))
-            }
-        }
-    }
-
-    /// The pages side by side as the pager lays them, the one shown in place; the pan (`pagePan`) and a tap on the head
-    /// slide them.
-    private var pushedPages: some View {
-        let shown = head.sides.firstIndex(of: side) ?? 0
-        return ZStack {
-            ForEach(Array(head.sides.enumerated()), id: \.element) { index, page in
-                self.page(page)
-                    .offset(x: CGFloat(index - shown) * width + drag)
-                    .allowsHitTesting(page == side)
-                    .accessibilityHidden(page != side)
-            }
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .clipShape(SidesOnly())
-        .coordinateSpace(.named(GraphMotion.pages))
-    }
-
-    /// The sideways pan of the pushed pages, coordinated with the two back swipes (`PushedPageRecognizer`). The line under
-    /// the three numbers is set here, not read from where the pages lie: their slide is an animation, whose end alone
-    /// the pages' geometry reports. It follows the finger, and after the release it slides back under the side shown
-    /// (`turn.position` nil) in the pages' own animation, as it does after a tap on the head.
-    private func pagePan(swipes: Bool) -> PushedPagePan {
-        let sides = head.sides
-        let shown = sides.firstIndex(of: side) ?? 0
-        let second = shown == 1
-        return PushedPagePan(enabled: swipes && sides.count == 2 && width > 0, second: second) { translation in
-            guard !reduceMotion else { return }
-            drag = PushedPageSwipe.offset(translation, width: width, second: second)
-            turn.position = PushedPageSwipe.position(shown: shown, drag: drag, width: width)
-        } ended: { translation, velocity in
-            withAnimation(reduceMotion ? nil : .default) {
-                drag = 0
-                turn.position = nil
-                if let translation, PushedPageSwipe.turns(translation, velocity: velocity, width: width, second: second) {
-                    side = sides[1 - shown]
-                }
-            }
-        }
-    }
-
-    private func threeNumbers(shown: Bool) -> some View {
-        ThreeNumbersHead(store: store, palette: palette, scope: scope, side: $side,
-                         turn: rest.isPicture ? nil : turn, shown: shown)
-    }
-
-    /// One side's page, knowing whether it is the one shown.
-    private func page(_ page: DashboardSide) -> some View {
-        StartPage(store: store, palette: palette, side: page, scope: scope, shown: page == side,
-                  graph: layout.showsGraph(scope), graphMoves: layout.graphMoves(setting: graphMoves), graphAway: $graphAway,
-                  band: band, openGuide: openGuide, openDay: openDay, openCategories: openCategories, rest: rest, pick: pick,
-                  namesItself: head == .dots) {
-            if headScrolls { threeNumbers(shown: page == side) }
-        }
-    }
-}
-
-/// Cuts off what lies beside a page, and nothing below it: the list goes on under the home indicator to the screen's edge.
-private struct SidesOnly: Shape {
-    nonisolated func path(in rect: CGRect) -> Path {
-        Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + 200))
-    }
-}
-
-struct PageDots: View {
-    @Binding var side: DashboardSide
-    let palette: Palette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(DashboardSide.allCases, id: \.self) { page in
-                Button { withAnimation(reduceMotion ? nil : .default) { side = page } } label: {
-                    Circle().fill(page == side ? palette.ink : palette.muted.opacity(0.5))
-                        .frame(width: page == side ? 8 : 7, height: page == side ? 8 : 7)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel(page.title)
-                    .accessibilityAddTraits(page == side ? .isSelected : [])
-            }
-        }.padding(.vertical, -10)
-    }
-}
-
-/// A page's side and total, as the start screen heads its pages: "Expenses" in its colour, the amount in the numbers'
-/// font and "spent" (or "Income", "received"). The start screen writes whole euros, a day's page the cents.
-struct SideTotal: View {
-    let side: DashboardSide
-    /// The amount written out; nil while there is none (the dashboard is loading).
-    let total: String?
-    let palette: Palette
-    var caption: String? = nil
-
-    var body: some View {
-        HeadingAmount(title: side.title, color: side == .income ? palette.incomeText : palette.expenseText, amount: total,
-                      caption: caption ?? side.caption, palette: palette)
-    }
-}
-
-extension EnvironmentValues {
-    @Entry var showsSplitBar: Bool = SplitBarSetting.shownByDefault
-}
-
-/// One page: the graph (at the top of the list while it moves away, else fixed above it), the range line and the side's
-/// total where the page names itself, the categories, and the Cash row.
-private struct StartPage<Head: View>: View {
-    let store: DashboardStore
-    let palette: Palette
-    let side: DashboardSide
-    let scope: DashboardScope
-    /// The page in view (the other waits beside it).
-    let shown: Bool
-    let graph: Bool
-    let graphMoves: Bool
-    @Binding var graphAway: CGFloat
-    let band: AresiumBand
-    var openGuide: (() -> Void)?
-    var openDay: ((DayRoute) -> Void)?
-    var openCategories: (() -> Void)?
-    let rest: StartRest
-    let pick: (DashboardRoute) -> Void
-    /// The page starts with its range and its side's total; under the three numbers they would say the same twice.
-    let namesItself: Bool
-    /// What scrolls with the list at its top (the three numbers at the accessibility sizes).
-    @ViewBuilder let head: Head
-    @State private var position = ScrollPosition(edge: .top)
-    /// Where this page's list last came to rest (how far it is scrolled).
-    @State private var restingAt: CGFloat = 0
-    /// The list's visible height: with the graph moving, a short list still scrolls far enough to take it away.
-    @State private var visibleHeight: CGFloat = 0
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.showsSplitBar) private var showsSplitBar
-    private var rows: [DisplayRow] { store.rows(side: side, scope: scope) }
-    private var moves: Bool { graph && graphMoves }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if graph && !graphMoves { chart }
-            ScrollViewReader { proxy in
-                WordmarkScrollView {
-                    VStack(spacing: 0) {
-                        head
-                        if moves { chart }
-                        list
-                    }
-                    // The graph's height more than the screen, so even two rows can scroll it away as on the other page.
-                    .frame(minHeight: moves ? GraphMotion.leastContent(visible: visibleHeight) : nil, alignment: .top)
-                } band: { _ in band }
-                .refreshable { await store.reload() }.scrollBounceBehavior(.always)
-                .scrollPosition($position)
-                .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
-                    visibleHeight = height
-                }
-                // Only when the scroll comes to rest, never per frame: the graph is part of the list and moves with it.
-                .onScrollPhaseChange { _, phase, context in
-                    guard phase == .idle else { return }
-                    restingAt = GraphMotion.offset(context.geometry)
-                    if shown && moves { graphAway = GraphMotion.away(restingAt) }
-                }
-                .onChange(of: graphAway) { _, away in follow(away) }
-                .rests(rest, on: side, position: $position)
-                .tourScrollsToTarget()
-                // A page out of sight may not take a scroll (the pages lay out only what shows): it lines up again as
-                // its first sliver comes into view. Only when that changes, not per frame of the swipe.
-                .onGeometryChange(for: Bool.self) { proxy in
-                    proxy.frame(in: .named(GraphMotion.pages)).minX.magnitude < proxy.size.width - 0.5
-                } action: { _, inView in
-                    if inView { follow(graphAway) }
-                }
-                #if DEBUG
-                .task(id: store.dashboard == nil) {
-                    guard store.dashboard != nil, shown, !rest.isPicture else { return }
-                    // Screenshots: `-scrollToEnd` shows the band; `-scrollGraph <points>` scrolls the list that far
-                    // (the graph halfway or wholly away).
-                    try? await Task.sleep(for: .milliseconds(300))
-                    if LaunchArguments.current.contains("-scrollToEnd") { proxy.scrollToWordmark() }
-                    if let points = LaunchArguments.value("-scrollGraph").flatMap(Double.init) {
-                        position.scrollTo(y: points)
-                    }
-                }
-                #endif
-            }
-        }
-    }
-
-    /// The other page's list came to rest with the graph `away`: this page, out of sight, takes the same place.
-    private func follow(_ away: CGFloat) {
-        guard !shown, moves, let target = GraphMotion.follow(restingAt: restingAt, away: away) else { return }
-        position.scrollTo(y: target)
-        restingAt = target
-    }
-
-    private var chart: some View {
-        SeriesChart(points: store.startChart(side: side, scope: scope),
-                    color: palette.chartColor(income: side == .income), palette: palette,
-                    xTitle: scope.isMonth ? String(localized: "Day") : String(localized: "Month"),
-                    onPick: pickPoint)
-        .frame(height: SeriesChart.dashboardHeight)
-        .tourAnchor(shown ? .graph : nil)
-    }
-
-    /// What a short tap on the graph's point opens: a month's page on Overview, a day's page on a month's days.
-    private var pickPoint: ((Int) -> Void)? {
-        guard scope.isMonth else {
-            return { index in if let route = store.monthPage(atChartIndex: index, side: side) { pick(route) } }
-        }
-        guard let openDay else { return nil }
-        return { index in if let day = store.dayRoute(atChartIndex: index, side: side, scope: scope) { openDay(day) } }
-    }
-
-    /// The page's range and total on the wall, then the categories on one card under the split bar of how the
-    /// total divides (point 1), the note on money paid back under the card, then Cash and Not counted.
-    private var list: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                if namesItself {
-                    RangeLine(store: store, palette: palette, scope: scope)
-                    let total = store.totals(scope).map { Money.total(side == .income ? $0.income : $0.expense) }
-                    SideTotal(side: side, total: total, palette: palette)
-                    if let result = store.monthResult(scope) { MonthResultLine(result: result, side: side, palette: palette) }
-                }
-                if scope == .overview, let line = AverageLine(average: store.monthlyAverage(side: side),
-                                          fixedCosts: store.fixedCosts(side: side), side: side, scope: scope) {
-                    AverageLineView(line: line, palette: palette) { pick(.fixedCosts(side)) }
-                        .tourAnchor(shown ? .averageLine : nil)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Spacing.wall).padding(.top, namesItself ? 6 : 4).padding(.bottom, 14)
-            VStack(spacing: 0) {
-                if let openCategories, store.waitsForCategories {
-                    CategoriesCard(palette: palette, open: openCategories)
-                        .padding(.horizontal, Spacing.card).padding(.bottom, Spacing.tight)
-                }
-                let rows = rows
-                if !rows.isEmpty { categories(rows) }
-                if let note = store.paybackNote(side: side, scope: scope) {
-                    PaybackNoteLine(note: note, palette: palette).padding(.horizontal, Spacing.wall).padding(.top, 8)
-                }
-                if rows.isEmpty && !store.isLoading {
-                    EmptyMessage(text: side == .income ? String(localized: "No income recorded.")
-                                                               : String(localized: "No spending recorded."),
-                                 palette: palette)
-                    if let openGuide { GuideLink(action: openGuide).padding(.top, -14) }
-                }
-                if store.hasCash {
-                    Button { pick(store.cashRoute(scope)) } label: {
-                        CashRow(store: store, palette: palette, scope: scope)
-                    }
-                    .buttonStyle(.plain)
-                    .insetCard(palette)
-                    .padding(.top, 16)
-                }
-                if scope.isMonth, let month = store.monthKey(scope) {
-                    NotCountedSection(rows: store.notCounted(month: month), foreign: store.foreignCurrency(month: month),
-                                      palette: palette) {
-                        pick(store.notCountedRoute($0, month: month, side: side))
-                    } openForeign: {
-                        pick(store.foreignCurrencyRoute(month: month, side: side))
-                    }
-                    .padding(.horizontal, 12).padding(.top, 8)
-                }
-            }
-        }
-    }
-
-    /// The categories' card: the split bar of how the total divides, then each category's row (a month: that month's
-    /// payments of the category; Overview: its months).
-    private func categories(_ rows: [DisplayRow]) -> some View {
-        let amountWidth = ValueRow.amountWidth(rows.map(\.total), at: typeSize)
-        let shares = SplitShares(rows)
-        let showBar = showsSplitBar && !shares.segments.isEmpty
-        return VStack(spacing: 0) {
-            if showBar {
-                SplitBar(segments: shares.segments, spoken: shares.spoken(), palette: palette)
-                    .padding(.horizontal, Spacing.inner).padding(.top, 16).padding(.bottom, 8)
-            }
-            ForEach(Array(rows.enumerated()), id: \.element.id) { offset, row in
-                if offset > 0 { CardDivider(palette: palette, inset: ValueRow.textInset(category: true)) }
-                Button { pick(store.route(category: row.category.name, side: side, scope: scope)) } label: {
-                    ValueRow(title: row.category.shownName, category: row.category, total: row.total, palette: palette,
-                             amountWidth: amountWidth, share: shares.labels[offset])
-                }.buttonStyle(.plain)
-                    .tourAnchor(shown ? .category(row.category.name) : nil)
-            }
-        }
-        .padding(.top, showBar ? 0 : 4)
-        .padding(.bottom, 4)
-        .insetCard(palette)
-    }
-}
-
-enum GraphMotion {
-    /// The pages' own space: a page beside the one shown stands a page's width away in it.
-    nonisolated static let pages = "dashboard-pages"
-
-    /// How far a list is scrolled, from its scroll geometry (never below its top while it is pulled to refresh).
-    static func offset(_ geometry: ScrollGeometry) -> CGFloat {
-        max(0, geometry.contentOffset.y + geometry.contentInsets.top)
-    }
-
-    /// How far the graph is away at that place: up to its height, after which the rows go on alone.
-    static func away(_ offset: CGFloat, graph height: CGFloat = SeriesChart.dashboardHeight) -> CGFloat {
-        min(max(0, offset), height)
-    }
-
-    /// Where a page out of sight scrolls when the page shown came to rest with the graph `away`: to the same place while
-    /// the graph is partly there; with it wholly away, at least to where its own graph is gone (a page further down
-    /// stays). nil when it already shows the graph as far away.
-    static func follow(restingAt offset: CGFloat, away: CGFloat,
-                       graph height: CGFloat = SeriesChart.dashboardHeight) -> CGFloat? {
-        guard abs(Self.away(offset, graph: height) - away) > 0.5 else { return nil }
-        return away >= height ? max(offset, height) : away
-    }
-
-    /// The least height of a page's content while the graph moves: the screen and the graph's height, so a short list
-    /// can still take the graph away (only empty wall shows below its rows then, before the band).
-    static func leastContent(visible: CGFloat, graph height: CGFloat = SeriesChart.dashboardHeight) -> CGFloat {
-        visible + height
     }
 }
 
@@ -1121,6 +557,7 @@ struct TransactionsScreen: View {
                 #endif
                 let ticking = listSelection
                 let shortcuts = rowMenus && ticking == nil
+                let showsCategory = route.category.isEmpty || route.foreignCurrency
                 LazyVStack(spacing: 0) {
                     // A category's month opens with its figure, as the month's other pages do. A list of payments that
                     // count on no side (Not counted, other currencies) has no figure: it says how many it lists.
@@ -1160,7 +597,7 @@ struct TransactionsScreen: View {
                             PaymentRow(row: row, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
                                        allFrom: pick, addUp: addsUp && store.offersSums ? { addUp(row) } : nil,
                                        shownAt: swiped?.id == row.id ? swiped?.points : nil, selection: mark,
-                                       dated: !list.headsDays) {
+                                       dated: !list.headsDays, showsCategory: showsCategory) {
                                 if ticking != nil { tick(entry) } else { selection = $0 }
                             }
                             .slideRow(entry.id, in: slide)
@@ -1169,7 +606,7 @@ struct TransactionsScreen: View {
                             SummedPaymentGroup(sum: sum, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
                                                separate: { separate(sum) }, allFrom: pick,
                                                shownAt: swiped?.id == sum.id ? swiped?.points : nil,
-                                               selection: mark, select: { tick(entry) }) {
+                                               selection: mark, showsCategory: showsCategory, select: { tick(entry) }) {
                                 selection = $0
                             }
                             .slideRow(entry.id, in: slide)
@@ -1252,10 +689,12 @@ struct TransactionsScreen: View {
             if !store.isSample, let index = arguments.firstIndex(of: "-samplePhoneTransaction"),
                arguments.indices.contains(index + 1) {
                 for _ in 0..<40 where store.dashboard == nil { try? await Task.sleep(for: .milliseconds(100)) }
+                let text = PhoneSample.launchName(arguments[index + 1])
                 selection = store.paymentList(route).rows
-                    .first { $0.transaction.place.localizedCaseInsensitiveContains(arguments[index + 1]) }?.transaction
+                    .first { $0.transaction.place.localizedCaseInsensitiveContains(text) }?.transaction
             }
-            if !store.isSample, let text = LaunchArguments.value("-openName") {
+            if !store.isSample, let argument = LaunchArguments.value("-openName") {
+                let text = PhoneSample.launchName(argument)
                 for _ in 0..<40 where store.dashboard == nil { try? await Task.sleep(for: .milliseconds(100)) }
                 if let row = store.paymentList(route).rows
                     .first(where: { $0.transaction.place.localizedCaseInsensitiveContains(text) }),
@@ -1467,72 +906,3 @@ struct TransactionsScreen: View {
 }
 
 // MARK: - Settings → Dashboard
-
-struct DashboardSettingsSection: View {
-    let layout: DashboardLayout
-    /// The Layout row: the chooser over Settings.
-    let chooseLayout: () -> Void
-    @Binding var splitBar: Bool
-    /// The person's choices of adding up; nil in the bundled sample.
-    var sums: PaymentSums? = nil
-    @AppStorage(GraphMotionSetting.key) private var graphMoves = GraphMotionSetting.movesByDefault
-
-    var body: some View {
-        SettingsSection(String(localized: "Dashboard")) {
-            DashboardSettingsRows(layout: layout, chooseLayout: chooseLayout, graphMoves: $graphMoves,
-                                  splitBar: $splitBar, sumsEverywhere: sums.map { sums in
-                                      Binding(get: { sums.choices.everywhere }, set: { sums.setEverywhere($0) })
-                                  })
-        }
-    }
-}
-
-/// Settings → Dashboard's rows (one place for their words and look): Layout, Graph moves away (under it, in the layout that
-/// offers it), Add up same names and Split bar. The person's Settings binds them to the saved settings; the tour's
-/// Settings shows them as a picture of its own state (constant values, `TourSettingsSheet`).
-struct DashboardSettingsRows: View {
-    let layout: DashboardLayout
-    let chooseLayout: () -> Void
-    @Binding var graphMoves: Bool
-    @Binding var splitBar: Bool
-    /// Add up same names everywhere; nil: unavailable in the bundled sample.
-    var sumsEverywhere: Binding<Bool>? = nil
-
-    var body: some View {
-        Button(action: chooseLayout) { SettingsRow(title: String(localized: "Layout"), value: layout.name()) }
-            .buttonStyle(SettingsRowStyle())
-            .accessibilityIdentifier("layout")
-        if layout.offersGraphMotion {
-            SettingsDivider()
-            Toggle(isOn: $graphMoves) {
-                Text("Graph moves away").font(AppFont.text(15, weight: .medium))
-                    .foregroundStyle(Ink.primary).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 58)
-            .accessibilityIdentifier("graphMoves")
-        }
-        if let sumsEverywhere {
-            SettingsDivider()
-            Toggle(isOn: sumsEverywhere) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Add up same names").font(AppFont.text(15, weight: .medium)).foregroundStyle(Ink.primary)
-                    Text("One row with the sum per name and month").font(AppFont.text(12))
-                        .foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 58)
-            .accessibilityIdentifier("sumEverywhere")
-        }
-        SettingsDivider()
-        Toggle(isOn: $splitBar) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Split bar").font(TypeScale.rowTitle).foregroundStyle(Ink.primary)
-                Text("Category shares").font(AppFont.text(12))
-                    .foregroundStyle(Ink.muted)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 58)
-        .accessibilityIdentifier("splitBar")
-    }
-}

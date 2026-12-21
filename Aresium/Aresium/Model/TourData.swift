@@ -5,10 +5,27 @@ nonisolated enum TourData {
     static let chosen = ["groceries", "drugstore", "eating-out", "coffee-snacks", "rent", "utilities", "internet-phone",
                          "bus-train", "subscriptions", "insurance", "cash", "salary", "selling-things", "clothes", "other"]
 
-    static let paybackTripName = "Atelier Fiktivglas"
-    static let paybackPersonName = "Max Mustermann"
+    static let paybackTripName = "Atelier Glasfarn"
+    static let paybackPersonName = "Timo Bruchweide"
     /// The made-up account's name in the tour: no real bank's.
     static let accountName = "Bank"
+
+    /// One category of the example month: its id in the catalog (for its symbol) and its piece of the bar.
+    struct ExampleRow: Equatable {
+        let id: String
+        let bar: IncomeBar.Row
+    }
+
+    /// Four categories from a complete sample month, rounded to the displayed euros; one the catalog lacks is left out.
+    static func exampleMonth(catalog: CategoryCatalog, language: AppLanguage = .current) -> [ExampleRow] {
+        let categories = [("rent", 900), ("groceries", 365), ("cash", 100), ("bus-train", 50)]
+        return categories.compactMap { id, amount in
+            catalog.category(id).map {
+                ExampleRow(id: id, bar: IncomeBar.Row(name: $0.name(in: language), cents: amount * 100,
+                                                      color: catalog.look(id).color))
+            }
+        }
+    }
 
     /// Links the made-up payback; the trip's id (nil when the file had no trip).
     @MainActor @discardableResult
@@ -58,34 +75,34 @@ nonisolated enum TourData {
             func add(_ day: Int, _ who: String, _ kind: String, _ text: String, _ cents: Int) {
                 if let date = on(day) { rows.append(Row(day: date, who: who, kind: kind, text: text, cents: cents)) }
             }
-            add(1, "Fiktiv Werke GmbH", "Gehalt/Rente", "Gehalt \(name)", 300_000)
-            add(2, "Fiktiv Hausverwaltung", "Dauerauftrag", "Miete \(name)", -90_000)
-            add(3, "Fiktiva Basar", "Gutschrift", "Verkauf \(name)", 10_000)
-            add(5, "Stadtwerke Fiktivstadt", "Lastschrift", "Abschlag Strom \(name)", -4_500)
-            add(6, "Fiktiva Mobilfunk GmbH", "Lastschrift", "Mobilfunk \(name)", -3_000)
+            add(1, "Flintbogen Maschinenbau GmbH", "Gehalt/Rente", "Gehalt \(name)", 300_000)
+            add(2, "Hausverwaltung Dahlienwinkel", "Dauerauftrag", "Miete \(name)", -90_000)
+            add(3, "Gebrauchtwaren am Erlenbogen", "Gutschrift", "Verkauf \(name)", 10_000)
+            add(5, "Stadtwerke Dornfleth", "Lastschrift", "Abschlag Strom \(name)", -4_500)
+            add(6, "Farnwelle Mobilfunk GmbH", "Lastschrift", "Mobilfunk \(name)", -3_000)
             add(7, "Verkehrsbetriebe Quarzstadt", "Lastschrift", "Monatskarte \(name)", -5_000)
-            add(8, "Musikabo Fiktiv", "Lastschrift", "Musikabo Fiktiv Premium", -1_000)
-            add(9, "Videoabo Fiktiv", "Lastschrift", "Videoabo Fiktiv Abo", -1_500)
-            add(14, "Fiktiv Versicherung AG", "Lastschrift", "Haftpflichtversicherung Monatsbeitrag", -900)
+            add(8, "Nadeltakt Musikabo", "Lastschrift", "Nadeltakt Musikabo Premium", -1_000)
+            add(9, "Flimmerhain Videoabo", "Lastschrift", "Flimmerhain Videoabo", -1_500)
+            add(14, "Morgensteg Versicherung AG", "Lastschrift", "Haftpflichtversicherung Monatsbeitrag", -900)
             for week in 0..<5 {
                 let shoppingDay = 4 + week * 6
                 add(shoppingDay, "NIMBO Supermarkt GmbH", "Kartenzahlung", "NIMBO Supermarkt", -(2_000 + next(4_500)))
                 add(6 + week * 6, "Wolkora Supermarkt", "Kartenzahlung", "Wolkora sagt Danke", -(900 + next(2_500)))
-                add(5 + week * 6, "Baeckerei Fiktivmeister", "Kartenzahlung", "Bäckerei", -(250 + next(600)))
+                add(5 + week * 6, "Baeckerei Mohnbogen", "Kartenzahlung", "Bäckerei", -(250 + next(600)))
             }
-            add(2 + (back * 5) % 27, "Supermarkt Fiktivstern", "Kartenzahlung", "Supermarkt Fiktivstern Fiktivstadt",
+            add(2 + (back * 5) % 27, "Supermarkt Finkenkorb", "Kartenzahlung", "Supermarkt Finkenkorb Dornfleth",
                 -(1_640 + back * 37))
-            add(1 + (back * 7 + 3) % 28, "Supermarkt Fiktivstern", "Kartenzahlung", "Supermarkt Fiktivstern Fiktivstadt",
+            add(1 + (back * 7 + 3) % 28, "Supermarkt Finkenkorb", "Kartenzahlung", "Supermarkt Finkenkorb Dornfleth",
                 -(2_180 - back * 23))
-            add(1 + (back * 9 + 6) % 28, "Lumora Drogerie", "Kartenzahlung", "Lumora Fiktivstadt",
+            add(1 + (back * 9 + 6) % 28, "Drogerie Lindenhain", "Kartenzahlung", "Drogerie Lindenhain Dornfleth",
                 -(800 + next(2_200)))
-            add(1 + (back * 11 + 9) % 28, "Restaurant Fiktiva", "Kartenzahlung", "Restaurant Fiktiva",
+            add(1 + (back * 11 + 9) % 28, "Bistro am Lindenknick", "Kartenzahlung", "Bistro am Lindenknick",
                 -(1_800 + next(3_000)))
-            add(18, "Geldautomat Fiktivbank", "Auszahlung", "Bargeldauszahlung", -10_000)
-            add(1 + (back * 13 + 12) % 28, "Fiktiv Keramikatelier", "Kartenzahlung", "Eintritt",
+            add(18, "Geldautomat Erlensteg Bank", "Auszahlung", "Bargeldauszahlung", -10_000)
+            add(1 + (back * 13 + 12) % 28, "Keramikatelier Lehmwinkel", "Kartenzahlung", "Eintritt",
                 -(1_200 + next(500)))
-            add(24, "Fiktiv Laden", "Kartenzahlung", "Einkauf", -(500 + next(4_000)))
-            if back % 3 == 1 { add(26, "Fiktiv Mode SE", "Lastschrift", "Bestellung", -(3_000 + next(6_000))) }
+            add(24, "Tintenwinkel Schreibwaren", "Kartenzahlung", "Einkauf", -(500 + next(4_000)))
+            if back % 3 == 1 { add(26, "Fadenweide Mode SE", "Lastschrift", "Bestellung", -(3_000 + next(6_000))) }
         }
         let tripDay = calendar.date(byAdding: .day, value: -4, to: thisMonth)!
         rows.append(Row(day: tripDay, who: paybackTripName, kind: "Kartenzahlung", text: "Material", cents: -12_800))

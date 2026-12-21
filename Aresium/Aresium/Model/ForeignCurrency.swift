@@ -86,8 +86,9 @@ nonisolated struct ForeignCurrencyRow: Equatable {
     static func caption(language: AppLanguage = .current) -> String { language.string("Not in euros, so in no total") }
 
     /// The row's tile and its list's header icon: a globe in the quiet grey of Own transfers.
-    static func tile(language: AppLanguage = .current) -> Category {
-        Category(name: title(language: language), icon: "Globe", color: "#9AA6B8", kind: .transfer)
+    static func tile(catalog: CategoryCatalog? = nil, language: AppLanguage = .current) -> Category {
+        let color = catalog?.look(CategoryCatalog.ownTransfers).color ?? "#B8BEC7" // Engine's Own transfers.
+        return Category(name: title(language: language), icon: "Globe", color: color, kind: .transfer)
     }
 }
 

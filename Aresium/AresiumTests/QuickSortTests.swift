@@ -364,9 +364,9 @@ struct QuickSortTests {
         #expect(QuickSortWording.side(.income) == "Money in" && QuickSortWording.side(.spend) == "Money out")
         #expect(QuickSortWording.side(.income, language: .german) == "Einnahmen")
         #expect(QuickSortWording.side(.spend, language: .german) == "Ausgaben")
-        #expect(QuickSortWording.tapLine(18) == "A tap sorts all 18 and Aresium remembers the name.")
-        #expect(QuickSortWording.tapLine(1) == "A tap sorts it and Aresium remembers the name.")
-        #expect(QuickSortWording.tapLine(18, language: .german) == "Einmal tippen sortiert alle 18, und Aresium merkt sich den Namen.")
+        #expect(QuickSortWording.tapLine(18) == "Sort all 18 and remember the name.")
+        #expect(QuickSortWording.tapLine(1) == "Sort this payment and remember the name.")
+        #expect(QuickSortWording.tapLine(18, language: .german) == "Sortier alle 18 und merk dir den Namen.")
         #expect(QuickSortWording.skip(language: .german) == "Überspringen")
 
         // Foundation's range in each language (thin spaces around the dash in English and across years).

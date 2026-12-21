@@ -2343,16 +2343,53 @@ nonisolated struct PhoneStorage: Sendable {
         return PhoneLedger(modelContainer: container)
     }
 
-    /// Deletes the phone's store and its folder, and any older per-account store left behind by the moving over, so
-    /// nothing of Aresium's payments stays on the iPhone (the privacy policy promises that for this action). Only
-    /// Settings → "Delete Aresium data on this iPhone" and the lock's "Forgot the code?" call this; logging out,
-    /// leaving Aresium and deleting the Ares account never do.
+    /// Deletes everything in the storage folder but the lock's install marker (`LockInstallMarker`): the phone's store,
+    /// any older per-account store left behind by the moving over (with a store file or not), files left by
+    /// interrupted writes, hidden ones included, and the bank outbox, so nothing of Aresium's payments stays on the
+    /// iPhone (the privacy policy promises that for this action). Folders go first and the outbox last, so it is kept
+    /// when removing the ledger fails. Then lists the folder again and throws (`NotDeleted`) unless only the marker is
+    /// left; a folder that is not there counts as deleted, one that can't be listed does not. Only Settings → "Delete
+    /// Aresium data on this iPhone" and the lock's "Forgot the code?" call this; logging out, leaving Aresium and
+    /// deleting the Ares account never do.
     func delete() throws {
-        let manager = FileManager.default
-        for old in oldStores() { try manager.removeItem(at: old.folder) }
-        if manager.fileExists(atPath: directory.path) { try manager.removeItem(at: directory) }
-        // Keep the outbox if removing the ledger fails.
-        if manager.fileExists(atPath: bankOutboxURL.path) { try manager.removeItem(at: bankOutboxURL) }
+        do {
+            guard try FilePresence.exists(root) else { return }
+            let entries = try remaining()
+            let outbox = entries.filter { $0.lastPathComponent == bankOutboxURL.lastPathComponent }
+            let folders = try entries.filter { try isFolder($0) }
+            let files = entries.filter { !folders.contains($0) && !outbox.contains($0) }
+            for entry in folders + files + outbox { try FilePresence.remove(entry) }
+            let left = try remaining()
+            guard left.isEmpty else {
+                Self.log.error("\(left.count, privacy: .public) items in the storage folder were not deleted")
+                throw NotDeleted()
+            }
+        } catch let error as NotDeleted {
+            throw error
+        } catch {
+            Self.log.error("Aresium's data was not deleted: \(String(describing: error), privacy: .public)")
+            throw NotDeleted()
+        }
+    }
+
+    /// Everything in the storage folder but the lock's install marker, hidden entries included; throws when the folder
+    /// can't be listed.
+    private func remaining() throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: [])
+            .filter { $0.lastPathComponent != LockInstallMarker.fileName }
+    }
+
+    /// A folder itself, never one a link points to.
+    private func isFolder(_ url: URL) throws -> Bool {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        return attributes[.type] as? FileAttributeType == .typeDirectory
+    }
+
+    /// Something of Aresium's data on this iPhone could not be deleted, or it could not be told whether it was.
+    nonisolated struct NotDeleted: LocalizedError, Equatable {
+        var errorDescription: String? {
+            String(localized: "Aresium couldn’t delete all of its data on this iPhone. Try again.")
+        }
     }
 
     // MARK: moving an older store over

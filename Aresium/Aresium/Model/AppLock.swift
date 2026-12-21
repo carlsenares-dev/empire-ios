@@ -198,23 +198,35 @@ final class MemoryLockStorage: LockStorage {
 }
 
 /// A file in the app's own container while a lock is set. The Keychain keeps its items when the app is deleted, the
-/// container does not: a lock item without this file is left from an earlier install and is removed, so a new install
-/// never opens with an old code.
+/// container does not: a lock item without this file, in a container that had no Aresium storage folder when the app
+/// started, is left from an earlier install and is removed, so a new install never opens with an old code
+/// (`AppLock.load`).
 nonisolated struct LockInstallMarker: Sendable {
     let url: URL
 
+    /// The file's name in Aresium's storage folder (`PhoneStorage.root`); deleting the data keeps it.
+    static let fileName = "lock-in-use"
+
     static var standard: LockInstallMarker {
-        LockInstallMarker(url: URL.applicationSupportDirectory.appending(path: "Aresium/lock-in-use"))
+        LockInstallMarker(url: URL.applicationSupportDirectory.appending(path: "Aresium/\(fileName)"))
     }
 
-    var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
+    /// Aresium's storage folder, which holds the marker (`Application Support/Aresium/`).
+    var root: URL { url.deletingLastPathComponent() }
 
-    func set(_ on: Bool) {
+    /// Whether the file is there; throws when that can't be told (`FilePresence`).
+    func isPresent() throws -> Bool { try FilePresence.exists(url) }
+
+    /// Creates the file (on) or removes it (off), and checks it; throws when it could not be.
+    func set(_ on: Bool) throws {
         if on {
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if !exists { FileManager.default.createFile(atPath: url.path, contents: Data()) }
+            guard try !isPresent() else { return }
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            guard FileManager.default.createFile(atPath: url.path, contents: Data()), try isPresent() else {
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path])
+            }
         } else {
-            try? FileManager.default.removeItem(at: url)
+            try FilePresence.remove(url)
         }
     }
 }
@@ -313,14 +325,35 @@ struct DeviceAuthenticator: LockAuthenticator {
 
 /// The lock's state for the whole app (one per launch, `AresiumApp`; a language restart keeps it). The lock window
 /// (`LockWindow`) shows `LockScreen` while `isLocked`; Settings changes it through the methods below.
+///
+/// One thing decides what opens: `knowledge`, read from the Keychain. Anything it can't be sure of is `.unknown`, which
+/// opens nothing (no Face ID, no code; only Retry or "Forgot the code?"). The widgets get amounts only while it is
+/// `.off` (`WidgetGate`). Every answer to a Face ID or code prompt belongs to an epoch (`authEpoch`); going to the
+/// background, "Forgot the code?", reading the settings again and every saved change of the lock start a new one, and an
+/// answer from an earlier one opens, counts and saves nothing.
 @MainActor @Observable
 final class AppLock {
     enum CodeResult: Equatable {
         case right, wrong
         /// Too many wrong codes: nothing was checked.
         case waiting
+        /// The lock changed while the code was checked (the app went to the background, "Forgot the code?" started, the
+        /// settings were read again), or it takes no code now: nothing was counted or opened.
+        case stale
     }
 
+    /// What is known about the lock.
+    enum Knowledge: Equatable {
+        /// The Keychain holds no lock: its read found none, or its delete succeeded.
+        case off
+        /// A lock read from the Keychain, with its install marker: locked until Face ID or the code opens it.
+        case on
+        /// Anything else (a read, decode or marker lookup that failed, a delete that failed): locked, and only Retry or
+        /// "Forgot the code?" can change it.
+        case unknown
+    }
+
+    private(set) var knowledge: Knowledge = .unknown
     private(set) var isLocked = false
     private(set) var faceID = false
     private(set) var hasCode = false
@@ -329,14 +362,20 @@ final class AppLock {
     private(set) var isChecking = false
     /// iOS's Face ID or code prompt is up.
     private(set) var isAuthenticating = false
-    /// The Keychain could not be read (before the iPhone's first unlock): locked until it can be.
-    private(set) var unreadable = false
+    /// "Forgot the code?" is deleting Aresium's data: no Face ID or code counts until it ends.
+    private(set) var isRecovering = false
     private(set) var availability = LockAvailability()
     var isOn: Bool { faceID || hasCode }
+    /// The widgets and messages show no numbers: a lock is on, or it can't be told that none is.
+    var hidesAmounts: Bool { knowledge != .off }
+    /// The settings can't be read (before the iPhone's first unlock), or the lock not removed after "Forgot the code?".
+    var unreadable: Bool { knowledge == .unknown }
 
     /// Told when `isLocked` changes (the lock window shows or hides).
     @ObservationIgnored var lockedChanged: ((Bool) -> Void)?
     @ObservationIgnored var messagePrivacyChanged: ((Bool) -> Void)?
+    /// Told once when a reset whose Keychain delete failed is finished by Retry (`PhoneStoreHolder` opens the store).
+    @ObservationIgnored var resetFinished: (() -> Void)?
     @ObservationIgnored let authenticator: any LockAuthenticator
     @ObservationIgnored private let storage: any LockStorage
     @ObservationIgnored private let marker: LockInstallMarker?
@@ -344,6 +383,17 @@ final class AppLock {
     @ObservationIgnored private let rounds: Int
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var code: LockCodeHash?
+    /// Starts anew whenever an earlier Face ID or code answer must no longer count (see the type's note).
+    @ObservationIgnored private(set) var authEpoch = 0
+    /// Whether Aresium's storage folder was there when this launch began, before the store or the outbox could make it
+    /// (nil: it could not be told, or there is no marker). Every read in this launch decides from it.
+    @ObservationIgnored private let rootAtLaunch: Bool?
+    /// The settings were read once in this launch: from then on the wrong codes in memory are the ones that count.
+    @ObservationIgnored private var readOnce = false
+    /// The widgets got what `hidesAmounts` says; tried again at the next foreground while not.
+    @ObservationIgnored private var widgetSynced = true
+    /// "Forgot the code?" deleted the data but not yet the Keychain item: Retry deletes it.
+    @ObservationIgnored private var resetPending = false
     /// When the app went to the background (nil while it is in front).
     @ObservationIgnored private var leftAt: Date?
     /// Face ID was offered once for this lock already (it is not asked again by itself).
@@ -353,7 +403,7 @@ final class AppLock {
 
     /// - Parameters:
     ///   - marker: the install marker (nil: tests and samples, which have no earlier install).
-    ///   - widget: where the widgets learn that the lock is on (nil: tests and samples).
+    ///   - widget: the widgets' publisher, whose gate the lock opens and closes (nil: tests and samples).
     ///   - rounds: PBKDF2 rounds for a new code.
     init(storage: any LockStorage, marker: LockInstallMarker?, authenticator: any LockAuthenticator,
          widget: WidgetSnapshotPublisher?, rounds: Int = LockCodeHash.defaultRounds, now: @escaping () -> Date = Date.init) {
@@ -363,8 +413,9 @@ final class AppLock {
         self.widget = widget
         self.rounds = rounds
         self.now = now
+        rootAtLaunch = marker.flatMap { try? FilePresence.exists($0.root) }
         load()
-        isLocked = isOn || unreadable              // locks at launch
+        isLocked = hidesAmounts                     // locks at launch
         Task { [weak self] in await self?.refreshAvailability() }
     }
 
@@ -394,22 +445,61 @@ final class AppLock {
 
     // MARK: reading and saving
 
+    /// Reads the lock from the Keychain into `knowledge`, starts a new epoch and tells the widgets.
     private func load() {
+        authEpoch += 1
+        knowledge = read()
+        syncWidget()
+    }
+
+    /// What the Keychain holds now, put into the fields. No item: `.off`. An item with its marker: `.on`. An item
+    /// without its marker is left from an earlier install and removed when Aresium's storage folder was not there at
+    /// launch (a new install); when it was, the item is kept as `.on` and the marker written again (version 1.2 wrote
+    /// the marker only after saving the item, and best-effort). Any error, a storage folder that could not be looked up
+    /// included, is `.unknown`.
+    private func read() -> Knowledge {
+        let wrongInMemory = wrong
         do {
-            var state = try storage.read()
-            if state != nil, let marker, !marker.exists {
-                try storage.delete()
-                state = nil
-                Self.log.notice("a lock left by an earlier install was removed")
+            guard let state = try storage.read(), state.isOn else {
+                apply(LockState())
+                setMarker(false)
+                return .off
             }
-            apply(state ?? LockState())
-            unreadable = false
+            if let marker, try !marker.isPresent() {
+                switch rootAtLaunch {
+                case false?:
+                    try storage.delete()
+                    apply(LockState())
+                    Self.log.notice("a lock left by an earlier install was removed")
+                    return .off
+                case true?:
+                    Self.log.notice("a lock without its install marker is kept: Aresium's storage folder is there")
+                    setMarker(true)
+                case nil:
+                    throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: marker.root.path])
+                }
+            }
+            apply(state)
+            if readOnce { wrong = wrongInMemory }        // a wrong code counted here whose save failed still counts
+            readOnce = true
+            return .on
         } catch {
             Self.log.error("the lock's settings could not be read: \(String(describing: error), privacy: .public)")
-            unreadable = true
+            return .unknown
         }
-        if !unreadable { marker?.set(isOn) }
-        syncWidget()
+    }
+
+    /// Reads the settings again after a save failed, instead of putting back what was there: the widgets and the lock
+    /// follow what the Keychain holds now. Settings that can't be read lock the app.
+    private func reload() {
+        load()
+        if knowledge == .unknown { setLocked(true) }
+    }
+
+    /// The install marker as the lock is; a failure is only logged (a marker without a lock opens nothing).
+    private func setMarker(_ on: Bool) {
+        do { try marker?.set(on) }
+        catch { Self.log.error("the lock's install marker was not changed: \(String(describing: error), privacy: .public)") }
     }
 
     private func apply(_ state: LockState) {
@@ -421,17 +511,50 @@ final class AppLock {
 
     private var state: LockState { LockState(faceID: faceID, code: code, wrong: wrong) }
 
+    /// Saves the lock as it is in memory.
+    /// - Turning it on: the install marker first, then the widgets lose their amounts (checked), then the Keychain
+    ///   item. Either failing saves nothing and throws: a lock is never kept without its marker or beside amounts.
+    /// - Changing a saved lock (Face ID, the code, wrong codes): the Keychain item; then the marker and the widgets,
+    ///   best-effort, so a widget error never stops a wrong code being counted.
+    /// - Turning it off: the Keychain item goes, then the marker, and the widgets' gate opens.
+    /// Nothing is saved over settings that can't be read.
     private func save() throws {
-        if isOn { try storage.save(state) } else { try storage.delete() }
-        marker?.set(isOn)
-        syncWidget()
+        switch (knowledge, isOn) {
+        case (.unknown, _):
+            throw LockError.changed
+        case (.off, true):
+            try marker?.set(true)
+            try widget?.hideAmounts()
+            try storage.save(state)
+            knowledge = .on
+            readOnce = true
+            widgetSynced = true
+            messagePrivacyChanged?(true)
+        case (.on, true):
+            try storage.save(state)
+            setMarker(true)
+            syncWidget()
+        case (_, false):
+            try storage.delete()
+            knowledge = .off
+            setMarker(false)
+            syncWidget()
+        }
     }
 
+    /// Tells the messages and the widgets what `hidesAmounts` says: hidden, the widgets' gate closes and their
+    /// snapshot goes; otherwise the gate opens (and the dashboard publishes again). A failure is tried again at the next
+    /// foreground; the gate is closed meanwhile.
     private func syncWidget() {
-        messagePrivacyChanged?(isOn || unreadable)
-        guard !unreadable else { return }
-        do { try widget?.setLocked(isOn) }
-        catch { Self.log.error("the widgets' lock flag was not saved: \(String(describing: error), privacy: .public)") }
+        messagePrivacyChanged?(hidesAmounts)
+        guard let widget else { return }
+        do {
+            if hidesAmounts { try widget.hideAmounts() } else { try widget.allowAmounts() }
+            widgetSynced = true
+        } catch {
+            widgetSynced = false
+            Self.log.error("the widgets were not told about the lock: \(String(describing: error), privacy: .public)")
+        }
     }
 
     // MARK: locking
@@ -443,48 +566,55 @@ final class AppLock {
         lockedChanged?(locked)
     }
 
-    /// The scene went to the background.
+    /// The scene went to the background: an answer to a Face ID or code prompt from before no longer counts.
     func enteredBackground() {
         leftAt = now()
+        authEpoch += 1
     }
 
     /// The scene comes back from the background, before it is shown: more than 10 seconds away locks again.
     func willEnterForeground() {
-        readAgainIfNeeded()
-        if (isOn || unreadable) && LockTiming.locksAgain(leftAt: leftAt, now: now()) { setLocked(true) }
+        retryReadingSettings()
+        if !widgetSynced { syncWidget() }
+        if hidesAmounts && LockTiming.locksAgain(leftAt: leftAt, now: now()) { setLocked(true) }
         leftAt = nil
     }
 
     /// The scene is active (shown and taking touches): while locked with Face ID on, Face ID is offered once by itself.
+    /// Becoming active (a Face ID or code prompt going away included) never starts a new epoch.
     func becameActive() {
         Task { [weak self] in await self?.refreshAvailability() }
-        readAgainIfNeeded()
-        guard isLocked, faceID, !offeredBiometrics, !isAuthenticating else { return }
+        retryReadingSettings()
+        if !widgetSynced { syncWidget() }
+        guard isLocked, faceID, knowledge == .on, !isRecovering, !offeredBiometrics, !isAuthenticating else { return }
         offeredBiometrics = true
         Task { await unlockWithBiometrics() }
     }
 
-    /// Settings that could not be read at launch are read again; when there is no lock after all, the app opens.
-    private func readAgainIfNeeded() {
-        guard unreadable else { return }
+    /// Retry, while the settings can't be read: finishes a reset whose Keychain delete failed, or reads them again;
+    /// with no lock after all, the app opens. Also tried at every return to the app.
+    func retryReadingSettings() {
+        guard knowledge == .unknown, !isRecovering else { return }
+        if resetPending { finishReset(); return }
         load()
-        if !unreadable && !isOn { setLocked(false) }
+        if knowledge == .off { setLocked(false) }
     }
 
     // MARK: unlocking
 
     /// Face ID (or, without an own code, the iPhone's code).
     func unlockWithBiometrics() async {
-        guard isLocked, faceID, !isAuthenticating else { return }
+        guard isLocked, faceID, knowledge == .on, !isRecovering, !isAuthenticating else { return }
+        let epoch = authEpoch
         isAuthenticating = true
         let result = await authenticator.authenticate(policy, reason: String(localized: "Unlock Aresium"))
         isAuthenticating = false
         switch result {
         case .success:
-            unlock()
+            unlock(epoch: epoch)
         case .unavailable(noIPhoneCode: true) where !hasCode:
             Self.log.notice("the lock opens: this iPhone has no code any more")
-            unlock()
+            unlock(epoch: epoch)
         default:
             break
         }
@@ -493,23 +623,31 @@ final class AppLock {
     /// A code typed on the lock screen: the right one opens Aresium.
     @discardableResult
     func enterCode(_ typed: String) async -> CodeResult {
+        let epoch = authEpoch
         let result = await check(typed)
-        if result == .right { unlock() }
+        if result == .right, !unlock(epoch: epoch) { return .stale }
         return result
     }
 
-    private func unlock() {
+    /// Opens the app for an answer from `epoch`, only while that epoch lasts and the lock is known to be on.
+    @discardableResult
+    private func unlock(epoch: Int) -> Bool {
+        guard epoch == authEpoch, knowledge == .on, !isRecovering else { return false }
         if wrong.count > 0 {
             wrong = WrongCodes()
             try? save()
         }
         setLocked(false)
+        return true
     }
 
     /// Checks a code against the own code, counting wrong ones (the lock screen, and changing or removing the code in
-    /// Settings, so neither can be used to try codes faster).
+    /// Settings, so neither can be used to try codes faster). An answer that comes back in a new epoch, or to a lock
+    /// that changed meanwhile, counts and saves nothing (`.stale`).
     func check(_ typed: String) async -> CodeResult {
+        guard knowledge == .on, !isRecovering else { return .stale }
         guard let code, !isChecking else { return .wrong }
+        let epoch = authEpoch
         let checked = wrong.clockChecked(now: now())
         if checked != wrong {
             wrong = checked
@@ -519,12 +657,13 @@ final class AppLock {
         isChecking = true
         let right = await Task.detached { LockCode.isValid(typed) && code.matches(typed) }.value
         isChecking = false
+        guard epoch == authEpoch, knowledge == .on, !isRecovering, self.code == code else { return .stale }
         if right {
             if wrong.count > 0 { wrong = WrongCodes(); try? save() }
             return .right
         }
         wrong = wrong.adding(at: now())
-        do { try save() } catch { Self.log.error("the wrong code was not counted: \(String(describing: error), privacy: .public)") }
+        do { try save() } catch { Self.log.error("the wrong code was not saved: \(String(describing: error), privacy: .public)") }
         return .wrong
     }
 
@@ -535,66 +674,125 @@ final class AppLock {
     /// changed.
     @discardableResult
     func setFaceID(_ on: Bool) async -> Bool {
-        guard on != faceID, !isAuthenticating else { return false }
+        guard on != faceID, knowledge != .unknown, !isRecovering, !isAuthenticating else { return false }
         if on || !hasCode {
+            let epoch = authEpoch, expected = knowledge
             isAuthenticating = true
             let result = await authenticator.authenticate(policy, reason: on ? String(localized: "Turn on the lock")
                                                                              : String(localized: "Turn off the lock"))
             isAuthenticating = false
-            guard result == .success else { return false }
+            guard result == .success, epoch == authEpoch, knowledge == expected, !isRecovering, on != faceID else {
+                return false
+            }
         }
         faceID = on
         do { try save() } catch {
-            faceID = !on
             Self.log.error("the Face ID setting was not saved: \(String(describing: error), privacy: .public)")
+            reload()
             return false
         }
+        authEpoch += 1
         return true
     }
 
-    /// Sets (or replaces) the own code. The caller has checked the current one, if there was one.
-    func setCode(_ new: String) async throws {
+    /// Sets (or replaces) the own code. `proof`: the epoch in which the current code was checked, when there was one
+    /// (`LockCodeChange`); a new epoch since then refuses it (`LockError.changed`), as does one that starts while the
+    /// new code is hashed.
+    func setCode(_ new: String, proof: Int? = nil) async throws {
         guard LockCode.isValid(new) else { throw LockError.invalidCode }
+        let epoch = proof ?? authEpoch, expected = knowledge
+        guard epoch == authEpoch, knowledge != .unknown, !isRecovering else { throw LockError.changed }
         let rounds = rounds
         let hash = await Task.detached { LockCodeHash.make(new, rounds: rounds) }.value
-        let previous = (code, wrong)
+        guard epoch == authEpoch, knowledge == expected, !isRecovering else { throw LockError.changed }
+        let counted = wrong
         code = hash
         hasCode = true
         wrong = WrongCodes()
         do { try save() } catch {
-            (code, wrong) = previous
-            hasCode = code != nil
+            wrong = counted                         // the wrong codes in memory still count (`read`)
+            reload()
             throw error
         }
+        authEpoch += 1
     }
 
-    /// Removes the own code (the caller has checked it). With Face ID still on, Face ID with the iPhone's code locks.
-    func removeCode() throws {
-        let previous = code
+    /// Removes the own code (the caller has checked it, in the epoch `proof`). With Face ID still on, Face ID with the
+    /// iPhone's code locks.
+    func removeCode(proof: Int? = nil) throws {
+        guard proof.map({ $0 == authEpoch }) ?? true, knowledge == .on, !isRecovering else { throw LockError.changed }
+        let counted = wrong
         code = nil
         hasCode = false
         wrong = WrongCodes()
         do { try save() } catch {
-            code = previous
-            hasCode = previous != nil
+            wrong = counted                         // the wrong codes in memory still count (`read`)
+            reload()
             throw error
         }
+        authEpoch += 1
     }
 
-    /// "Forgot the code?": after Aresium's data on this iPhone was deleted, the lock goes too and the app opens.
-    func reset() {
-        do { try storage.delete() } catch { Self.log.error("the lock was not deleted: \(String(describing: error), privacy: .public)") }
+    // MARK: "Forgot the code?"
+
+    /// "Forgot the code?" started (`PhoneStoreHolder.deleteLocalDataAndReset`): no Face ID or code answer counts from
+    /// here on, one to an earlier prompt included.
+    func beginRecovery() {
+        isRecovering = true
+        authEpoch += 1
+    }
+
+    /// "Forgot the code?" ended, whether or not it went through.
+    func endRecovery() {
+        isRecovering = false
+    }
+
+    /// After Aresium's data on this iPhone was deleted and checked gone: the Keychain item goes, then the marker, and
+    /// the app opens. When the item can't be removed, it stays locked on the screen for settings that can't be read,
+    /// and Retry deletes it again (the marker stays meanwhile, so a new launch asks for the code). Returns whether the
+    /// lock is gone.
+    @discardableResult
+    func reset() -> Bool {
+        resetPending = true
+        authEpoch += 1
+        return finishReset()
+    }
+
+    @discardableResult
+    private func finishReset() -> Bool {
+        do { try storage.delete() } catch {
+            Self.log.error("the lock was not deleted: \(String(describing: error), privacy: .public)")
+            knowledge = .unknown
+            syncWidget()
+            setLocked(true)
+            return false
+        }
+        resetPending = false
         apply(LockState())
-        unreadable = false
-        marker?.set(false)
+        knowledge = .off
+        authEpoch += 1
+        setMarker(false)
         syncWidget()
         setLocked(false)
+        let finished = resetFinished
+        resetFinished = nil
+        finished?()
+        return true
     }
 }
 
-enum LockError: LocalizedError {
+nonisolated enum LockError: LocalizedError, Equatable {
     case invalidCode
-    var errorDescription: String? { String(localized: "The code needs 6 digits.") }
+    /// The lock changed while this was being done (the app went to the background, "Forgot the code?" started, the
+    /// settings were read again), or its settings can't be read: nothing was saved.
+    case changed
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidCode: String(localized: "The code needs 6 digits.")
+        case .changed: String(localized: "The lock changed meanwhile. Start again.")
+        }
+    }
 }
 
 #if DEBUG
@@ -610,10 +808,18 @@ struct SampleAuthenticator: LockAuthenticator {
     func authenticate(_ policy: LockPolicy, reason: String) async -> LockAuthResult { answer }
 }
 
+/// Lock settings that can't be read (`-sampleLock unreadable`): the screen with Retry and "Forgot the code?".
+final class UnreadableLockStorage: LockStorage {
+    func read() throws -> LockState? { throw KeychainError(status: errSecInteractionNotAllowed) }
+    func save(_ state: LockState) throws { throw KeychainError(status: errSecInteractionNotAllowed) }
+    func delete() throws {}
+}
+
 extension AppLock {
     /// The lock for this launch: Aresium's Keychain item, the install marker, iOS's Face ID and the App Group's widget
     /// flag; in tests and samples a lock in memory, off unless `-sampleLock faceID|code|both` (the code is 123456)
-    /// asks for one (`-sampleUnlocked`: open at launch, for Settings; `-sampleWrongCodes <n>`: n wrong codes just now).
+    /// asks for one (`-sampleUnlocked`: open at launch, for Settings; `-sampleWrongCodes <n>`: n wrong codes just now;
+    /// `-sampleLock unreadable`: settings that can't be read).
     static func forLaunch(arguments: [String] = LaunchArguments.current) -> AppLock {
         func value(_ name: String) -> String? {
             guard let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
@@ -636,8 +842,9 @@ extension AppLock {
         }
         let authenticator: any LockAuthenticator = arguments.contains("-settingsTimings")
             ? DeviceAuthenticator() : SampleAuthenticator()
-        let lock = AppLock(storage: MemoryLockStorage(state.isOn ? state : nil), marker: nil,
-                           authenticator: authenticator, widget: nil, rounds: 1_000)
+        let storage: any LockStorage = value("-sampleLock") == "unreadable" ? UnreadableLockStorage()
+            : MemoryLockStorage(state.isOn ? state : nil)
+        let lock = AppLock(storage: storage, marker: nil, authenticator: authenticator, widget: nil, rounds: 1_000)
         if arguments.contains("-sampleUnlocked") { lock.setLocked(false) }
         return lock
     }
@@ -649,9 +856,8 @@ extension AppLock {
 #endif
 
 extension AppLock {
-    /// The real lock: Aresium's Keychain item, the install marker, iOS's Face ID, the widgets' flag.
+    /// The real lock: Aresium's Keychain item, the install marker, iOS's Face ID, the widgets' shared gate.
     static func device() -> AppLock {
-        AppLock(storage: LockKeychain(), marker: .standard, authenticator: DeviceAuthenticator(),
-                widget: WidgetSnapshotPublisher())
+        AppLock(storage: LockKeychain(), marker: .standard, authenticator: DeviceAuthenticator(), widget: .live)
     }
 }

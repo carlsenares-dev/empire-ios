@@ -142,6 +142,9 @@ final class DashboardStore {
         openedOn = clock.map { ReceiptDay.day($0()) }
         isSample = sample != nil
         phone?.admissionDidChange = { [weak self] in await self?.invalidateAdmission() }
+        // The lock opened the widgets' gate (no lock after all, or one turned off, also after an earlier try failed):
+        // they get the numbers shown now again, as none were kept for them while it was closed.
+        widgetPublisher.gate.onOpen { [weak self] in self?.republishWidget() }
     }
 
     /// Show a different store and supersede any load still running on the previous one.
@@ -236,7 +239,7 @@ final class DashboardStore {
 
     var currentLedgerRevision: LedgerRevision? { publishedRevision?.1 }
 
-    /// The lock turned off: the widgets get the numbers shown now again (the lock kept none for them).
+    /// The widgets' gate opened: they get the numbers shown now again (none were kept for them while it was closed).
     func republishWidget() {
         guard let dashboard else { return }
         do {

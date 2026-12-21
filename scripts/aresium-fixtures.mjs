@@ -77,9 +77,10 @@ function gallery() {
   const meta = [
     ['Groceries', 'ShoppingCart', '#E8B85C'], ['Dining', 'Utensils', '#F47894'],
     ['Transport', 'TrainFront', '#5BA9F2'], ['Home', 'House', '#A28AE8'],
-    ['Salary', 'Wallet', '#34E27A', 'income'], ['Savings', 'Repeat', '#60C6C0', 'transfer'],
-    ['Uncategorised', 'CircleHelp', '#9AA6B8'], ['Refunds', 'RotateCcw', '#34E27A', 'income'],
-    ['Other', 'CircleHelp', '#9AA6B8', 'income']
+    ['Salary', 'Wallet', engine.categoryLook('salary').color, 'income'], ['Savings', 'Repeat', '#60C6C0', 'transfer'],
+    ['Uncategorised', 'CircleHelp', engine.categoryLook('not-sorted').color],
+    ['Refunds', 'RotateCcw', '#34E27A', 'income'], // The engine's generic income-bucket fallback.
+    ['Other', 'CircleHelp', engine.categoryLook('other').color, 'income']
   ].map(([name, icon, color, kind = 'spend']) => ({name, icon, color, kind}));
   const categories = meta.slice(0, 7), incomeBuckets = [meta[4], meta[5], meta[7], meta[8]];
   const places = ['Fable Market', 'Fable Cafe', 'Moon Tram', 'Fable Hall', 'Fable Workshop',

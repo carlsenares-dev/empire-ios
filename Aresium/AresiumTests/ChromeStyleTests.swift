@@ -195,9 +195,9 @@ struct ChromeStyleTests {
         #expect(ChromeChoice.finish(nil) == .silver && ChromeChoice.finish("roseGold") == .roseGold)
         #expect(ChromeChoice.finish("platinum") == .silver)
         #expect(ChromeChoice.scope(nil) == .numberAndName && ChromeChoice.scope("everything") == .everything)
-        #expect(ChromeChoice.level(nil) == .numberAndGraph && ChromeChoice.level("subtle") == .subtle)
-        #expect(ChromeChoice.level("x") == .numberAndGraph && ChromeChoice.level("strong") == .strong)
-        #expect(ChromeChoice.icons(nil) == .colour && ChromeChoice.icons("steel") == .steel)
+        #expect(ChromeChoice.level(nil) == .strong && ChromeChoice.level("subtle") == .subtle)
+        #expect(ChromeChoice.level("x") == .strong && ChromeChoice.level("strong") == .strong)
+        #expect(ChromeChoice.icons(nil) == .steel && ChromeChoice.icons("steel") == .steel)
         #expect(ChromeFinish.allCases == [.silver, .gold, .roseGold, .blue, .green, .red])
         #expect(Set([ChromeChoice.finishKey, ChromeChoice.scopeKey, ChromeChoice.levelKey, ChromeChoice.iconsKey]).count == 4)
     }
@@ -222,16 +222,16 @@ struct ChromeStyleTests {
 struct ChromeDefaultsTests {
     private func isFlat(_ gradient: ChromeGradient) -> Bool { Set(gradient.stops.map(\.color)).count == 1 }
 
-    @Test func nothingStoredIsNumberAndGraphWithTheFinishOnNumberAndName() {
-        #expect(ChromeChoice.level(nil) == .numberAndGraph && ChromeChoice.scope(nil) == .numberAndName)
-        #expect(ChromeChoice.level("unknown") == .numberAndGraph && ChromeChoice.scope("unknown") == .numberAndName)
+    @Test func nothingStoredUsesStrongChromeWithTheFinishOnNumberAndName() {
+        #expect(ChromeChoice.level(nil) == .strong && ChromeChoice.scope(nil) == .numberAndName)
+        #expect(ChromeChoice.level("unknown") == .strong && ChromeChoice.scope("unknown") == .numberAndName)
         #expect(ChromeChoice.level("strong") == .strong && ChromeChoice.level("subtle") == .subtle)
         #expect(ChromeChoice.scope("everything") == .everything)
     }
 
-    @Test func nothingStoredIsColouredCategoryIcons() {
-        #expect(ChromeChoice.icons(nil) == .colour && ChromeChoice.icons("unknown") == .colour)
-        #expect(ChromeChoice.icons("steel") == .steel, "a stored choice is kept")
+    @Test func nothingStoredUsesSteelAndStoredColourIsKept() {
+        #expect(ChromeChoice.icons(nil) == .steel && ChromeChoice.icons("unknown") == .steel)
+        #expect(ChromeChoice.icons("colour") == .colour)
     }
 
     /// Only the big numbers and the graph's line and dot are metal; text, the tab line and symbols are flat steel, the

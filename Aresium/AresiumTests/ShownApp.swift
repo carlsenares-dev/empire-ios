@@ -259,13 +259,13 @@ final class ShownApp {
         return try #require(found)
     }
 
-    /// From the Month screen, its Expenses card, then that page's "All payments" (below the month's rows) tapped. In
+    /// From the Month screen, its Expenses card, then the payment count below the bar tapped. In
     /// Look around too, whose tabs keep places of their own: the page is known by its link, not by a path.
     func tapAllPayments() async throws {
         try await wait("the Month screen") { rests && control(id: "expensesCard") != nil }
         _ = control(id: "expensesCard")?.accessibilityActivate()
         try await wait("the month's expenses") { rests && control(id: "allPayments") != nil && control(id: "pageTitle") != nil }
-        try await tap("All payments")
+        _ = control(id: "allPayments")?.accessibilityActivate()
     }
 
     /// Look around's "Done", once nothing is over it (Settings, which also has one, closes as Look around starts).

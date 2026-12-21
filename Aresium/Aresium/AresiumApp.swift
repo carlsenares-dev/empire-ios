@@ -23,13 +23,7 @@ struct AresiumApp: App {
     var body: some Scene {
         WindowGroup {
             AppRoot(identity: identity, widget: .aresium, cover: .aresium) {
-                Group {
-                    #if DEBUG
-                    if LookSampler.isOn { LookSampler() } else { ContentView(lockWindow: lockWindow) }
-                    #else
-                    ContentView(lockWindow: lockWindow)
-                    #endif
-                }
+                ContentView(lockWindow: lockWindow)
                 .followsChromeChoices()                     // the chrome for the window's look and the person's choices
                 .environment(\.showsRedesign, showsRedesign)
             }

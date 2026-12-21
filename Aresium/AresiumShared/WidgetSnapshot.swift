@@ -21,6 +21,10 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
     /// The month's income and result (`Totals.result`); nil in a snapshot saved before the widgets had them.
     let income: Double?
     let result: Double?
+    /// Saved through the lock's open gate (`WidgetGate`, build 44 on): the app saves amounts only while it knows there
+    /// is no lock. False in an earlier build's snapshot, which may be left from before a lock was turned on: the
+    /// widgets show none of its amounts (`WidgetSnapshotStore.shown`).
+    let gated: Bool
 
     init?(dashboard: Dashboard) {
         guard let month = dashboard.barMonths.last, let data = dashboard.byMonth[month.key],
@@ -34,6 +38,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
         income = data.income
         result = Totals.result(income: data.income, expense: data.expense)
         phone = true
+        gated = true
         newestTransactionDate = dashboard.transactions.map(\.date).max()
         categories = dashboard.categories.filter { $0.kind == .spend }.map { category in
             SpendCategory(name: category.name, icon: category.icon, color: category.color,
@@ -43,7 +48,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case monthKey, monthLabel, daysInMonth, dayExpenseRunning, expense, newestTransactionDate, categories,
-             phone, income, result
+             phone, income, result, gated
     }
 
     init(from decoder: Decoder) throws {
@@ -58,6 +63,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
         phone = try container.decodeIfPresent(Bool.self, forKey: .phone) ?? false
         income = try container.decodeIfPresent(Double.self, forKey: .income)
         result = try container.decodeIfPresent(Double.self, forKey: .result)
+        gated = try container.decodeIfPresent(Bool.self, forKey: .gated) ?? false
     }
 
     /// Reserve an available named default before filling missing slots. Never default to Rent.

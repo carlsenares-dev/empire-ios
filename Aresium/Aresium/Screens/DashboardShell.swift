@@ -12,24 +12,19 @@ import SwiftUI
 /// `tabBarTop`) and scrolls under it. A tab chosen in either bar goes through `DashboardCover.choose`, so the tab shown goes back
 /// to its root. Look around shows the same tabs on its own
 /// cover, with its way out (`leave`) on each root.
-struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View {
+struct DashboardShell<Top: View, Month: View, Bottom: View>: View {
     @Bindable var cover: DashboardCover
     let store: DashboardStore
     let palette: Palette
-    let layout: DashboardLayout
-    let graphMoves: Bool
     let band: AresiumBand
     /// Search is offered (the person's store, not the bundled sample).
     let showsSearch: Bool
-    var chooseLayout: (() -> Void)? = nil
-    let openGuide: () -> Void
     let openSettings: () -> Void
     /// Look around's "Done" on History's and Search's roots (Month's root has its own); nil in the person's app.
     var leave: (() -> Void)? = nil
     /// Month's header (nil) or a pushed page's.
     @ViewBuilder let top: (DashboardRoute?) -> Top
     @ViewBuilder let month: () -> Month
-    @ViewBuilder let history: () -> History
     /// What stands at the bottom over every tab, once, above the tab bar (the import's result and offers): it stays as it is
     /// while another tab is chosen.
     @ViewBuilder let bottom: () -> Bottom
@@ -40,7 +35,6 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
     @State private var keyboardUp = false
     /// Where the own bar's top stands on the screen (global), as last laid out.
     @State private var barTop: CGFloat?
-    @Environment(\.showsRedesign) private var redesign
     @Environment(\.chrome) private var chrome
 
     /// How Search stands beside the new look's bar: its symbol alone in the chrome (`.plain`), or on a glass circle
@@ -55,25 +49,17 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
         // Every choice of a tab, also of the tab shown (which goes back to its root), through `choose`.
         TabView(selection: Binding(get: { cover.tab }, set: { cover.choose($0) })) {
             Tab("Month", systemImage: "calendar", value: DashboardTab.month) {
-                stack(.month, chooseLayout: chooseLayout, root: month)
+                stack(.month, root: month)
             }
-            Tab("History", systemImage: redesign ? "chart.bar.xaxis" : "chart.xyaxis.line", value: DashboardTab.history) {
-                if redesign {
-                    stack(.history, bar: RootBar(title: String(localized: "History"), leave: leave, large: true)) {
-                        HistoryScreen(store: store, place: $cover.places.history, open: { cover.open($0, in: .history) },
-                                      chooseCategories: { cover.places.history.choosesCategories = true })
-                    }
-                } else {
-                    stack(.history, bar: RootBar(title: String(localized: "History"), openSettings: openSettings,
-                                                 leave: leave),
-                          root: history)
+            Tab("History", systemImage: "chart.bar.xaxis", value: DashboardTab.history) {
+                stack(.history, bar: RootBar(title: String(localized: "History"), openSettings: openSettings, leave: leave)) {
+                    HistoryScreen(store: store, place: $cover.places.history, open: { cover.open($0, in: .history) },
+                                  chooseCategories: { cover.places.history.choosesCategories = true })
                 }
             }
-            if redesign {
-                Tab("Accounts", systemImage: "creditcard", value: DashboardTab.accounts) {
-                    stack(.accounts, bar: RootBar(title: String(localized: "Accounts"), leave: leave, large: true)) {
-                        AccountsScreen(store: store, open: { cover.open($0, in: .accounts) }, typeBalance: typeBalance)
-                    }
+            Tab("Accounts", systemImage: "creditcard", value: DashboardTab.accounts) {
+                stack(.accounts, bar: RootBar(title: String(localized: "Accounts"), openSettings: openSettings, leave: leave)) {
+                    AccountsScreen(store: store, open: { cover.open($0, in: .accounts) }, typeBalance: typeBalance)
                 }
             }
             if showsSearch {
@@ -85,9 +71,11 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
                 }
             }
         }
-        .tint(redesign ? chrome.tabTint : nil)
+        .tint(chrome.tabTint)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { ownBottom = $0 }
-        .overlay(alignment: .bottom) { bottom().padding(.bottom, tabBar) }
+        .overlay(alignment: .bottom) {
+            if !selecting { bottom().padding(.bottom, tabBar) }
+        }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             if ownBarShows {
                 DashboardTabBar(chosen: cover.tab, search: showsSearch ? Self.searchLook : nil) { cover.choose($0) }
@@ -104,9 +92,6 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
         .onChange(of: showsSearch, initial: true) { _, shows in
             if !shows, cover.tab == .search { cover.tab = .month }         // no tab of that name to show
         }
-        .onChange(of: redesign, initial: true) { _, shows in
-            if !shows, cover.tab == .accounts { cover.tab = .month }        // only the new look has the tab
-        }
     }
 
     /// "Enter balance" on an account of the Accounts tab: its sheet for that purpose, named as the tab names the account.
@@ -117,18 +102,19 @@ struct DashboardShell<Top: View, Month: View, History: View, Bottom: View>: View
                                                                purpose: purpose)
     }
 
-    private func stack<Root: View>(_ tab: DashboardTab, bar: RootBar? = nil, chooseLayout: (() -> Void)? = nil,
+    private func stack<Root: View>(_ tab: DashboardTab, bar: RootBar? = nil,
                                    @ViewBuilder root: @escaping () -> Root) -> some View {
-        DashboardStack(store: store, palette: palette, place: place(tab), layout: layout, graphMoves: graphMoves,
-                       band: band, chooseLayout: chooseLayout, openGuide: openGuide, bar: bar, top: top, root: root)
-            .toolbar(redesign && barStyle == .own ? .hidden : .automatic, for: .tabBar)   // the own bar instead
-            .background(SystemTabBarAccessibility(hidden: redesign && barStyle == .own))
+        DashboardStack(store: store, palette: palette, place: place(tab),
+                       band: band, bar: bar, top: top, root: root)
+            .toolbar(hidesSystemBar ? .hidden : .automatic, for: .tabBar)
+            .background(SystemTabBarAccessibility(hidden: hidesSystemBar))
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { tabBottoms[tab] = $0 }
             .environment(\.tabBarTop, ownBarShows ? barTop : nil)
     }
 
-    /// The new look's own bar stands at the bottom: chosen in Settings, and the keyboard down.
-    private var ownBarShows: Bool { redesign && barStyle == .own && !keyboardUp }
+    private var selecting: Bool { cover.place.selection != nil }
+    private var hidesSystemBar: Bool { barStyle == .own || selecting }
+    private var ownBarShows: Bool { barStyle == .own && !keyboardUp && !selecting }
 
     /// How far the new look's bar reaches down into the space kept for the home indicator, so it stands as low as the
     /// system's bar does.

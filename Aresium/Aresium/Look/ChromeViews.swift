@@ -11,7 +11,7 @@ nonisolated enum TabBarStyle: String, CaseIterable, Sendable {
 
 // MARK: - The choices
 
-/// How a category's symbol is drawn: in the steel of the chrome (the default) or in the category's colour.
+/// How a category's symbol is drawn: in steel by default or in the category’s colour.
 nonisolated enum CategoryIconStyle: String, CaseIterable, Sendable {
     case steel, colour
 }
@@ -26,12 +26,12 @@ nonisolated enum ChromeChoice {
     /// The dashboard's tab bar (Settings → Display → Tab bar).
     static let tabBarKey = "aresium.tabBar"
 
-    /// What a person who has not chosen sees: the finish only on the big numbers and the name, and chrome only on the
-    /// big numbers and the graphs' lines. A stored choice is kept as it is.
+    /// What a person who has not chosen sees: the finish only on the big numbers and the name, and strong chrome on the
+    /// cards, bars and tabs. A stored choice is kept as it is.
     static let defaultScope = ChromeScope.numberAndName
-    static let defaultLevel = ChromeLevel.numberAndGraph
-    /// Each category's symbol in its own colour, so the colour tells the categories apart.
-    static let defaultIcons = CategoryIconStyle.colour
+    static let defaultLevel = ChromeLevel.strong
+    /// Steel is the default for category symbols and bar segments.
+    static let defaultIcons = CategoryIconStyle.steel
 
     static func finish(_ stored: String?) -> ChromeFinish { stored.flatMap(ChromeFinish.init(rawValue:)) ?? .silver }
     static func scope(_ stored: String?) -> ChromeScope { stored.flatMap(ChromeScope.init(rawValue:)) ?? defaultScope }

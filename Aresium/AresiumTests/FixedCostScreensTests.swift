@@ -144,7 +144,7 @@ struct FixedCostScreensTests {
                 == "Fiktiv Werke aus den regelmäßigen Einnahmen genommen.")
         #expect(FixedCostWords.done(.countAgain, name: "StreamFiktiv", side: .expenses, language: .german)
                 == "StreamFiktiv wird wieder gezählt.")
-        #expect(FixedCostWords.howFound(language: .german).hasPrefix("Gefunden in Buchungen desselben Namens"))
+        #expect(FixedCostWords.howFound(language: .german).hasPrefix("Wiederkehrende Buchungen mit ähnlichen Beträgen."))
         #expect(FixedCostWords.empty(.expenses, language: .german).hasPrefix("Noch keine Fixkosten gefunden."))
         #expect(FixedCostWords.empty(.income, language: .german).hasPrefix("Noch keine regelmäßigen Einnahmen gefunden."))
         #expect(FixedCostWords.empty(.income, language: .english).hasPrefix("No regular income found yet."))

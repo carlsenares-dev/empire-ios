@@ -7,16 +7,16 @@ nonisolated struct SpendCategoryEntity: AppEntity {
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(CategoryName.shown(id))") }
 }
 
+/// The categories to choose from are those of what the widgets may show (`WidgetSnapshotStore.shownCategories`): none
+/// while Aresium is locked or from an earlier build's snapshot.
 nonisolated struct SpendCategoryQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [SpendCategoryEntity] {
-        let categories = WidgetSnapshotStore().readShown().snapshot?.categories ?? []
-        return identifiers.compactMap { id in
-            categories.contains { $0.name == id } ? SpendCategoryEntity(id: id) : nil
-        }
+        let categories = WidgetSnapshotStore().shownCategories()
+        return identifiers.compactMap { id in categories.contains(id) ? SpendCategoryEntity(id: id) : nil }
     }
 
     func suggestedEntities() async throws -> [SpendCategoryEntity] {
-        (WidgetSnapshotStore().readShown().snapshot?.categories ?? []).map { SpendCategoryEntity(id: $0.name) }
+        WidgetSnapshotStore().shownCategories().map { SpendCategoryEntity(id: $0) }
     }
 }
 
@@ -32,7 +32,7 @@ struct SpendingCategoriesIntent: WidgetConfigurationIntent {
     }
 
     init() {
-        let defaults = WidgetSnapshotStore().readShown().snapshot?.defaultCategoryNames ?? []
+        let defaults = WidgetSnapshotStore().shown().snapshot?.defaultCategoryNames ?? []
         firstCategory = defaults.first.map { SpendCategoryEntity(id: $0) }
         secondCategory = defaults.dropFirst().first.map { SpendCategoryEntity(id: $0) }
     }

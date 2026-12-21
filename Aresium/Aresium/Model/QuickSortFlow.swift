@@ -190,7 +190,8 @@ final class QuickSortCard: CategoryWindow, Identifiable {
 
     var heading: CategoryWindowHeading? {
         CategoryWindowHeading(title: title, amount: group.signedTotal, current: CategoryName.uncategorised,
-                              currentColor: PhoneDashboard.uncategorised.color, selection: true)
+                              currentColor: CategoryCatalog.fallbackLook(named: currentCategory, in: picks.list?.catalog).color,
+                              selection: true)
     }
     var loadError: String? { nil }
     func retryLoad() async {}

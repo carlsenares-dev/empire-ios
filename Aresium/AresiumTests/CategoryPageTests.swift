@@ -204,6 +204,50 @@ struct CategoryPageTests {
                     == "ohne 64\u{a0}€ Rückzahlungen")
     }
 
+    // MARK: over every month
+
+    /// No line of one month under the figure over every month: neither its payments nor its paid-back note.
+    @Test func overEveryMonthNoMonthsPaymentsOrPaidBackNote() async throws {
+        let (_, store) = try await T.store([
+            T.payment("pay8", "2025-08-01", "2000.00", category: "salary", name: "Fiktiv Werke"),
+            T.payment("food8", "2025-08-05", "-50.00", category: "groceries", name: "Fiktiv Markt"),
+            T.payment("trip", "2025-09-04", "-300.00", category: "groceries", name: "Fiktiv Reise"),
+            T.payment("pay9", "2025-09-01", "2000.00", category: "salary", name: "Fiktiv Werke"),
+            T.payment("back", "2025-09-20", "64.00", category: "salary", name: "Fiktiv Freundin"),
+            T.payment("food10", "2025-10-05", "-40.00", category: "groceries", name: "Fiktiv Markt"),
+        ])
+        _ = try await store.setPayback(from: "back", to: "trip", amount: 64)
+        let every = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-09", allMonths: true,
+                                                    language: .english))
+        #expect(every.payments == 0 && every.paymentsRoute == nil && every.payback == nil)
+        // The figure stays the month pages' figures added up: 50 + 236 + 40.
+        #expect(every.amount == "€326" && every.monthName == "All months" && every.average != nil)
+        // The month's own page is as it was.
+        let month = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-09",
+                                                    language: .english))
+        #expect(month.amount == "€236" && month.monthName == "September 2025")
+        #expect(month.payments == 1 && month.payback == "excluding €64 paid back")
+        #expect(month.paymentsRoute == store.route(category: "Groceries", side: .expenses, scope: .month("2025-09")))
+    }
+
+    /// A month's row or graph point: over every month it opens that month's payments, and the month the page was
+    /// opened from goes back to its list; on a month's page it chooses the month in place.
+    @Test func overEveryMonthAMonthOpensItsPayments() async throws {
+        let (_, store) = try await T.store(AverageData.payments())
+        let every = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-09", allMonths: true,
+                                                    language: .english))
+        #expect(every.allMonths)
+        #expect(store.categoryMonthTap(every, month: "2025-09", from: "2025-09") == .back)
+        let august = DashboardRoute(category: "Groceries", side: .expenses, month: "2025-08", categoryID: "groceries")
+        #expect(store.categoryMonthTap(every, month: "2025-08", from: "2025-09") == .open(august))
+        #expect(august.isCategoryList)
+        #expect(store.categoryMonthTap(every, month: "2024-01", from: "2025-09") == nil, "not a month of the page")
+        let month = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-09",
+                                                    language: .english))
+        #expect(!month.allMonths)
+        #expect(store.categoryMonthTap(month, month: "2025-08", from: nil) == .choose("2025-08"))
+    }
+
     // MARK: the routes
 
     @Test func everyCategoryRowAndTheWidgetOpenTheMonthsPayments() async throws {

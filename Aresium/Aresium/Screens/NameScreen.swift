@@ -77,23 +77,23 @@ struct NameScreen: View {
     /// The count and the time span over the money out (and in, when there is any), as the start screen's heading.
     private func totals(_ page: NamePage) -> some View {
         let both = page.moneyOut > 0 && page.moneyIn > 0
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(spacing: 4) {
             LookText(NameWording.pageLine(count: page.count > 0 ? page.count : page.notCounted.count,
                                                  range: page.range), .note, ink: AresiumColor.ink2)
             if page.count == 0 {
                 EmptyView()
             } else if page.moneyOut > 0 || (page.moneyIn == 0 && page.spends) {
-                amount(String(localized: "Spent"), page.moneyOut, size: 21)
+                amount(String(localized: "Spent"), page.moneyOut, size: 42)
             }
             if page.count > 0, page.moneyIn > 0 || (page.moneyOut == 0 && !page.spends) {
-                amount(String(localized: "Received"), page.moneyIn, size: both ? 17 : 21)
+                amount(String(localized: "Received"), page.moneyIn, size: both ? 32 : 42)
             }
         }
         .accessibilityElement(children: .combine)
     }
 
     private func amount(_ title: String, _ value: Double, size: CGFloat) -> some View {
-        ChromeTotal(amount: Money.precise(value), caption: title, reduceMotion: reduceMotion)
+        PageFigure(amount: Money.totalOrCents(value), caption: title, size: size)
     }
 
     /// The months as the month lists name them, newest first, each with the name's money in it; a month with only money

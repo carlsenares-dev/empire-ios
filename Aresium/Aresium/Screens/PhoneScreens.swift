@@ -72,75 +72,6 @@ struct StoreStatusScreen: View {
 
 // MARK: - the first screen
 
-struct PhoneFirstScreen: View {
-    let imports: ImportStore
-    let palette: Palette
-    let band: AresiumBand
-    /// Why the last restore did not go through.
-    var restoreProblem: String?
-    /// Import data: Choose file, Scan receipt, Choose receipt photo.
-    let importChoices: ImportChoices
-    let startTour: () -> Void
-    /// The bank guide (`BankGuideSheet`).
-    let openGuide: () -> Void
-    let restore: () -> Void
-    /// The scroll view's height: the content stands a little above its middle.
-    @State private var visibleHeight: CGFloat = 0
-
-    var body: some View {
-        WordmarkScrollView {
-            content
-                .padding(.horizontal, 28).padding(.vertical, 24)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: visibleHeight * 0.82)
-                .onGeometryChange(for: CGFloat.self) { $0.bounds(of: .scrollView)?.height ?? 0 } action: {
-                    visibleHeight = $0
-                }
-        } band: { _ in band }
-        .scrollBounceBehavior(.always)
-    }
-
-    private var content: some View {
-        VStack(spacing: 0) {
-            Image(systemName: "tray").scaledFont(34, weight: .light).foregroundStyle(AresiumColor.steel)
-            .frame(width: 64, height: 64)
-            .accessibilityHidden(true)
-            Text("No data yet").font(Font.system(.title3, weight: .bold)).foregroundStyle(AresiumColor.ink)
-                .multilineTextAlignment(.center).padding(.top, 22)
-                .accessibilityAddTraits(.isHeader)
-                .modifier(FileDropPoint(on: true))
-            Text("Aresium sorts the payments from your bank’s file into categories and adds them up. Everything stays on this iPhone.")
-                .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 10)
-            VStack(spacing: 10) {
-                ImportMenu(choices: importChoices) {
-                    BusyLabel(text: imports.isBusy ? Text("Reading the file…") : Text("Import data"), busy: imports.isBusy)
-                }
-                .buttonStyle(FormButtonStyle(accent: nil, busy: imports.isBusy))
-                .allowsHitTesting(!imports.isBusy)
-                Button(action: startTour) { Text("Start tour") }
-                .buttonStyle(LookWordButtonStyle())
-            }
-            .frame(maxWidth: 360)
-            .padding(.top, 28)
-            VStack(spacing: 2) {
-                GuideLink(action: openGuide)
-                Button(action: restore) {
-                    Text("Restore from an export").font(Font.system(.footnote, weight: .semibold))
-                        .foregroundStyle(AresiumColor.ink2)
-                        .frame(minHeight: 32).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.top, 18)
-            if let restoreProblem { FormProblem(text: restoreProblem).padding(.top, 10).frame(maxWidth: 360) }
-        }
-    }
-}
-
-// MARK: - categories
-
 struct CategoryPickerScreen: View {
     @State var model: CategoryPickerModel
     /// Opened after an import (`ImportStore.asksForCategories`): the line that the payments are in. Kept as it opened, so
@@ -159,9 +90,7 @@ struct CategoryPickerScreen: View {
 
     /// What the picker is for; with numbers on the rows, also what they mean.
     private var note: String {
-        let note = String(localized: "Tick the categories you use. Aresium sorts payments only into these; what fits none of them goes to Not sorted.")
-        guard model.showsCounts else { return note }
-        return note + " " + String(localized: "The number by a category is how many of your payments it has, or would get once ticked.")
+        String(localized: "Payments sort into the categories you tick.")
     }
 
     var body: some View {
@@ -202,13 +131,6 @@ struct CategoryPickerScreen: View {
             FormNote(text: CategorySearch.noMatch(model.query)).padding(.top, 8)
                 .accessibilityIdentifier("noCategoryFound")
         } else if model.searched.isEmpty {
-            if afterImport {
-                Text("Your payments are in. Aresium sorts them as you tick.")
-                    .font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink).lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4).padding(.top, 8)
-            }
             FormNote(text: note).padding(.top, 8)
             let fitting = model.fitting.count
             if fitting > 0 {

@@ -299,7 +299,7 @@ nonisolated struct NamePage {
     let range: String
     let notCounted: [NotCountedPayment]
 
-    init(group: PaymentNameGroup, dashboard: Dashboard, language: AppLanguage = .current) {
+    init(group: PaymentNameGroup, dashboard: Dashboard, catalog: CategoryCatalog? = nil, language: AppLanguage = .current) {
         count = group.count
         moneyOut = group.moneyOut
         moneyIn = group.moneyIn
@@ -325,7 +325,7 @@ nonisolated struct NamePage {
             return ChartPoint(index: index, label: month.shortTitle(language), value: value,
                               title: month.title(language), running: month.partial, segment: segment)
         }
-        category = Self.mostCommonCategory(group.rows, spends: spends, dashboard: dashboard)
+        category = Self.mostCommonCategory(group.rows, spends: spends, dashboard: dashboard, catalog: catalog)
         inOneCategory = !group.rows.isEmpty && Set(group.rows.map { Self.categoryName($0, spends: spends) }).count == 1
         let dated = group.rows.isEmpty ? group.notCounted : group.rows
         let first = dated.last.map(\.month), last = dated.first.map(\.month)
@@ -340,14 +340,16 @@ nonisolated struct NamePage {
     func month(_ key: String) -> MonthAmount? { months.first { $0.month.key == key } }
 
     /// The category most of the rows are in (ties: the newest row's), as the dashboard knows it.
-    private static func mostCommonCategory(_ rows: [Transaction], spends: Bool, dashboard: Dashboard) -> Category {
+    private static func mostCommonCategory(_ rows: [Transaction], spends: Bool, dashboard: Dashboard,
+                                           catalog: CategoryCatalog?) -> Category {
         let names = rows.map { categoryName($0, spends: spends) }
         var counts: [String: Int] = [:]
         for name in names { counts[name, default: 0] += 1 }
         let top = counts.values.max() ?? 0
         let chosen = names.first { counts[$0] == top }        // the rows are newest first: a tie goes to the newest
         let known = (dashboard.categories + dashboard.incomeBuckets).first { $0.name == chosen }
-        return known ?? Category(name: chosen ?? "", icon: "Tag", color: "#9ca3af", kind: spends ? .spend : .income)
+        let look = CategoryCatalog.fallbackLook(named: chosen, in: catalog)
+        return known ?? Category(name: chosen ?? "", icon: look.icon, color: look.color, kind: spends ? .spend : .income)
     }
 
     /// The category a payment of the name counts in, on the side the name's page shows.
@@ -462,7 +464,7 @@ extension DashboardStore {
         guard let dashboard, let group = dashboard.nameGroups?[key] else { return nil }
         if builtNamePages.revision != revision { builtNamePages = NamePageCache(revision: revision) }
         if let page = builtNamePages.pages[key] { return page }
-        let page = NamePage(group: group, dashboard: dashboard)
+        let page = NamePage(group: group, dashboard: dashboard, catalog: phone?.catalog)
         builtNamePages.pages[key] = page
         return page
     }

@@ -9,8 +9,8 @@ import re
 # keys, whereas these invented user category names stay verbatim in both languages.
 SOURCE = 'Smoke groceries'
 TARGET = 'Smoke target'
-# The mid-month statement includes NIMBO and opens on the newest month.
-SAMPLE_DAY = '2025-10-15'
+# The statement opens on the newest month and gives History a previous year.
+SAMPLE_DAY = '2026-02-15'
 ARGS = ('-samplePhone', '-sampleOn', SAMPLE_DAY, '-openedOn', SAMPLE_DAY, '-sampleRenameCategory', 'groceries',
         '-categoryName', SOURCE, '-sampleOwn', TARGET)
 
@@ -42,7 +42,7 @@ def run(r):
 
 
 def is_shown(row, above):
-    """Whether the number above is this row's month: the line under it reads "October 2025", or as the row while the
+    """Whether the number above is this row's month: the line under it reads "February 2026", or as the row while the
     month runs ("December so far")."""
     name, year = row['AXLabel'].split(', ')[0], row['AXUniqueId'].removeprefix('month-')[:4]
     return above.split(', ')[0] in (name, f'{name} {year}')
@@ -64,13 +64,13 @@ def show_tab(r, name):
 
 
 def month_rows(r):
-    """The Month screen's month rows in view, newest first: buttons with the ids "month-2025-10" …, each read as
-    "October 2025, result plus €1,000"."""
+    """The Month screen's month rows in view, newest first: buttons with the ids "month-2026-02" …, each read as
+    "February 2026, result plus €1,000"."""
     return [e for e in r.visible() if (e.get('AXUniqueId') or '').startswith('month-')]
 
 
 def pick_month(r):
-    """A tap on another month in the list: the line under the number shows that month ("September 2025", which only
+    """A tap on another month in the list: the line under the number shows that month ("January 2026", which only
     that line shows: the list names it without its year); the newest month chosen again brings the first back."""
     first = r.wait_for(id='heroMonth')[0]['AXLabel']
     rows = month_rows(r)
@@ -140,12 +140,9 @@ def source_row(r):
 
 
 def open_payment(r, row):
-    """The row opens the category's page; its payments link opens the month's payments of the category."""
+    """The row opens the month's payments of the category."""
     r.tap(row, literal=True, type='Button')
-    r.wait_for(id='paymentsLink')
-    r.expect(id='categoryAmount')
-    r.tap(id='paymentsLink')
-    r.wait_for(id='selectPayments')
+    r.wait_for(id='listActions')
     payments = [e['AXLabel'] for e in r.visible() if e.get('type') == 'Button'
                 and 'NIMBO Supermarkt' in (e.get('AXLabel') or '')]
     r.require(bool(payments), 'The month shows a fictional NIMBO payment')
@@ -173,10 +170,7 @@ def change_category(r, before_label, amount, expenses):
     r.tap('Done', type='Button', table='Shared')
     r.expect(id='changeCategory', present=False)
     r.tap(id='chevron.left', type='Button')
-    r.expect(id='selectPayments', present=False)
-    r.wait_for(id='paymentsLink')
-    r.tap(id='chevron.left', type='Button')
-    r.expect(id='paymentsLink', present=False)
+    r.expect(id='listActions', present=False)
     r.expect(before_label, literal=True, type='Button', present=False)
     after_label = source_row(r)
     before, after = cents(before_label, r.language), cents(after_label, r.language)
@@ -233,10 +227,12 @@ def accounts(r):
 
 
 def display(r):
-    """Settings → Display: the gold swatch makes Gold the accent, and Chrome's Subtle shows in Display's row; then back
+    """Settings → Look: the gold swatch makes Gold the accent, and Chrome's Subtle shows in Display's row; then back
     to Silver and Strong. The gear stays at the top of the Month screen however far it is scrolled."""
     r.tap('Settings', type='Button')
-    r.wait_for('Done', type='Button', table='Shared')
+    r.wait_for(id='settingsLook')
+    r.tap(id='settingsLook')
+    r.wait_for(id='accentPicker')
     r.scroll_to(id='accentPicker')
     for finish in ('gold', 'silver'):
         name = r.catalog.label('Gold' if finish == 'gold' else 'Silver')
@@ -250,12 +246,29 @@ def display(r):
         r.wait_for(id=f'chromeLevel-{level}')
         r.tap(id=f'chromeLevel-{level}')
         r.expect(id=f'chromeLevel-{level}', child_id='checkmark')        # the mark moves to the row chosen
-        r.tap(id='BackButton', type='Button')                          # back to Settings (its gear is behind the sheet)
+        r.tap(id='BackButton', type='Button')                          # back to Look
         row = r.wait_for(id='chromeLevel')[0]
         r.require(shown in f'{row.get("AXLabel")} {row.get("AXValue") or ""}', f'Display says {shown!r}: {row}')
     r.screenshot('display')
+    r.tap(id='BackButton', type='Button')
+    r.wait_for(id='settingsLook')
     r.tap('Done', type='Button', table='Shared')
     r.expect('Done', type='Button', table='Shared', present=False)
+
+
+def labelled_outside(tree, identifier):
+    """The labelled nodes of an accessibility tree, leaving out the element with this identifier and everything in it."""
+    if isinstance(tree, list):
+        for child in tree:
+            yield from labelled_outside(child, identifier)
+    elif isinstance(tree, dict):
+        if tree.get('AXUniqueId') == identifier:
+            return
+        if 'AXLabel' in tree or 'AXUniqueId' in tree:
+            yield tree
+        for value in tree.values():
+            if isinstance(value, (list, dict)):
+                yield from labelled_outside(value, identifier)
 
 
 def first_run_and_look_around(r):
@@ -263,6 +276,7 @@ def first_run_and_look_around(r):
     r.relaunch(('-samplePhoneEmpty',))
     r.wait_for(id='lookAround')
     r.expect(id='firstRunImport')
+    r.expect(id='firstRunExample')
     r.screenshot('first-run')
     r.tap(id='lookAround')
     r.wait_for(id='monthList', timeout=90)                      # the made-up store's Month screen
@@ -321,8 +335,10 @@ def forget(r, name):
     r.expect('Add cash', present=False)
     r.expect('Skip', type='Button', present=False)
     r.expect(id='changeCategory', present=False)
-    r.require(not any('€' in (node.get('AXLabel') or '') for node in r.accessibility_elements()),
-              'First run exposes no payment amounts')
+    r.expect(id='firstRunExample')
+    # The made-up example month shows amounts; nothing else on First run may.
+    r.require(not any('€' in (node.get('AXLabel') or '') for node in labelled_outside(r.tree, 'firstRunExample')),
+              'First run exposes no payment amounts outside its example')
     r.screenshot(f'forgot-{name}')
 
 

@@ -104,8 +104,8 @@ nonisolated enum OwnCategoryLook {
     static let spareIcons = ["Tag", "Star", "Bookmark", "Flag", "Diamond", "Hexagon", "Shapes", "Lightbulb", "Bell",
                              "Key"]
 
-    /// Bright colours from the dashboard's palette that no default category has, warm and cool in turn.
-    static let colors = ["#FF9F1C", "#2DD4BF", "#818CF8", "#F472B6", "#4ADE80", "#38BDF8", "#C084FC", "#FF6B6B"]
+    /// The available colours for new categories, in the order they are assigned.
+    static let colors = ["#C78B28", "#6799B7", "#8B8C14", "#A8855D", "#7AB05A", "#77B6CA", "#7AABFC", "#70D9CC"]
 
     // MARK: choosing
 

@@ -34,7 +34,7 @@ struct LookPaymentRow: View {
 struct LookPaymentLabel: View {
     let transaction: Transaction
     /// The category's symbol and stored colour (`Category.icon`, `.color`).
-    let icon: String
+    let icon: String?
     let color: String?
     /// Where categories mix in the list (a month's, a day's): VoiceOver reads the category's name after the day.
     var lineCategory: String? = nil
@@ -45,7 +45,7 @@ struct LookPaymentLabel: View {
     let store: DashboardStore
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(transaction: Transaction, icon: String, color: String?, lineCategory: String? = nil, tagged: Bool = false,
+    init(transaction: Transaction, icon: String?, color: String?, lineCategory: String? = nil, tagged: Bool = false,
          dated: Bool = false, store: DashboardStore) {
         (self.transaction, self.icon, self.color) = (transaction, icon, color)
         (self.lineCategory, self.tagged, self.dated, self.store) = (lineCategory, tagged, dated, store)
@@ -59,18 +59,17 @@ struct LookPaymentLabel: View {
 
     /// A row of a list by category or by name: its own category's symbol (the one it is filed under, also when a tag
     /// lists it here), or the plain tag where its category is not known.
-    init(listed row: TransactionRow, store: DashboardStore, dated: Bool = false) {
+    init(listed row: TransactionRow, store: DashboardStore, dated: Bool = false, showsCategory: Bool = true) {
         let category = store.categoryLook(named: row.transaction.categoryName)
-        self.init(transaction: row.transaction, icon: category?.icon ?? "Tag", color: category?.color, tagged: row.tagged,
+        self.init(transaction: row.transaction, icon: showsCategory ? (category?.icon ?? "Tag") : nil, color: category?.color, tagged: row.tagged,
                   dated: dated, store: store)
     }
 
     var body: some View {
-        let symbol = LookSymbol(name: CategorySymbol.name(for: icon), color: color)
         Group {
             if typeSize.isAccessibilitySize {
                 HStack(alignment: .top, spacing: 12) {
-                    symbol
+                    if let icon { LookSymbol(name: CategorySymbol.name(for: icon), color: color) }
                     VStack(alignment: .leading, spacing: 4) {
                         nameLine
                         if dated { LookText(day, .note, ink: AresiumColor.ink2) }
@@ -82,7 +81,7 @@ struct LookPaymentLabel: View {
                 .padding(.vertical, 12)
             } else {
                 HStack(alignment: .center, spacing: 12) {
-                    symbol
+                    if let icon { LookSymbol(name: CategorySymbol.name(for: icon), color: color) }
                     nameLine.frame(maxWidth: .infinity, alignment: .leading)
                     if dated { LookText(day, .note, ink: AresiumColor.ink2).fixedSize() }
                     LookText(amount, .bodyStrong, ink: amountInk).fixedSize()

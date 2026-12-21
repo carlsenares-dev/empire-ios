@@ -161,9 +161,9 @@ struct NewCategoryInChangeTests {
             change.newCategory.name = name
             #expect(await change.createCategory() == name && change.target == name)
         }
-        #expect(CategoryWindowWording.switchOnly(name, language: .english) == "“Savings & investing” can only be chosen with Switch.")
+        #expect(CategoryWindowWording.switchOnly(name, language: .english) == "“Savings & investing” is only available in Switch.")
         #expect(CategoryWindowWording.switchOnly("Sparen & Anlegen", language: .german)
-                == "„Sparen & Anlegen“ gibt es nur unter „Verschieben“.")
+                == "„Sparen & Anlegen“ geht nur mit „Verschieben“.")
     }
 
     @Test func aTransfersExtraChipOpensSwitch() async throws {

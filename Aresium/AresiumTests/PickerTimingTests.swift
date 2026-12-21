@@ -158,9 +158,10 @@ private struct TimingViews: View {
 
     var body: some View {
         ZStack {
-            StartScreen(store: dashboard, palette: palette,
-                        current: .constant(true), side: .constant(.expenses), layout: .categories, graphMoves: false,
-                        band: AresiumBand(palette: palette, width: 402, hidden: false) { _ in }) { _ in }
+            MonthRootScreen(store: dashboard, paymentsToCheck: 0,
+                            imports: ImportTray.Contents(store: imports, choices: nil), wine: false,
+                            actions: MonthRootActions(open: { _ in }, chooseCategories: {}, reviewPayments: {},
+                                                      openImports: {}, openSettings: {}, band: nil))
             NavigationStack { CategoryPickerScreen(model: picker) }
         }
     }

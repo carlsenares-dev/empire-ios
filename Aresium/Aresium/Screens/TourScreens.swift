@@ -76,16 +76,14 @@ struct TourScreen<Header: View>: View {
                 // The tour's own layout, the graph's motion as the person had it when the tour started.
                 // The back swipe and the rows' shortcuts are off while the tour holds the screen; at its swipe steps
                 // the rows' swipe and long press work on the ringed row (`TourModel.rowShortcuts`).
-                DashboardStack(store: world.dashboard, palette: palette, place: place, layout: tour.layout,
-                               graphMoves: tour.graphMoves, band: band, shortcuts: !tour.holdsTheScreen,
+                DashboardStack(store: world.dashboard, palette: palette, place: place, band: band, shortcuts: !tour.holdsTheScreen,
                                rowShortcuts: tour.rowShortcuts) { route in
                     // The Month screen has its own buttons at the top; a pushed page has the chrome header.
                     if let route { header(route) { tour.openSettings() } }
                 } root: {
                     monthRoot(world)
                 }
-                .dashboardWindows(store: world.dashboard, palette: palette, shown: place, every: .one(place),
-                                  rows: tour.rowShortcuts)
+                .dashboardWindows(store: world.dashboard, palette: palette, shown: place, every: .one(place))
                 .tourCard()
             } else {
                 state
@@ -110,7 +108,7 @@ struct TourScreen<Header: View>: View {
     /// tour's Settings; no Overview (the tour has no tabs) and the band is only the word.
     private func monthRoot(_ world: TourWorld) -> some View {
         MonthRootScreen(store: world.dashboard, paymentsToCheck: 0,
-                        imports: ScreenHeader.Import(store: world.imports, choices: .tour { tour.importTapped() }),
+                        imports: ImportTray.Contents(store: world.imports, choices: .tour { tour.importTapped() }),
                         wine: false,
                         actions: MonthRootActions(open: { place.wrappedValue.path.append($0) },
                                                   chooseCategories: {
@@ -118,7 +116,7 @@ struct TourScreen<Header: View>: View {
                                                       tour.setCategoriesShown(true)
                                                   },
                                                   reviewPayments: {}, openImports: {}, openSettings: tour.openSettings,
-                                                  openHistory: nil, band: nil))
+                                                  band: nil))
     }
 
     /// Filling the made-up store (a moment), or it could not be made.
@@ -158,9 +156,6 @@ struct TourScreen<Header: View>: View {
 /// belongs to the person's own app and is not part of the tour. Look around opens the same sheet; there the rows point
 /// at nothing.
 struct TourSettingsSheet: View {
-    @Environment(\.showsSplitBar) private var showsSplitBar
-    /// The new look: Display in place of Dashboard, as the person's Settings has it.
-    @Environment(\.showsRedesign) private var redesign
     let tour: TourModel
     let world: TourWorld
     @Environment(\.dismiss) private var dismiss
@@ -169,7 +164,7 @@ struct TourSettingsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if redesign { pages } else { dashboard }
+                    pages
                     data
                     lock
                     messages
@@ -269,25 +264,6 @@ struct TourSettingsSheet: View {
             }
             .buttonStyle(SettingsRowStyle())
             .tourAnchor(.lockRow)
-        }
-    }
-
-    /// Settings → Dashboard (`DashboardSettingsRows`, the person's Settings' rows) as a picture of the tour's own state:
-    /// its layout and the graph's motion as they were when the tour started (`TourModel.layout`, `graphMoves`), Add up
-    /// same names as the tour's own choices have it. One button over all: it only answers its step.
-    private var dashboard: some View {
-        SettingsSection(String(localized: "Dashboard")) {
-            Button { tour.settingsRowTapped(.dashboardRows) } label: {
-                VStack(spacing: 0) {
-                    DashboardSettingsRows(layout: tour.layout, chooseLayout: {}, graphMoves: .constant(tour.graphMoves),
-                                          splitBar: .constant(showsSplitBar),
-                                          sumsEverywhere: .constant(world.dashboard.sums.choices.everywhere))
-                        .allowsHitTesting(false)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(SettingsRowStyle())
-            .tourAnchor(.dashboardRows)
         }
     }
 

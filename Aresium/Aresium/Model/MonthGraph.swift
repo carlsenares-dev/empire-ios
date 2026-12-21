@@ -99,8 +99,8 @@ struct MonthGraph: Equatable {
             : AccountsPage.balance(Cents.of(value), language: language)
     }
 
-    /// A point's amount as VoiceOver reads it: whole euros, below 0 with the minus before the amount, as a balance
-    /// shows it.
+    /// A point's amount as VoiceOver reads it: whole euros, cents under €1, below 0 with the minus before the amount,
+    /// as a balance shows it.
     nonisolated static func amount(_ value: Double, language: AppLanguage = .current) -> String {
         AccountsPage.balance(Cents.of(value), language: language)
     }

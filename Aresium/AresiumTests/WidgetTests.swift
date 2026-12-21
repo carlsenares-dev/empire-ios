@@ -170,7 +170,8 @@ struct WidgetTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let files = WidgetSnapshotStore(directory: root)
         var reloads = 0
-        let publisher = WidgetSnapshotPublisher(store: files, reloadTimelines: { reloads += 1 })
+        let publisher = WidgetSnapshotPublisher(store: files, gate: WidgetGate(allowsAmounts: true),
+                                                reloadTimelines: { reloads += 1 })
         let dashboard = DashboardStore(sample: try! Dashboard.sample(), widgetPublisher: publisher)
         #expect(files.load() == nil)
         await dashboard.reload()
@@ -209,7 +210,8 @@ struct WidgetTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let files = WidgetSnapshotStore(directory: root)
         var reloads = 0
-        let publisher = WidgetSnapshotPublisher(store: files, reloadTimelines: { reloads += 1 })
+        let publisher = WidgetSnapshotPublisher(store: files, gate: WidgetGate(allowsAmounts: true),
+                                                reloadTimelines: { reloads += 1 })
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
         _ = try await phone.importFiles([PhoneTest.vrBank([("01.10.2025", "NIMBO Supermarkt GmbH", "NIMBO", -2000)])])
         let dashboard = DashboardStore(phone: phone, widgetPublisher: publisher)
@@ -350,7 +352,8 @@ extension WidgetTests {
         _ = try await phone.importFiles(attempts: [attempt])
         let temporary = WidgetSnapshotPublisher.temporary()
         var published: [WidgetSnapshot?] = []
-        let widget = WidgetSnapshotPublisher(store: temporary.store, reloadTimelines: { published.append(temporary.store.load()) })
+        let widget = WidgetSnapshotPublisher(store: temporary.store, gate: temporary.gate,
+                                             reloadTimelines: { published.append(temporary.store.load()) })
         let store = DashboardStore(phone: phone, widgetPublisher: widget)
         await store.reload()
         #expect(temporary.store.load()?.expense == 12.34)
@@ -369,5 +372,27 @@ extension WidgetTests {
         store.beforePublish = nil
         try await phone.setImportLeftOut(attempt.id, to: false)
         #expect(temporary.store.load()?.expense == 12.34)
+    }
+
+    /// A snapshot that can't be removed still gets the "Locked" flag over it, so the widgets read nothing from it.
+    @Test func hidingSetsTheLockedFlagEvenWhenTheSnapshotCannotBeRemoved() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: "widget-hide-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let stuck = root.appending(path: "widget-snapshot.json", directoryHint: .isDirectory)
+            .appending(path: "stuck", directoryHint: .isDirectory)
+        try files.createDirectory(at: stuck, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: stuck.appending(path: "file"))
+        try files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: stuck.path)
+        defer {
+            try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stuck.path)
+            try? files.removeItem(at: root)
+        }
+        let store = WidgetSnapshotStore(directory: root)
+        let publisher = WidgetSnapshotPublisher(store: store, gate: WidgetGate(allowsAmounts: true), reloadTimelines: {})
+
+        #expect(throws: (any Error).self) { try publisher.hideAmounts() }
+        #expect(store.isLocked)
+        #expect(store.shown().locked)
+        #expect(store.shownCategories().isEmpty)
     }
 }

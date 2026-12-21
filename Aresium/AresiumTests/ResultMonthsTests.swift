@@ -164,43 +164,21 @@ struct ResultMonthsTests {
         }
     }
 
-    /// The bars get what the names and amounts leave, up to 128 pt, and go when that is too little.
-    @Test func theColumnsMakeRoomForTheText() {
-        AppFont.register()
-        let names = ["December so far", "September"], amounts = ["+€1,749", "−€315"]
-        let standard = ResultColumns(width: 354, names: names, amounts: amounts, typeSize: .large)
-        #expect(standard.bars == 128 && standard.amounts > 50 && standard.amounts < 62)
-        let six = ResultColumns(width: 342, names: names, amounts: ["+€116,697"], typeSize: .large)
-        #expect(six.bars.map { $0 > 100 } == true, "six digits on an iPhone 17e")
-        let larger = ResultColumns(width: 342, names: names, amounts: amounts, typeSize: .xxxLarge)
-        #expect(larger.bars.map { $0 >= ResultColumns.least && $0 < 128 } == true)
-        #expect(ResultColumns(width: 200, names: names, amounts: amounts, typeSize: .large).bars == nil)
-        #expect(ResultColumns(width: 354, names: ["May"], amounts: ["€0"], typeSize: .accessibility1).bars == nil)
-    }
-
-    /// Equal shares, the result's a little more; an amount that needs more than its share takes it from the others.
-    @Test func theThreeColumnsShareTheWidth() {
-        #expect(ThreeColumns.widths(needs: [80, 80, 90], room: 310) == [100, 100, 110])
-        let wide = ThreeColumns.widths(needs: [80, 80, 150], room: 310)
-        #expect(wide == [80, 80, 150])
-        let uneven = ThreeColumns.widths(needs: [60, 130, 60], room: 310)
-        #expect(uneven[1] == 130 && uneven[0] > 60 && uneven[2] > uneven[0] && abs(uneven.reduce(0, +) - 310) < 0.01)
-    }
-
     @Test func theBigNumbersParts() {
-        let cases: [(Double, AppLanguage, AmountParts)] = [
-            (897, .english, AmountParts(sign: "+", leading: "€", figures: "897")),
-            (897, .german, AmountParts(sign: "+", figures: "897", trailing: "€")),
-            (-1_334, .english, AmountParts(sign: "−", leading: "€", figures: "1,334")),
-            (-1_334, .german, AmountParts(sign: "−", figures: "1.334", trailing: "€")),
-            (115_800, .german, AmountParts(sign: "+", figures: "115.800", trailing: "€")),
-            (0, .english, AmountParts(leading: "€", figures: "0")),
-            (0, .german, AmountParts(figures: "0", trailing: "€")),
+        let cases: [(Double, AppLanguage, [String])] = [
+            (897, .english, ["+", "€", "897", ""]),
+            (897, .german, ["+", "", "897", "€"]),
+            (-1_334, .english, ["−", "€", "1,334", ""]),
+            (-1_334, .german, ["−", "", "1.334", "€"]),
+            (115_800, .german, ["+", "", "115.800", "€"]),
+            (0, .english, ["", "€", "0", ""]),
+            (0, .german, ["", "", "0", "€"]),
         ]
-        for (value, language, parts) in cases {
-            #expect(AmountParts(Money.signedTotal(value, language: language)) == parts, "\(value) in \(language)")
+        for (value, language, expected) in cases {
+            let parts = MonthRoot.Hero(Money.signedTotal(value, language: language))
+            #expect([parts.sign, parts.prefix, parts.number, parts.suffix] == expected, "\(value) in \(language)")
         }
-        #expect(AmountParts("—") == AmountParts(figures: "—"), "text without figures stays whole")
+        #expect(MonthRoot.Hero("—").number == "—")
     }
 
     // MARK: the words

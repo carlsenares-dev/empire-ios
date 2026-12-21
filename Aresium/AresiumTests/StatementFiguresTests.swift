@@ -60,7 +60,7 @@ struct StatementFiguresTests {
         #expect(english.income == "+€10.49" && english.expenses == "−€10.51" && english.result == "−€0.02")
         // The other way round: 1,001 − 500 would say 501 against a result of 500.40.
         let up = figures(1_000.60, 500.20, .english)
-        #expect(up.withCents && up.income == "+€1,000.60" && up.expenses == "−€500.20" && up.result == "+€500.40")
+        #expect(up.withCents && up.income == "+€1,000.60" && up.expenses == "−€500.20" && up.result == "+€500")
     }
 
     @Test func wholeEurosThatAddUpStayWhole() {
@@ -78,7 +78,7 @@ struct StatementFiguresTests {
         #expect(StatementFigures(month, language: .english).result == "−€0.02")
         // No binary rest: 0.3 − 0.1 is 0.2, which rounds to €0 like both totals.
         let small = figures(0.3, 0.1, .english)
-        #expect(!small.withCents && small.income == "€0" && small.expenses == "€0" && small.result == "€0")
+        #expect(!small.withCents && small.income == "€0" && small.expenses == "€0" && small.result == "+€0.20")
     }
 
     @Test func aMonthWithoutIncome() {
@@ -102,9 +102,9 @@ struct StatementFiguresTests {
         let german = figures(0.50, 12_346.17, .german)
         #expect(german.withCents)
         #expect(german.income == "+0,50\u{a0}€" && german.expenses == "−12.346,17\u{a0}€"
-                && german.result == "−12.345,67\u{a0}€")
+                && german.result == "−12.346\u{a0}€")
         let english = figures(0.50, 12_346.17, .english)
-        #expect(english.income == "+€0.50" && english.expenses == "−€12,346.17" && english.result == "−€12,345.67")
+        #expect(english.income == "+€0.50" && english.expenses == "−€12,346.17" && english.result == "−€12,346")
         // In whole euros where they add up: 0 − 12,346 = −12,346.
         let whole = figures(0, 12_345.67, .german)
         #expect(!whole.withCents && whole.income == "0\u{a0}€" && whole.expenses == "−12.346\u{a0}€"

@@ -51,7 +51,7 @@ nonisolated enum TourStep: Int, CaseIterable, Sendable {
             language.string("Paid back by someone? If you like, link the payment here: then only your share counts.")
         case .select: language.string("Tap to select several payments and move, rename or link them at once.")
         case .addUp: language.string("Swipe a payment left: Add up makes one row of its name.")
-        case .sumIcon: language.string("Here you add up every name in this list.")
+        case .sumIcon: language.string("Open More and choose Sum same names.")
         case .allFrom: language.string("Swipe the row again: All shows every payment of the name. Hold a row for more.")
         case .categories: language.string("Choose categories and add your own. Hold a category to rename or delete it.")
         case .messages: language.string("Reminders to import and a review of each month, made on this iPhone.")
@@ -525,7 +525,6 @@ final class TourModel {
         showsSettings = false
         showsCategories = false
         showsGuide = false
-        place.day = nil
         place.quickSort = nil
     }
 
@@ -648,7 +647,9 @@ final class TourWorld {
             let trip = try await TourData.linkSamplePayback(in: phone)
             let widgetFolder = root.appending(path: "widget", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: widgetFolder, withIntermediateDirectories: true)
-            let widget = WidgetSnapshotPublisher(store: WidgetSnapshotStore(directory: widgetFolder), reloadTimelines: {})
+            // The tour's own folder and open gate: never the App Group's, whatever the lock.
+            let widget = WidgetSnapshotPublisher(store: WidgetSnapshotStore(directory: widgetFolder),
+                                                 gate: WidgetGate(allowsAmounts: true), reloadTimelines: {})
             let dashboard = DashboardStore(phone: phone, widgetPublisher: widget,
                                            sums: PaymentSums())
             await dashboard.reload()

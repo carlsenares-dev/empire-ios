@@ -6,7 +6,7 @@ nonisolated enum MainScreen: Equatable, Sendable {
     case opening
     /// The tour or Look around on its made-up store (`TourScreen`, `LookAroundScreen`).
     case tour
-    /// Empty store: First run (`FirstRunScreen`; in today's look "No data yet", `PhoneFirstScreen`).
+    /// Empty store: First run (`FirstRunScreen`).
     case firstScreen
     /// The dashboard: the store with data, or the bundled sample.
     case dashboard

@@ -85,7 +85,7 @@ struct BankGuideList: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        FormNote(text: String(localized: "Find your bank: step by step, how to get a file of your payments out of it."))
+                        FormNote(text: String(localized: "Choose your bank for export steps."))
                             .padding(.top, 16)
                         searchField.padding(.top, 14)
                         if let guide {
@@ -130,7 +130,7 @@ struct BankGuideList: View {
     /// No bank matches: the note with Tell us about your bank (the name is what was typed), then Another bank's steps.
     private func noMatch(_ other: BankGuide.Bank, guide: BankGuide) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            BankRequestCard(lead: Text("We don’t know this bank yet. The general steps below may help."),
+            BankRequestCard(lead: Text("Try the general export steps below."),
                             outbox: outbox, prefill: query)
                 .padding(.top, 14)
             BankGuideSteps(bank: other, guide: guide,

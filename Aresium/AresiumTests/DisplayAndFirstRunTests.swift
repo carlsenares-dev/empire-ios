@@ -205,8 +205,8 @@ struct DisplayAndFirstRunTests {
         }
         #expect(app.identified("accent-gold")?.accessibilityLabel == "Gold")
         for (id, words) in [("accentScope", ["Accent on", "Number and name"]),
-                            ("chromeLevel", ["Chrome", "Number and graph"]),
-                            ("categoryIconStyle", ["Category icons", "Colour"])] {
+                            ("chromeLevel", ["Chrome", "Strong"]),
+                            ("categoryIconStyle", ["Category icons", "Steel"])] {
             let label = try #require(app.identified(id)?.accessibilityLabel, "\(id)")
             #expect(words.allSatisfy(label.contains), "\(label)")
         }
@@ -220,20 +220,6 @@ struct DisplayAndFirstRunTests {
         #expect(app.identified("ownNames") != nil && app.identified("subtractPaybacks") != nil)
     }
 
-    @Test func todaysLookKeepsTheDashboardSection() async throws {
-        let app = try await LookedApp(payments: true, todaysLook: true)
-        defer { app.close() }
-        app.cover.showsSettings = true
-        try await app.wait("Settings") { app.windows.count == 1 && app.rests && app.identified("settingsLists") != nil }
-        try await app.tap(id: "settingsLists")
-        try await app.wait("Lists") { app.rests && app.identified("layout") != nil }
-        #expect(app.identified("sumEverywhere") != nil && app.identified("splitBar") != nil)
-        #expect(app.control("DASHBOARD") != nil)
-        #expect(app.identified("accent-silver") == nil && app.control("DISPLAY") == nil)
-    }
-
-    /// A swatch stores its finish and takes the mark; each choice's page has a checkmark on the chosen row, stores each
-    /// choice as it is tapped, and the row in Display says it.
     @Test func theDisplayChoicesStoreEachChoice() async throws {
         let app = try await LookedApp(arguments: ["-redesignLook"], payments: true)
         defer { app.close() }
@@ -253,8 +239,8 @@ struct DisplayAndFirstRunTests {
         }
         for (row, first, other, stored, name) in [
             ("accentScope", "numberAndName", "everything", ChromeChoice.scopeKey, "Everything"),
-            ("chromeLevel", "numberAndGraph", "subtle", ChromeChoice.levelKey, "Subtle"),
-            ("categoryIconStyle", "colour", "steel", ChromeChoice.iconsKey, "Steel"),
+            ("chromeLevel", "strong", "subtle", ChromeChoice.levelKey, "Subtle"),
+            ("categoryIconStyle", "steel", "colour", ChromeChoice.iconsKey, "Colour"),
         ] {
             try await app.tap(id: row)
             try await app.wait("\(row)'s page") { app.rests && app.identified("\(row)-\(other)") != nil }
@@ -275,8 +261,8 @@ struct DisplayAndFirstRunTests {
     // MARK: First run
 
     @Test(arguments: [
-        [], ["-sampleData"], ["-redesignLook"], ["-lookSampler"],
-        ["-redesignLook", "-sampleData"], ["-lookSampler", "-sampleData"],
+        [], ["-sampleData"], ["-redesignLook"],
+        ["-redesignLook", "-sampleData"],
     ])
     func firstRunShowsInTheNewLookWithoutData(arguments: [String]) async throws {
         let app = try await LookedApp(arguments: arguments, payments: false)
@@ -286,24 +272,18 @@ struct DisplayAndFirstRunTests {
         #expect(app.identified("firstRunRestore") != nil)
         #expect(app.control("Start tour") == nil, "today's first screen is not shown")
 
-        // VoiceOver: the title first, then Import, then the rest.
+        // The example appears between the app header and the import actions.
         let labels = app.elements.compactMap(\.accessibilityLabel)
-        let title = try #require(labels.firstIndex { $0.contains("Start with your bank’s file") })
+        let title = try #require(labels.firstIndex(of: "Aresium"))
+        let example = try #require(labels.firstIndex(of: "Example"))
+        let caption = try #require(labels.firstIndex(of: "Sorts your bank's payments. Everything stays on this iPhone."))
         let importing = try #require(labels.firstIndex(of: "Import"))
-        let others = ["How do I get my file?", "Look around with sample data", "Restore from an export", "Settings"]
+        let others = ["How do I get my file?", "Look around with sample data", "Restore from an export"]
             .compactMap { labels.firstIndex(of: $0) }
-        #expect(others.count == 4)
-        #expect(title < importing && others.allSatisfy { importing < $0 }, "\(labels)")
+        #expect(others.count == 3)
+        #expect(title < example && example < caption && caption < importing && others.allSatisfy { importing < $0 }, "\(labels)")
     }
 
-    @Test func todaysLookKeepsTodaysFirstScreen() async throws {
-        let app = try await LookedApp(payments: false, todaysLook: true)
-        defer { app.close() }
-        try await app.wait("the first screen") { app.rests && app.control("Start tour") != nil }
-        #expect(app.identified("lookAround") == nil)
-    }
-
-    /// Import opens the import's choices, each doing what the import button's does (Choose file: the file picker).
     @Test func importOpensTheImportChoices() async throws {
         let app = try await LookedApp(arguments: ["-redesignLook"], payments: false)
         defer { app.close() }
@@ -391,7 +371,7 @@ struct DisplayAndFirstRunTests {
             .deletingLastPathComponent().appending(path: "build/test-tours/\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         let now = try #require(Calendar.current.date(from: DateComponents(year: 2025, month: 10, day: 27, hour: 12)))
-        let tour = TourModel(layout: .numbers, graphMoves: false) {
+        let tour = TourModel(layout: .standard, newLook: true, graphMoves: false) {
             try await TourWorld.make(in: parent, now: now, makeEngine: { try PhoneTest.engine() })
         }
         let palette = Palette(theme: .light)
@@ -414,28 +394,25 @@ struct DisplayAndFirstRunTests {
     /// The tour's Settings opens as the person's Settings does in that look: Look and Lists in the new one, Dashboard in
     /// today's (nil). Its rows only point: tapping Look and Lists writes no choice.
     @Test(arguments: [
-        nil, [], ["-sampleData"], ["-redesignLook"], ["-lookSampler"],
-        ["-redesignLook", "-sampleData"], ["-lookSampler", "-sampleData"],
+        [], ["-sampleData"], ["-redesignLook"],
+        ["-redesignLook", "-sampleData"],
     ] as [[String]?])
     func theToursSettingsFollowsTheLook(arguments: [String]?) async throws {
-        let redesign = arguments != nil
         let defaults = PhoneTest.defaults()
         let (tour, screen, close) = try await hostedTour(arguments, defaults: defaults)
         defer { close() }
         #expect(tour.phase == .running)
         tour.openSettings()
-        let section = redesign ? "Lists" : "DASHBOARD"         // the new look's card has no heading: its row's name
+        let section = "Lists"
         try await screen.wait("the tour's Settings") {
             screen.windows.count == 1 && screen.rests && screen.control(section) != nil
         }
-        if redesign {
+        do {
             let row = try #require(screen.control("Lists"))
             #expect(row.accessibilityLabel?.contains("Look") == true, "\(row.accessibilityLabel ?? "")")
             #expect(screen.control("DASHBOARD") == nil && screen.control("Display") == nil)
             _ = row.accessibilityActivate()
             try await Task.sleep(for: .milliseconds(300))
-        } else {
-            #expect(screen.control("Lists") == nil && screen.control("DISPLAY") == nil)
         }
         for key in [ChromeChoice.finishKey, ChromeChoice.scopeKey, ChromeChoice.levelKey, ChromeChoice.iconsKey] {
             #expect(defaults.object(forKey: key) == nil, "the tour never writes the person's \(key)")

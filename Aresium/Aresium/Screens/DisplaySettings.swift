@@ -56,13 +56,13 @@ struct DisplaySettingsRows: View {
         choiceRow(String(localized: "Accent on"), value: choices.scope.name, id: "accentScope") {
             DisplayChoiceScreen(title: String(localized: "Accent on"), key: ChromeChoice.scopeKey,
                                 fallback: ChromeChoice.defaultScope, name: \.name, id: "accentScope",
-                                note: String(localized: "The rest stays silver."))
+                                note: nil)
         }
         SettingsDivider()
         choiceRow(String(localized: "Chrome"), value: choices.level.name, id: "chromeLevel") {
             DisplayChoiceScreen(title: String(localized: "Chrome"), key: ChromeChoice.levelKey,
                                 fallback: ChromeChoice.defaultLevel, name: \.name, id: "chromeLevel",
-                                note: String(localized: "How strongly numbers shine."))
+                                note: nil)
         }
         SettingsDivider()
         choiceRow(String(localized: "Category icons"), value: choices.icons.name, id: "categoryIconStyle") {
@@ -74,7 +74,7 @@ struct DisplaySettingsRows: View {
         choiceRow(String(localized: "Tab bar"), value: choices.tabBar.name, id: "tabBarStyle") {
             DisplayChoiceScreen(title: String(localized: "Tab bar"), key: ChromeChoice.tabBarKey,
                                 fallback: TabBarStyle.own, name: \.name, id: "tabBarStyle",
-                                note: String(localized: "Aresium’s pill can be dragged."))
+                                note: nil)
         }
         if let sumsEverywhere {
             SettingsDivider()

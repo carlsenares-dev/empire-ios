@@ -12,7 +12,7 @@ enum ReceiptSample {
     static let shop = "MUSTERMARKT LINDE"
     /// The register's QR code in the DSFinV-K layout (version;serial;process type;process data;transaction;signature
     /// counter;start;end;algorithm;time format;signature;public key), with made-up values throughout.
-    static let code = "V0;FIKTIV-KASSE-02;Kassenbeleg-V1;Beleg^2.10_25.55_0.00_0.00_0.00^27.65:Unbar;4711;9421;"
+    static let code = "V0;MOHNBOGEN-KASSE-02;Kassenbeleg-V1;Beleg^2.10_25.55_0.00_0.00_0.00^27.65:Unbar;4711;9421;"
         + "2025-10-26T11:00:02.000Z;2025-10-26T11:00:05.000Z;ecdsa-plain-SHA384;unixTime;"
         + "ZmlrdGl2ZSBTaWduYXR1ciwga2VpbmUgZWNodGU=;ZmlrdGl2ZXIgU2NobMO8c3NlbA=="
 
@@ -78,7 +78,7 @@ enum ReceiptSample {
     /// (the check window's "Please check" fields). Its day is printed clearly.
     static let unsureRows: [Row] = [
         .gap,
-        .title("CAFE FIKTIVA"),
+        .title("CAFÉ AM MOHNBOGEN"),
         .centered("Am Beispielplatz 3"),
         .gap,
         .item("Cappuccino", "3,40"),

@@ -143,9 +143,9 @@ struct MonthLookTests {
 
     // MARK: choosing a month
 
-    /// A month in the list chosen: the big number, its name and the cards follow; "Overview" leads to the History tab;
+    /// A month in the list chosen: the big number, its name and the cards follow;
     /// the year's row closes and opens its months, and the oldest is chosen there.
-    @Test func theListChoosesTheMonthAndOverviewLeadsToHistory() async throws {
+    @Test func theListChoosesTheMonthAndHistoryHasItsOwnTab() async throws {
         // Nine months of made-up payments: more than the list's six.
         let app = try await ShownApp(arguments: ["-redesignLook"], payments: (1...9).flatMap { month -> [(String, String, String, Int)] in
             let date = String(format: "05.%02d.2025", month)
@@ -166,7 +166,8 @@ struct MonthLookTests {
         #expect(app.control(id: "month-\(other)")?.accessibilityTraits.contains(.selected) == true)
         #expect(app.control(id: "incomeCard")?.accessibilityValue == statement.incomeAmount)
 
-        _ = app.control(id: "overviewLink")?.accessibilityActivate()
+        #expect(app.control(id: "overviewLink") == nil)
+        app.cover.choose(.history)
         try await app.wait("the History tab") { app.cover.tab == .history && app.rests }
         app.cover.tab = .month
         let row = "year-\(year.year)"
@@ -200,9 +201,11 @@ struct MonthLookTests {
         try await app.wait("the Expenses card") { app.rests && app.control(id: "expensesCard") != nil }
         #expect(try #require(app.control(id: "expensesCard")).accessibilityActivate())
         try await app.wait("Expenses' page \(app.cover.places.month.path)") {
-            app.cover.places.month.path == [expenses] && app.rests
+            app.cover.places.month.path == [expenses] && app.rests && app.control(id: "allPayments") != nil
         }
-        try await app.tap("All payments")
+        let payments = try #require(app.control(id: "allPayments"))
+        #expect(payments.accessibilityLabel == CategoryPage.paymentsLink(app.store.monthPayments(month).count))
+        _ = payments.accessibilityActivate()
         try await app.wait("All payments' page") {
             app.cover.places.month.path == [expenses, .allPayments(month: month)]
         }
@@ -263,7 +266,6 @@ struct MonthLookTests {
         let pages: [(route: DashboardRoute, title: String, shows: String)] = [
             (.allPayments(month: month), MonthRootWording.allPayments(), "day-2025-10-06"),
             (.dayPage("2025-10-05"), MonthPagesWording.weekday("2025-10-05"), "payment-expenses-"),
-            (.monthAccounts(month: month), String(localized: "Accounts"), "account-"),
             (.monthCategories(month: month, side: .expenses), app.store.monthCategories(month: month, side: .expenses).title,
              "row-"),
             (.categoryPage(category, side: .expenses, month: month, id: nil), CategoryName.shown(category), "month-"),
@@ -276,20 +278,6 @@ struct MonthLookTests {
             app.cover.places.month.path = []
             try await app.wait("back on the Month screen") { app.rests && app.identifiers("pageTitle").isEmpty }
         }
-    }
-
-    /// The accounts page of a month the accounts don't have says so, and never shows another month's accounts under
-    /// the month's name.
-    @Test func theAccountsPageOfAMonthWithoutAccountsSaysSo() async throws {
-        let app = try await ShownApp(arguments: ["-redesignLook"])
-        defer { app.close() }
-        try await app.wait("the Month screen") { app.control("Turn Wine on") != nil }
-        let page = try #require(app.store.accountsPage())
-        #expect(page.accounts.months["2024-01"] == nil && !page.accounts.months.isEmpty)
-        app.cover.places.month.open(.monthAccounts(month: "2024-01"))
-        try await app.wait("the accounts page") { app.rests && !app.identifiers("noAccountsForMonth").isEmpty }
-        #expect(app.identifiers("account-", "accountsCard", "typeBalance-").isEmpty)
-        #expect(app.control(String(localized: "From result to accounts")) == nil)
     }
 
     // MARK: links to the Month screen

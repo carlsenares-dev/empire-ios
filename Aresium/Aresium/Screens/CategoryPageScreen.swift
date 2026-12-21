@@ -1,9 +1,11 @@
 import SwiftUI
 
 /// A category's page (`DashboardStore.categoryPage`): its steel symbol and name at the top with what it counts under
-/// them; the chosen month's money in it (from History: its money over History's period) as a smaller chrome number with
-/// one line, the month's or the period's name; the chrome graph over the months with the chosen one marked; under it the
-/// category's average month and the link to that month's payments; and the months to choose from. Choosing a month (in the list or on the graph) changes the page in place.
+/// them; the chosen month's money in it (from History: its money over History's period; from a month's payments: its
+/// money over every month) as a smaller chrome number with one line, the month's or the period's name; the chrome graph
+/// over the months with the chosen one marked; under it the category's average month and the link to that month's
+/// payments; and the months to choose from. Choosing a month (in the list or on the graph) changes the page in place;
+/// over every month it opens that month's payments instead (`DashboardStore.categoryMonthTap`).
 struct CategoryPageScreen: View {
     let route: DashboardRoute
     let store: DashboardStore
@@ -27,7 +29,8 @@ struct CategoryPageScreen: View {
     }
 
     var body: some View {
-        if let page = store.categoryPage(route.category, side: route.side, month: month, period: route.period) {
+        if let page = store.categoryPage(route.category, side: route.side, month: month, period: route.period,
+                                         allMonths: route.fromMonth != nil) {
             ChromePage(title: page.title, subtitle: page.subtitle, symbol: page.symbol, store: store, back: back) {
                 content(page)
             }
@@ -48,9 +51,7 @@ struct CategoryPageScreen: View {
             CategoryFigure(page: page, reduceMotion: reduceMotion).padding(.top, 16)
             if !page.graph.points.isEmpty {
                 ChromeGraph(graph: page.graph) { index in
-                    if let key = store.monthKey(atChartIndex: index), page.months.contains(where: { $0.key == key }) {
-                        choose(key)
-                    }
+                    if let key = store.monthKey(atChartIndex: index) { tap(key, on: page) }
                 }
                 .padding(.horizontal, 20).padding(.top, 22)
             }
@@ -70,23 +71,17 @@ struct CategoryPageScreen: View {
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 36).padding(.top, 34).padding(.bottom, 8)
-                MonthList(months: page.months, chosen: page.month, namespace: chosenMonth) { choose($0) }
+                MonthList(months: page.months, chosen: page.month, namespace: chosenMonth) { tap($0, on: page) }
                     .padding(.top, 6).padding(.horizontal, 20)
             }
         }
-    }
-
-    /// The chosen month's payments: where the page was opened from that month's list, back to it underneath instead of
-    /// pushing it a second time.
-    private func openPayments(_ payments: DashboardRoute, of page: CategoryPage) {
-        if let from = route.fromMonth, page.month == from { back() } else { open(payments) }
     }
 
     /// "Ø €369" and "9 payments ›": the average where there is one, and the link to the month's payments where
     /// it has any; under each other where they do not fit on one line.
     @ViewBuilder private func figuresLine(_ page: CategoryPage) -> some View {
         let link = page.paymentsRoute.map { payments in
-            Button { openPayments(payments, of: page) } label: {
+            Button { open(payments) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(verbatim: CategoryPage.paymentsLink(page.payments))
                     Image(systemName: "chevron.right").font(.system(size: chevron, weight: .bold)).accessibilityHidden(true)
@@ -130,8 +125,16 @@ struct CategoryPageScreen: View {
         .font(.system(.subheadline))
     }
 
-    private func choose(_ key: String) {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { month = key }
+    /// A month's row or graph point: chosen in place; over every month, that month's payments (the month the page was
+    /// opened from goes back to its list underneath).
+    private func tap(_ key: String, on page: CategoryPage) {
+        switch store.categoryMonthTap(page, month: key, from: route.fromMonth) {
+        case let .choose(key):
+            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { month = key }
+        case let .open(payments): open(payments)
+        case .back: back()
+        case nil: break
+        }
     }
 }
 
