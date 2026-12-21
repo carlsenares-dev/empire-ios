@@ -57,41 +57,13 @@ ci_skips() {
     esac
 }
 
-# The app's suite types, sorted: top-level types named ...Tests in its test files that hold tests. Only for dealing them
-# over shards; a suite this misses still runs, in the last shard.
-suites() {
-    python3 - "$1/$1Tests" <<'PY'
-import pathlib, re, sys
-names = set()
-for path in pathlib.Path(sys.argv[1]).glob('*.swift'):
-    text = path.read_text()
-    if '@Test' in text or 'func test' in text:
-        names.update(re.findall(r'^(?:@\w+(?:\([^)\n]*\))?\s+)*(?:final\s+)?(?:struct|class|enum|actor)\s+(\w+Tests)\b', text, re.M))
-print('\n'.join(sorted(names)))
-PY
-}
-
-# Shard K of N: the sorted suites are dealt in turn; K < N runs its own, the last runs the whole bundle without the
-# others' (so also any suite the list misses). Suites skipped whole for timing stay with the last, skipped there.
+# The filters of shard K of N, one per line (scripts/test-unit-shards.py): the timing tests are in none.
 shard_filters() {
-    local app="$1" suite index=0 list
-    local mine=() others=()
-    list=$(suites "$app") || return 1
-    while IFS= read -r suite; do
-        [[ -n "$suite" ]] || continue
-        if timing_tests "$app" | grep -qx "${app}Tests/$suite"; then continue; fi
-        if (( index % shards + 1 == shard )); then mine+=("$suite"); else others+=("$suite"); fi
-        index=$((index + 1))
-    done <<< "$list"
-    if (( shard < shards )); then
-        if (( ${#mine[@]} == 0 )); then echo "$app: shard $shard/$shards has no suites." >&2; return 1; fi
-        echo "$app: shard $shard/$shards runs ${#mine[@]} suites: ${mine[*]}" >&2
-        for suite in "${mine[@]}"; do echo "-only-testing:${app}Tests/$suite"; done
-    else
-        echo "$app: shard $shard/$shards runs the bundle without the other shards' ${#others[@]} suites." >&2
-        echo "-only-testing:${app}Tests"
-        for suite in ${others[@]+"${others[@]}"}; do echo "-skip-testing:${app}Tests/$suite"; done
-    fi
+    local test left_out=()
+    while IFS= read -r test; do
+        if [[ -n "$test" ]]; then left_out+=("$test"); fi
+    done < <(timing_tests "$1")
+    python3 scripts/test-unit-shards.py "$1" "$shard" "$shards" ${left_out[@]+"${left_out[@]}"}
 }
 
 # One xcodebuild run of an action (test, or on GitHub build-for-testing and test-without-building) for an app, added to
