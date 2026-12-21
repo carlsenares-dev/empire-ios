@@ -60,6 +60,8 @@ struct MonthRootScreen: View {
                 .background(alignment: .top) { HeaderGround() }
             }
             .onChange(of: toTop) { proxy.scrollTo(Self.top, anchor: .top) }
+            // Without payments the list goes; when it comes back, it opens the chosen month's year again.
+            .onChange(of: store.dashboard == nil) { _, gone in if gone { openedYear = nil } }
             #if DEBUG
             .task(id: store.dashboard == nil) {
                 guard store.dashboard != nil else { return }
