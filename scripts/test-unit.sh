@@ -98,7 +98,7 @@ shard_filters() {
 run_tests() {
     local app="$1" bundle="$2" log="$3"
     shift 3
-    rm -rf "$bundle"
+    rm -rf "$bundle" "$log.stopped"
     # Avoid a ten-minute simulator sysdiagnose after an assertion failure; test issues stay in the result bundle.
     # Ad-hoc signing preserves simulator entitlements (Keychain/App Groups) without an Apple account.
     env \
@@ -112,17 +112,36 @@ run_tests() {
         CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
         >"$log" 2>&1 &
     child=$!
+    if (( ci )); then
+        # On GitHub a run that hangs is ended in time, with a report of what the app was doing (test-unit-watch.py).
+        python3 scripts/test-unit-watch.py "$child" "$log" "$udid" "$app" "build/test-unit/$app.stall.txt" \
+            "$((ci_limit - SECONDS))" &
+        watcher=$!
+    fi
     status=0
     wait "$child" || status=$?
     child=''
+    if [[ -n "$watcher" ]]; then
+        wait "$watcher" || true
+        watcher=''
+    fi
+    # A run the watcher ended fails, whatever xcodebuild said as it went; the watcher marks it before its first signal.
+    if [[ -e "$log.stopped" ]]; then status=124; fi
 }
 
 mkdir -p build/test-unit
-udid='' child='' summary=''
+udid='' child='' watcher='' summary=''
+# Seconds a --ci run may take in all: four minutes under the Unit tests step's limit in .github/workflows/ci.yml, so
+# the steps after it still keep the results.
+ci_limit=2760
 locks=()
 cleanup() {
     cleanup_status=$?
     trap - EXIT INT TERM
+    if [[ -n "$watcher" ]]; then
+        kill -TERM "$watcher" 2>/dev/null || true
+        wait "$watcher" 2>/dev/null || true
+    fi
     if [[ -n "$child" ]]; then
         kill -TERM "$child" 2>/dev/null || true
         wait "$child" 2>/dev/null || true
@@ -200,17 +219,19 @@ for app in "${apps[@]}"; do
     result="build/test-unit/$app.xcresult"
     log="build/test-unit/$app.log"
     started=$SECONDS
+    rm -f "build/test-unit/$app.stall.txt"*                                     # an earlier run's report
     run_tests "$app" "$result" "$log" "${filters[@]}"
     rerun_result='' rerun_log=''
-    if (( ci && ! timing )); then
-        # On GitHub a test that failed runs once more on its own (scripts/test-unit-result.py says why); one that then
-        # passes is reported as flaky. Many failures, a crash or a broken build are not run twice.
+    if (( ci && ! timing && ci_limit - SECONDS >= 300 )); then
+        # On GitHub a test that failed runs once more on its own, while five minutes are left for it
+        # (scripts/test-unit-result.py says why); one that then passes is reported as flaky. Many failures, a crash or
+        # a broken build are not run twice.
         rerun_filters=()
         while IFS= read -r test; do
             [[ -n "$test" ]] || continue
             rerun_filters+=("-only-testing:${app}Tests/$test")
         done < <(python3 scripts/test-unit-result.py --rerunnable "$result" "$log" "$status")
-        if (( ${#rerun_filters[@]} )); then
+        if (( ${#rerun_filters[@]} && ci_limit - SECONDS >= 300 )); then           # looking them up took time too
             echo "$app: ${#rerun_filters[@]} failed test(s); running them once more:"
             printf '  %s\n' "${rerun_filters[@]#-only-testing:}"
             first_status=$status
