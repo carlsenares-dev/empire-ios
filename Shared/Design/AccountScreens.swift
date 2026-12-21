@@ -309,7 +309,7 @@ struct AccountPageFrame<Content: View, Actions: View>: View {
         .background { SettingsWall(accent: accent) }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(holds)
+        .settingsBack(holds: holds)
         .interactiveDismissDisabled(holds)
     }
 }

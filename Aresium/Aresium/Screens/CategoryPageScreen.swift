@@ -91,7 +91,7 @@ struct CategoryPageScreen: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
+            .buttonElement { open(payments) }
             .accessibilityLabel(Text(verbatim: CategoryPage.paymentsLink(page.payments)))
             .accessibilityAddTraits([.isButton, .isLink])
             .accessibilityIdentifier("paymentsLink")

@@ -43,10 +43,10 @@ nonisolated struct IncomeBar: Equatable {
 
     /// The words under the bar.
     enum Caption: Equatable {
-        /// Spent no more than came in: the share of the income spent ("65 %") and what is left ("€897").
-        case left(spent: String, left: String)
-        /// Spent more than came in: the share of the income spent ("112 %") and how much more ("€123").
-        case over(spent: String, over: String)
+        /// Spent no more than came in: what is left ("€897"), the line under the bar.
+        case left(String)
+        /// Spent more than came in: how much more ("€123"), the line under the bar.
+        case over(String)
         /// Spending in a month without income: the bar is the expenses alone.
         case noIncome
         /// The income side: its sources; no words.
@@ -97,15 +97,13 @@ nonisolated struct IncomeBar: Equatable {
                 scale = max(income, spent)
                 empty = Double(income - min(spent, income)) / Double(income)
                 incomeMark = spent > income ? income : nil
-                let share = spent == 0 ? 0.0.formatted(Self.percent(language))
-                    : ExpenseShares.label(Int128(spent), of: Int128(income), language: language)
                 // The words follow the amount as shown: a difference that rounds to nothing is nothing left, never
                 // "€0 more than came in".
                 let rest = Int128(income) - Int128(spent)
                 let shownRest = withCents ? rest : Int128(Cents.euros(Cents.clamped(rest)))
                 caption = shownRest >= 0
-                    ? .left(spent: share, left: Self.amount(max(rest, 0), withCents: withCents, language: language))
-                    : .over(spent: share, over: Self.amount(-rest, withCents: withCents, language: language))
+                    ? .left(Self.amount(max(rest, 0), withCents: withCents, language: language))
+                    : .over(Self.amount(-rest, withCents: withCents, language: language))
             } else {
                 guard spent > 0 else { return nil }
                 whole = spent
@@ -192,21 +190,12 @@ nonisolated struct IncomeBar: Equatable {
         return nil
     }
 
-    private static func percent(_ language: AppLanguage) -> FloatingPointFormatStyle<Double>.Percent {
-        FloatingPointFormatStyle<Double>.Percent().precision(.fractionLength(0)).locale(language.locale)
-    }
-
     private static func amount(_ cents: Int128, withCents: Bool, language: AppLanguage) -> String {
         Cents.unsigned(Cents.clamped(cents), withCents: withCents, language: language)
     }
 }
 /// The bar's words in full, as VoiceOver reads them and the tests pin them; the page sets the figure in them apart.
 nonisolated enum IncomeBarWording {
-    /// "65 % of your income spent".
-    static func spent(_ share: String, language: AppLanguage = .current) -> String {
-        language.string("\(share) of your income spent")
-    }
-
     /// "€897 left".
     static func left(_ amount: String, language: AppLanguage = .current) -> String {
         language.string("\(amount) left")
@@ -225,8 +214,8 @@ nonisolated enum IncomeBarWording {
     /// The caption as one line.
     static func spoken(_ caption: IncomeBar.Caption, language: AppLanguage = .current) -> String? {
         switch caption {
-        case let .left(spent, left): "\(Self.spent(spent, language: language)), \(Self.left(left, language: language))"
-        case let .over(spent, over): "\(Self.spent(spent, language: language)), \(Self.over(over, language: language))"
+        case let .left(left): Self.left(left, language: language)
+        case let .over(over): Self.over(over, language: language)
         case .noIncome: noIncome(language: language)
         case .none: nil
         }

@@ -42,25 +42,37 @@ struct HistoryScreen: View {
                         }, identifier: "historyGraph")
                         .padding(.horizontal, 20).padding(.top, 22)
                     }
+                    // Keyed by the side, as the list below: these fade out, then the other side's figures fade in
+                    // (`sideSwap`), instead of their words and amounts sliding into or over each other.
                     HistoryFigures(page: page) { open(.fixedCosts(page.side)) }
+                        .id(page.side)
+                        .transition(sideSwap)
                         .padding(.horizontal, 20).padding(.top, 6)
                 }
                 if store.waitsForCategories {
                     NoticeRow(notice: .chooseCategories, act: chooseCategories)
                         .padding(.horizontal, 20).padding(.top, 8)
                 }
-                section(page.section).padding(.horizontal, 20).padding(.top, 6)
-                if page.fixedCostsLink {
-                    MoreLink(title: FixedCostWords.title(page.side)) { open(.fixedCosts(page.side)) }
-                        .accessibilityIdentifier("fixedCostsLink")
-                        .padding(.top, 12)
+                // The side's list, its link and its note as one view keyed by the side. Both sides' rows share
+                // identities (Not sorted, Cash, a category on both sides), so one list for both moved those rows and
+                // morphed their words into the other side's places; a list of its own fades in after the other fades out.
+                VStack(alignment: .leading, spacing: 0) {
+                    section(page.section).padding(.horizontal, 20).padding(.top, 6)
+                    if page.fixedCostsLink {
+                        MoreLink(title: FixedCostWords.title(page.side)) { open(.fixedCosts(page.side)) }
+                            .accessibilityIdentifier("fixedCostsLink")
+                            .padding(.top, 12)
+                    }
+                    if let payback = page.payback {
+                        Text(verbatim: payback).font(.system(.footnote)).foregroundStyle(AresiumColor.dim)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 20).padding(.top, 14)
+                            .accessibilityIdentifier("paybackNote")
+                    }
                 }
-                if let payback = page.payback {
-                    Text(verbatim: payback).font(.system(.footnote)).foregroundStyle(AresiumColor.dim)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 20).padding(.top, 14)
-                        .accessibilityIdentifier("paybackNote")
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .id(page.side)
+                .transition(sideSwap)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, LookSpace.section)
@@ -96,9 +108,17 @@ struct HistoryScreen: View {
         }
     }
 
-    /// Expenses | Income, as a month's page switches between its sides (without totals: the year's is under them).
+    /// A side's figures and list trading places with the other side's: the old fade out, then the new fade in, so the
+    /// two sides' words never stand over each other; 0.3 s in all, 0.2 s with Reduce Motion (fades only).
+    private var sideSwap: AnyTransition {
+        let (fadeOut, fadeIn) = reduceMotion ? (0.08, 0.12) : (0.12, 0.18)
+        return .asymmetric(insertion: .opacity.animation(.easeOut(duration: fadeIn).delay(fadeOut)),
+                           removal: .opacity.animation(.easeIn(duration: fadeOut)))
+    }
+
+    /// Income | Expenses, as a month's page switches between its sides (without totals: the year's is under them).
     private static var sides: [SideTabs.Tab] {
-        [.init(side: .expenses, title: DashboardSide.expenses.title), .init(side: .income, title: DashboardSide.income.title)]
+        DashboardSide.shown.map { .init(side: $0, title: $0.title) }
     }
 
     @ViewBuilder private func section(_ section: MonthRoot.Section) -> some View {
@@ -244,7 +264,7 @@ private struct HistoryFigures: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
+        .buttonElement(openFixedCosts)
         .accessibilityLabel(Text(verbatim: page.fixedSpoken ?? page.fixed ?? ""))
         .accessibilityAddTraits([.isButton, .isLink])
         .accessibilityIdentifier("fixedCostsLine")

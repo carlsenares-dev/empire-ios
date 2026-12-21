@@ -131,15 +131,14 @@ struct DashboardTabsTests {
         #expect(cover.tab == .search)
     }
 
-    /// The bar holds Month, History and Accounts in that order, Search beside it, each with its name in both
-    /// languages; only Month's symbol is filled when chosen.
-    @Test func theBarNamesItsTabs() {
-        #expect(DashboardTab.onBar == [.month, .history, .accounts])
-        #expect(DashboardTab.onBar.map { $0.title(language: .english) } == ["Month", "History", "Accounts"])
-        #expect(DashboardTab.onBar.map { $0.title(language: .german) } == ["Monat", "Verlauf", "Konten"])
-        #expect(DashboardTab.search.title(language: .english) == "Search"
-                    && DashboardTab.search.title(language: .german) == "Suche")
-        #expect(DashboardTab.allCases.filter(\.fillsWhenChosen) == [.month])
+    /// The system tab bar the app shows holds Month, History and Accounts in that order, then Search where the
+    /// dashboard offers it.
+    @MainActor @Test func theTabBarNamesItsTabs() async throws {
+        let app = try await ShownApp(arguments: ["-redesignLook"])
+        defer { app.close() }
+        let names = ["Month", "History", "Accounts"] + (app.store.offersSearch ? ["Search"] : [])
+        try await app.wait("the tab bar") { app.rests && !app.tabNames.isEmpty }
+        #expect(app.tabNames == names)
     }
 
     /// NIMBO's name with the key the dashboard gives it (`nimbo` stands for a name's pages only).

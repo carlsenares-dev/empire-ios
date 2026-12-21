@@ -3,9 +3,10 @@ import SwiftUI
 // MARK: - A month's page
 
 /// A month's page, as a card on the Month screen opens it, on the card's side: Income | Expenses with their totals to
-/// switch between, the side's paid-back note, its bar against the month's income with the words under it, its rows (a
-/// category, Not sorted, Cash) with their amounts and shares, the note when the shares add up to more than 100 %, what
-/// was not counted, and All payments. Always of its own month (`DashboardStore.monthCategories`).
+/// switch between, the side's bar against the month's income with the line under it, All payments as the first row,
+/// its rows (a category, Not sorted, Cash) with their amounts and shares, the note when the shares add up to more than
+/// 100 %, what was not counted, and the side's paid-back note at the end. Always of its own month
+/// (`DashboardStore.monthCategories`).
 struct MonthSideScreen: View {
     let month: String
     let store: DashboardStore
@@ -14,6 +15,9 @@ struct MonthSideScreen: View {
     @State private var side: DashboardSide
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var tabLine
+    @Environment(\.chrome) private var chrome
+    /// Tap to match: the piece and row that stand out for a moment (`show(_:)`).
+    @State private var matched: IncomeBar.Part?
 
     init(month: String, side: DashboardSide, store: DashboardStore, open: @escaping (DashboardRoute) -> Void,
          back: @escaping () -> Void) {
@@ -38,33 +42,50 @@ struct MonthSideScreen: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
+                if let bar = page.bar {
+                    IncomeBarView(bar: bar, matched: matched, tapPiece: { show($0) })
+                        .padding(.horizontal, 20).padding(.top, 26)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    if page.paymentCount > 0 {
+                        // Every payment of the month, both sides, as a row like the categories under it.
+                        SideRow(symbol: "list.bullet", name: MonthRootWording.allPayments(),
+                                amount: page.paymentCount.formatted(.number.locale(AppLanguage.current.locale))) {
+                            open(.allPayments(month: page.key))
+                        }
+                        .accessibilityIdentifier("allPayments")
+                    }
+                    section(page.section, ranks: BarMatch.ranks(page.bar))
+                }
+                .padding(.top, 14).padding(.horizontal, 20)
+                notCounted(page)
                 if let payback = page.payback {
+                    // The side's paid-back money, small at the page's end.
                     Text(verbatim: payback.text).font(.system(.caption)).foregroundStyle(AresiumColor.dim)
-                        .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 20).padding(.top, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20).padding(.top, 24)
                         .accessibilityIdentifier("paybackNote-\(payback.side.rawValue)")
                 }
-                if let bar = page.bar {
-                    IncomeBarView(bar: bar).padding(.horizontal, 20).padding(.top, 26)
-                }
-                if page.paymentCount > 0 {
-                    Button { open(.allPayments(month: page.key)) } label: {
-                        QuietLink(title: CategoryPage.paymentsLink(page.paymentCount), ink: AresiumColor.link)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(.isLink)
-                    .accessibilityIdentifier("allPayments")
-                }
-                section(page.section).padding(.top, 14).padding(.horizontal, 20)
-                notCounted(page)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .sensoryFeedback(.selection, trigger: side)
+        .onChange(of: side) { matched = nil }
+        .task(id: matched) {
+            guard matched != nil else { return }
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.4)) { matched = nil }
+        }
     }
 
-    @ViewBuilder private func section(_ section: MonthRoot.Section) -> some View {
+    /// Tap to match: `part`'s piece and its row stand out for two seconds.
+    private func show(_ part: IncomeBar.Part) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.25)) { matched = part }
+    }
+
+    @ViewBuilder private func section(_ section: MonthRoot.Section, ranks: [String: Int]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let empty = section.empty {
                 // No category with money: the line, then Cash where there is cash, as the list has it.
@@ -73,8 +94,18 @@ struct MonthSideScreen: View {
                     .padding(.vertical, 8)
             }
             ForEach(section.rows) { row in
+                let piece = BarMatch.piece(of: row, ranks: ranks)
                 SideRow(symbol: row.symbol, color: row.color, name: row.name, detail: row.detail, amount: row.amount,
-                        share: row.share, sortHint: row.kind == .notSorted) { open(row.route) }
+                        share: row.share, sortHint: row.kind == .notSorted) {
+                    if let piece { show(piece.part) }
+                    open(row.route)
+                }
+                    .background {
+                        if let piece, matched == piece.part {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.1))
+                                .padding(.horizontal, -10)
+                        }
+                    }
                     .accessibilityIdentifier(row.identifier)
                     .tourAnchor(row.tourTarget)
             }
@@ -116,6 +147,25 @@ struct MonthSideScreen: View {
             }
             .padding(.top, 34).padding(.horizontal, 20)
         }
+    }
+}
+
+/// How a month's page matches its bar's pieces to its rows: a tap on a piece makes its row stand out, a tap on a row
+/// its piece. Only the categories with a piece of their own match, not those summed in the rest.
+enum BarMatch {
+    /// The rank of each category with a piece of its own in `bar` (the largest 0), by its name on the dashboard.
+    static func ranks(_ bar: IncomeBar?) -> [String: Int] {
+        var ranks: [String: Int] = [:]
+        for segment in bar?.segments ?? [] {
+            if case let .category(name) = segment.part, let rank = segment.rank { ranks[name] = rank }
+        }
+        return ranks
+    }
+
+    /// `row`'s piece of the bar and its rank, where its category has a piece of its own.
+    static func piece(of row: MonthRoot.Row, ranks: [String: Int]) -> (part: IncomeBar.Part, rank: Int)? {
+        guard case let .category(name) = row.id, let rank = ranks[name] else { return nil }
+        return (.category(name), rank)
     }
 }
 
@@ -200,7 +250,7 @@ struct SwitchTabs<Value: Hashable & RawRepresentable>: View where Value.RawValue
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
+        .buttonElement { choose(tab.side) }
         .accessibilityLabel(Text(verbatim: tab.title))
         .accessibilityValue(Text(verbatim: tab.amount ?? ""))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
@@ -260,20 +310,23 @@ struct SideRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Group {
-            if let action {
-                Button(action: action) { row.contentShape(Rectangle()) }
-                    .buttonStyle(LookPressStyle())
-                    .accessibilityAddTraits(.isButton)
-            } else {
-                row
-            }
+        if let action {
+            // The row's own element replaces the button's, so it carries the button's action itself.
+            described(Button(action: action) { row.contentShape(Rectangle()) }.buttonStyle(LookPressStyle()))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { action() }
+        } else {
+            described(row)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: [name, amount?.replacingOccurrences(of: "\n", with: ", ")]
-            .compactMap { $0 }.joined(separator: ", ")))
-        .accessibilityValue(Text(verbatim: [share, detail].compactMap { $0 }.joined(separator: ", ")))
-        .accessibilityHint(sortHint ? Text("Sort") : Text(verbatim: ""))
+    }
+
+    private func described(_ content: some View) -> some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: [name, amount?.replacingOccurrences(of: "\n", with: ", ")]
+                .compactMap { $0 }.joined(separator: ", ")))
+            .accessibilityValue(Text(verbatim: [share, detail].compactMap { $0 }.joined(separator: ", ")))
+            .accessibilityHint(sortHint ? Text("Sort") : Text(verbatim: ""))
     }
 
     @ViewBuilder private var row: some View {

@@ -43,11 +43,6 @@ struct BankAccountPage: Equatable {
     let balance: String?
     /// "End of November 2026"; "Today" for the running month.
     let when: String
-    /// "+€897 in November": the engine's change of the account in the month; nil when the month does not list it.
-    let change: String?
-    /// "From the file, 30 November", "Worked out from what you typed", "Balance unknown"; nil for a source the app does
-    /// not know.
-    let source: String?
     /// The account has a typed balance: the page offers to edit it.
     let editsTypedBalance: Bool
     /// The month lists the account without a balance (the running month: whenever it has none): the page offers to enter
@@ -60,8 +55,15 @@ struct BankAccountPage: Equatable {
     /// The projection's months, oldest first: a point of `graph` is at its month's place here.
     let keys: [String]
     let graph: MonthGraph
-    /// Every month of the projection, newest first, the running one as "Today", each with the account's balance.
+    /// The months from the account's first known balance on (zero included; without any balance, today's alone),
+    /// newest first, the running one as "Today", each with the account's balance.
     let months: [MonthRoot.ListMonth]
+    /// The end of the month before the first known balance, where "Enter earlier balance" under the list opens the
+    /// typed-balance sheet; nil when that month offers no entry (`offersBalanceEntry`'s rule) or there is none.
+    var earlierBalanceDay: String? = nil
+
+    /// The month list shows the chosen month's row (its name and balance), so the figure needs no line naming it.
+    var listsChosenMonth: Bool { months.contains { $0.key == month } }
 }
 
 @MainActor extension AccountsPage {
@@ -91,20 +93,19 @@ struct BankAccountPage: Equatable {
               let key = month.flatMap({ accounts.months[$0] != nil ? $0 : nil })
                 ?? (accounts.months[runningKey] != nil ? runningKey : keys.last) else { return nil }
         let row = row(id, in: key)
-        let source: String? = row.flatMap { row in
-            guard row.balanceCents != nil else { return language.string("Balance unknown") }
-            switch row.source {
-            case "bank":
-                return row.sourceDay.flatMap { LedgerExport.isDay($0) ? $0 : nil }
-                    .map { language.string("From the file, \(Self.day($0, language: language))") }
-                    ?? language.string("From the file")
-            case "typed": return language.string("Worked out from what you typed")
-            default: return nil
-            }
-        }
         let series = accountSeries(id)
         let newestYear = keys.last.flatMap { Int($0.prefix(4)) }
-        let months = keys.reversed().map { key in
+        // The months from the first known balance on: the ones before it have none to show. Without any, today's alone.
+        let first = keys.first(where: { self.row(id, in: $0)?.balanceCents != nil })
+        let today = accounts.months[runningKey] != nil ? runningKey : keys.last
+        let listed = first.map { first in keys.filter { $0 >= first } } ?? [today].compactMap { $0 }
+        // The month before the first balance, while a balance typed for it would show there: the row under the list.
+        let before = first.flatMap { first in keys.last(where: { $0 < first }) }
+        let earlier = before.flatMap { before in
+            offersBalanceEntry(id, in: before)
+                ? accounts.months[before].map(\.asOf).flatMap { LedgerExport.isDay($0) ? $0 : nil } : nil
+        }
+        let months = listed.reversed().map { key in
             let balance = self.row(id, in: key)?.balanceCents.map { Self.balance($0, language: language) }
             let name = listName(key, year: newestYear)
             return MonthRoot.ListMonth(key: key, name: name, result: balance, running: key == runningKey,
@@ -115,17 +116,22 @@ struct BankAccountPage: Equatable {
             balance: row?.balanceCents.map { Self.balance($0, language: language) },
             when: key == runningKey ? language.string("Today")
                 : language.string("End of \(MonthRoot.title(key, language: language))"),
-            change: row.map { language.string("\(Self.signed($0.changeCents, language: language)) in \(monthName(key))") },
-            source: source,
             editsTypedBalance: typedBalances.contains(id) || row?.source == "typed",
-            offersBalanceEntry: row.map { $0.balanceCents == nil && (key == runningKey || hasPayments(id, by: key)) }
-                ?? (key == runningKey),
+            offersBalanceEntry: offersBalanceEntry(id, in: key),
             balanceDay: accounts.months[key].map(\.asOf).flatMap { LedgerExport.isDay($0) ? $0 : nil }, keys: keys,
-            graph: accountGraph(series, chosen: keys.firstIndex(of: key)), months: months)
+            graph: accountGraph(series, chosen: keys.firstIndex(of: key)), months: months,
+            earlierBalanceDay: earlier)
     }
 
     /// The account's name as the bank's file gives it, else "Account".
     func name(of id: String) -> String { names[id] ?? language.string("Account") }
+
+    /// The month lists the account without a balance and one typed for it would show (`BankAccountPage.offersBalanceEntry`):
+    /// the running month, or an earlier one once the account has payments by then.
+    private func offersBalanceEntry(_ id: String, in key: String) -> Bool {
+        guard let row = row(id, in: key) else { return key == runningKey }
+        return row.balanceCents == nil && (key == runningKey || hasPayments(id, by: key))
+    }
 
     /// The account changed in `key` or a month before it: it had payments by that month's end. The projection has no
     /// day of an account's first payment; a month whose payments add up to exactly 0 counts as none.

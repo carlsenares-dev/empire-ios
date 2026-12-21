@@ -24,6 +24,23 @@ struct MonthRootTests {
 
     // MARK: a month
 
+    /// The big figure's month is named under it unless the year list shows it as its chosen row: not while every year
+    /// is closed, nor while another year is open.
+    @Test func theFiguresMonthIsNamedWhileItsRowIsHidden() async throws {
+        let (_, store) = try await T.store([
+            T.payment("pay12", "2024-12-02", "1000.00", category: "salary", name: "Fiktiv Werke"),
+            T.payment("pay1", "2025-01-02", "1000.00", category: "salary", name: "Fiktiv Werke"),
+            T.payment("pay2", "2025-02-02", "1000.00", category: "salary", name: "Fiktiv Werke"),
+        ], today: "2025-02-27")
+        store.showCurrent(month: "2025-01")
+        let root = store.monthRoot(language: .english)
+        try #require(root.key == "2025-01" && root.chosen == "2025-01" && root.years.map(\.year) == [2025, 2024])
+        #expect(root.showsChosenRow(opened: nil), "the chosen month's year opens with it")
+        #expect(root.showsChosenRow(opened: 2025))
+        #expect(!root.showsChosenRow(opened: 0), "every year closed")
+        #expect(!root.showsChosenRow(opened: 2024), "another year open")
+    }
+
     /// November and December 2024, January 2025: each year with its months, its result their results added up.
     @Test func theYearsWithTheirResults() async throws {
         let (_, store) = try await T.store([
@@ -39,6 +56,16 @@ struct MonthRootTests {
         // 2025: 1,000 − 1,200; 2024: 749.60 − 300.30 = 449.30.
         #expect(root.years.map(\.total) == ["−€200", "+€449"])
         #expect(store.monthRoot(language: .german).years.map(\.total) == ["−200\u{a0}€", "+449\u{a0}€"])
+    }
+
+    @Test func aMonthPagesRowsFindTheirBarPieces() async throws {
+        let (_, store) = try await T.store(Self.twoMonths)
+        let page = store.monthCategories(month: "2025-09", side: .expenses, language: .english)
+        let ranks = BarMatch.ranks(page.bar)
+        #expect(!ranks.isEmpty && ranks.count == (page.bar?.segments.filter { $0.rank != nil }.count ?? -1))
+        // Each piece of its own has its row, found by the category's name.
+        let found = page.section.rows.compactMap { BarMatch.piece(of: $0, ranks: ranks)?.rank }
+        #expect(found.sorted() == Array(0..<ranks.count))
     }
 
     @Test func aFinishedMonth() async throws {
@@ -486,7 +513,7 @@ struct MonthRootTests {
         let expenses = try #require(page(store, "2025-09", .expenses).bar)
         #expect(expenses.segments.map(\.part) == [.category("Groceries"), .category("Hobbies")])
         #expect(expenses.segments.map(\.fraction) == [0.15, 0.05] && expenses.empty == 0.8)
-        #expect(expenses.caption == .left(spent: "20%", left: "€1,600"))
+        #expect(expenses.caption == .left("€1,600"))
         let income = try #require(page(store, "2025-09", .income).bar)
         #expect(income.segments.map(\.fraction) == [1] && income.caption == .none)
         // October: Not sorted is a row of each side, and the bar still adds up to the side's total.
@@ -502,7 +529,7 @@ struct MonthRootTests {
         ])
         let whole = try #require(page(overlapping, "2025-10", .expenses).bar)
         #expect(whole.segments.map(\.part) == [.whole] && whole.segments.map(\.cents) == [40_000])
-        #expect(whole.caption == .left(spent: "40%", left: "€600"))
+        #expect(whole.caption == .left("€600"))
     }
 
     @Test func theBarsEdgeCasesOnAMonthsPage() async throws {
@@ -512,7 +539,7 @@ struct MonthRootTests {
             T.payment("rent", "2025-09-02", "-1123.00", category: "other"),
         ])
         let full = try #require(page(over, "2025-09", .expenses).bar)
-        #expect(full.empty == 0 && full.caption == .over(spent: "112%", over: "€123"))
+        #expect(full.empty == 0 && full.caption == .over("€123"))
         // No income: the expenses alone, and no bar on the income side.
         let (_, none) = try await T.store([T.payment("food", "2025-10-05", "-40.00", category: "groceries")])
         #expect(page(none, "2025-10", .expenses).bar?.caption == .noIncome)

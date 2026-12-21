@@ -281,7 +281,6 @@ struct DashboardStack<Top: View, Root: View>: View {
     var body: some View {
         NavigationStack(path: $place.path) {
             rootPage
-                .clearsTabBar()
                 .navigationDestination(for: DashboardRoute.self) { route in
                     Group {
                         if let screenPage = route.screenPage {
@@ -294,7 +293,6 @@ struct DashboardStack<Top: View, Root: View>: View {
                             page(route)
                         }
                     }
-                    .clearsTabBar()
                     .environment(\.paymentsMonth, route.paymentsMonth)
                     // A link that leads here again opens its page anew (`DashboardPlace.links`).
                     .id(place.links)
@@ -564,7 +562,7 @@ struct TransactionsScreen: View {
                     if route.notCounted || route.foreignCurrency {
                         if list.rows.count > 1 { PaymentListCount(payments: list.rows.count).padding(.bottom, 16) }
                     } else if route.month != nil, let total = list.total {
-                        PaymentListTotal(total: total).padding(.bottom, 16)
+                        PaymentListTotal(total: total, showsCount: false).padding(.bottom, 16)
                     }
                     if let quickSort, store.offersQuickSort(on: route) {
                         QuickSortListCard(tally: store.quickSortTally, palette: palette, open: quickSort)
@@ -588,8 +586,10 @@ struct TransactionsScreen: View {
                         // day of two or more payments; none while a row adds up payments of several days: then each
                         // row shows its own day (`PaymentList.headsDays`).
                         if list.headsDays, let day = PaymentDays.heading(at: index, days: days) {
-                            PaymentDayHeading(date: day, total: totals?[day].map { PaymentDays.totalText($0) })
-                                .padding(.top, index == 0 ? 0 : 16)
+                            // While selecting, a plain heading: neither a tap nor VoiceOver opens the day's page.
+                            PaymentDayHeading(date: day, total: totals?[day].map { PaymentDays.totalText($0) },
+                                              open: ticking == nil ? { pick(.dayPage(day)) } : nil)
+                            .padding(.top, index == 0 ? 0 : PaymentDayHeading.gap)
                         }
                         let mark = ticking.map { SelectionMark(ticked: $0.isTicked(entry, in: store), palette: palette) }
                         switch entry {

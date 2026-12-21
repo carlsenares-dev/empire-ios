@@ -99,11 +99,10 @@ struct SummedPaymentRow: View {
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
+        .buttonElement(toggle)
         .accessibilityLabel(Text(verbatim: SumWording.spoken(sum)))
         .accessibilityHint(selection != nil ? Text(verbatim: "")
                            : isOpen ? Text("Hides its payments") : Text("Shows its payments"))
-        .accessibilityAddTraits(.isButton)
         .selectionTraits(selection)
         .contextMenu { if shortcuts { items } }
         .rowSwipe(swipes, id: sum.id, open: $menu.openRow, shownAt: shownAt)

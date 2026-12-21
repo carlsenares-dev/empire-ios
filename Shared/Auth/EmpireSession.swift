@@ -10,20 +10,29 @@ struct EmpireAppIdentity: Equatable, Sendable {
     let name: String
     let legalSite: URL
     let look: AppLook
+    /// Settings shows Appearance on the app's own look page (which places `AppearanceSettingsRow`), not under General.
+    let appearanceInOwnLook: Bool
+    /// Pages pushed inside Settings go back with a plain chevron, not the system's round button (`settingsBack()`).
+    let plainSettingsBack: Bool
 
-    init(service: String, name: String, legalSite: URL = LegalPage.hub, look: AppLook = .empire) {
+    init(service: String, name: String, legalSite: URL = LegalPage.hub, look: AppLook = .empire,
+         appearanceInOwnLook: Bool = false, plainSettingsBack: Bool = false) {
         self.service = service
         self.name = name
         self.legalSite = legalSite
         self.look = look
+        self.appearanceInOwnLook = appearanceInOwnLook
+        self.plainSettingsBack = plainSettingsBack
     }
 
     /// The same app in another look (an app choosing its look at launch).
     func styled(_ look: AppLook) -> EmpireAppIdentity {
-        EmpireAppIdentity(service: service, name: name, legalSite: legalSite, look: look)
+        EmpireAppIdentity(service: service, name: name, legalSite: legalSite, look: look,
+                          appearanceInOwnLook: appearanceInOwnLook, plainSettingsBack: plainSettingsBack)
     }
 
-    static let aresium = EmpireAppIdentity(service: "aresium", name: "Aresium", legalSite: LegalPage.aresium)
+    static let aresium = EmpireAppIdentity(service: "aresium", name: "Aresium", legalSite: LegalPage.aresium,
+                                           appearanceInOwnLook: true, plainSettingsBack: true)
     static let empire = EmpireAppIdentity(service: "empire", name: "Ares Empire")
     static let arestemis = EmpireAppIdentity(service: "arestemis", name: "Arestemis")
     static let all: [EmpireAppIdentity] = [.empire, .aresium, .arestemis]

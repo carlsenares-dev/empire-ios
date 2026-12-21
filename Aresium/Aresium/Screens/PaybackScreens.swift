@@ -67,9 +67,8 @@ struct PaybackSection: View {
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
+                .buttonElement { open(link.payment) }
                 .accessibilityLabel(Text(verbatim: PaybackWording.spokenLink(link, direction: direction)))
-                .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("paybackLink")
                 .contextMenu {
                     Button("Change amount", systemImage: "pencil") { links.edit(link, detail: detail) }

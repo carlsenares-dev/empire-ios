@@ -44,31 +44,27 @@ struct AccountsScreen: View {
 
     @ViewBuilder private func content(_ tab: AccountsTab) -> some View {
         VStack(spacing: 6) {
-            Text("Today on your accounts").font(.system(.subheadline, weight: .medium))
-                .foregroundStyle(AresiumColor.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .wrapsBetweenWords()
             if let total = tab.total {
+                Text("Today on your accounts").font(.system(.subheadline, weight: .medium))
+                    .foregroundStyle(AresiumColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .wrapsBetweenWords()
                 PageFigure(amount: total)
-            } else if let known = tab.known {
-                // Some balances known: no total (the engine gives none), said in words rather than drawn as a
-                // number, and how many are known under it.
-                Text("No total yet").font(.system(.title2, weight: .semibold)).foregroundStyle(AresiumColor.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: known).font(.system(.subheadline)).foregroundStyle(AresiumColor.muted)
-                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("No balance").font(.system(.title2, weight: .semibold)).foregroundStyle(AresiumColor.muted)
+                // No total (the engine gives none): one line in the figure's place, how many balances are known
+                // ("2 of 3 known"), or that none is.
+                Text(verbatim: tab.known ?? String(localized: "No balance"))
+                    .font(.system(.title2, weight: .semibold)).foregroundStyle(AresiumColor.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                    .wrapsBetweenWords()
             }
         }
         .accessibilityElement(children: .ignore)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .accessibilityLabel(Text("Today on your accounts"))
-        .accessibilityValue(Text(verbatim: [tab.total ?? (tab.known == nil ? String(localized: "No balance")
-                                                                         : String(localized: "No total yet")),
-                                            tab.known, tab.day].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityValue(Text(verbatim: [tab.total ?? tab.known ?? String(localized: "No balance"), tab.day]
+                                    .compactMap { $0 }.joined(separator: ", ")))
         .accessibilityIdentifier("accountsTotal")
         .padding(.horizontal, 20).padding(.top, 12)
         if !tab.graph.points.isEmpty {
@@ -219,9 +215,6 @@ struct AccountPageScreen: View {
                 }, identifier: "accountGraph")
                 .padding(.horizontal, 20).padding(.top, 22)
             }
-            sourceLine(page)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20).padding(.top, 8)
             if !page.months.isEmpty {
                 Text("Months").font(.system(.title2, weight: .bold)).tracking(-0.2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -232,19 +225,20 @@ struct AccountPageScreen: View {
                     choose($0)
                 }
                 .padding(.top, 6).padding(.horizontal, 20)
+                if let day = page.earlierBalanceDay {
+                    // The month before the first known balance: once typed, the list goes on to that month.
+                    Button { typeBalance(id, .enter(day: day)) } label: {
+                        Text("Enter earlier balance").font(.system(.body, weight: .medium))
+                            .foregroundStyle(AresiumColor.link)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(LookPressStyle())
+                    .padding(.horizontal, 36).padding(.top, 4)
+                    .accessibilityIdentifier("enterEarlierBalance")
+                }
             }
-        }
-    }
-
-    /// The balance’s source and the change for its month.
-    @ViewBuilder private func sourceLine(_ page: BankAccountPage) -> some View {
-        let details = [page.source, page.change].compactMap { $0 }
-        if !details.isEmpty {
-            Text(verbatim: details.joined(separator: " · "))
-                .font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .wrapsBetweenWords()
-                .accessibilityIdentifier("accountSource")
         }
     }
 
@@ -280,11 +274,13 @@ private struct AccountFigure: View {
             .accessibilityLabel(Text(verbatim: page.when))
             .accessibilityValue(Text(verbatim: page.balance ?? String(localized: "No balance")))
             .accessibilityIdentifier("accountBalance")
-            Text(verbatim: page.when).font(.system(.body, weight: .medium)).foregroundStyle(AresiumColor.label)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                .wrapsBetweenWords()
-                .padding(.horizontal, 20).padding(.top, 6)
-                .accessibilityHidden(true)
+            if !page.listsChosenMonth {      // else the chosen row of the month list below names it, with the balance
+                Text(verbatim: page.when).font(.system(.body, weight: .medium)).foregroundStyle(AresiumColor.label)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .wrapsBetweenWords()
+                    .padding(.horizontal, 20).padding(.top, 6)
+                    .accessibilityHidden(true)
+            }
         }
     }
 }

@@ -33,6 +33,7 @@ struct ImportHistoryScreen: View {
                             NavigationLink {
                                 ImportDetailScreen(model: ImportDetailModel(phone: phone, entry: entry, names: names),
                                                    changed: changed)
+                                    .settingsBack()
                             } label: {
                                 ImportRow(entry: entry, names: names, language: language)
                             }
@@ -58,6 +59,7 @@ struct ImportHistoryScreen: View {
             if let entry = debugOpened, let entries {
                 ImportDetailScreen(model: ImportDetailModel(phone: phone, entry: entry,
                                                             names: ImportNames(entries.map(\.record))), changed: changed)
+                    .settingsBack()
             }
         }
         #endif
@@ -300,6 +302,7 @@ private struct ImportDetailScreen: View {
                     await model.load()
                     await changed()
                 }
+                .settingsBack()
             } label: {
                 SettingsRow(title: ImportPresentation.openChecks(entry.openMarks, language: language),
                             subtitle: ImportPresentation.checkLine(language: language))

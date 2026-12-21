@@ -34,6 +34,8 @@ struct MonthRootScreen: View {
     var leave: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var chosenMonth
+    /// The year a tap opened in the month list (`YearList`): 0: every year closed; nil: the chosen month's (or the newest).
+    @State private var openedYear: Int?
 
     var body: some View {
         let root = store.monthRoot(paymentsToCheck: paymentsToCheck)
@@ -58,6 +60,8 @@ struct MonthRootScreen: View {
                 .background(alignment: .top) { HeaderGround() }
             }
             .onChange(of: toTop) { proxy.scrollTo(Self.top, anchor: .top) }
+            // Without payments the list goes; when it comes back, it opens the chosen month's year again.
+            .onChange(of: store.dashboard == nil) { _, gone in if gone { openedYear = nil } }
             #if DEBUG
             .task(id: store.dashboard == nil) {
                 guard store.dashboard != nil else { return }
@@ -83,7 +87,8 @@ struct MonthRootScreen: View {
     @ViewBuilder private func content(_ root: MonthRoot) -> some View {
         VStack(spacing: 0) {
             if let statement = root.statement {
-                MonthHero(figures: statement, title: root.title, reduceMotion: reduceMotion)
+                MonthHero(figures: statement, title: root.title, showsTitle: !root.showsChosenRow(opened: openedYear),
+                          reduceMotion: reduceMotion)
                     .padding(.top, 30)
             } else if !root.title.isEmpty {
                 VStack(spacing: 8) {
@@ -97,7 +102,7 @@ struct MonthRootScreen: View {
                 .padding(.top, 30).padding(.horizontal, LookSpace.margin)
             }
             if let key = root.key, !root.cards.isEmpty {
-                MonthCards(cards: root.cards) { side in actions.open(.monthCategories(month: key, side: side)) }
+                MonthFigures(cards: root.cards) { side in actions.open(.monthCategories(month: key, side: side)) }
                     .padding(.top, 30).padding(.horizontal, 20)
             }
             if !root.notices.isEmpty {
@@ -132,7 +137,7 @@ struct MonthRootScreen: View {
 
     /// Every month by year (`YearList`): a tap on the chosen month opens its page on Expenses, as the Expenses card does.
     private func monthRows(_ root: MonthRoot) -> some View {
-        YearList(years: root.years, chosen: root.chosen, namespace: chosenMonth,
+        YearList(years: root.years, chosen: root.chosen, opened: $openedYear, namespace: chosenMonth,
                  openChosen: root.cards.isEmpty ? nil : { key in
                      actions.open(.monthCategories(month: key, side: .expenses))
                  }) { key in
@@ -301,6 +306,8 @@ struct ImportTray: View {
 private struct MonthHero: View {
     let figures: StatementFigures
     let title: String
+    /// The month's name under the figure; off while the chosen row of the list below names the month and its figure.
+    var showsTitle = true
     let reduceMotion: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
 
@@ -314,79 +321,88 @@ private struct MonthHero: View {
             }
             .padding(.horizontal, 20)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Result"))
+            .accessibilityLabel(Text(verbatim: showsTitle ? String(localized: "Result")
+                                     : [String(localized: "Result"), title].joined(separator: ", ")))
             .accessibilityValue(Text(verbatim: figures.result))
             .accessibilityIdentifier("heroResult")
-            Text(verbatim: title).font(.system(.body, weight: .medium)).foregroundStyle(AresiumColor.label)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 20)
-                .accessibilityIdentifier("heroMonth")
+            if showsTitle {
+                Text(verbatim: title).font(.system(.body, weight: .medium)).foregroundStyle(AresiumColor.label)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 20)
+                    .accessibilityIdentifier("heroMonth")
+            }
         }
     }
 }
 
-// MARK: - The cards
+// MARK: - The figures under the big number
 
-/// Income and Expenses side by side, both always the same size, each opening the month's categories on its side; at the
-/// accessibility sizes one above the other, each as wide as the screen, as half a screen holds neither total there.
-/// VoiceOver reads each card's exact total.
-private struct MonthCards: View {
+/// Income and Expenses as type, Income first: each its name over its total, no surface; size and space set them apart.
+/// Each is a button at least 44 pt high to its side of the month's page. Side by side; at the accessibility sizes one
+/// above the other.
+private struct MonthFigures: View {
     let cards: [MonthRoot.Card]
     let open: (DashboardSide) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         layout {
             ForEach(cards) { card in
-                Button { open(card.side) } label: { MonthCard(card: card) }
-                    .buttonStyle(MonthCardStyle())
+                Button { open(card.side) } label: { MonthFigure(card: card) }
+                    .buttonStyle(MonthFigureStyle())
                     .accessibilityLabel(Text(verbatim: card.title))
                     .accessibilityValue(Text(verbatim: card.amount))
                     .accessibilityIdentifier(card.identifier)
                     .tourAnchor(card.side == .expenses ? .expensesCard : nil)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)       // side by side, both as high as the higher
     }
 }
 
-/// A card: its side's name with a chevron, its total in the short form (`ShortAmount`) at 27 pt in the small chrome,
-/// the unit in smaller type. Its name stops growing at the largest text sizes and shrinks to fit its line rather than
-/// break inside the word; the amount shrinks to fit too, so a card never grows wider than its half.
-private struct MonthCard: View {
+/// A figure: its side's name in the label's grey with a small chevron, its total under it (`CardAmount`), centred.
+private struct MonthFigure: View {
+    let card: MonthRoot.Card
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 5) {
+                Text(verbatim: card.title).font(.system(.subheadline, weight: .medium))
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    .lineLimit(1).minimumScaleFactor(0.5).allowsTightening(true)
+                    .foregroundStyle(AresiumColor.label)
+                Image(systemName: "chevron.right").scaledFont(10, weight: .bold)
+                    .foregroundStyle(AresiumColor.chevron)
+                    .accessibilityHidden(true)
+            }
+            CardAmount(card: card)
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .contentShape(Rectangle())
+    }
+}
+
+/// A side's total in the short form (`ShortAmount`) at 27 pt in the small chrome, the unit in smaller type; it shrinks
+/// to fit its width rather than break.
+private struct CardAmount: View {
     let card: MonthRoot.Card
     @ScaledMetric(relativeTo: .largeTitle) private var valueSize: CGFloat = 27
     @ScaledMetric(relativeTo: .title3) private var unitSize: CGFloat = 16
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text(verbatim: card.title).font(.system(.subheadline, weight: .semibold))
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                    .lineLimit(1).minimumScaleFactor(0.5).allowsTightening(true)
-                    .foregroundStyle(AresiumColor.card.label)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").scaledFont(11, weight: .bold)
-                    .foregroundStyle(AresiumColor.chevron)
-                    .accessibilityHidden(true)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 1) {
-                if !card.short.lead.isEmpty { unit(card.short.lead) }
-                Text(verbatim: card.short.number).font(.system(size: min(valueSize, 27 * 1.9), weight: .semibold))
-                    .monospacedDigit()
-                    .tracking(-0.3)
-                    .contentTransition(reduceMotion ? .opacity : .numericText())
-                    .chromeText(\.small)
-                if !card.short.unit.isEmpty { unit(card.short.unit) }
-            }
-            .lineLimit(1).minimumScaleFactor(0.5)
+        HStack(alignment: .firstTextBaseline, spacing: 1) {
+            if !card.short.lead.isEmpty { unit(card.short.lead) }
+            Text(verbatim: card.short.number).font(.system(size: min(valueSize, 27 * 1.9), weight: .semibold))
+                .monospacedDigit()
+                .tracking(-0.3)
+                .contentTransition(reduceMotion ? .opacity : .numericText())
+                .chromeText(\.small)
+            if !card.short.unit.isEmpty { unit(card.short.unit) }
         }
-        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 17)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background { CardSurface() }
-        .contentShape(RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous))
+        .lineLimit(1).minimumScaleFactor(0.5)
     }
 
     private func unit(_ text: String) -> some View {
@@ -394,36 +410,8 @@ private struct MonthCard: View {
     }
 }
 
-/// The card's depth: a dark fill from the top with a faint sheen from the top left, a hairline edge, the light along
-/// its top and the dark along its bottom inside it, and its shadow (the fill's own, drawn only outside it). Light mode:
-/// flat white with a hairline edge, no shadow.
-private struct CardSurface: View {
-    @Environment(\.windowLook) private var look
-
-    var body: some View {
-        let card = AresiumColor.card
-        let shape = RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous)
-        ZStack {
-            shape.fill(LinearGradient(colors: [card.top.color(look), card.bottom.color(look)], startPoint: .top,
-                                      endPoint: .bottom)
-                .shadow(.drop(color: card.shadow.color(look), radius: 11, y: 10)))
-            shape.fill(LinearGradient(stops: [.init(color: card.sheen.color(look), location: 0),
-                                              .init(color: card.sheen.color(look).opacity(0.2), location: 0.38),
-                                              .init(color: card.sheen.color(look).opacity(0), location: 0.6)],
-                                      startPoint: UnitPoint(x: 0, y: 0.2), endPoint: UnitPoint(x: 1, y: 0.8)))
-            shape.strokeBorder(LinearGradient(stops: [.init(color: card.topEdge.color(look), location: 0),
-                                                      .init(color: .clear, location: 0.08),
-                                                      .init(color: .clear, location: 0.92),
-                                                      .init(color: card.bottomEdge.color(look), location: 1)],
-                                              startPoint: .top, endPoint: .bottom), lineWidth: 1)
-            shape.strokeBorder(card.edge, lineWidth: 0.5)
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// A card while it is pressed: a touch darker, a touch smaller (with Reduce Motion only darker).
-private struct MonthCardStyle: ButtonStyle {
+/// A figure while it is pressed: a touch fainter, a touch smaller (with Reduce Motion only fainter).
+private struct MonthFigureStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
@@ -635,14 +623,14 @@ struct MonthList: View {
 private struct YearList: View {
     let years: [MonthRoot.ListYear]
     let chosen: String?
+    /// The year a tap opened; 0: every year closed; nil: the chosen month's (or the newest).
+    @Binding var opened: Int?
     let namespace: Namespace.ID
     let openChosen: ((String) -> Void)?
     let choose: (String) -> Void
-    /// The year a tap opened; 0: every year closed; nil: the chosen month's (or the newest).
-    @State private var opened: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var openYear: Int? { opened ?? chosen.flatMap { Int($0.prefix(4)) } ?? years.first?.year }
+    private var openYear: Int? { YearListOpen.year(opened: opened, chosen: chosen, years: years.map(\.year)) }
 
     var body: some View {
         ScrollViewReader { proxy in rows(proxy) }
@@ -879,5 +867,20 @@ nonisolated enum YearListOpen {
     static func kept(_ opened: Int?, years: [Int]) -> Int? {
         guard let opened, opened != 0, !years.contains(opened) else { return opened }
         return nil
+    }
+
+    /// The year whose months show: the one a tap opened (0: none), else the chosen month's, else the newest.
+    static func year(opened: Int?, chosen: String?, years: [Int]) -> Int? {
+        opened ?? chosen.flatMap { Int($0.prefix(4)) } ?? years.first
+    }
+}
+
+extension MonthRoot {
+    /// Whether the year list shows the big figure's month as its chosen row, its year the open one (`opened` as
+    /// `YearList` keeps it): only then does the figure go without its month's name under it.
+    func showsChosenRow(opened: Int?) -> Bool {
+        guard let key, key == chosen,
+              let open = YearListOpen.year(opened: opened, chosen: chosen, years: years.map(\.year)) else { return false }
+        return years.contains { $0.year == open && $0.months.contains { $0.key == key } }
     }
 }

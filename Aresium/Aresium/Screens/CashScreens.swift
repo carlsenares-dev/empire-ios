@@ -22,11 +22,11 @@ struct CashEntryView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    // Spent | Received as a month's page switches its sides.
-                    SideTabs(tabs: [SideTabs.Tab(side: .expenses, title: String(localized: "Spent")),
-                                    SideTabs.Tab(side: .income, title: String(localized: "Received"))],
+                    // Received | Spent, income first as a month's page switches its sides.
+                    SideTabs(tabs: [SideTabs.Tab(side: .income, title: String(localized: "Received")),
+                                    SideTabs.Tab(side: .expenses, title: String(localized: "Spent"))],
                              chosen: model.direction == .out ? .expenses : .income, namespace: chosenDirection,
-                             reduceMotion: reduceMotion, identifier: "cashDirection", label: String(localized: "Spent or received")) { side in
+                             reduceMotion: reduceMotion, identifier: "cashDirection", label: String(localized: "Received or spent")) { side in
                         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
                             model.direction = side == .expenses ? .out : .in
                         }
@@ -420,11 +420,12 @@ struct CashScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Add spending and Add received cash: plain steel words side by side, one above the other where both do not fit.
+    /// Add received cash and Add spending, money in first as everywhere: plain steel words side by side, one above the
+    /// other where both do not fit.
     private var buttons: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 24) { addSpending; addReceived; Spacer(minLength: 0) }
-            VStack(alignment: .leading, spacing: 0) { addSpending; addReceived }
+            HStack(spacing: 24) { addReceived; addSpending; Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 0) { addReceived; addSpending }
         }
         .buttonStyle(CashWordStyle())
         .disabled(store.phone == nil)

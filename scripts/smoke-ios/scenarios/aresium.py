@@ -27,7 +27,7 @@ def run(r):
     r.screenshot('month')
     pick_month(r)
     older_year(r)
-    expenses = r.wait_for(id='expensesCard')[0]['AXLabel']
+    expenses = r.wait_for(id='expensesCard')[0]['AXValue']   # the label is the card's name
     open_expenses(r)
     before = source_row(r)
     amount = open_payment(r, before)
@@ -48,19 +48,15 @@ def is_shown(row, above):
     return above.split(', ')[0] in (name, f'{name} {year}')
 
 
-TABS = {'Month': 'month', 'History': 'history', 'Accounts': 'accounts', 'Search': 'search'}
-
-
 def show_tab(r, name):
-    """A tap on the tab bar's tab of that name (Month, History, Accounts or Search), by its id ("tab-month" …): the bar
-    is the app's own, a tab bar for VoiceOver, so AXe lists each tab as a radio button, the one shown with the value 1
-    (its name is on its symbol and word too, so the id is the one unique target). Search's field takes the keyboard at
-    once, and the bar steps aside while the keyboard is up, so Search is known by its field instead."""
-    r.tap(id=f'tab-{TABS[name]}')
+    """A tap on the system tab bar's tab of that name (Month, History, Accounts or Search). AXe lists each tab as a radio
+    button named by its word, the one shown with the value 1; the type keeps it apart from a page's heading of the same
+    word. Search's own field takes the keyboard at once, so Search is known by its field."""
+    r.tap(name, type='RadioButton')
     if name == 'Search':
         r.expect(id='searchField')
     else:
-        r.expect(id=f'tab-{TABS[name]}', value='1')
+        r.expect(name, type='RadioButton', value='1')
 
 
 def month_rows(r):
@@ -69,10 +65,19 @@ def month_rows(r):
     return [e for e in r.visible() if (e.get('AXUniqueId') or '').startswith('month-')]
 
 
+def shown_month(r):
+    """The month the Month screen shows: in the result's label ("Result, January 2026") while the list below has no row
+    for it, otherwise on the line under the number (heroMonth)."""
+    label = r.wait_for(id='heroResult')[0]['AXLabel']
+    if ', ' in label:
+        return label.split(', ', 1)[1]
+    return r.wait_for(id='heroMonth')[0]['AXLabel']
+
+
 def pick_month(r):
     """A tap on another month in the list: the line under the number shows that month ("January 2026", which only
     that line shows: the list names it without its year); the newest month chosen again brings the first back."""
-    first = r.wait_for(id='heroMonth')[0]['AXLabel']
+    first = shown_month(r)
     rows = month_rows(r)
     r.require(len(rows) >= 2, f'The Month screen lists more than one month: {[e.get("AXLabel") for e in rows]}')
     newest, other = rows[0], rows[1]
@@ -80,14 +85,14 @@ def pick_month(r):
     title = f'{other["AXLabel"].split(", ")[0]} {other["AXUniqueId"].removeprefix("month-")[:4]}'
     r.scroll_to(id=other['AXUniqueId'], bottom=760)
     r.tap(id=other['AXUniqueId'])
-    r.expect(title, literal=True)
-    shown = r.wait_for(id='heroMonth')[0]['AXLabel']
+    r.expect(title, literal=True, contains=True)       # the result's label or the line under it names the month
+    shown = shown_month(r)
     r.require(is_shown(other, shown), f'The month chosen is shown: {shown!r}, chosen {other["AXLabel"]!r}')
     r.expect(id='heroResult')
     r.screenshot('month-picked')
     r.tap(id=newest['AXUniqueId'])
-    r.expect(title, literal=True, present=False)
-    shown = r.wait_for(id='heroMonth')[0]['AXLabel']
+    r.expect(title, literal=True, contains=True, present=False)
+    shown = shown_month(r)
     r.require(shown == first, f'The newest month is shown again: {shown!r}, first {first!r}')
 
 
@@ -99,6 +104,7 @@ def older_year(r):
     year = int(newest['AXUniqueId'][len('month-'):][:4])
     r.scroll_to(id=f'year-{year - 1}', bottom=760)
     r.tap(id=f'year-{year - 1}')
+    r.expect(id=f'month-{year - 1}-', contains=True)
     r.still()
     shown_ids = [e['AXUniqueId'] for e in month_rows(r)]
     r.require(bool(shown_ids) and all(i.startswith(f'month-{year - 1}-') for i in shown_ids),
@@ -107,14 +113,17 @@ def older_year(r):
     r.scroll_to(id=oldest_on_page(r), bottom=760)
     oldest = oldest_on_page(r)
     label = next(e for e in month_rows(r) if e['AXUniqueId'] == oldest)
+    title = f'{label["AXLabel"].split(", ")[0]} {year - 1}'
     r.tap(id=oldest)
-    shown = r.wait_for(id='heroMonth')[0]['AXLabel']
+    r.expect(title, literal=True, contains=True)
+    shown = shown_month(r)
     r.require(is_shown(label, shown), f'The month chosen in {year - 1} is shown: {shown!r}, chosen {label["AXLabel"]!r}')
     r.scroll_to(id=f'year-{year}', bottom=760)
     r.tap(id=f'year-{year}')
+    r.expect(id=f'month-{year}-', contains=True)
     r.still()
     r.tap(id=newest['AXUniqueId'])
-    r.expect(id=oldest, present=False)
+    r.expect(title, literal=True, contains=True, present=False)
 
 
 def oldest_on_page(r):
@@ -181,7 +190,7 @@ def change_category(r, before_label, amount, expenses):
     target = r.wait_for(TARGET, literal=True, contains=True, type='Button')[0]['AXLabel']
     r.require(cents(target, r.language) + 100 >= amount, f'The payment is in {TARGET!r}: {target!r}, payment {amount}c')
     r.tap(id='chevron.left', type='Button')
-    total = r.wait_for(id='expensesCard')[0]['AXLabel']
+    total = r.wait_for(id='expensesCard')[0]['AXValue']
     r.require(total == expenses, f'The month\'s expenses stay {expenses!r}; shown {total!r}')
     r.screenshot('month-after')
 
@@ -227,8 +236,8 @@ def accounts(r):
 
 
 def display(r):
-    """Settings → Look: the gold swatch makes Gold the accent, and Chrome's Subtle shows in Display's row; then back
-    to Silver and Strong. The gear stays at the top of the Month screen however far it is scrolled."""
+    """Settings → Look: the gold swatch makes Gold the accent, and the Chrome choice other than the default shows in
+    Look's row; then back to Silver and the default. The gear stays at the top of the Month screen however far it is scrolled."""
     r.tap('Settings', type='Button')
     r.wait_for(id='settingsLook')
     r.tap(id='settingsLook')
@@ -240,8 +249,9 @@ def display(r):
         r.expect(id='accentChosen', value=name)
         if finish == 'gold':
             r.screenshot('accent-gold')
-    for level in ('subtle', 'strong'):
-        shown = r.catalog.label(level.capitalize())
+    names = {'strong': 'Everywhere', 'numberAndGraph': 'Number and graph only'}
+    for level in ('strong', 'numberAndGraph'):                         # the other choice, then the default
+        shown = r.catalog.label(names[level])
         r.tap(id='chromeLevel')
         r.wait_for(id=f'chromeLevel-{level}')
         r.tap(id=f'chromeLevel-{level}')
