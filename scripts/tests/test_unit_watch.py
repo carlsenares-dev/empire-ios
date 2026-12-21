@@ -295,6 +295,12 @@ class OrderTests(Folder):
         self.assertEqual(self.steps(repo), ["xcodebuild build-for-testing", "simctl bootstatus", "xcodebuild test-without-building",
                                             "xcodebuild build-for-testing", "xcodebuild test-without-building"])
 
+    def test_the_app_after_a_stopped_one_gets_a_booted_simulator_again(self):
+        repo = Repo(self.folder, tests=RunnerTests.HANGS)
+        repo.run("--ci", "Empire", "Arestemis", TEST_UNIT_WATCH_TIMES=FAST)
+        self.assertEqual(self.steps(repo), 2 * ["xcodebuild build-for-testing", "simctl bootstatus",
+                                                "xcodebuild test-without-building"])
+
     def test_a_broken_build_fails_without_a_boot_or_a_test(self):
         repo = Repo(self.folder)
         result = repo.run("--ci", "Empire", MADE_UP_BUILD_STATUS="65")

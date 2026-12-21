@@ -101,6 +101,7 @@ run_xcodebuild() {
     if [[ -e "$log.stopped" ]]; then
         echo "$app: $(cat "$log.stopped") (ended by test-unit-watch.py)"
         status=124
+        booted=0                                                                # the watcher shut the simulator down
     fi
 }
 

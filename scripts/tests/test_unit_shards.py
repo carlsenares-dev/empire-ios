@@ -99,6 +99,13 @@ class RunnerTests(unittest.TestCase):
         self.suite("OddlyNamed")
         self.assertEqual(self.where("OddlyNamed"), [3])
 
+    def test_such_a_suite_runs_even_when_the_last_part_has_no_other(self):
+        for file in self.tests.iterdir():
+            file.unlink()
+        self.suite("CoverSheetTests")
+        self.suite("OddlyNamed")
+        self.assertEqual(self.where("OddlyNamed", parts=2), [2])
+
     def test_the_timing_tests_stay_out(self):
         for part in (1, 2, 3):
             filters = self.filters(part)

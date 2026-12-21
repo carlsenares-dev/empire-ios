@@ -58,7 +58,7 @@ def main(app, part, parts, left_out):
     names = {name for name in suites(f"{app}/{app}Tests") if f"{app}Tests/{name}" not in left_out}
     shared = share(names, COSTS.get(app, {}), parts)
     seconds, mine = shared[part - 1]
-    if not mine:
+    if part < parts and not mine:                                               # the last part still has what isn't found
         sys.exit(f"{app}: shard {part}/{parts} has no suites.")
     print(f"{app}: shard {part}/{parts} runs {len(mine)} suites, about {seconds} s on GitHub: {' '.join(mine)}",
           file=sys.stderr)
