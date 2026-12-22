@@ -120,8 +120,8 @@ final class DashboardStore {
     @ObservationIgnored private(set) var awaitsRebuild = false
     /// Counts how often another home currency came in place of the shown one: the person's choice, a restore, a first import.
     private(set) var homeChanges = 0
-    /// The person chose another home currency, and it is saved.
-    @ObservationIgnored var onHomeChanged: ((HomeCurrency) -> Void)?
+    /// What the store adds up in (nil: nothing has decided it), as last read, and whether the person just chose it.
+    @ObservationIgnored var onHomeSettled: ((HomeCurrency?, _ chosen: Bool) -> Void)?
     /// The widgets' numbers could not be removed: older ones may still be there.
     @ObservationIgnored private var widgetIsStale = false
     /// Nil until the phone's store opens, and in the bundled sample.
@@ -321,15 +321,20 @@ final class DashboardStore {
         guard let phone else { throw BatchChangeError.unavailable }
         guard try await phone.setHomeCurrency(currency), phone === self.phone else { return }
         dropShown(for: currency)
-        onHomeChanged?(currency)
+        onHomeSettled?(currency, true)
         await reload()
     }
 
-    /// After a restore or an import, which can decide the store's home currency: when that isn't the one shown, no
-    /// number stays, and amounts are written and read in the saved one. The caller reloads.
+    /// After a restore or an import, which can decide the store's home currency: the results' offer hears of it. When that
+    /// isn't the one shown, no number stays, and amounts are written and read in the saved one. The caller reloads.
     func homeSettled() async {
-        guard showsCurrency, let phone else { return }
-        guard let home = try? await phone.ledger.countedHome(), phone === self.phone, home != HomeCurrency.current else { return }
+        guard let phone else { return }
+        let decided: HomeCurrency?
+        do { decided = try await phone.ledger.homeCurrency() } catch { return }
+        guard phone === self.phone else { return }
+        onHomeSettled?(decided, false)
+        let home = decided ?? HomeProposal.current
+        guard showsCurrency, home != HomeCurrency.current else { return }
         dropShown(for: home)
     }
 

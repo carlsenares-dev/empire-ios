@@ -254,6 +254,30 @@ struct HomeCurrencyCountingTests {
         }
     }
 
+    /// Once the home currency is another one, the app no longer knows what spending in the old one took from the cash.
+    @Test func cashReceivedAbroadSaysNothingIsLeftOnceSomeWasSpent() async throws {
+        try await T.open {
+            let phone = try await PhoneCountingTests.backend()
+            _ = try await phone.setHomeCurrency(.euro)
+            let received = try await phone.addCashEntry(CashEntryDraft(direction: .in, amount: 50, date: T.day, what: "Fictional Friend",
+                                                                       currency: "EUR"))
+            @MainActor func page() async -> ReceiptPageModel {
+                let page = ReceiptPageModel(id: received.id, phone: phone) {}
+                await page.load()
+                return page
+            }
+            _ = try await phone.setHomeCurrency(T.pounds)
+            #expect(await page().knowsWhatIsLeft, "nothing was spent")
+            _ = try await phone.setHomeCurrency(.euro)
+            _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 30, date: "2025-10-12", what: "Fictional kiosk",
+                                                            currency: "EUR"))
+            let atHome = await page()
+            #expect(atHome.knowsWhatIsLeft && atHome.movement?.left == 20)
+            _ = try await phone.setHomeCurrency(T.pounds)
+            #expect(await !page().knowsWhatIsLeft)
+        }
+    }
+
     // MARK: old categories
 
     @concurrent private nonisolated static func openHere(_ storage: PhoneStorage) async throws -> PhoneLedger { try storage.open() }

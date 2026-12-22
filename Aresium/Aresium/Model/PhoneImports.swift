@@ -123,11 +123,15 @@ nonisolated struct ImportDeletionPlan: Identifiable, Sendable {
 
 extension PhoneLedger {
     /// Stores the file's new payments. The first ones decide the store's home currency: `home`, the file's or the
-    /// proposed one. `layout`: one the person confirmed for this file, saved with the payments or not at all.
+    /// proposed one. `basis`: what the file was read with; throws `homeChanged` when the store adds up in something else
+    /// by now. `layout`: one the person confirmed for this file, saved with the payments or not at all. `currency`: chosen
+    /// for the open payments of a file read with a saved layout, which proposes it from now on, unless another file's
+    /// answer replaced that layout meanwhile.
     func add(_ file: BankFile, account: LedgerAccount, fileName: String, attemptID: UUID = UUID(),
-             home: HomeCurrency = HomeProposal.current, saving layout: CsvLayout? = nil,
-             at date: Date = .now) throws -> AddedPayments {
+             home: HomeCurrency = HomeProposal.current, expecting basis: ReadBasis? = nil, saving layout: CsvLayout? = nil,
+             proposing currency: String? = nil, at date: Date = .now) throws -> AddedPayments {
         if let (_, counts) = try recordedImport(attemptID) { return counts }
+        if let basis, try homeCurrency() != basis.home { throw LedgerError.homeChanged(try countedHome()) }
         let accountID = account.id
         var added = AddedPayments(accountName: account.name, skippedBookedCount: file.skippedBookedCount ?? 0)
         let problems = file.statementProblems ?? []
@@ -238,7 +242,13 @@ extension PhoneLedger {
                 if isFirst { added.firstHome = settled }
                 stamp = settled
             }
-            if let layout { try storeLayout(layout, at: date) }
+            if let layout {
+                try storeLayout(layout, at: date)
+            } else if let currency, let used = file.layout, var saved = basis?.layout(like: used), saved.currency != currency,
+                      try savedLayout(like: used) == saved {
+                saved.currency = currency
+                try storeLayout(saved, at: date)
+            }
             if let storedAccount = try fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == accountID })).first {
                 if storedAccount.iban == nil { storedAccount.iban = account.iban }
                 if storedAccount.bank == nil { storedAccount.bank = account.bank }

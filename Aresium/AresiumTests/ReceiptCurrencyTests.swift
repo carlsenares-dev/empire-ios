@@ -212,6 +212,72 @@ struct ReceiptCurrencyTests {
         #expect(check.totalText == "12.50" && check.canSave && check.draft()?.total == 12.5)
     }
 
+    /// Dinars have three decimals: they are typed, saved and shown again with them. What a slip says stays as it was read.
+    @Test func aTotalWithThreeDecimals() async throws {
+        let phone = try await phone()
+        let check = ReceiptCheckModel(reading: reading(.stated, currency: "KWD", total: 12.34), phone: phone, home: .euro,
+                                      language: .english)
+        #expect(check.totalText == "12.340" && check.total == 12.34)
+        check.totalText = "12.345"
+        #expect(check.total == 12.345)
+        #expect(check.draft()?.receipt().total == "12.345")
+        try await phone.ledger.addReceipt(stored("12.345", "KWD"))
+        let editing = try await edit(in: phone, home: .euro)
+        #expect(editing.totalText == "12.345" && !editing.hasChanges)
+        editing.totalText = "12345"
+        #expect(editing.hasChanges && editing.total == 12_345)
+    }
+
+    /// Only the currency is changed: the amount stays, whether it was saved, read or typed.
+    @Test func aTotalStaysTheSameAmountInAnotherCurrency() async throws {
+        for home in [HomeCurrency.euro, T.pounds] {
+            let phone = try await phone(home)
+            try await phone.ledger.addReceipt(stored("12.34", "KWD", method: .card))
+            let saved = try await edit(in: phone, home: home)
+            #expect(saved.totalText == "12.340")
+            saved.currency = "EUR"
+            #expect(saved.totalText == "12.34" && saved.total == 12.34 && saved.draft()?.receipt().total == "12.34")
+            saved.currency = "KWD"
+            #expect(saved.totalText == "12.340" && saved.total == 12.34 && !saved.hasChanges)
+
+            // The other way, and typed in German.
+            let typed = ReceiptCheckModel(reading: reading(.stated, currency: "KWD", total: 5), phone: phone, home: home, language: .german)
+            typed.currency = "EUR"
+            typed.totalText = "1.234"
+            typed.currency = "KWD"
+            #expect(typed.totalText == "1234,000" && typed.total == 1_234)
+            typed.totalText = "0,5"
+            typed.currency = "GBP"
+            #expect(typed.totalText == "0,50" && typed.total == 0.5)
+        }
+    }
+
+    /// Euros have no place for the third decimal: the digits stay in sight, and nothing is saved until they are typed again.
+    @Test func aThirdDecimalIsRefusedInACurrencyWithoutIt() async throws {
+        let phone = try await phone()
+        try await phone.ledger.addReceipt(stored("12.345", "KWD", method: .card))
+        let saved = try await edit(in: phone, home: .euro)
+        let typed = ReceiptCheckModel(reading: reading(.stated, currency: "KWD", total: 5), phone: phone, home: .euro, language: .english)
+        typed.method = .card
+        typed.totalText = "12.345"
+        for check in [saved, typed] {
+            for code in ["EUR", "GBP"] {
+                check.currency = code
+                #expect(check.totalText == "12.345" && check.total == nil && !check.canSave && check.draft() == nil)
+                #expect(check.missing == "Type the total with two decimals.")
+            }
+            check.currency = "KWD"
+            #expect(check.totalText == "12.345" && check.total == 12.345 && check.canSave)
+            check.currency = "EUR"
+            check.totalText = "12.35"
+            #expect(check.total == 12.35 && check.canSave)
+        }
+        let yen = ReceiptCheckModel(reading: reading(.stated, currency: "KWD", total: 5), phone: phone, home: Self.yen, language: .english)
+        yen.totalText = "12.345"
+        yen.currency = "JPY"
+        #expect(yen.totalText == "12.345" && yen.total == nil && yen.missing == "JPY has no decimals.")
+    }
+
     @Test func aTotalWithoutDecimals() async throws {
         let phone = try await phone()
         let check = ReceiptCheckModel(reading: .nothing(in: Self.yen), phone: phone, home: Self.yen, language: .english)

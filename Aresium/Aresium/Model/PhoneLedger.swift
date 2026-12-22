@@ -220,6 +220,8 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
     case importMatchConflict([ImportBookingEvidence.Field])
     /// A file would separate a payment into two that have different currencies. Nothing of it was stored.
     case importDisagrees
+    /// The store adds up in this now, which it didn't when the file was read. Nothing of it was stored.
+    case homeChanged(HomeCurrency)
 
     var errorDescription: String? {
         switch self {
@@ -237,6 +239,7 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
         case .importsSharePayment: String(localized: "One import contains both payments as separate rows.")
         case .importMatchConflict(let fields): ImportPresentation.conflict(fields)
         case .importDisagrees: ImportWording.disagrees()
+        case let .homeChanged(home): ImportWording.homeChanged(to: home)
         }
     }
 }
@@ -595,6 +598,11 @@ actor PhoneLedger: ModelActor {
         }
     }
 
+    /// What a file is read with now.
+    func readBasis() throws -> ReadBasis {
+        ReadBasis(layouts: try layouts(), home: try homeCurrency(), counted: try countedHome())
+    }
+
     func layouts() throws -> [CsvLayout] {
         try fetch(FetchDescriptor<StoredLayout>(sortBy: [SortDescriptor(\.savedAt, order: .reverse)]))
             .compactMap { try? JSONDecoder().decode(CsvLayout.self, from: $0.layout) }
@@ -616,6 +624,13 @@ actor PhoneLedger: ModelActor {
         } else {
             modelContext.insert(StoredLayout(id: id, layout: data, savedAt: date))
         }
+    }
+
+    /// The layout saved for the same table.
+    func savedLayout(like layout: CsvLayout) throws -> CsvLayout? {
+        let id = Self.layoutID(layout)
+        return try fetch(FetchDescriptor<StoredLayout>(predicate: #Predicate { $0.id == id })).first
+            .flatMap { try? JSONDecoder().decode(CsvLayout.self, from: $0.layout) }
     }
 
     static func layoutID(_ layout: CsvLayout) -> String {

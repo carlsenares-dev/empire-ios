@@ -43,22 +43,25 @@ nonisolated struct CurrencyQuestion: Equatable, Sendable {
     let home: FirstHome?
     /// What the store adds up in, or would with this file.
     let counted: HomeCurrency
+    /// The layout the file was read with; nil for a bank's own and a file without one.
+    let layout: CsvLayout?
 
-    /// `storeHome`: what the store adds up in; nil while nothing has decided it.
-    init(check: CurrencyCheck, codes: [String: Int], preview: [BankTxn], storeHome: HomeCurrency?) {
+    /// `basis`: what the file was read with.
+    init(check: CurrencyCheck, codes: [String: Int], preview: [BankTxn], basis: ReadBasis, layout: CsvLayout? = nil) {
+        self.layout = layout
         self.check = check
         self.codes = codes
         self.preview = Array(preview.prefix(Self.shownPayments))
-        let first = storeHome == nil ? FirstHome.of(check, codes: codes, region: HomeProposal.current) : nil
+        let first = basis.home == nil ? FirstHome.of(check, codes: codes, region: basis.counted) : nil
         home = first
-        counted = storeHome ?? first?.preset ?? .euro
+        counted = first?.preset ?? basis.counted
     }
 
     /// A table's reading comes with its first payments only. All its stated payments vote, so the check counts the rest.
-    init(table check: CurrencyCheck, preview: [BankTxn], storeHome: HomeCurrency?) {
+    init(table check: CurrencyCheck, preview: [BankTxn], basis: ReadBasis) {
         var codes = check.votes
         if check.proposedRows > 0 { codes[check.proposed, default: 0] += check.proposedRows }
-        self.init(check: check, codes: codes, preview: preview, storeHome: storeHome)
+        self.init(check: check, codes: codes, preview: preview, basis: basis)
     }
 
     var payments: Int { codes.values.reduce(0, +) }

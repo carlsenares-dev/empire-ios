@@ -121,6 +121,9 @@ struct HomeCurrencySettingsOutsideTests {
         let savedQuestion = try #require(settings.question)
         let savedChange = try #require(settings.confirm(savedQuestion))
         await savedChange.value
+        // The file compares when its window comes on screen.
+        let window = FileCheckModel(asked: .currency(waiting), phone: phone, imports: imports)
+        #expect(await window.appeared() == false)
         await imports.importAndWait()
         let refreshed = try #require(imports.currencyRequest)
         #expect(refreshed.attempt.id == waiting.attempt.id)

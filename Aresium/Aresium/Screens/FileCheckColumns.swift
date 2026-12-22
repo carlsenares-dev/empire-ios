@@ -3,6 +3,8 @@ import SwiftUI
 struct ColumnCheckPage: View {
     @State var model: ColumnCheckModel
     let palette: Palette
+    /// Why the file asks again (`FileCheckModel.homeChange`).
+    var homeChange: String?
     /// Back to the last reading (nil: the column check came at once, there is none).
     var back: (() -> Void)?
     /// After Import: the window closes.
@@ -12,6 +14,7 @@ struct ColumnCheckPage: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if let homeChange { FileCheckHomeChange(text: homeChange) }
                     FileCheckFileRow(name: model.file.name, palette: palette)
                         .padding(.top, 16)
                     Text("Then show Aresium where things are in your file. The payments below follow your answers.")
@@ -120,7 +123,7 @@ struct ColumnCheckPage: View {
         let chosen = model.chosen(meaning)
         let menu = Menu {
             Picker(selection: Binding(get: { chosen?.index }, set: { model.choose(meaning, column: $0) })) {
-                ForEach(model.choices) { Text(verbatim: $0.label).tag(Optional($0.index)) }
+                ForEach(model.choices(for: meaning)) { Text(verbatim: $0.label).tag(Optional($0.index)) }
                 if optional { Text("None").tag(Int?.none) }
             } label: { EmptyView() }
         } label: {

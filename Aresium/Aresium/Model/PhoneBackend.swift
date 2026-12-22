@@ -63,8 +63,12 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     var currencyQuestion: CurrencyQuestion?
     /// The account of a file that asks, as this reading names it (`ImportChoice.account`).
     var askedAccount: LedgerAccount?
-    /// What the store added up in when the file asked; nil: nothing had decided it.
-    var storeHome: HomeCurrency?
+    /// What a file that asks was read with.
+    var basis: ReadBasis?
+    /// `ImportAttempt.changed`, for a file that asks again.
+    var changed = false
+    /// The store's home currency changed each time the file was about to be stored: nothing of it was.
+    var homeChanged: HomeCurrency?
     /// The file decided what the store adds up in, but left open which currency: the preset was taken unasked.
     var homeQuestion: FirstHome?
     /// A file read with a layout the person confirmed (an unknown bank), when that layout may be sent to us: the result
@@ -75,11 +79,11 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     /// Waiting card receipts that joined one of this file's payments.
     var receiptsJoined = 0
 
-    var failed: Bool { error != nil || deleted || disagrees }
+    var failed: Bool { error != nil || deleted || disagrees || homeChanged != nil }
     /// The file waits for an answer: it is neither imported nor failed.
     var asks: Bool { layoutGuess != nil || currencyQuestion != nil }
     /// It asks while nothing has decided what the store adds up in: later files wait for the answer.
-    var holdsLaterFiles: Bool { asks && storeHome == nil }
+    var holdsLaterFiles: Bool { asks && basis?.home == nil }
 
     mutating func record(_ counts: AddedPayments, account id: String) {
         added = counts.added
@@ -104,6 +108,7 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
         if deleted { return language.string("\(name): This import has been deleted.") }
         if let error { return "\(name): \(error.description(language: language))" }
         if disagrees { return "\(name): \(ImportWording.disagrees(language: language))" }
+        if let homeChanged { return "\(name): \(ImportWording.homeChanged(to: homeChanged, language: language))" }
         if layoutGuess != nil { return language.string("\(name): check its columns") }
         if currencyQuestion != nil { return "\(name): \(ImportWording.namesNoCurrency(language: language))" }
         return language.string("\(name): \(added) new, \(already) already there")
@@ -135,6 +140,11 @@ nonisolated enum ImportWording {
         case "amountDecimals": language.string("An amount in this file has more than three decimals. Nothing was imported.")
         default: language.string("This file could not be read.")
         }
+    }
+
+    /// The store's home currency is another one since the file was read, or since the person answered for it.
+    static func homeChanged(to home: HomeCurrency, language: AppLanguage = .current) -> String {
+        language.string("Aresium now adds up in \(home.code). Please check this file again.")
     }
 
     /// Why a file was refused that would give a payment of an earlier import another currency.
@@ -338,6 +348,8 @@ final class PhoneBackend {
     @ObservationIgnored var beforeWork: ((Work) async throws -> Void)?
     @ObservationIgnored var beforeReceiptJoin: ((LedgerReceipt, String) async throws -> Void)?
     @ObservationIgnored var beforeSort: (() async throws -> Void)?
+    /// Between a file's reading and its storing.
+    @ObservationIgnored var beforeStore: (() async throws -> Void)?
     @ObservationIgnored var accountsFailure: AccountsProjection?
     #endif
 
@@ -500,16 +512,17 @@ final class PhoneBackend {
                         result.homeQuestion = question
                     }
                 } else {
-                    try await take(attempt, into: &result)
+                    try await read(attempt, into: &result)
                 }
             } catch LedgerError.importDeleted {
                 result.deleted = true
             } catch LedgerError.importDisagrees {
                 result.disagrees = true
+            } catch let LedgerError.homeChanged(home) {
+                result.homeChanged = home
             } catch let error as EngineError {
                 result.error = error
             }
-            if result.asks { result.storeHome = try await ledger.homeCurrency() }
             results.append(result)
             if result.holdsLaterFiles { break }
         }
@@ -523,40 +536,54 @@ final class PhoneBackend {
         return results
     }
 
-    /// One file: stored, or left alone with what it asks.
-    private func take(_ attempt: ImportAttempt, into result: inout PhoneImportResult) async throws {
+    /// One file: stored, or left alone with what it asks. When the store adds up in something else than it was read with,
+    /// it is read once more with what the store has now; the answers given before are proposals then.
+    private func read(_ attempt: ImportAttempt, into result: inout PhoneImportResult) async throws {
+        do {
+            let basis = if let basis = attempt.basis { basis } else { try await ledger.readBasis() }
+            try await take(attempt, basis: basis, into: &result)
+        } catch LedgerError.homeChanged {
+            var again = attempt
+            again.startOver()
+            try await take(again, basis: try await ledger.readBasis(), into: &result)
+        }
+    }
+
+    private func take(_ attempt: ImportAttempt, basis: ReadBasis, into result: inout PhoneImportResult) async throws {
         let choice = attempt.choice
-        let saved = try await ledger.layouts()
         let read: BankFile, check: CurrencyCheck
-        switch try await fileAnswer(attempt.file, layouts: choice.layout.map { [$0] } ?? saved, assuming: choice.rows) {
+        switch try await fileAnswer(attempt.file, basis: basis, layout: choice.layout, assuming: choice.rows) {
         case let .layout(guess, readings):
             result.layoutGuess = guess
             result.readings = readings
-            result.askedAccount = await bankAccount(of: attempt.file, guess: guess, saved: saved)
+            result.askedAccount = await bankAccount(of: attempt.file, guess: guess, saved: basis.layouts)
+            (result.basis, result.changed) = (basis, attempt.changed)
             return
         case let .read(file, currencies):
             (read, check) = (file, currencies)
         }
         try checkActive()
         let used = read.layout
-        let isBanksOwn = used?.isBanksOwn(saved: saved) == true
+        let isBanksOwn = used?.isBanksOwn(saved: basis.layouts) == true
         let account = choice.account(for: AccountKey.account(for: read, bankProfile: isBanksOwn ? used?.profile : nil))
         let isOpen = check.proposedRows > 0
-        if isOpen, choice.rows == nil {
-            result.currencyQuestion = try await currencyQuestion(of: read, check: check)
+        if isOpen, choice.rows == nil || attempt.changed {
+            result.currencyQuestion = currencyQuestion(of: read, check: check, basis: basis)
             result.askedAccount = account
+            (result.basis, result.changed) = (basis, attempt.changed)
             return
         }
         // What is saved for the bank's next files: the layout confirmed for this one, or the one saved before with the
         // currency chosen now. Both only propose it there.
         var saving = isBanksOwn ? nil : choice.layout
-        if saving == nil, isOpen, let used {
-            saving = saved.first { PhoneLedger.layoutID($0) == PhoneLedger.layoutID(used) && $0.currency != choice.rows }
-        }
         if isOpen { saving?.currency = choice.rows }
-        let home = FirstHome.of(check, codes: read.currencyCodes, region: HomeProposal.current)
+        let home = FirstHome.of(check, codes: read.currencyCodes, region: basis.counted)
+        #if DEBUG
+        try await beforeStore?()
+        #endif
         let added = try await ledger.add(read, account: account, fileName: attempt.file.name, attemptID: attempt.id,
-                                         home: choice.home ?? home.preset, saving: saving)
+                                         home: choice.home ?? home.preset, expecting: basis, saving: saving,
+                                         proposing: isOpen ? choice.rows : nil)
         if !read.transactions.isEmpty || read.statementProblems?.isEmpty == false {
             result.record(added, account: account.id)
         }
@@ -575,8 +602,10 @@ final class PhoneBackend {
         case layout(LayoutGuess, [FileReading])
     }
 
-    private func fileAnswer(_ file: ImportFile, layouts: [CsvLayout], assuming: String?) async throws -> FileAnswer {
-        let options = ReaderOptions(defaultCurrency: try await ledger.countedHome().code, assumedCurrency: assuming)
+    /// `layout`: the only one to read it with; nil: those of its basis.
+    private func fileAnswer(_ file: ImportFile, basis: ReadBasis, layout: CsvLayout?, assuming: String?) async throws -> FileAnswer {
+        let layouts = layout.map { [$0] } ?? basis.layouts
+        let options = ReaderOptions(defaultCurrency: basis.counted.code, assumedCurrency: assuming)
         let read = try await engine.readBankFile(file.data, layouts: layouts, options: options)
         if let guess = read.needsLayout {
             return .layout(guess, await readings(of: file, layouts: layouts, options: options))
@@ -585,24 +614,23 @@ final class PhoneBackend {
     }
 
     /// Reads a file that asks again, with another currency for its open payments or another layout (nil: the one its
-    /// attempt has, else the saved ones). Nothing is stored. The newest answer is the one that counts: another currency
-    /// can make a clear file unclear or unreadable.
+    /// attempt has, else those of its basis). Nothing is stored. The newest answer is the one that counts: another
+    /// currency can make a clear file unclear or unreadable.
     func answer(for attempt: ImportAttempt, assuming: String?, layout: CsvLayout?) async throws -> ReadAnswer {
         do {
-            let layouts: [CsvLayout] = if let layout = layout ?? attempt.choice.layout { [layout] }
-                else { try await ledger.layouts() }
-            switch try await fileAnswer(attempt.file, layouts: layouts, assuming: assuming) {
+            let basis = if let basis = attempt.basis { basis } else { try await ledger.readBasis() }
+            switch try await fileAnswer(attempt.file, basis: basis, layout: layout ?? attempt.choice.layout, assuming: assuming) {
             case let .layout(guess, readings): return .layout(guess, readings)
-            case let .read(read, check): return .question(try await currencyQuestion(of: read, check: check))
+            case let .read(read, check): return .question(currencyQuestion(of: read, check: check, basis: basis))
             }
         } catch let error as EngineError {
             return .refused(error)
         }
     }
 
-    private func currencyQuestion(of read: BankFile, check: CurrencyCheck) async throws -> CurrencyQuestion {
-        CurrencyQuestion(check: check, codes: read.currencyCodes, preview: read.transactions,
-                         storeHome: try await ledger.homeCurrency())
+    private func currencyQuestion(of read: BankFile, check: CurrencyCheck, basis: ReadBasis) -> CurrencyQuestion {
+        CurrencyQuestion(check: check, codes: read.currencyCodes, preview: read.transactions, basis: basis,
+                         layout: read.layout.flatMap { $0.isBanksOwn(saved: basis.layouts) ? nil : $0 })
     }
 
     /// The account of a recognised bank's file that needs an answer about its columns: once it is read with a layout,

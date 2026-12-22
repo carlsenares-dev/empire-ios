@@ -142,7 +142,7 @@ private struct ImportToast: View {
             if let home = banner.home {
                 // What a new store adds up in, where its first file could not say.
                 CurrencyLine(text: FileCheckWording.addUp(in: home.chosen.code, language: language), code: home.chosen.code,
-                             currencies: home.among.map(\.code), suggested: [home.chosen.code],
+                             currencies: home.among.map(\.code), suggested: [home.chosen.code], canChange: store.canChangeHome,
                              font: Font.system(.footnote, weight: .semibold)) { code in
                     guard let currency = HomeCurrency(code) else { return }
                     Task { await store.changeHome(to: currency) }

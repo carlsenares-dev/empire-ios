@@ -40,7 +40,9 @@ final class ReceiptCheckModel {
     var date: Date
     var totalText: String
     /// ISO 4217; nil until chosen when the receipt's currency is undecided.
-    var currency: String?
+    var currency: String? { didSet { rewriteTotal(from: oldValue) } }
+    /// A total with a third decimal whose currency was changed to one without: it stays in sight and is no total there.
+    private var heldTotal: String?
     var method: ReceiptMethod?
     /// The field under the total: what cash in another currency cost, in `homeAmountCurrency`.
     var homeText: String {
@@ -185,19 +187,38 @@ final class ReceiptCheckModel {
     /// The currency of `homeText`: the stored cost's own while that stays, else the home currency.
     var homeAmountCurrency: String { keepsFormerCost ? formerCost?.currency ?? home.code : home.code }
 
-    /// The digits the total is typed with: the home currency's, or two for any other.
+    /// The digits the total is typed with: the home currency's, three where its currency has them, or two for any other.
     var totalDigits: HomeCurrency { Self.digits(of: currency, home: home) }
     /// The digits `homeText` is typed with.
     var homeAmountDigits: HomeCurrency { HomeCurrency(homeAmountCurrency) ?? .euro }
 
     var total: Double? {
+        guard !isHeld(in: totalDigits) else { return nil }
         if let editing, keepsTotal { return editing.totalValue }
         return ReceiptAmount.typed(totalText, currency: totalDigits)
     }
     var homeAmount: Double? { ReceiptAmount.typed(homeText, currency: homeAmountDigits) }
 
+    /// A total stays the same amount when its currency changes: "12.340" dinars are "12.34" in euros, not 12340.
+    private func rewriteTotal(from old: String?) {
+        let before = Self.digits(of: old, home: home), after = totalDigits
+        guard (before.decimals == 3) != (after.decimals == 3), !isHeld(in: before),
+              let value = ReceiptAmount.typed(totalText, currency: before) else { return }
+        if after.decimals != 3, ReceiptAmount.hasThirdDecimal(value) {
+            heldTotal = totalText
+        } else {
+            totalText = ReceiptAmount.shown(value, currency: after, language: language)
+        }
+    }
+
+    private func isHeld(in digits: HomeCurrency) -> Bool { digits.decimals != 3 && heldTotal == totalText }
+
     /// What Save still waits for, in one line; nil when it can save.
     var missing: String? {
+        if isHeld(in: totalDigits) {
+            return totalDigits.decimals == 0 ? HomeWords.noDecimals(in: totalDigits.code, language: language)
+                : language.string("Type the total with two decimals.")
+        }
         if total == nil {
             return ReceiptAmount.read(totalText, currency: totalDigits) == .noDecimals
                 ? HomeWords.noDecimals(in: totalDigits.code, language: language) : language.string("Type the total.")
@@ -215,15 +236,17 @@ final class ReceiptCheckModel {
     }
 
     private static func digits(of currency: String?, home: HomeCurrency) -> HomeCurrency {
-        currency.map(home.counts) == true ? home : .euro
+        guard let currency, !home.counts(currency) else { return currency == nil ? .euro : home }
+        let own = HomeCurrency.digits(of: currency)
+        return own.decimals == 3 ? own : .euro
     }
 
     // MARK: what a saved receipt keeps
 
     /// The person left the total and its currency as they were.
     private var keepsTotal: Bool {
-        guard editing != nil, let start else { return false }
-        return ReceiptAmount.meaning(totalText) == start.total && currency == start.currency
+        guard editing != nil, let start, !isHeld(in: totalDigits) else { return false }
+        return ReceiptAmount.meaning(totalText, currency: totalDigits) == start.total && currency == start.currency
     }
 
     /// The total, its currency and card or cash are as they were: what it cost still belongs to them.
@@ -291,7 +314,7 @@ final class ReceiptCheckModel {
     }
 
     private var values: Values {
-        Values(shop: shop, day: ReceiptDay.day(date), total: ReceiptAmount.meaning(totalText), currency: currency, method: method,
+        Values(shop: shop, day: ReceiptDay.day(date), total: ReceiptAmount.meaning(totalText, currency: totalDigits), currency: currency, method: method,
                homeAmount: ReceiptAmount.meaning(homeText), category: category)
     }
 

@@ -249,6 +249,32 @@ struct HomeCurrencyTests {
         #expect(ReceiptAmount.read("$12.50", currency: try Self.home("GBP")) == .value(12.5), "letters and signs are passed over")
     }
 
+    /// Dinars have three decimals; everything else reads as before.
+    @Test(arguments: [("12.345", 12.345), ("12,345", 12.345), ("12.34", 12.34), ("12", 12), ("1.234,500", 1_234.5),
+                      ("1,234.500", 1_234.5), ("1.234.567", 1_234_567), ("KWD 0.125", 0.125)])
+    func threeDecimals(text: String, value: Double) {
+        for code in ["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"] {
+            #expect(ReceiptAmount.read(text, currency: .digits(of: code)) == .value(value), "\(code)")
+        }
+    }
+
+    @Test func threeDecimalsChangeNoOtherCurrency() throws {
+        for code in ["EUR", "GBP", "CHF", "XYZ"] {
+            #expect(ReceiptAmount.read("12.345", currency: .digits(of: code)) == .value(12_345), "\(code)")
+        }
+        #expect(HomeCurrency("KWD") == nil && !HomeCurrency.all.contains { $0.decimals == 3 }, "never a home currency")
+        #expect(HomeCurrency.digits(of: "JPY") == HomeCurrency("JPY") && HomeCurrency.digits(of: "XYZ") == .euro)
+        #expect(ReceiptAmount.stored(12.345) == "12.35" && ReceiptAmount.stored(12.345, currency: "KWD") == "12.345")
+        #expect(ReceiptAmount.stored(12.34, currency: "KWD") == "12.34" && ReceiptAmount.stored(77, currency: "KWD") == "77.00")
+    }
+
+    @Test func whatIsNoAmountInAnyCurrency() {
+        for code in ["EUR", "JPY", "KWD"] {
+            #expect(ReceiptAmount.read("12.0000", currency: .digits(of: code)) == .noNumber, "\(code)")
+            #expect(ReceiptAmount.read(String(repeating: "9", count: 308), currency: .digits(of: code)) == .noNumber, "\(code)")
+        }
+    }
+
     @Test func fieldsAndPlaceholders() throws {
         let yen = try Self.home("JPY"), franc = try Self.home("CHF")
         #expect(ReceiptAmount.field(1_234.5, language: .german) == "1234,50" && ReceiptAmount.field(1_234, currency: yen, language: .german) == "1234")

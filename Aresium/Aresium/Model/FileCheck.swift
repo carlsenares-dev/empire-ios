@@ -54,7 +54,7 @@ final class FileCheckModel {
     private(set) var columns: ColumnCheckModel?
 
     private let attempt: ImportAttempt
-    private let storeHome: HomeCurrency?
+    private var basis: ReadBasis { attempt.basis ?? ReadBasis() }
     /// Where Back leads from a column check that another currency opened: what was shown before it.
     private var origin: (step: Step, answers: FileCheckAnswers)?
     private var isAnswered = false
@@ -71,14 +71,12 @@ final class FileCheckModel {
             file = request.file
             attempt = request.attempt ?? ImportAttempt(file: request.file)
             readings = request.readings
-            storeHome = request.storeHome
             step = .reading(0)
             if readings.isEmpty { showColumns(request.guess) } else { showReading(0) }
         case let .currency(request):
             file = request.attempt.file
             attempt = request.attempt
             readings = []
-            storeHome = request.question.home == nil ? request.question.counted : nil
             step = .currency
             show(request.question)
         }
@@ -102,6 +100,21 @@ final class FileCheckModel {
     var change: String? {
         guard case let .reading(index) = step, index > 0, let reading else { return nil }
         return FileCheckWording.change(reading.reason)
+    }
+
+    /// Why a file the person has answered for asks again; nil for any other.
+    var homeChange: String? { attempt.changed ? ImportWording.homeChanged(to: basis.counted) : nil }
+
+    /// The window is on screen. When the store adds up in something else by now than the file was read with, the file is
+    /// read again and asks afresh, or not at all, so no answer is wasted. Returns whether the window can stay.
+    func appeared() async -> Bool {
+        guard let basis = attempt.basis, !isAnswered else { return true }
+        do { if try await phone.ledger.homeCurrency() == basis.home { return true } } catch { return true }
+        guard !isAnswered else { return true }
+        isAnswered = true
+        newest?.cancel()
+        imports.readAgain(asked)
+        return false
     }
 
     /// Whether what the window shows can be imported.
@@ -217,7 +230,7 @@ final class FileCheckModel {
 
     private func showReading(_ index: Int) {
         let reading = readings[index]
-        question = reading.currencyCheck.map { CurrencyQuestion(table: $0, preview: reading.preview, storeHome: storeHome) }
+        question = reading.currencyCheck.map { CurrencyQuestion(table: $0, preview: reading.preview, basis: basis) }
         payments = Array(reading.preview.prefix(Self.shownPayments))
         problem = nil
     }
@@ -239,9 +252,9 @@ final class FileCheckModel {
             columns.take(answers)
         } else if case let .layout(request) = asked {
             columns = ColumnCheckModel(asked: asked, attempt: attempt, guess: guess ?? request.guess, answers: answers,
-                                       storeHome: storeHome, phone: phone, imports: imports)
+                                       phone: phone, imports: imports)
         } else if let guess {
-            columns = ColumnCheckModel(asked: asked, attempt: attempt, guess: guess, answers: answers, storeHome: storeHome,
+            columns = ColumnCheckModel(asked: asked, attempt: attempt, guess: guess, answers: answers,
                                        phone: phone, imports: imports)
         }
         step = .columns

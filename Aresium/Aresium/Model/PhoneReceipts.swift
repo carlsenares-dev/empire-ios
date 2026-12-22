@@ -31,7 +31,7 @@ nonisolated struct ReceiptDraft: Equatable, Sendable {
 
     func receipt(id: String = UUID().uuidString, created: Date = .now) -> LedgerReceipt {
         LedgerReceipt(id: id, date: date, time: time, shop: shop.flatMap { $0.isEmpty ? nil : $0 },
-                      total: storedTotal?.text ?? ReceiptAmount.stored(total),
+                      total: storedTotal?.text ?? ReceiptAmount.stored(total, currency: currency),
                       currency: storedTotal?.currency ?? currency.uppercased(),
                       euroAmount: cost.text, method: method,
                       category: category, categorySource: category == nil ? .none : categorySource, rows: rows,

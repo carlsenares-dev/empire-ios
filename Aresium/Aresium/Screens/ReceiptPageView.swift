@@ -122,11 +122,13 @@ struct ReceiptPageView: View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 0) {
             if receipt.direction == .in {
                 // Cash received: what it still holds, after what was paid from it.
-                line(String(localized: "Left")) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: ReceiptPageWording.left(receipt, movement: model.movement))
-                        Text(verbatim: ReceiptPageWording.standing(receipt)).font(Font.system(.footnote, weight: .medium))
-                            .foregroundStyle(AresiumColor.ink2)
+                if model.knowsWhatIsLeft {
+                    line(String(localized: "Left")) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: ReceiptPageWording.left(receipt, movement: model.movement))
+                            Text(verbatim: ReceiptPageWording.standing(receipt)).font(Font.system(.footnote, weight: .medium))
+                                .foregroundStyle(AresiumColor.ink2)
+                        }
                     }
                 }
             } else {

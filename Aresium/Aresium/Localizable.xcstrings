@@ -3171,6 +3171,16 @@
         }
       }
     },
+    "Aresium now adds up in %@. Please check this file again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aresium rechnet jetzt in %@. Bitte prüfe diese Datei noch einmal."
+          }
+        }
+      }
+    },
     "Aresium sorts them again" : {
       "localizations" : {
         "de" : {
@@ -10212,6 +10222,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gib den Kontostand ein."
+          }
+        }
+      }
+    },
+    "Type the total with two decimals." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipp die Summe mit zwei Nachkommastellen ein."
           }
         }
       }
