@@ -15,7 +15,7 @@ extension PhoneLedger {
         let shopNames: [String: String]
         if names {
             let snapshot = try await shopSnapshot(engine: engine, counted: counted)
-            let rules = snapshot.shops.rules(snapshot.names)
+            let rules = snapshot.shops.names(snapshot.names)
             shopNames = Dictionary(uniqueKeysWithValues: zip(snapshot.payments, snapshot.paymentKeys).compactMap { payment, key in
                 rules[key].map { (payment.id, $0) }
             })

@@ -407,7 +407,7 @@ struct ServiceKeyGuardTests {
         let source = try await phone()
         try await source.ledger.remember([Self.klarnaKey: "household"])
         try await source.ledger.setCategory(id(3_000, source), category: "groceries", source: .manual)
-        _ = try await source.switchCategory(id: id(1_000, source), to: "Hobbies")
+        try await source.switchCategory(id: id(1_000, source), to: "Hobbies").followUp?.apply()
         try await source.switchCategory(id: id(1_100, source), to: "Hobbies").followUp?.apply()
         let rules = [Self.klarnaKey: "household", Self.cafeKey: "hobbies"]
         #expect(try await source.ledger.learned() == rules)
@@ -429,7 +429,7 @@ struct ServiceKeyGuardTests {
     @Test func aRetriedImportLeavesTheChoicesAlone() async throws {
         let defaults = PhoneTest.defaults()
         let phone = try await phone(defaults: defaults)
-        _ = try await phone.switchCategory(id: id(1_000, phone), to: "Hobbies")
+        try await phone.switchCategory(id: id(1_000, phone), to: "Hobbies").followUp?.apply()
         try await phone.switchCategory(id: id(1_100, phone), to: "Hobbies").followUp?.apply()
         let before = try await snapshot(phone)
         struct SortFailed: Error {}

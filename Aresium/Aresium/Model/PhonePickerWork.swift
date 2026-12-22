@@ -155,7 +155,7 @@ extension PhoneLedger {
             PhoneDashboard.addBankDetails(to: &dashboard, payments: payments, accounts: accounts)
             PaymentNames.apply(to: &dashboard, payments: payments, paymentKeys: snapshot.paymentKeys,
                                bankLineIdentities: snapshot.bankLineIdentities, receipts: snapshot.receipts,
-                               receiptKeys: snapshot.receiptKeys, rules: snapshot.shops.rules(snapshot.names),
+                               receiptKeys: snapshot.receiptKeys, rules: snapshot.shops.names(snapshot.names),
                                identities: snapshot.shops, enabled: preferences.ownNames)
         }
         dashboard.homeCurrency = home

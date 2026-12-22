@@ -240,7 +240,7 @@ extension PhoneLedger {
         let payment = snapshot.payments[index]
         let merchant = snapshot.paymentKeys[index]
         let identity = snapshot.shops.identity(merchant)
-        let rule = snapshot.shops.rules(snapshot.names)[merchant]
+        let rule = snapshot.shops.names(snapshot.names)[merchant]
         // A key without a shop identity is its own shop (`ShopIdentities.ruleIdentity`), as its rule is.
         let shop = snapshot.shops.ruleIdentity(merchant)
         let count = !snapshot.shops.canLearn(merchant) ? 0 : zip(snapshot.payments, snapshot.paymentKeys).filter {
@@ -257,6 +257,9 @@ extension PhoneLedger {
                                  shopIdentity: identity, namesOnlyService: snapshot.serviceOnly.contains(id))
     }
 
+    /// A payment's manual correction becomes the rule of its key where none is stored. The key's last correction counts; one
+    /// that counts in the totals is left out where a rule of the shop already covers the key, one that leaves them never is
+    /// (`ShopIdentities.categories`).
     /// Engine revisions can shorten foreign-card keys. Keep absent shops, and move only obsolete name keys to
     /// their longest current whole-word prefix. An existing current rule wins; lexical old-key order breaks ties.
     /// A key that names only a payment service gets nothing: no manual correction is replayed into a rule for it, and
@@ -276,23 +279,20 @@ extension PhoneLedger {
         let keys = try await engine.merchantKeys(all.map { $0.sorting(raw: false) })
         let current = Set(keys.filter { !$0.isEmpty })
         let teachable = current.subtracting(try await engine.serviceOnlyKeys(current.sorted()))
-        let corrections = zip(all, keys).filter { payment, key in
-            teachable.contains(key) && saved[key] == nil && payment.categorySource == .manual
+        let catalog = try await engine.catalog(), transfers = catalog.transferIDs
+        var corrections: [String: String] = [:]
+        for (payment, key) in zip(all, keys) where payment.categorySource == .manual && saved[key] == nil && teachable.contains(key) {
+            corrections[key] = payment.category
         }
-        let covered: [String: String]
-        if corrections.isEmpty || saved.isEmpty {
-            covered = saved
-        } else {
-            let distinct = Array(Set(keys).union(saved.keys)).sorted()
-            covered = try await engine.shops(distinct).rules(saved)
+        if !saved.isEmpty, corrections.values.contains(where: { !transfers.contains($0) }) {
+            let offered = Set(PhoneCategoryList(catalog: catalog, chosen: try chosen()).sortingIDs)
+            let covered = try await engine.shops(Array(Set(keys).union(saved.keys)).sorted())
+                .categories(learned: saved, offered: offered, transfers: transfers)
+            corrections = corrections.filter { covered[$0.key] == nil || transfers.contains($0.value) }
         }
         guard observer.value == revision else { return false }
         do {
-            var replayed: [String: String] = [:]
-            for (payment, key) in corrections where covered[key] == nil {
-                replayed[key] = payment.category
-            }
-            try updateRules(replayed)
+            try updateRules(corrections)
             let candidates = teachable.sorted { $0.count == $1.count ? $0 < $1 : $0.count > $1.count }
             let stored = try fetch(FetchDescriptor<StoredPaymentName>(sortBy: [SortDescriptor(\.merchant)]))
             var occupied = Set(stored.map(\.merchant))

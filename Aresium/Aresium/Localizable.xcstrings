@@ -9836,6 +9836,16 @@
         }
       }
     },
+    "This is only about payments with exactly the same name at the bank." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es geht nur um Buchungen, die bei der Bank genau so heißen."
+          }
+        }
+      }
+    },
     "This month’s spending" : {
       "localizations" : {
         "de" : {

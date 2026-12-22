@@ -220,7 +220,7 @@ extension PhoneBackend {
                 try await beforeReceiptJoin?(receipt, exact)
                 #endif
                 try Task.checkCancellation()
-                let choice = try await ledger.applyReceiptChoice(receipt, paymentID: exact, automatically: true)
+                let choice = try await ledger.applyReceiptChoice(receipt, paymentID: exact, automatically: true, engine: engine)
                 if case .joined(let payment, let gaveCategory) = choice {
                     retireReceiptQuestions(for: receipt)
                     return .joined(payment, gaveCategory: gaveCategory)
@@ -245,7 +245,7 @@ extension PhoneBackend {
         #endif
         let choice = try await ledger.applyReceiptChoice(question.receipt, paymentID: paymentID,
                                                          declining: question.options.map(\.id), expectedRevision: question.ledgerRevision,
-                                                         expectedAdmissionRevision: question.admissionRevision)
+                                                         expectedAdmissionRevision: question.admissionRevision, engine: engine)
         switch choice {
         case .refused(let reason):
             var next: ReceiptQuestion?
@@ -289,7 +289,7 @@ extension PhoneBackend {
         #if DEBUG
         try await beforeWork?(.joinReceipt)
         #endif
-        let choice = try await ledger.applyReceiptChoice(receipt, paymentID: paymentID, expectedRevision: expectedRevision)
+        let choice = try await ledger.applyReceiptChoice(receipt, paymentID: paymentID, expectedRevision: expectedRevision, engine: engine)
         switch choice {
         case .joined, .alreadyJoined:
             retireReceiptQuestions(for: receipt)
@@ -423,6 +423,40 @@ extension PhoneBackend {
                                     home: HomeCurrency) -> SortingPayment {
         SortingPayment(counterparty: shop, description: shop, source: "bank", account: "receipt", amount: -total,
                        currency: currency, date: date, homeAtImport: home.code)
+    }
+}
+
+extension PhoneLedger {
+    /// `applyReceiptChoice` for the app: also finds out whether a preset that leaves the totals holds for the payment.
+    func applyReceiptChoice(_ asMatched: LedgerReceipt, paymentID: String?, declining: [String] = [],
+                            automatically: Bool = false, expectedRevision: LedgerRevision? = nil,
+                            expectedAdmissionRevision: UInt64? = nil, engine: AresiumEngine) async throws -> ReceiptChoice {
+        let observer = batchObserver()
+        for _ in 0..<3 {
+            let token = observer.token
+            let sameKey = try await presetNeedsSameKey(asMatched.id) ? sharesKey(asMatched.id, with: paymentID, engine: engine) : false
+            guard token == observer.token else { continue }
+            return try applyReceiptChoice(asMatched, paymentID: paymentID, declining: declining, automatically: automatically,
+                                          expectedRevision: expectedRevision,
+                                          expectedAdmissionRevision: expectedAdmissionRevision, sameKey: sameKey)
+        }
+        throw BatchChangeError.changed
+    }
+
+    private func presetNeedsSameKey(_ receiptID: String) throws -> Bool {
+        try receipt(receiptID).map { Self.needsSameKey($0, transfers: transferCategoryIDs) } ?? false
+    }
+
+    /// A receipt's category that was preset from a learned choice leaving the totals: it holds for that merchant key only.
+    nonisolated static func needsSameKey(_ receipt: LedgerReceipt, transfers: Set<String>) -> Bool {
+        receipt.categorySource == .learned && receipt.category.map(transfers.contains) == true
+    }
+
+    private func sharesKey(_ receiptID: String, with paymentID: String?, engine: AresiumEngine) async throws -> Bool {
+        guard let paymentID, let payment = try allStoredPayment(paymentID),
+              let receipt = try receipt(receiptID) else { return false }
+        let keys = try await engine.merchantKeys([receipt.sorting, payment.sorting(raw: false)])
+        return keys.count == 2 && !keys[0].isEmpty && keys[0] == keys[1]
     }
 }
 

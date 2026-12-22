@@ -212,8 +212,9 @@ final class QuickSortCard: CategoryWindow, Identifiable {
         do { try await work() } catch { saveError = error.ledgerFailureMessage }
     }
 
-    /// A tile: every payment of the card into it, by hand, and the name learned for new imports (not from a payment that
-    /// names only a payment service).
+    /// A tile: every payment of the card into it, by hand, and their names learned for new imports (not from a payment that
+    /// names only a payment service). A follow-up takes the name's newcomers along; Savings and Own transfers have none
+    /// (`CategoryChoice.question`).
     func sort(_ name: String) async {
         guard !isSaving, !newCategory.isMaking else { return }
         select(name)

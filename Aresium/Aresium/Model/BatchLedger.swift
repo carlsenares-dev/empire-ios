@@ -86,6 +86,8 @@ nonisolated struct BatchFollowUpPlan: Sendable {
     var removedNames: [String] = []
     var selectedCount = 1
     var learnsMultipleShops = false
+    /// The choice leaves the totals: it is about payments with exactly these names (`CategoryChoice.leavesTotals`).
+    var exactNames = false
     var changesExtras: Bool { !added.isEmpty || !removed.isEmpty }
 }
 
@@ -168,18 +170,14 @@ extension PhoneLedger {
             }
         } else { switchingPayments = []; switchingReceipts = [] }
         let switching = Set(switchingPayments.map(\.id) + switchingReceipts.map(\.id))
-        var learned: [String: String] = [:]
+        var choice: CategoryChoice?
         var snapshot: ShopSnapshot?
         if !switching.isEmpty, let target {
             var corrections = switchingPayments.map { $0.sorting(raw: false) }
-            corrections += switchingReceipts.filter { $0.kind == .receipt && $0.category != target }.compactMap { receipt in
-                guard let shop = receipt.shop, !shop.isEmpty else { return nil }
-                return SortingPayment(counterparty: shop, description: shop, source: "bank", account: "receipt",
-                                      amount: -receipt.totalValue, currency: receipt.currency, date: receipt.date)
-            }
-            learned = try await engine.learn(corrections, categoryID: target)
-            let shops = try await shopSnapshot(engine: engine, including: Array(learned.keys))
-            learned = learned.filter { shops.shops.canLearn($0.key) }
+            corrections += switchingReceipts.filter { $0.kind == .receipt && $0.category != target }.map(\.sorting)
+            let taught = Set(try await engine.learn(corrections, categoryID: target).keys)
+            let shops = try await shopSnapshot(engine: engine, including: Array(taught))
+            choice = shops.choice(of: target, madeFor: taught, besides: ids)
             snapshot = shops
         } else {
             switch action {
@@ -193,13 +191,8 @@ extension PhoneLedger {
         let receipts = try fetch(FetchDescriptor<StoredReceipt>())
         let byID = Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) })
         var changed = BatchCounts(), skipped = BatchCounts()
-        var followUp: BatchFollowUpPlan?
-        if let snapshot, let target {
-            followUp = batchFollowUp(snapshot, learnedKeys: Set(learned.keys), excluding: ids,
-                                     switching: switching.subtracting(snapshot.serviceOnly), target: target,
-                                     name: action.category ?? "",
-                                     learnImmediately: learnImmediately)
-        }
+        var followUp = choice?.question(category: action.category ?? "",
+                                        switching: switching.subtracting(snapshot?.serviceOnly ?? []), atOnce: learnImmediately)
         let teaches = followUp == nil || learnImmediately
         /// `.single` until the shop question is answered, and always where the payment names only a payment service.
         func source(_ id: String) -> CategorySource {
@@ -229,7 +222,7 @@ extension PhoneLedger {
                     payment.extraCategories.removeAll { $0 == target }
                 }
             }
-            if teaches { try updateRules(learned) }
+            if teaches, let choice { try updateRules(choice.chosenRules) }
             switch action {
             case .switchCategory: break
             case .addCategory, .editCategories:
@@ -319,45 +312,6 @@ extension PhoneLedger {
         return (payments, receipts)
     }
 
-    private func batchFollowUp(_ snapshot: ShopSnapshot, learnedKeys: Set<String>, excluding selected: Set<String>,
-                               switching: Set<String>, target: String, name: String,
-                               learnImmediately: Bool) -> BatchFollowUpPlan? {
-        let identities = Set(learnedKeys.filter { !$0.isEmpty }.map(snapshot.shops.ruleIdentity))
-        guard !identities.isEmpty else { return nil }
-        var ids = Set<String>(), unsorted = Set<String>()
-        var movingShops = Set<ShopIdentities.RuleIdentity>(), titles: [ShopIdentities.RuleIdentity: String] = [:]
-        let keys = snapshot.shops.ruleKeys(for: identities)
-        var conflicting = keys.contains { key in snapshot.learned[key].map { $0 != target } ?? false }
-        let lines = snapshot.shopLines()
-        for (index, (payment, key)) in zip(snapshot.payments, snapshot.paymentKeys).enumerated() {
-            let identity = snapshot.shops.ruleIdentity(key)
-            guard snapshot.shops.canLearn(key), identities.contains(identity) else { continue }
-            titles[identity] = snapshot.shownShop(at: index, lines: lines)
-            guard !selected.contains(payment.id) else { continue }
-            if (payment.categorySource == .manual || payment.categorySource == .single),
-               payment.category != target { conflicting = true }
-            guard !CategorySource.keeps(payment.categorySource.rawValue),
-                  payment.categorySource != .structural, payment.category != CategoryCatalog.ownTransfers,
-                  payment.category != target else { continue }
-            ids.insert(payment.id)
-            if payment.category == nil { unsorted.insert(payment.id) }
-            movingShops.insert(identity)
-        }
-        for (receipt, key) in zip(snapshot.receipts, snapshot.receiptKeys)
-            where snapshot.shops.canLearn(key) && identities.contains(snapshot.shops.ruleIdentity(key)) {
-            let identity = snapshot.shops.ruleIdentity(key)
-            if titles[identity] == nil { titles[identity] = receipt.shop }
-            if !selected.contains(receipt.id), (receipt.categorySource == .manual || receipt.categorySource == .single),
-               receipt.category != target { conflicting = true }
-        }
-        guard !ids.isEmpty || (!learnImmediately && conflicting) else { return nil }
-        let askedShops = ids.isEmpty ? identities : movingShops
-        return BatchFollowUpPlan(ids: ids, keys: keys, unsortedIDs: unsorted, switching: switching, target: target,
-                                 categoryName: name, shopCount: askedShops.count,
-                                 shop: askedShops.count == 1 ? askedShops.first.flatMap { titles[$0] } : nil,
-                                 learnsMultipleShops: identities.count > 1)
-    }
-
     /// Extras may change manual and receipt-set bank rows too; they never change the primary or learn rules.
     private func extrasFollowUp(_ snapshot: ShopSnapshot, selected: Set<String>, added: [String], removed: [String],
                                 addedNames: [String], removedNames: [String]) -> BatchFollowUpPlan? {
@@ -436,7 +390,7 @@ extension PhoneLedger {
                 for receipt in try fetch(FetchDescriptor<StoredReceipt>()) where plan.switching.contains(receipt.id) {
                     receipt.categorySource = CategorySource.manual.rawValue
                 }
-                try updateRules(Dictionary(uniqueKeysWithValues: plan.keys.map { ($0, plan.target) }))
+                try updateRules(CategoryChoice.rules(plan.keys, plan.target))
             }
             try removeTransferPaybacks()
             try saveChanges()

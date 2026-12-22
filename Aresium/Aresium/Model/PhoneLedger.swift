@@ -813,10 +813,11 @@ actor PhoneLedger: ModelActor {
         Set(try fetch(FetchDescriptor<StoredReceipt>()).compactMap { $0.id == receiptID ? nil : $0.paymentID })
     }
 
-    /// Checks the purchase and takes the answer on the ledger's executor in a single turn.
+    /// Checks the purchase and takes the answer on the ledger's executor in a single turn. `sameKey`: the receipt's shop
+    /// and the payment have the same merchant key, which only a preset that leaves the totals asks for (`needsSameKey`).
     func applyReceiptChoice(_ asMatched: LedgerReceipt, paymentID: String?, declining: [String] = [],
                             automatically: Bool = false, expectedRevision: LedgerRevision? = nil,
-                            expectedAdmissionRevision: UInt64? = nil) throws -> ReceiptChoice {
+                            expectedAdmissionRevision: UInt64? = nil, sameKey: Bool = false) throws -> ReceiptChoice {
         guard let receipt = try storedReceipt(asMatched.id) else { return .refused(.changed) }
         let now = Self.value(receipt)
         if now.state == .joined {
@@ -844,7 +845,7 @@ actor PhoneLedger: ModelActor {
 
         let gaveCategory: Bool
         // A transfer carries no link of money paid back, and the person moved nothing here: a linked payment stays.
-        if payment.category == nil, let category = receipt.category,
+        if payment.category == nil, let category = receipt.category, sameKey || !Self.needsSameKey(now, transfers: transferCategoryIDs),
            try !transferCategoryIDs.contains(category)
                || !Self.linkedPayments(try fetch(FetchDescriptor<StoredPayment>())).contains(paymentID) {
             gaveCategory = true

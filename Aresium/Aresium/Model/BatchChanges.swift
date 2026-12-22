@@ -108,11 +108,13 @@ final class BatchMerchantFollowUp {
     var unsortedCount: Int { plan.unsortedIDs.count }
     var added: [String] { plan.addedNames }
     var removed: [String] { plan.removedNames }
+    var exactNames: Bool { plan.exactNames }
     var ids: Set<String> { plan.ids }
     var wording: CategoryQuestionWording {
         CategoryQuestionWording(count: count, selectedCount: plan.selectedCount, shopCount: shopCount, shop: shop,
                                 category: category, added: added, removed: removed, selection: true,
-                                learnsMultipleShops: plan.learnsMultipleShops, unsortedCount: unsortedCount)
+                                learnsMultipleShops: plan.learnsMultipleShops, unsortedCount: unsortedCount,
+                                exactNames: exactNames)
     }
     var question: String { wording.question() }
 

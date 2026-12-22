@@ -37,6 +37,8 @@ nonisolated struct CategoryQuestionWording: Sendable {
     var selection = false
     var learnsMultipleShops = false
     var unsortedCount = 0
+    /// Savings & investing and Own transfers: the choice holds for exactly the names it was made for.
+    var exactNames = false
     var offersNewPayments: Bool { !changesExtras && (count == 0 || count > unsortedCount) }
     var changesExtras: Bool { !added.isEmpty || !removed.isEmpty }
 
@@ -66,7 +68,15 @@ nonisolated struct CategoryQuestionWording: Sendable {
     }
 
     func message(language: AppLanguage = .current) -> String? {
-        guard !changesExtras, count > 0 else { return nil }
+        guard !changesExtras else { return nil }
+        let exact = exactNames ? language.string("This is only about payments with exactly the same name at the bank.") : nil
+        let lines = [others(language: language), exact].compactMap(\.self)
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+
+    /// What the answers do with new payments and with those not sorted yet.
+    private func others(language: AppLanguage) -> String? {
+        guard count > 0 else { return nil }
         let shop = learnsMultipleShops ? nil : shop
         // Two of the three buttons take the payments not sorted yet along, so each is named as it is written below.
         if unsortedCount > 0, offersNewPayments {

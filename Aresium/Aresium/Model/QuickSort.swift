@@ -85,11 +85,13 @@ nonisolated enum QuickSort {
         return lines
     }
 
+    /// Whether the shop's other payments a choice reaches may go along with the card: only when each of them would be on it
+    /// if it were made now (`groups`), so none in another currency.
     static func takesFollowUp(_ ids: Set<String>, of group: QuickSortGroup, in dashboard: Dashboard?) -> Bool {
         guard !ids.isEmpty, let dashboard else { return false }
         let same = Set(dashboard.transactions.filter {
             $0.nameKey == group.nameKey && CategorySide(amount: $0.amount) == group.side
-                && $0.categoryName == CategoryName.uncategorised && $0.coveredBy == nil
+                && $0.categoryName == CategoryName.uncategorised && $0.coveredBy == nil && !$0.isForeignCurrency
         }.map(\.id))
         return ids.isSubset(of: same)
     }
