@@ -9,6 +9,7 @@ struct DisplaySettingsSection: View {
     @AppStorage(ChromeChoice.scopeKey) private var scope: String?
     @AppStorage(ChromeChoice.levelKey) private var level: String?
     @AppStorage(ChromeChoice.iconsKey) private var icons: String?
+    @Environment(\.changeLook) private var changeLook
 
     private var choices: DisplayChoices {
         DisplayChoices(finish: ChromeChoice.finish(finish), scope: ChromeChoice.scope(scope),
@@ -20,7 +21,9 @@ struct DisplaySettingsSection: View {
             // Shared Settings leaves it out of General for this app (`EmpireAppIdentity.appearanceInOwnLook`).
             AppearanceSettingsRow(app: SettingsApp(name: "Aresium", accent: Palette.appAccent))
             SettingsDivider()
-            DisplaySettingsRows(choices: choices, part: .colours, chooseFinish: { finish = $0.rawValue }, opens: true)
+            DisplaySettingsRows(choices: choices, part: .colours, chooseFinish: { chosen in
+                changeLook(fading: chosen != choices.finish) { finish = chosen.rawValue }
+            }, opens: true)
         }
         SettingsSection(String(localized: "Chrome")) {
             DisplaySettingsRows(choices: choices, part: .chrome, opens: true)
@@ -186,6 +189,7 @@ where Option: RawRepresentable & CaseIterable & Hashable, Option.RawValue == Str
     let note: String?
     @AppStorage private var stored: String?
     @Environment(\.drawnLook) private var look
+    @Environment(\.changeLook) private var changeLook
 
     init(title: String, key: String, fallback: Option, name: KeyPath<Option, String>, id: String, note: String?) {
         self.title = title
@@ -220,7 +224,7 @@ where Option: RawRepresentable & CaseIterable & Hashable, Option.RawValue == Str
 
     private func row(_ option: Option) -> some View {
         let selected = chosen == option
-        return Button { stored = option.rawValue } label: {
+        return Button { changeLook(fading: !selected) { stored = option.rawValue } } label: {
             HStack(spacing: 10) {
                 Text(verbatim: option[keyPath: name]).lookFont(15, weight: .medium).foregroundStyle(look.ink)
                     .fixedSize(horizontal: false, vertical: true)

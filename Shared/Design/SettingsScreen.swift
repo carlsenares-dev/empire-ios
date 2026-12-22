@@ -466,7 +466,12 @@ struct SettingsRowStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(configuration.isPressed ? look.press : .clear)
+            .background {
+                // A new look starts it anew: a highlight still fading out would keep the old look's colour over the new one.
+                (configuration.isPressed ? look.press : .clear)
+                    .id(look.window)
+                    .transition(.identity)
+            }
     }
 }
 

@@ -111,7 +111,7 @@ private class HostedScreen {
         })
     }
 
-    func wait(_ what: String, seconds: Int = 10, _ condition: () -> Bool) async throws {
+    func wait(_ what: String, seconds: Int = ShownApp.patience, _ condition: () -> Bool) async throws {
         let start = ContinuousClock.now
         while !condition() {
             guard ContinuousClock.now - start < .seconds(seconds) else { throw ShownApp.TookTooLong(what: what) }
@@ -210,10 +210,9 @@ struct DisplayAndFirstRunTests {
             let label = try #require(app.identified(id)?.accessibilityLabel, "\(id)")
             #expect(words.allSatisfy(label.contains), "\(label)")
         }
-        func stack(_ controller: UIViewController) -> UINavigationController? {
-            controller as? UINavigationController ?? controller.children.lazy.compactMap(stack).first
-        }
-        _ = app.windows.last.flatMap(stack)?.popViewController(animated: true)
+        // Back as a person goes back, by the page's own button: SwiftUI then knows that Look has gone before it leaves the
+        // screen. Popped by UIKit, it could still hold Look open as Lists was tapped, and Lists never came.
+        try await app.tap("Back")
         try await app.wait("Settings again") { app.rests && app.identified("settingsLists") != nil }
         try await app.tap(id: "settingsLists")
         try await app.wait("Lists") { app.rests && app.identified("sumEverywhere") != nil }
@@ -256,6 +255,46 @@ struct DisplayAndFirstRunTests {
                 app.rests && app.identified(row)?.accessibilityLabel?.hasSuffix(name) == true
             }
         }
+    }
+
+    /// Every look choice goes through the window's fade (`changeLook`) and is stored; the one already chosen is stored
+    /// without a fade.
+    @Test func everyLookChoiceFades() async throws {
+        let defaults = PhoneTest.defaults()
+        var fades = 0
+        func shown(_ view: some View) throws -> HostedScreen {
+            try HostedScreen(NavigationStack { view }
+                .environment(\.changeLook, ChangeLookAction { write in fades += 1; write() })
+                .environment(\.appLook, AresiumLaunchLook.identity(arguments: []).look)
+                .defaultAppStorage(defaults))
+        }
+        func choose(_ choices: [(String, String, Int)], key: String, on screen: HostedScreen) async throws {
+            for (control, value, expected) in choices {
+                fades = 0
+                try await screen.wait(control) {
+                    screen.rests && (screen.identified(control) ?? screen.control(control)) != nil
+                }
+                #expect((screen.identified(control) ?? screen.control(control))?.accessibilityActivate() == true, "\(control) tapped")
+                try await screen.wait("\(value) stored") { defaults.string(forKey: key) == value }
+                #expect(fades == expected, "\(control)")
+                // The screen shows the choice before the next one is made.
+                try await screen.wait("\(control) chosen") {
+                    (screen.identified(control) ?? screen.control(control))?.accessibilityTraits.contains(.selected) == true
+                }
+            }
+        }
+        let look = try shown(ScrollView { DisplaySettingsSection() })
+        try await choose([("accent-silver", "silver", 0), ("accent-gold", "gold", 1), ("accent-gold", "gold", 0)],
+                         key: ChromeChoice.finishKey, on: look)
+        look.close()
+        let level = try shown(DisplayChoiceScreen(title: "Chrome", key: ChromeChoice.levelKey, fallback: ChromeChoice.defaultLevel,
+                                                  name: \.name, id: "chromeLevel", note: nil))
+        try await choose([("chromeLevel-numberAndGraph", "numberAndGraph", 0), ("chromeLevel-strong", "strong", 1),
+                          ("chromeLevel-strong", "strong", 0)], key: ChromeChoice.levelKey, on: level)
+        level.close()
+        let appearance = try shown(AppearanceScreen(app: SettingsApp(name: "Aresium", accent: Palette.appAccent)))
+        try await choose([("Dark", "dark", 1), ("Dark", "dark", 0), ("Light", "light", 1)], key: Appearance.key, on: appearance)
+        appearance.close()
     }
 
     /// Aresium's Settings shows Appearance on Look, not under General; Accent on only for a finish other than silver.
@@ -399,14 +438,14 @@ struct DisplayAndFirstRunTests {
         app.defaults.set(ChromeFinish.gold.rawValue, forKey: ChromeChoice.finishKey)
         try await app.tap(id: "lookAround")
         // The Month screen on the made-up store once it is filled (while it is made, or could not be, only "Done").
-        try await app.wait("Look around's Month screen", seconds: 30) {
+        try await app.wait("Look around's Month screen") {
             app.rests && app.identified("heroResult") != nil && app.identified("endLookAround") != nil
         }
         #expect(app.identified("lookAround") == nil)
         #expect(app.control("Next") == nil && app.control("End tour") == nil, "no tour cards")
         #expect(app.control("Turn Wine on") == nil, "the band changes nothing here")
         try await app.tap(id: "endLookAround")
-        try await app.wait("First run again", seconds: 15) { app.rests && app.identified("lookAround") != nil }
+        try await app.wait("First run again") { app.rests && app.identified("lookAround") != nil }
         try await app.phone.refresh()
         #expect(app.phone.summary.payments == 0, "the made-up data never reaches the person's store")
         #expect(app.defaults.string(forKey: ChromeChoice.finishKey) == "gold", "nor the Display choices")

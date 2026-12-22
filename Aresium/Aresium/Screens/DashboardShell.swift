@@ -5,9 +5,9 @@ import SwiftUI
 /// as the system does. Month's root is under the app's header (in the new look the Month screen, with buttons of its
 /// own); History's, Accounts' and Search's are under the navigation bar with the gear (in the new look History's and
 /// Accounts' under a large title, Settings on the Month screen's gear). Every pushed page has the app's
-/// header (`top`), in each tab. The tabs stand on the system's tab bar, which steps aside while rows are being selected.
-/// A tab chosen goes through `DashboardCover.choose`, so the tab shown goes back to its root. Look around shows the same
-/// tabs on its own cover, with its way out (`leave`) on each root.
+/// header (`top`), in each tab. The tabs stand on the system's tab bar with icons in grey and chrome (`TabBarIcons`); it
+/// steps aside while rows are being selected. A tab chosen goes through `DashboardCover.choose`, so the tab shown goes
+/// back to its root. Look around shows the same tabs on its own cover, with its way out (`leave`) on each root.
 struct DashboardShell<Top: View, Month: View, Bottom: View>: View {
     @Bindable var cover: DashboardCover
     let store: DashboardStore
@@ -28,31 +28,32 @@ struct DashboardShell<Top: View, Month: View, Bottom: View>: View {
     @State private var tabBottoms: [DashboardTab: CGFloat] = [:]
     @State private var ownBottom: CGFloat = 0
     @Environment(\.chrome) private var chrome
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         // Every choice of a tab, also of the tab shown (which goes back to its root), through `choose`.
         TabView(selection: Binding(get: { cover.tab }, set: { cover.choose($0) })) {
-            Tab("Month", systemImage: "calendar", value: DashboardTab.month) {
+            Tab(value: DashboardTab.month) {
                 stack(.month, root: month)
-            }
-            Tab("History", systemImage: "chart.bar.xaxis", value: DashboardTab.history) {
+            } label: { TabBarLabel(title: "Month", tab: .month, icons: icons) }
+            Tab(value: DashboardTab.history) {
                 stack(.history, bar: RootBar(title: String(localized: "History"), openSettings: openSettings, leave: leave)) {
                     HistoryScreen(store: store, place: $cover.places.history, open: { cover.open($0, in: .history) },
                                   chooseCategories: { cover.places.history.choosesCategories = true })
                 }
-            }
-            Tab("Accounts", systemImage: "creditcard", value: DashboardTab.accounts) {
+            } label: { TabBarLabel(title: "History", tab: .history, icons: icons) }
+            Tab(value: DashboardTab.accounts) {
                 stack(.accounts, bar: RootBar(title: String(localized: "Accounts"), openSettings: openSettings, leave: leave)) {
                     AccountsScreen(store: store, open: { cover.open($0, in: .accounts) }, typeBalance: typeBalance)
                 }
-            }
+            } label: { TabBarLabel(title: "Accounts", tab: .accounts, icons: icons) }
             if showsSearch {
-                Tab("Search", systemImage: "magnifyingglass", value: DashboardTab.search, role: .search) {
+                Tab(value: DashboardTab.search, role: .search) {
                     stack(.search, bar: RootBar(title: String(localized: "Search"), openSettings: openSettings,
                                                 leave: leave)) {
                         SearchScreen(store: store, palette: palette, band: band, status: true) { cover.open($0, in: .search) }
                     }
-                }
+                } label: { TabBarLabel(title: "Search", tab: .search, icons: icons) }
             }
         }
         .tint(chrome.tabTint)
@@ -79,7 +80,13 @@ struct DashboardShell<Top: View, Month: View, Bottom: View>: View {
                        band: band, bar: bar, top: top, root: root)
             .toolbar(selecting ? .hidden : .automatic, for: .tabBar)
             .background(SystemTabBarAccessibility(hidden: selecting))
+            .background(TabBarChosenIcons(icons: icons, tabs: DashboardTab.allCases.filter { showsSearch || $0 != .search },
+                                          chosen: cover.tab, barHidden: selecting))
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { tabBottoms[tab] = $0 }
+    }
+
+    private var icons: TabBarIcons {
+        TabBarIcons(theme: chrome.theme, finish: chrome.finish, increasedContrast: contrast == .increased)
     }
 
     /// Rows are being selected: the tab bar steps aside for the selection's own bar.

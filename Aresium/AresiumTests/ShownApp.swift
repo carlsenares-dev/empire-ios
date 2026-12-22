@@ -239,7 +239,7 @@ final class ShownApp {
         if !fromFirstRun { cover.showsSettings = true }
         try await tap(fromFirstRun ? "Look around with sample data" : "Sample data")
         do {
-            try await wait("Look around", seconds: 30) { lookAroundShows }
+            try await wait("Look around") { lookAroundShows }
         } catch is TookTooLong {
             throw TookTooLong(what: "Look around: rests \(rests), windows \(windows.count), "
                                   + "\(identifiers("endLookAround", "month-"))")
@@ -287,9 +287,13 @@ final class ShownApp {
 
     struct TookTooLong: Error { let what: String }
 
+    /// How long a test waits for the app, in seconds. A busy machine took 25 s to load what reads the controls, once, in the
+    /// run's first test; a test that passes never waits longer than it has to.
+    nonisolated static let patience = 60
+
     /// Runs `step` until `condition` holds, for at most `seconds`: a loop that waits for the app ends with the state it
     /// waited on (`what`, read when time is up) instead of outlasting the test run.
-    func until(_ what: @autoclosure () -> String, seconds: Int = 20, _ condition: () -> Bool,
+    func until(_ what: @autoclosure () -> String, seconds: Int = patience, _ condition: () -> Bool,
                step: () async throws -> Void) async throws {
         let start = ContinuousClock.now
         while !condition() {
@@ -298,7 +302,7 @@ final class ShownApp {
         }
     }
 
-    func wait(_ what: String, seconds: Int = 10, _ condition: () -> Bool) async throws {
+    func wait(_ what: String, seconds: Int = patience, _ condition: () -> Bool) async throws {
         let start = ContinuousClock.now
         while !condition() {
             guard ContinuousClock.now - start < .seconds(seconds) else { throw TookTooLong(what: what) }

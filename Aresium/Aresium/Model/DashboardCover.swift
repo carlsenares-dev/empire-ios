@@ -38,9 +38,13 @@ final class DashboardCover {
         guard let link else { return nil }
         self.link = nil
         if let tab = link.tab {
+            let shown = self.tab == tab
             self.tab = tab
             // Changing the store's month can redraw views that read the tab's place.
             var destination = places[tab]
+            // Pages closed in a tab not shown: the system closes them only as the tab lays itself out, and then sets the path
+            // to where that led, over a page opened meanwhile. A new stack has none to close.
+            if !shown, !destination.path.isEmpty { destination.stacks &+= 1 }
             destination.follow(link, in: store)
             places[tab] = destination
         }

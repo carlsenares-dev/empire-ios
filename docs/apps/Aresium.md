@@ -10,7 +10,7 @@ If the columns are unfamiliar, check the date, amount and name against the previ
 
 ## Read your months
 
-Aresium has four tabs: **Month**, **History**, **Accounts** and **Search**. Each tab keeps its place while you look at another.
+Aresium has four tabs: **Month**, **History**, **Accounts** and **Search**. Each tab keeps its place while you look at another. In the tab bar the chosen tab's icon is chrome in your accent, whatever **Chrome** is set to; the others are grey (on iOS 26 the bar keeps the system's icons).
 
 **Month** shows the chosen month's result as the large number, with the month's name under it, and two cards for **Income** and **Expenses**. Notices, such as categories still to choose or payments to check, appear under the cards only when there is something to do. **Months** lists every month by year, each year with its result and the chosen month's year open: tap a year to show or hide its months, and a month to show it above. History has its own tab. The latest month can be incomplete and reads "so far". During the first days of a month, Month can open on the previous month.
 

@@ -67,6 +67,7 @@ struct AppRoot<Content: View>: View {
             .id(language)                                       // a new language: every view and its state anew
             .environment(\.locale, language.locale)            // SwiftUI's own lookups (Text, Button, …) and formats
             .environment(\.switchLanguage, SwitchLanguageAction(run: switchLanguage))
+            .environment(\.changeLook, ChangeLookAction(run: window.fade.change))
             .environment(\.appearanceScheme, choice.saved.colorScheme ?? iPhoneScheme ?? windowScheme)
             .environment(\.appLook, look)
             .environment(\.showsExtraAppearance, shown.extra)
@@ -140,15 +141,18 @@ extension View {
     }
 }
 
-/// The window the root is shown in, to close what is presented over it.
+/// The window the root is shown in, to close what is presented over it and to fade it when its look is changed.
 @MainActor
 private final class WindowReference {
     weak var window: UIWindow? {
         didSet {
             window?.overrideUserInterfaceStyle = style
             cover.attach(to: window)
+            fade.window = window
         }
     }
+    /// The fade of a look choice (`changeLook`).
+    let fade = LookFade()
     /// The app switcher's cover, on the same scene (`PrivacyCover`).
     private let cover: PrivacyCoverWindow
 

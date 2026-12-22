@@ -39,6 +39,28 @@ struct DashboardTabsTests {
         #expect(AresiumURL.importData.tab == nil, "the file picker opens over the tab shown")
     }
 
+    /// A link that closes pages of a tab not shown gives that tab a new stack: the old one closes them only as it comes on
+    /// the screen, and then a page opened since the link is lost. A tab shown, or at its root, keeps its stack.
+    @Test func onlyALinkThatClosesPagesOutOfSightGivesTheTabANewStack() async throws {
+        let store = try await store()
+        for link in [AresiumURL.start, .review("2025-09"), .category("Groceries"), .importData] {
+            for tab in DashboardTab.allCases {
+                let cover = deep(in: store, showing: tab)
+                let before = cover.places
+                cover.receive(link, in: store)
+                #expect(cover.follow(in: store) == link)
+                let anew = link != .importData && tab != .month
+                #expect((cover.places.month.stacks != before.month.stacks) == anew, "\(link) from \(tab)")
+                #expect(cover.places.history.stacks == before.history.stacks, "\(link) from \(tab)")
+            }
+        }
+        let atRoot = DashboardCover(layout: LayoutChoice(.numbers))
+        atRoot.tab = .history
+        atRoot.receive(.start, in: store)
+        #expect(atRoot.follow(in: store) == .start)
+        #expect(atRoot.places.month.stacks == DashboardPlace().stacks, "nothing to close")
+    }
+
     /// The links' contract (`DashboardLayoutTests.linksLeadToTheSamePagesFromEveryLayout`) from every tab and in every layout:
     /// each leads into Month, and the other tabs keep their pages.
     @Test(arguments: DashboardTab.allCases, DashboardLayout.allCases)
