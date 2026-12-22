@@ -256,6 +256,13 @@ extension DashboardStore {
         return graph
     }
 
+    /// Where a tap on a month of the page's graph leads: that month's page on the side; nil for a month History doesn't
+    /// count (left out), which has no point.
+    func historyMonth(_ page: HistoryPage, atChartIndex index: Int) -> DashboardRoute? {
+        guard page.graph.points.contains(where: { $0.index == index }) else { return nil }
+        return monthKey(atChartIndex: index).map { .monthCategories(month: $0, side: page.side) }
+    }
+
     /// Each year's label ("2025") at its first point, every second year where there are more than six.
     nonisolated static func yearLabels(_ points: [(index: Int, month: String?)]) -> [Int: String] {
         var firsts: [(index: Int, year: String)] = []

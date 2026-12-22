@@ -32,6 +32,35 @@ struct ChartReadingTests {
         #expect(ChartReading.nearest(to: 0.9, in: one)?.index == 0, "a graph of one month always reads it")
     }
 
+    /// A tap on the months' initials takes the month standing there, a point or not; on the plot the nearest point's.
+    @Test func aTapOnTheInitialsTakesTheMonthStandingThere() {
+        func months(_ indices: some Sequence<Int>) -> [ChartPoint] {
+            indices.map { ChartPoint(index: $0, label: "M\($0)", value: 1) }
+        }
+        func tap(_ x: Double, onInitials: Bool = true, _ points: [Int], of axis: some Sequence<Int>) -> Int? {
+            ChartReading.tapped(at: x, onInitials: onInitials, points: months(points), axis: months(axis))
+        }
+        // No point in the middle (4) nor at either end (2, 7): their own month, and beyond an end the last one there.
+        let points = [3, 5, 6], axis = 2...7
+        #expect([2, 4, 7].map { tap($0, points, of: axis) } == [2, 4, 7])
+        #expect(tap(4.4, points, of: axis) == 4 && tap(3.6, points, of: axis) == 4)
+        #expect(tap(-3, points, of: axis) == 2 && tap(40, points, of: axis) == 7)
+        #expect([2, 4, 7].map { tap($0, onInitials: false, points, of: axis) } == [3, 5, 6], "the plot reads its points")
+        // On the border between two months: the later one, as on the plot.
+        #expect(tap(3.5, points, of: axis) == 4 && tap(4.5, points, of: axis) == 5 && tap(5.5, points, of: axis) == 6)
+        // A gap the axis has no initial for is no neighbour's either.
+        #expect(tap(4, points, of: points) == 4)
+        // One month only, with a point or without.
+        #expect([-1, 0.4, 0.9].map { tap($0, [0], of: [0]) } == [0, 0, 0] && tap(0.9, [], of: [0]) == 0)
+        // Every month with a point: the same month on the initials as on the plot.
+        for step in -8...48 {
+            let x = Double(step) / 8
+            #expect(tap(x, [0, 1, 2, 3, 4], of: 0...4) == tap(x, onInitials: false, [0, 1, 2, 3, 4], of: 0...4), "\(x)")
+        }
+        #expect(tap(3, [], of: []) == nil && tap(.nan, points, of: axis) == nil)
+        #expect(tap(.infinity, points, of: axis) == 7 && tap(-.infinity, points, of: axis) == 2)
+    }
+
     @Test func theChipNamesTheDayAndTheAmount() {
         let day = ChartPoint(index: 13, label: "14", value: 1234.5,
                              title: ChartReading.dayTitles(month: "2025-10", count: 31, language: .english)[13])

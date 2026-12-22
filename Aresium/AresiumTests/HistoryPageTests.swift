@@ -183,6 +183,35 @@ struct HistoryPageTests {
         #expect(store.historyPage(side: .expenses, year: 2019).year == 2025)
     }
 
+    /// A tap on a month without a point: each page shows that month where it can, and never the month beside it.
+    @Test func aMonthWithoutAPointOpensOnlyWhereItCanShow() async throws {
+        // February is left out with money of its own, March has none, May is left out without any.
+        let months = [T.month("2025-01"), T.month("2025-02", leftOut: true), T.month("2025-03"), T.month("2025-04"),
+                      T.month("2025-05", leftOut: true), T.month("2025-06")]
+        let store = DashboardStore(sample: Self.dashboard([
+            "2025-01": Self.data(expense: 50, ["Groceries": 50]),
+            "2025-02": Self.data(expense: 999, ["Groceries": 999]),
+            "2025-04": Self.data(expense: 10, ["Groceries": 10]),
+            "2025-06": Self.data(expense: 20, ["Groceries": 20]),
+        ], months: months))
+        await store.reload()
+        let history = store.historyPage(side: .expenses, year: 2025, language: .english)
+        #expect(history.graph.points.map(\.index) == [0, 3, 5])
+        let routes = (0..<7).map { store.historyMonth(history, atChartIndex: $0) }
+        #expect(routes == [.monthCategories(month: "2025-01", side: .expenses), nil, nil,
+                           .monthCategories(month: "2025-04", side: .expenses), nil,
+                           .monthCategories(month: "2025-06", side: .expenses), nil], "only the months History counts")
+        // A category's page lists February (left out, with money) and March, and chooses them; May it does not list.
+        let category = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-04", language: .english))
+        let taps = try months.indices.map { index in
+            store.categoryMonthTap(category, month: try #require(store.monthKey(atChartIndex: index)), from: nil)
+        }
+        #expect(taps == [.choose("2025-01"), .choose("2025-02"), .choose("2025-03"), .choose("2025-04"), nil,
+                         .choose("2025-06")])
+        let february = try #require(store.categoryPage("Groceries", side: .expenses, month: "2025-02", language: .english))
+        #expect(february.month == "2025-02" && february.graph.chosen == nil)
+    }
+
     // MARK: - every year
 
     @Test func allYearsAddUpEveryYearsMonths() {

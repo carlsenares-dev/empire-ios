@@ -36,9 +36,7 @@ struct HistoryScreen: View {
                     if !page.graph.points.isEmpty {
                         // The graph has the period's months only: a tap opens that month's page on the side.
                         ChromeGraph(graph: page.graph, choose: { index in
-                            if let key = store.monthKey(atChartIndex: index) {
-                                open(.monthCategories(month: key, side: page.side))
-                            }
+                            if let month = store.historyMonth(page, atChartIndex: index) { open(month) }
                         }, identifier: "historyGraph")
                         .padding(.horizontal, 20).padding(.top, 22)
                     }
