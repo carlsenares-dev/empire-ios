@@ -59,7 +59,7 @@ nonisolated enum Paybacks {
     /// The euros of a payment already linked, in cents. What is free is read from the links, never from what the
     /// payment counts: while paybacks count as booked (Settings) a linked payment counts its whole amount.
     static func linked(_ row: Transaction) -> Int {
-        ((row.amount < 0 ? row.paidBackBy : row.paysBack) ?? []).reduce(0) { $0 + (cents($1.amount) ?? 0) }
+        total(((row.amount < 0 ? row.paidBackBy : row.paysBack) ?? []).map(\.amount))
     }
 
     static func stored(_ cents: Int) -> String {
@@ -72,9 +72,15 @@ nonisolated enum Paybacks {
         return amount
     }
 
-    private static func addingCents(_ amount: Int, to total: Int) -> Int {
+    /// Capped: a restored backup's links may add up to more than an `Int` holds.
+    static func addingCents(_ amount: Int, to total: Int) -> Int {
         let (sum, overflow) = total.addingReportingOverflow(amount)
         return overflow ? .max : sum
+    }
+
+    /// Positive euros added up in cents, capped as above; an amount that is not whole cents adds nothing.
+    static func total(_ euros: [Double]) -> Int {
+        euros.reduce(0) { addingCents(cents($1) ?? 0, to: $0) }
     }
 
     static func candidates(dashboard: Dashboard, payments: [LedgerPayment], transferIDs: Set<String>,
@@ -153,9 +159,11 @@ nonisolated enum Paybacks {
             .sorted { $0.transaction.date == $1.transaction.date ? $0.id < $1.id : $0.transaction.date > $1.transaction.date }
     }
 
-    /// Export integrity before restore: no dangling, repeated, non-cent, wrong-direction or over-limit links.
+    /// No dangling, repeated, non-cent, wrong-direction or over-limit links. A restore passes `checkingTotals` false: a
+    /// store can hold links that add up to more than their payment, and its backup must come back with every one of them.
+    /// The engine counts what fits, as before the backup.
     static func validateStored(payments: [LedgerPayment], transferIDs: Set<String>,
-                               touching: Set<String>? = nil) throws {
+                               touching: Set<String>? = nil, checkingTotals: Bool = true) throws {
         let byID = Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) })
         var received: [String: Int] = [:], paid: [String: Int] = [:]
         var checkedPayers: [String: Int] = [:], checkedTargets: [String: Int] = [:]
@@ -181,6 +189,7 @@ nonisolated enum Paybacks {
                 checkedTargets[expense.id] = maximum
             }
         }
+        guard checkingTotals else { return }
         guard checkedPayers.allSatisfy({ paid[$0.key, default: 0] <= $0.value }),
               checkedTargets.allSatisfy({ received[$0.key, default: 0] <= $0.value })
         else { throw LedgerError.invalidExport("payback link") }

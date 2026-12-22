@@ -89,7 +89,7 @@ nonisolated struct PaybackPlan: Sendable {
     }
 
     private static func sum(_ amounts: [Double]) -> Double {
-        Double(amounts.reduce(0) { $0 + (Paybacks.cents($1) ?? 0) }) / 100
+        Double(Paybacks.total(amounts)) / 100
     }
 }
 
@@ -128,7 +128,7 @@ extension Paybacks {
         }
         guard let direction = included.first?.state.direction else { return nil }
         return PaybackGroup(direction: direction, payments: included.sorted(by: pourOrder), skipped: skipped,
-            totalRest: Double(included.reduce(0) { $0 + (cents($1.state.rest) ?? 0) }) / 100, revision: revision)
+            totalRest: Double(total(included.map(\.state.rest))) / 100, revision: revision)
     }
 
     nonisolated static func suggestion(_ candidate: PaybackCandidate, forGroup group: PaybackGroup) -> PaybackSuggestion? {

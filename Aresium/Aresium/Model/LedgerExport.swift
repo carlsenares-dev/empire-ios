@@ -162,7 +162,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
 
     /// Checks that the export holds together before anything is written: ids and payment keys unique, every payment on
     /// one of its accounts, dates and amounts readable, categories known (a default or built-in one, or one's own on
-    /// its list), sources known.
+    /// its list), sources known. Links of money paid back may add up to more than their payments (`Paybacks.validateStored`).
     func validate(catalog: CategoryCatalog) throws {
         try validateCategorySources()
         try validateImports()
@@ -238,7 +238,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
                   !mark.anchor.isEmpty, ids.contains(mark.anchor), markIDs.insert(mark.id).inserted
             else { throw fail("fixed cost mark") }
         }
-        try Paybacks.validateStored(payments: payments, transferIDs: catalog.transferIDs)
+        try Paybacks.validateStored(payments: payments, transferIDs: catalog.transferIDs, checkingTotals: false)
         var merchants = Set<String>()
         for rule in learned {
             guard !rule.merchant.isEmpty, merchants.insert(rule.merchant).inserted, ruleCategories.contains(rule.category)
