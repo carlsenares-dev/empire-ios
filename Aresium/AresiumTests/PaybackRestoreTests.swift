@@ -24,33 +24,43 @@ struct PaybackRestoreTests {
     /// 1,100 of these add up to more than an `Int` of cents holds.
     private static let largest = "90071992547409.91", many = 1_100
 
-    private func payment(_ id: String, _ amount: String, day: String = "2025-10-10", category: String = "other",
-                         source: CategorySource = .manual, name: String? = nil, links: [LedgerPayback]? = nil,
-                         currency: String = "EUR") -> LedgerPayment {
-        LedgerPayment(id: id, account: Self.account, source: "bank", externalId: "fictional-" + id, bookingDate: day,
+    private func payment(_ id: String, _ amount: String, day: String = "2025-10-10", category: String? = "other",
+                         sorted: CategorySource = .manual, from: String = "bank", name: String? = nil,
+                         links: [LedgerPayback]? = nil, currency: String = "EUR") -> LedgerPayment {
+        LedgerPayment(id: id, account: Self.account, source: from, externalId: "fictional-" + id, bookingDate: day,
                       amount: amount, currency: currency, text: "Fictional payment " + id,
-                      counterparty: name ?? "Fictional " + id, category: category, categorySource: source,
+                      counterparty: name ?? "Fictional " + id, category: category, categorySource: category == nil ? .none : sorted,
                       extraCategories: [], sequence: 0, paysBack: links)
     }
 
     private func link(_ to: String, _ amount: String) -> LedgerPayback { LedgerPayback(payment: to, amount: amount) }
 
     /// `wide` pays back more than it is, `trip` gets back more than it cost. `first` and `second` both pay `course`, and
-    /// `second` also pays tomorrow's `later`: which of its links apply changes with the day. `sorted` has a category the
-    /// sorting may change.
+    /// `second` also pays tomorrow's `later`: which of its links apply changes with the day. The sorting moves two
+    /// linked purchases: `debit` becomes an own transfer beside its PayPal row and loses its link, `market` gets a category.
     private var overLimit: [LedgerPayment] {
-        [payment("a", "-100.00", day: "2025-09-01", category: "groceries"), payment("b", "-100.00", day: "2025-09-02"),
-         payment("wide", "60.00", day: "2025-09-05", category: "salary", links: [link("b", "40"), link("a", "40.0")]),
-         payment("trip", "-30.00", day: "2025-10-01", category: "groceries"),
-         payment("one", "50.00", day: "2025-10-02", links: [link("trip", "20.00")]),
-         payment("two", "50.00", day: "2025-10-03", links: [link("trip", "20.5")]),
-         payment("course", "-50.00", day: "2025-10-20"),
-         payment("first", "40.00", day: "2025-10-21", links: [link("course", "40.00")]),
-         payment("second", "40.00", day: "2025-10-22", links: [link("course", "40.00"), link("later", "30.00")]),
-         payment("later", "-30.00", day: Self.tomorrow, category: "groceries"),
-         payment("sorted", "-25.00", day: "2025-10-12", category: "groceries", source: .learned, name: "PayPal Europe"),
-         payment("sorted-payer", "20.00", day: "2025-10-13", links: [link("sorted", "15.00"), link("free", "10.00")]),
-         payment("free", "-80.00", day: "2025-10-14"), payment("spare", "70.00", day: "2025-10-15")]
+        let rows = [
+            payment("a", "-100.00", day: "2025-09-01", category: "groceries"), payment("b", "-100.00", day: "2025-09-02"),
+            payment("wide", "60.00", day: "2025-09-05", category: "salary", links: [link("b", "40"), link("a", "40.0")]),
+            payment("trip", "-30.00", day: "2025-10-01", category: "groceries"),
+            payment("one", "50.00", day: "2025-10-02", links: [link("trip", "20.00")]),
+            payment("two", "50.00", day: "2025-10-03", links: [link("trip", "20.5")]),
+            payment("course", "-50.00", day: "2025-10-20"),
+            payment("first", "40.00", day: "2025-10-21", links: [link("course", "40.00")]),
+            payment("second", "40.00", day: "2025-10-22", links: [link("course", "40.00"), link("later", "30.00")]),
+            payment("later", "-30.00", day: Self.tomorrow, category: "groceries"),
+            payment("paypal", "-25.00", day: "2025-10-11", from: "paypal", name: "Fictional Books"),
+            payment("debit", "-25.00", day: "2025-10-12", category: "groceries", sorted: .learned, name: "PayPal Europe"),
+            payment("market", "-9.00", day: "2025-10-12", category: nil, name: "REWE Markt"),
+            payment("moved", "20.00", day: "2025-10-13",
+                    links: [link("debit", "15.00"), link("market", "12.00"), link("free", "10.00")]),
+            payment("free", "-80.00", day: "2025-10-14"), payment("spare", "70.00", day: "2025-10-15")]
+        // Numbered as an import does it, so payments of one day have an order.
+        return rows.enumerated().map { index, row in
+            var row = row
+            row.sequence = index + 1
+            return row
+        }
     }
 
     private func file(_ payments: [LedgerPayment], schema: Int = 10) -> LedgerExport {
@@ -183,6 +193,10 @@ struct PaybackRestoreTests {
         try await source.sort()
         later.beforeSort = nil
         try await later.load()
+        // The sorting really moved something: a transfer without its link, and a category.
+        #expect(try await source.payment("debit")?.category == CategoryCatalog.ownTransfers)
+        #expect(try await source.payment("market")?.category == "groceries")
+        #expect(try await links(source)["moved"] == [link("market", "12.00"), link("free", "10.00")])
         for day in [Self.today, Self.tomorrow] {
             for phone in [source, atOnce, later] { phone.today = { day } }
             try await expectSame(atOnce, source, "sorted at once, \(day)")
