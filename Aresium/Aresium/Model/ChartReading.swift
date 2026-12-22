@@ -27,6 +27,16 @@ enum ChartReading {
         }
     }
 
+    /// The month a tap at `x` (as for `nearest`) chooses, by its place on the index scale. On the plot: the nearest
+    /// point's. Under it, on the months' initials: the month standing there, a point or not, so a month without one is
+    /// never taken for its neighbour; halfway between two months goes to the later one, and a tap beyond either end of
+    /// `axis` stays on its first or last month. nil without a month to choose.
+    static func tapped(at x: Double, onInitials: Bool, points: [ChartPoint], axis: [ChartPoint]) -> Int? {
+        guard onInitials else { return nearest(to: x, in: points)?.index }
+        guard !x.isNaN, let first = axis.first?.index, let last = axis.last?.index else { return nil }
+        return Int(min(max((x + 0.5).rounded(.down), Double(first)), Double(last)))
+    }
+
     static func chip(_ point: ChartPoint, signed: Bool = false, language: AppLanguage = .current)
         -> (title: String, amount: String) {
         guard signed, abs(point.value) >= 0.005 else { return (point.title, Money.precise(point.value, language: language)) }

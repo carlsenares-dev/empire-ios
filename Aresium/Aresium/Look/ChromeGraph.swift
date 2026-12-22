@@ -5,11 +5,13 @@ import SwiftUI
 /// A chrome line over months (`MonthGraph`): the wire in the chrome's gradient with a dark edge under it and a fine
 /// light over it, a faint area under the finished months, the running month's stretch dashed, a dot on the chosen month,
 /// two grid lines with their values at the end, the base line, and the months' initials under it (every month of the
-/// graph's axis, a point or not; the chosen one in ink). A hold reads a month (a chip with its name and amount, one tick each time it moves to another); a tap chooses
-/// one. VoiceOver reads the points and offers the graph as an audio graph.
+/// graph's axis, a point or not; the chosen one in ink). A hold reads a month (a chip with its name and amount, one
+/// tick each time it moves to another); a tap chooses one: on the plot the nearest point's, on the initials the month
+/// standing there, a point or not. VoiceOver reads the points and offers the graph as an audio graph.
 struct ChromeGraph: View {
     let graph: MonthGraph
-    /// A tap on a month: its point's index; nil: the graph only shows.
+    /// A tap on a month: its index, also one without a point (a tap under the plot), which the page may not be able to
+    /// show; nil: the graph only shows.
     var choose: ((Int) -> Void)? = nil
     /// Its test and screenshot name.
     var identifier = "categoryGraph"
@@ -32,6 +34,8 @@ struct ChromeGraph: View {
     static let inset: CGFloat = 6
     /// The room under the plot for the months' initials, and the room at the end for the grid's values.
     static let labels: CGFloat = 30
+    /// How far under the plot the initials' middle stands. A tap less than half as far under it still means the plot.
+    private static let initials: CGFloat = 18
     static let values: CGFloat = 52
     /// The series' name of each line and area (each segment's own, never shown).
     private static let part = "part"
@@ -180,7 +184,7 @@ struct ChromeGraph: View {
                                 .foregroundStyle(point.index == inked ? chrome.graphChosenLabel.color
                                                     : chrome.graphLabel.color)
                                 .fixedSize()
-                                .position(x: frame.minX + x, y: frame.maxY + 18)
+                                .position(x: frame.minX + x, y: frame.maxY + Self.initials)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
@@ -212,14 +216,14 @@ struct ChromeGraph: View {
         return first...last
     }
 
-    /// The touches over the whole graph: a hold reads the month under the finger, a tap chooses it (on the plot or on
-    /// its initial), and VoiceOver gets each month with a point as an element of its own.
+    /// The touches over the whole graph: a hold reads the month under the finger, a tap chooses one (`tapped`), and
+    /// VoiceOver gets each month with a point as an element of its own.
     private var touches: some View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(.clear).contentShape(Rectangle())
                 .gesture(ChartHold { location in read(location) })
                 .gesture(SpatialTapGesture(coordinateSpace: .named(Self.space)).onEnded { event in
-                    guard let choose, reading == nil, let index = index(at: event.location) else { return }
+                    guard let choose, reading == nil, let index = tapped(at: event.location) else { return }
                     choose(index)
                 }, isEnabled: choose != nil)
                 .accessibilityHidden(true)
@@ -250,18 +254,25 @@ struct ChromeGraph: View {
             .allowsHitTesting(false)
     }
 
-    /// The month nearest to a place in the graph's space, along the plot (`ChartReading.nearest`).
-    private func index(at location: CGPoint) -> Int? {
+    /// A place in the graph's space on the chart's index scale, along the plot; nil before the chart is laid out.
+    private func scale(at location: CGPoint) -> Double? {
         let domain = xDomain, span = plotFrame.width - 2 * Self.inset
         guard !plotFrame.isEmpty, span > 0 else { return nil }
-        let x = Double(domain.lowerBound)
+        return Double(domain.lowerBound)
             + Double((location.x - plotFrame.minX - Self.inset) / span) * Double(domain.upperBound - domain.lowerBound)
-        return ChartReading.nearest(to: x, in: graph.points)?.index
+    }
+
+    /// The month a tap chooses (`ChartReading.tapped`): under the plot are the months' initials.
+    private func tapped(at location: CGPoint) -> Int? {
+        scale(at: location).flatMap {
+            ChartReading.tapped(at: $0, onInitials: location.y > plotFrame.maxY + Self.initials / 2,
+                                points: graph.points, axis: graph.axis)
+        }
     }
 
     /// The finger held, moved or let go (nil): the month it reads, set only when it changes.
     private func read(_ location: CGPoint?) {
-        let index = location.flatMap { index(at: $0) }
+        let index = location.flatMap { scale(at: $0) }.flatMap { ChartReading.nearest(to: $0, in: graph.points)?.index }
         guard index != reading else { return }
         reading = index
         #if DEBUG

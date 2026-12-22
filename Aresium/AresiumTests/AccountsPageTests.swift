@@ -620,6 +620,13 @@ extension AccountsPageTests {
         let leftOut = try #require(Self.page(Self.threeAccounts(), months: [Self.dashboardMonth("2025-10", leftOut: true)]))
         let bank = try #require(leftOut.account("vr", month: "2025-10"))
         #expect(bank.graph.points.map(\.segment) == [0, 1, 1] && bank.graph.axis.count == 4 && bank.graph.marked == 1)
+        // A tap on its initial chooses it, as its row in the list does, and one on the running month without a balance too.
+        func tapped(_ index: Int, _ graph: MonthGraph) -> Int? {
+            ChartReading.tapped(at: Double(index), onInitials: true, points: graph.points, axis: graph.axis)
+        }
+        #expect(tapped(1, bank.graph).map { bank.keys[$0] } == "2025-10" && bank.months.map(\.key).contains("2025-10"))
+        #expect(tapped(3, november.graph).map { november.keys[$0] } == "2025-12")
+        #expect(november.months.map(\.key) == ["2025-12", "2025-11"])
     }
 
     @Test @MainActor func gridLabelsShowCentsWhereALineIsNoWholeEuroAndNeverReadTheSame() {
