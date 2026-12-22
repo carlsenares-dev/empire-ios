@@ -12,6 +12,17 @@ nonisolated struct ImportAttempt: Identifiable, Sendable {
     let id = UUID()
     let file: ImportFile
     var choice = ImportChoice()
+    let saved = SavedAttempt()
+}
+
+/// What the import's result said about currencies when the file was saved. The store doesn't record it, so an attempt
+/// that was interrupted after that has it for its next try.
+@MainActor
+final class SavedAttempt {
+    var counts: AddedPayments?
+    var homeQuestion: FirstHome?
+
+    nonisolated init() {}
 }
 
 nonisolated enum ImportFileSource: Sendable {

@@ -256,6 +256,25 @@ struct ImportQuestionTests {
         }
     }
 
+    /// An import that was interrupted after its save says the same on the next try.
+    @Test func aReplayedImportStillSaysWhatItSaved() async throws {
+        try await T.open {
+            let phone = try await PhoneTest.backend()
+            let tie = attempt(Self.camt([("A", "SEK"), ("B", "CHF")]))
+            let question = try #require(try await take(tie, phone).homeQuestion)
+            let again = try await take(tie, phone)
+            #expect(again.replayedAttempt && again.added == 2 && again.homeQuestion == question)
+            // The person has chosen since: nothing is left to ask.
+            #expect(try await phone.setHomeCurrency(HomeCurrency("SEK")!))
+            #expect(try await take(tie, phone).homeQuestion == nil)
+
+            let other = attempt(Self.camt([("A", "CHF"), ("B", "CHF")]))
+            let counted = try await take(other, phone), replayed = try await take(other, phone)
+            #expect(counted.keptOtherCurrency == 1 && !counted.replayedAttempt)
+            #expect(replayed.keptOtherCurrency == 1 && replayed.replayedAttempt)
+        }
+    }
+
     @Test func aCurrencyThatCannotBeHomeLeavesTheChoice() async throws {
         try await T.open {
             let phone = try await PhoneTest.backend()

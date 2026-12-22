@@ -64,13 +64,17 @@ struct FileCheckCurrencyTests {
     }
 
     @Test func oneOpenPaymentIsEnoughForTheLine() async throws {
-        let s = try await window(Self.mixed)
+        let s = try await window(Self.mixed, decided: .euro)
         // The open one takes the code most of the others have.
         #expect(shown(s.model.currency) == ["Amounts in SEK · Change", "1 of 4 payments doesn’t say its currency",
                                             "3 not in EUR, so in no total"])
         #expect(shown(s.model.currency, .german) == ["Beträge in SEK · Ändern", "Bei 1 von 4 Buchungen steht keine Währung",
                                                      "3 nicht in EUR, daher in keiner Summe"])
         #expect(s.model.payments.map(\.currency) == ["SEK", "SEK", "EUR"])
+        // A new store adds up in what the file is mostly in.
+        let new = try await window(Self.mixed)
+        #expect(shown(new.model.currency) == ["Amounts in SEK · Change", "1 of 4 payments doesn’t say its currency",
+                                              "1 not in SEK, so in no total"])
     }
 
     @Test func theSmallLinesHaveTheirNumbers() {
@@ -291,9 +295,12 @@ struct FileCheckCurrencyTests {
 
     // MARK: the result
 
-    /// A result that offers to change what the store adds up in, after a file that showed no window.
-    private func result(_ file: ImportFile) async throws -> (DashboardStore, ImportStore, PhoneBackend, ImportTestTimer) {
+    /// A result that offers to change what the store adds up in, after a file that showed no window. `decided`: into a
+    /// store that adds up in this already.
+    private func result(_ file: ImportFile, decided: HomeCurrency? = nil) async throws
+        -> (DashboardStore, ImportStore, PhoneBackend, ImportTestTimer) {
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
+        if let decided { _ = try await phone.setHomeCurrency(decided) }
         let dashboard = DashboardStore(phone: phone), timer = ImportTestTimer()
         let imports = ImportStore(dashboard: dashboard, background: PhoneActivity(), bannerScheduler: timer.schedule)
         imports.debugImport([file])
@@ -345,10 +352,10 @@ struct FileCheckCurrencyTests {
         }
     }
 
-    /// While only euros can be home, no result offers anything.
     @Test func aStoreInEurosIsNeverAsked() async throws {
-        let (_, imports, _, _) = try await result(Q.camt([("A", "GBP"), ("B", "USD")]))
-        #expect(imports.banner?.home == nil)
+        let (_, imports, phone, _) = try await result(Q.camt([("A", "GBP"), ("B", "USD")]), decided: .euro)
+        #expect(imports.banner?.home == nil && imports.banner?.results.first?.added == 2)
+        #expect(try await phone.ledger.homeCurrency() == .euro)
     }
 
     // MARK: "Which column is the currency?"

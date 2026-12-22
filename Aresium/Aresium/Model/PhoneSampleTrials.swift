@@ -60,6 +60,7 @@ extension PhoneSample {
     /// `-sampleOdd`'s name of 80 characters with spaces and its word of 60 letters.
     static let oddLongName = "Eichenklamm Gesellschaft fuer Schreibwaren und Handwerksbedarf mit Hauslieferung"
     static let oddLongWord = "Dornflethdampfschifffahrtsgesellschaftskapitaensmuetzenladen"
+    static let oddHouseSeller = "Ziegelfurt Immobilien GmbH"
 
     /// `-sampleOdd`: made-up payments no screen may break on. Today: 9,999,999.99 out and 1,234,567.89 in (a month over a
     /// million on both sides), names of 80 characters and of one 60-letter word, emoji, Arabic, Hebrew, Chinese, all
@@ -107,7 +108,9 @@ extension PhoneSample {
             lines.append(trialRow(day(10, of: lastMonth), machines[index % 4], cents: -(100 + (index * 37) % 900),
                                   purpose: "Kartenzahlung"))
         }
-        lines.append(trialRow(day(12, of: lastMonth), "Ziegelfurt Immobilien GmbH", cents: -5_000_000_000, purpose: "Kaufpreis"))
+        // As many units as cents (`SampleHome`) would be more than the reader takes in a file (1,000,000,000): a tenth.
+        let price = SampleHome.written.decimals == 0 ? 500_000_000 : 5_000_000_000
+        lines.append(trialRow(day(12, of: lastMonth), oddHouseSeller, cents: -price, purpose: "Kaufpreis"))
         let incomeOnly = calendar.date(byAdding: .month, value: -24, to: thisMonth) ?? thisMonth
         lines.append(trialRow(day(5, of: incomeOnly), "Siebfarn Anlagenbau GmbH", cents: 210_000, purpose: "Gehalt"))
         let millennium = calendar.date(from: DateComponents(year: 1999, month: 12, day: 31)) ?? thisMonth
