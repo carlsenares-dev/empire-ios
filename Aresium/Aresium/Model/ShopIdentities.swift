@@ -4,6 +4,10 @@ import Foundation
 /// payments, receipts and both kinds of stored rule together. Stored rules and exports remain merchant-keyed.
 nonisolated struct ShopIdentities: Sendable {
     let byKey: [String: String]
+    /// The keys that name only a payment service ("sumup", "klarna bank ab (publ)"): any shop paid through it can be
+    /// behind one. A choice for such a payment is for that payment alone, so these keys never get a rule or a name,
+    /// neither for themselves nor as a spelling of a shop. Rules and names they have from before still apply.
+    var serviceOnly: Set<String> = []
 
     func identity(_ key: String) -> String { byKey[key] ?? "" }
 
@@ -17,8 +21,11 @@ nonisolated struct ShopIdentities: Sendable {
         return shop.isEmpty ? .exact(key) : .shop(shop)
     }
 
+    /// Whether a choice made for a payment with this key can hold for others: it has a key, and the key names a shop.
+    func canLearn(_ key: String) -> Bool { !key.isEmpty && !serviceOnly.contains(key) }
+
     func ruleKeys(for identities: Set<RuleIdentity>) -> [String] {
-        byKey.keys.filter { !$0.isEmpty && identities.contains(ruleIdentity($0)) }.sorted()
+        byKey.keys.filter { canLearn($0) && identities.contains(ruleIdentity($0)) }.sorted()
     }
 
     /// Match the engine: exact first, then the lexical first valid rule of this identity.
@@ -47,6 +54,8 @@ nonisolated struct ShopSnapshot: Sendable {
     let names: [String: String]
     let learned: [String: String]
     let shops: ShopIdentities
+    /// The payments and receipts whose own merchant key names only a payment service (`ShopIdentities.serviceOnly`).
+    let serviceOnly: Set<String>
 }
 
 nonisolated struct ReceiptLearning: Sendable {
@@ -83,22 +92,30 @@ extension PhoneLedger {
         let lineKeys = checked.lineKeys
         let current = Set(paymentKeys + receiptKeys + names.keys + learned.keys + extraKeys)
         let distinct = Array(current.union(lineKeys)).sorted()
-        let identities = try await engine.shopIdentities(distinct)
-        let byKey = Dictionary(uniqueKeysWithValues: zip(distinct, identities))
+        let shops = try await engine.shops(distinct)
+        let byKey = shops.byKey
         guard token == batchObserver().token else { throw BatchChangeError.changed }
         return ShopSnapshot(payments: payments, receipts: receipts,
                             paymentKeys: paymentKeys, receiptKeys: receiptKeys,
                             bankLineIdentities: zip(lineKeys, checked.cardLines).map { $0.1 ? "" : byKey[$0.0] ?? "" },
                             names: names, learned: learned,
                             // Line-only probes check display names; they must not create learned/name rule keys.
-                            shops: ShopIdentities(byKey: byKey.filter { current.contains($0.key) }))
+                            shops: ShopIdentities(byKey: byKey.filter { current.contains($0.key) },
+                                                  serviceOnly: shops.serviceOnly.intersection(current)),
+                            serviceOnly: Set(zip(payments.map(\.id) + receipts.map(\.id), checked.keys)
+                                .filter { shops.serviceOnly.contains($0.1) }.map(\.0)))
     }
 
-    func receiptLearning(_ payment: SortingPayment, category: String, engine: AresiumEngine) async throws -> ReceiptLearning? {
+    /// What a receipt's category teaches: its shop, in every spelling. A receipt of a payment that names only a payment
+    /// service (`paymentID`) teaches its own shop's key alone, and a receipt whose shop is such a service nothing.
+    func receiptLearning(_ payment: SortingPayment, category: String, joinedTo paymentID: String?,
+                         engine: AresiumEngine) async throws -> ReceiptLearning? {
         let revision = batchObserver().value
         guard let key = try await engine.merchantKeys([payment]).first, !key.isEmpty else { return nil }
         let snapshot = try await shopSnapshot(engine: engine, including: [key])
-        let keys = snapshot.shops.ruleKeys(for: [snapshot.shops.ruleIdentity(key)])
+        guard snapshot.shops.canLearn(key) else { return nil }
+        let keys = paymentID.map(snapshot.serviceOnly.contains) == true ? [key]
+            : snapshot.shops.ruleKeys(for: [snapshot.shops.ruleIdentity(key)])
         return ReceiptLearning(revision: revision, rules: Dictionary(uniqueKeysWithValues: keys.map { ($0, category) }))
     }
 
@@ -125,7 +142,7 @@ extension PhoneLedger {
         let learned = try learned()
         let allowed = Set(PhoneCategoryList(catalog: catalog, chosen: try chosen()).sortingIDs)
         let distinct = Array(Set(learned.keys).union([key])).sorted()
-        let shops = ShopIdentities(byKey: Dictionary(uniqueKeysWithValues: zip(distinct, try await engine.shopIdentities(distinct))))
+        let shops = try await engine.shops(distinct)
         guard let category = shops.rules(learned, allowed: allowed)[key], allowed.contains(category) else { return nil }
         return category
     }

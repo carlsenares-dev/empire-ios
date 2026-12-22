@@ -282,9 +282,8 @@ struct PaymentServiceNameTests {
         let toys = try #require(rows[2_499]), toysAgain = try #require(rows[1_250]), mode = try #require(rows[5_990])
 
         // Rename: "Also the other payments from …?" and "“…” is your name for every payment from …".
-        guard case let .ask(klarnaQuestion) = RenamePlan(info: try await phone.renameInfo(id: mode.id)).outcome(.name("X"))
-        else { Issue.record("All from Klarna is not asked"); return }
-        #expect(klarnaQuestion.bankName == "Klarna")
+        #expect(RenamePlan(info: try await phone.renameInfo(id: mode.id)).outcome(.name("X")) == .save([.payment("X")]),
+                "Klarna is no shop: only this payment")
         _ = try await phone.rename(id: toys.id, name: "Fiktiv Spiele", scope: .shop)
         let named = try await phone.renameInfo(id: toysAgain.id)
         guard case let .confirmBankName(bankQuestion) = RenamePlan(info: named).outcome(.bankName) else {
@@ -305,9 +304,7 @@ struct PaymentServiceNameTests {
             try await phone.ledger.setCategory(id, category: "groceries", source: .manual)
         }
         let added = try await phone.saveTags(id: mode.id, categories: ["Groceries", "Hobbies"], dropCurrent: false)
-        let extras = try #require(added.followUp)
-        #expect(extras.shop == "Klarna")
-        #expect(extras.wording.question() == "Also add Hobbies to the other 1 payment from Klarna?")
+        #expect(added.followUp == nil, "Klarna is no shop: only this payment")
     }
 }
 

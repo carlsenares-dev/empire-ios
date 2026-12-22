@@ -178,7 +178,9 @@ extension PhoneLedger {
                                       amount: -receipt.totalValue, currency: receipt.currency, date: receipt.date)
             }
             learned = try await engine.learn(corrections, categoryID: target)
-            snapshot = try await shopSnapshot(engine: engine)
+            let shops = try await shopSnapshot(engine: engine, including: Array(learned.keys))
+            learned = learned.filter { shops.shops.canLearn($0.key) }
+            snapshot = shops
         } else {
             switch action {
             case .rename(_, .shops), .addCategory, .editCategories: snapshot = try await shopSnapshot(engine: engine)
@@ -194,10 +196,15 @@ extension PhoneLedger {
         var followUp: BatchFollowUpPlan?
         if let snapshot, let target {
             followUp = batchFollowUp(snapshot, learnedKeys: Set(learned.keys), excluding: ids,
-                                     switching: switching, target: target, name: action.category ?? "",
+                                     switching: switching.subtracting(snapshot.serviceOnly), target: target,
+                                     name: action.category ?? "",
                                      learnImmediately: learnImmediately)
         }
-        let source: CategorySource = followUp != nil && !learnImmediately ? .single : .manual
+        let teaches = followUp == nil || learnImmediately
+        /// `.single` until the shop question is answered, and always where the payment names only a payment service.
+        func source(_ id: String) -> CategorySource {
+            teaches && snapshot?.serviceOnly.contains(id) != true ? .manual : .single
+        }
         do {
             if let ticking { insertChosen(ticking, after: try fetch(FetchDescriptor<StoredChosen>())) }
             for name in offerOnOtherSide {
@@ -207,13 +214,13 @@ extension PhoneLedger {
             // Both Switch and Add/Remove use this same mutation, learning and shop-follow-up path.
             for payment in payments where switching.contains(payment.id) {
                 payment.category = target
-                payment.categorySource = source.rawValue
+                payment.categorySource = source(payment.id).rawValue
                 payment.extraCategories.removeAll { $0 == target }
                 changed.bankPayments += 1
             }
             for receipt in receipts where switching.contains(receipt.id) {
                 receipt.category = target
-                receipt.categorySource = source.rawValue
+                receipt.categorySource = source(receipt.id).rawValue
                 if receipt.kind == ReceiptKind.manual.rawValue { changed.cashEntries += 1 }
                 else { changed.receipts += 1 }
                 if let paymentID = receipt.paymentID, let payment = byID[paymentID],
@@ -222,7 +229,7 @@ extension PhoneLedger {
                     payment.extraCategories.removeAll { $0 == target }
                 }
             }
-            if source == .manual { try updateRules(learned) }
+            if teaches { try updateRules(learned) }
             switch action {
             case .switchCategory: break
             case .addCategory, .editCategories:
@@ -256,15 +263,17 @@ extension PhoneLedger {
                 let normalized = PaymentNames.normalized(name)
                 let own = normalized.isEmpty ? nil : normalized
                 // Rule identity -> one selected exact key, deterministic ledger order. A key without a shop identity is its
-                // own (`ShopIdentities.ruleIdentity`), so such keys never share one rule or remove each other's.
+                // own (`ShopIdentities.ruleIdentity`), so such keys never share one rule or remove each other's. One that
+                // names only a payment service has no shop to name: its payment gets the name alone.
                 var merchants: [ShopIdentities.RuleIdentity: String] = [:]
                 if let snapshot {
                     for (payment, key) in zip(snapshot.payments, snapshot.paymentKeys)
-                        where ids.contains(payment.id) && !key.isEmpty {
+                        where ids.contains(payment.id) && snapshot.shops.canLearn(key) {
                         merchants[snapshot.shops.ruleIdentity(key)] = key
                     }
                     let rules = try fetch(FetchDescriptor<StoredPaymentName>())
-                    for rule in rules where merchants[snapshot.shops.ruleIdentity(rule.merchant)] != nil {
+                    for rule in rules where snapshot.shops.canLearn(rule.merchant)
+                        && merchants[snapshot.shops.ruleIdentity(rule.merchant)] != nil {
                         modelContext.delete(rule)
                     }
                     if let own {
@@ -273,8 +282,9 @@ extension PhoneLedger {
                 }
                 let keys = snapshot.map { Dictionary(uniqueKeysWithValues: zip($0.payments.map(\.id), $0.paymentKeys)) } ?? [:]
                 for payment in payments where ids.contains(payment.id) {
-                    // Shop scope clears the selected override; keyless payments still get their own name.
-                    payment.ownName = scope == .shops && !(keys[payment.id] ?? "").isEmpty ? nil : own
+                    // Shop scope clears the selected override; payments without a shop still get their own name.
+                    let namesShop = scope == .shops && snapshot?.shops.canLearn(keys[payment.id] ?? "") == true
+                    payment.ownName = namesShop ? nil : own
                     changed.bankPayments += 1
                 }
             }
@@ -321,7 +331,7 @@ extension PhoneLedger {
         let lines = snapshot.shopLines()
         for (index, (payment, key)) in zip(snapshot.payments, snapshot.paymentKeys).enumerated() {
             let identity = snapshot.shops.ruleIdentity(key)
-            guard !key.isEmpty, identities.contains(identity) else { continue }
+            guard snapshot.shops.canLearn(key), identities.contains(identity) else { continue }
             titles[identity] = snapshot.shownShop(at: index, lines: lines)
             guard !selected.contains(payment.id) else { continue }
             if (payment.categorySource == .manual || payment.categorySource == .single),
@@ -334,7 +344,7 @@ extension PhoneLedger {
             movingShops.insert(identity)
         }
         for (receipt, key) in zip(snapshot.receipts, snapshot.receiptKeys)
-            where identities.contains(snapshot.shops.ruleIdentity(key)) {
+            where snapshot.shops.canLearn(key) && identities.contains(snapshot.shops.ruleIdentity(key)) {
             let identity = snapshot.shops.ruleIdentity(key)
             if titles[identity] == nil { titles[identity] = receipt.shop }
             if !selected.contains(receipt.id), (receipt.categorySource == .manual || receipt.categorySource == .single),
@@ -352,13 +362,13 @@ extension PhoneLedger {
     private func extrasFollowUp(_ snapshot: ShopSnapshot, selected: Set<String>, added: [String], removed: [String],
                                 addedNames: [String], removedNames: [String]) -> BatchFollowUpPlan? {
         let identities = Set(zip(snapshot.payments, snapshot.paymentKeys).compactMap { payment, key in
-            selected.contains(payment.id) && !key.isEmpty ? snapshot.shops.identity(key) : nil
+            selected.contains(payment.id) && snapshot.shops.canLearn(key) ? snapshot.shops.identity(key) : nil
         }.filter { !$0.isEmpty })
         var ids = Set<String>(), shops = Set<String>(), titles: [String: String] = [:]
         let lines = snapshot.shopLines()
         for (index, (payment, key)) in zip(snapshot.payments, snapshot.paymentKeys).enumerated() {
             let identity = snapshot.shops.identity(key)
-            guard !key.isEmpty, identities.contains(identity) else { continue }
+            guard snapshot.shops.canLearn(key), identities.contains(identity) else { continue }
             titles[identity] = snapshot.shownShop(at: index, lines: lines)
             guard !selected.contains(payment.id), payment.category != CategoryCatalog.ownTransfers,
                   payment.categorySource != .structural else { continue }
@@ -381,10 +391,10 @@ extension PhoneLedger {
         let snapshot = try await shopSnapshot(engine: engine)
         guard observer.value == revision else { throw BatchChangeError.changed }
         let identities = Set(zip(snapshot.payments, snapshot.paymentKeys).compactMap { payment, key in
-            ids.contains(payment.id) && !key.isEmpty ? snapshot.shops.ruleIdentity(key) : nil
+            ids.contains(payment.id) && snapshot.shops.canLearn(key) ? snapshot.shops.ruleIdentity(key) : nil
         })
         let other = zip(snapshot.payments, snapshot.paymentKeys).filter { payment, key in
-            !ids.contains(payment.id) && !key.isEmpty && identities.contains(snapshot.shops.ruleIdentity(key))
+            !ids.contains(payment.id) && snapshot.shops.canLearn(key) && identities.contains(snapshot.shops.ruleIdentity(key))
         }.count
         return BatchRenameInfo(bankPaymentCount: selected.payments.count, otherPaymentCount: other, shopCount: identities.count,
                                skipped: BatchCounts(receipts: selected.receipts.filter { $0.kind == .receipt }.count,

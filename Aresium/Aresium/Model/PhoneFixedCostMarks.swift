@@ -11,8 +11,8 @@ extension PhoneLedger {
 
     /// Same longest whole-word prefix move as name rules. Own names and exact bank lines are not engine keys.
     /// Called inside the engine-revision rebuild, before its single save.
-    func moveFixedCostMarks(current: Set<String>) throws {
-        let candidates = current.sorted { $0.count == $1.count ? $0 < $1 : $0.count > $1.count }
+    func moveFixedCostMarks(current: Set<String>, to targets: Set<String>) throws {
+        let candidates = targets.sorted { $0.count == $1.count ? $0 < $1 : $0.count > $1.count }
         let stored = try fixedCostMarks()
         var occupied = Set(stored.map(\.id))
         let models = try fetch(FetchDescriptor<StoredFixedCostExclusion>())

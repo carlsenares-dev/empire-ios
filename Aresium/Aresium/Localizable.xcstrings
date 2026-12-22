@@ -8738,6 +8738,16 @@
         }
       }
     },
+    "Sort only this payment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sortier nur diese Buchung."
+          }
+        }
+      }
+    },
     "Sorted by Aresium’s built-in list." : {
       "localizations" : {
         "de" : {

@@ -203,6 +203,7 @@ var __AresiumEngine = (() => {
     readReceipt: () => readReceipt2,
     readingsOfUnknownFile: () => readingsOfUnknownFile2,
     selectionSummary: () => selectionSummary,
+    serviceOnlyKeys: () => serviceOnlyKeys,
     setLocalPlaces: () => setLocalPlaces,
     shareableLayout: () => shareableLayout,
     shopIdentities: () => shopIdentities,
@@ -12955,6 +12956,77 @@ ${line}`;
     return variants.some((variant) => actual === variant || cutoff && actual.replaceAll(" ", "").length >= 7 && variant.startsWith(actual) && variant.length - actual.length <= 2);
   }
 
+  // src/engine/sorting/services.ts
+  var SERVICES = [
+    { prefixes: ["paypal"], receipt: ["paypal"] },
+    // SPC is a SumUp descriptor.
+    { prefixes: ["sumup", "spc"], receipt: ["sumup"] },
+    { prefixes: ["sq"], receipt: ["sq"] },
+    // Square
+    { prefixes: ["iz", "izettle", "zettle"], receipt: ["zettle", "izettle"] },
+    { prefixes: ["stripe"], receipt: ["stripe"] },
+    { prefixes: ["adyen"], receipt: ["adyen"] },
+    { prefixes: ["klarna"], receipt: ["klarna"] },
+    { prefixes: ["nexi"], receipt: ["nexi"] },
+    { prefixes: ["worldline"], receipt: ["worldline"] },
+    ...[
+      "concardis",
+      "payone",
+      "elavon",
+      "telecash",
+      "ingenico",
+      "mollie",
+      "ccv",
+      "unzer",
+      "computop",
+      "fiserv",
+      "vr payment",
+      "global payments",
+      "first data",
+      "viva wallet",
+      "apple pay",
+      "google pay"
+    ].map((name) => ({ receipt: [name] }))
+  ];
+  var SERVICE_PREFIXES = SERVICES.flatMap((service) => service.prefixes ?? []);
+  var RECEIPT_SERVICE_WORDS = SERVICES.flatMap((service) => service.receipt ?? []).map((name) => name.split(" "));
+  var SERVICE_NAMES = new Set(SERVICES.flatMap((service) => [...service.prefixes ?? [], ...service.receipt ?? []]));
+  var SHORT_NAMES = /* @__PURE__ */ new Set(["sq", "iz", "spc"]);
+  var SERVICE_FULL_NAMES = [...SERVICE_NAMES].filter((name) => !SHORT_NAMES.has(name));
+  var SERVICE_COMPANY_WORDS = [
+    "publ",
+    "et",
+    "cie",
+    "s c a",
+    "sca",
+    "spa",
+    "sa",
+    "bv",
+    "nv",
+    "srl",
+    // legal forms
+    "bank",
+    "payment",
+    "payments",
+    "financial",
+    "services",
+    "technology",
+    "e com",
+    "ecom",
+    "by",
+    "eu",
+    "europe",
+    "uk",
+    "germany",
+    "german",
+    "deutschland",
+    "branch",
+    "niederlassung"
+  ];
+  function serviceAlternatives(names2) {
+    return [...new Set(names2)].sort((a, b) => b.length - a.length || (a < b ? -1 : 1)).map((name) => name.split(" ").join(String.raw`\s+`)).join("|");
+  }
+
   // src/engine/sorting/merchant.ts
   var townSpellings = new Set(SHOP_TOWNS.flatMap((town) => [town, shopWords(town).join(" ")]));
   var citySuffix = new RegExp(String.raw`[\s,/*-]+(?:${[...townSpellings].join("|")})(?:\s+(?:de|deu|deutschland))?\s*$`, "u");
@@ -12970,7 +13042,7 @@ ${line}`;
     return parts ? { merchant: parts[1].trim(), town: parts[2].trim() } : null;
   }
   var BOOKING_TYPE = /^(?:(?:sepa[ -])?(?:basis[ -]?)?lastschrift|kartenzahlung|debitkartenzahlung|kaufumsatz|sepa überweisung)\s*[:/-]?\s*/u;
-  var SHOP_PROCESSOR_PREFIX = /^(?:paypal|sumup|spc|sq|iz|izettle|zettle|stripe|adyen|klarna|nexi|worldline)\s*[*_]\s*/iu;
+  var SHOP_PROCESSOR_PREFIX = new RegExp(String.raw`^(?:${serviceAlternatives(SERVICE_PREFIXES)})\s*[*_]\s*`, "iu");
   function sortingPayee(payment) {
     return payment.counterparty?.trim() || (payment.description || payment.bookingText || "").match(
       /^\s*empfänger:\s*(\S[^\r\n]*?)\s+kto\/iban:\s*[a-z]{2}\d{2}[a-z0-9]+\s+buchungstext:/iu
@@ -24933,7 +25005,8 @@ ${line}`;
     ["apple tv", "apple"],
     ["kleiderkreisel", "vinted"]
   ]);
-  var legalSuffix = /(?:^| )(?:ug haftungsbeschraenkt|gmbh (?:und )?co kg|pte ltd|sp z o o|s a r l|s r l|s p a|s l|s a|b v|n v|e v|e k|uab|aps|ltd|limited|sas|sarl|ab|as|oy|inc|llc|corp|plc|pty|ohg|mbh|ug|ggmbh|kgaa|aktiengesellschaft|gmbh|ag|se|kg)$/u;
+  var LEGAL_FORMS = "ug haftungsbeschraenkt|gmbh (?:und )?co kg|pte ltd|sp z o o|s a r l|s r l|s p a|s l|s a|b v|n v|e v|e k|uab|aps|ltd|limited|sas|sarl|ab|as|oy|inc|llc|corp|plc|pty|ohg|mbh|ug|ggmbh|kgaa|aktiengesellschaft|gmbh|ag|se|kg";
+  var legalSuffix = new RegExp(`(?:^| )(?:${LEGAL_FORMS})$`, "u");
   function cleaned(key) {
     let text2 = shopWords(key.replace(/['’‘`´]/gu, " ")).filter((word) => word !== "&" && word !== "+").join(" ").replace(/\bsagt danke\b|\bdankt\b/gu, " ").replace(/\s+/gu, " ").trim();
     let previous;
@@ -24942,6 +25015,31 @@ ${line}`;
       text2 = text2.replace(legalSuffix, "").trim();
     } while (text2 !== previous);
     return text2;
+  }
+  var SERVICE_COMPANY = (() => {
+    const names2 = serviceAlternatives(SERVICE_FULL_NAMES), words2 = `${LEGAL_FORMS}|${serviceAlternatives(SERVICE_COMPANY_WORDS)}`;
+    return new RegExp(`^(?:(?:${words2}) )*(?:${names2})(?: (?:${names2}|${words2}))*$`, "u");
+  })();
+  function namesOnlyAService(text2) {
+    const name = text2.split(" ").filter((word) => /\p{L}/u.test(word)).join(" ");
+    return SERVICE_NAMES.has(name) || SERVICE_COMPANY.test(name);
+  }
+  var STARTS_WITH_SERVICE = new RegExp(`^(?:${serviceAlternatives(SERVICE_NAMES)}) `, "u");
+  function afterService(key) {
+    const text2 = key.trim().toLowerCase(), separator = text2.search(/[*_]/u);
+    return separator > 0 && namesOnlyAService(cleaned(text2.slice(0, separator))) ? text2.slice(separator + 1).trim() : null;
+  }
+  function serviceOnly(key) {
+    const text2 = cleaned(key);
+    if (!text2) return false;
+    if (namesOnlyAService(text2)) return true;
+    const rest = afterService(key);
+    if (rest === null) return false;
+    const seller = cleaned(rest);
+    return !/\p{L}/u.test(rest) || !seller || namesOnlyAService(seller);
+  }
+  function serviceOnlyKeys(keys) {
+    return keys.map(serviceOnly);
   }
   function descriptorHead(key) {
     const star = key.indexOf("*");
@@ -24982,27 +25080,80 @@ ${line}`;
   }
   var node = () => ({ children: /* @__PURE__ */ new Map(), best: "", lastWord: "" });
   function shopIdentities(keys) {
-    const forms = /* @__PURE__ */ new Map();
-    const known = /* @__PURE__ */ new Map();
+    const identities = /* @__PURE__ */ new Map();
+    const forms = /* @__PURE__ */ new Map(), known = /* @__PURE__ */ new Map();
     const plain2 = /* @__PURE__ */ new Set(), descriptors = [];
+    const services = [];
     for (const key of new Set(keys)) {
       const text2 = cleaned(key);
+      if (!text2) {
+        identities.set(key, "");
+        continue;
+      }
+      if (serviceOnly(key)) {
+        identities.set(key, text2);
+        continue;
+      }
+      const rest = afterService(key);
+      if (rest !== null) {
+        const seller = cleaned(rest);
+        services.push({ key, name: text2, seller, shop: knownShop(rest, seller) });
+        continue;
+      }
       forms.set(key, text2);
-      if (!text2) continue;
-      const shop = knownShop(key, text2);
-      if (shop && (!known.has(text2) || shop < known.get(text2))) known.set(text2, shop);
+      remember(known, text2, knownShop(key, text2));
       const head = descriptorHead(key);
       if (head === null) plain2.add(text2);
-      else if (head !== text2 && !SHOP_PROCESSOR_PREFIX.test(key.trimStart()) && !SELLER_PLATFORM_HEAD.test(head)) {
-        descriptors.push([text2, head]);
-      }
+      else if (head !== text2 && !SELLER_PLATFORM_HEAD.test(head)) descriptors.push([text2, head]);
     }
-    const names2 = [...new Set(forms.values())].filter(Boolean).sort();
-    const identities = joinDescriptors(nameIdentities(names2, known), descriptors, plain2);
-    return keys.map((key) => {
-      const text2 = forms.get(key);
-      return text2 ? identities.get(text2) : "";
-    });
+    const names2 = [...new Set(forms.values())].sort();
+    const plainIdentities = joinDescriptors(nameIdentities(names2, known), descriptors, plain2);
+    for (const [key, text2] of forms) identities.set(key, plainIdentities.get(text2));
+    for (const [key, identity] of serviceDescriptors(services, names2, known, plainIdentities)) identities.set(key, identity);
+    return keys.map((key) => identities.get(key));
+  }
+  function remember(known, name, shop) {
+    if (shop && (!known.has(name) || shop < known.get(name))) known.set(name, shop);
+  }
+  function serviceDescriptors(services, plainNames, plainKnown, plainIdentities) {
+    const result = /* @__PURE__ */ new Map();
+    if (!services.length) return result;
+    const sellerShops = /* @__PURE__ */ new Map();
+    for (const { seller, shop } of services) remember(sellerShops, seller, shop);
+    const known = new Map(plainKnown);
+    for (const [seller, shop] of sellerShops) remember(known, seller, shop);
+    const combined = nameIdentities([.../* @__PURE__ */ new Set([...plainNames, ...sellerShops.keys(), ...services.map((s) => s.seller)])].sort(), known);
+    const plainOf = /* @__PURE__ */ new Map();
+    for (const name of plainNames) {
+      const group = combined.get(name).identity;
+      plainOf.set(group, (plainOf.get(group) ?? /* @__PURE__ */ new Set()).add(plainIdentities.get(name)));
+    }
+    const apart = [];
+    for (const service of services) {
+      if (service.shop) {
+        apart.push(service);
+        continue;
+      }
+      const exact = plainIdentities.get(service.seller), found = plainOf.get(combined.get(service.seller).identity);
+      if (exact !== void 0) result.set(service.key, exact);
+      else if (found?.size === 1) result.set(service.key, [...found][0]);
+      else apart.push(service);
+    }
+    const sellers = nameIdentities([...new Set(apart.map((s) => s.seller))].sort(), sellerShops);
+    const groups2 = /* @__PURE__ */ new Map();
+    for (const service of apart) {
+      const group = sellers.get(service.seller).identity;
+      groups2.set(group, [...groups2.get(group) ?? [], service]);
+    }
+    for (const [group, members2] of groups2) {
+      const identity = sellers.get(members2[0].seller).shop ? group : members2.map((m) => m.name).reduce(fewerWords);
+      for (const { key } of members2) result.set(key, identity);
+    }
+    return result;
+  }
+  function fewerWords(a, b) {
+    const aWords = a.split(" ").length, bWords = b.split(" ").length;
+    return aWords < bWords || aWords === bWords && a < b ? a : b;
   }
   function nameIdentities(names2, known) {
     const parent = new Map(names2.map((name) => [name, name]));
@@ -25034,6 +25185,7 @@ ${line}`;
         [permutations, [...words2].sort().join(" ")],
         [endpoints, `${words2[0]} ${words2.at(-1)}`]
       ]) {
+        if (index === endpoints && STARTS_WITH_SERVICE.test(name)) continue;
         const previous = index.get(signature);
         if (previous) join(name, previous);
         else index.set(signature, name);
@@ -25678,13 +25830,11 @@ ${line}`;
     const distinct = [.../* @__PURE__ */ new Set([...keys, ...learnedKeys])];
     const shops = shopIdentities(distinct);
     const identities = new Map(distinct.map((key, index) => [key, shops[index]]));
-    const rememberedShops = /* @__PURE__ */ new Map();
     const countedShops = /* @__PURE__ */ new Map();
     for (const key of learnedKeys) {
       const identity = identities.get(key);
-      if (!identity || !allowed.has(learned[key])) continue;
-      if (!rememberedShops.has(identity)) rememberedShops.set(identity, learned[key]);
-      if (!leavesTotals.has(learned[key]) && !countedShops.has(identity)) countedShops.set(identity, learned[key]);
+      if (!identity || !allowed.has(learned[key]) || leavesTotals.has(learned[key])) continue;
+      if (!countedShops.has(identity)) countedShops.set(identity, learned[key]);
     }
     return payments.map((payment, index) => {
       const bankRow = tradeRepublicRow(payment.raw);
@@ -25699,7 +25849,8 @@ ${line}`;
       const key = keys[index];
       let decision;
       const starter = () => decision ?? (decision = starterDecision(payment, towns));
-      const remembered = !key ? null : Object.hasOwn(learned, key) ? learned[key] : !inEnglishScope(payment) ? rememberedShops.get(identities.get(key)) : starter().notAShop ? void 0 : countedShops.get(identities.get(key));
+      const counted2 = key ? countedShops.get(identities.get(key)) : void 0;
+      const remembered = key && Object.hasOwn(learned, key) ? learned[key] : counted2 && !(inEnglishScope(payment) && starter().notAShop) ? counted2 : null;
       const amount2 = payment.amount ?? 0;
       const outgoingSalary = remembered === "salary" && Number.isFinite(amount2) && amount2 < 0;
       if (remembered && allowed.has(remembered) && !outgoingSalary) {
@@ -26385,34 +26536,7 @@ ${line}`;
   var MORE_AT_MOST = 2e4;
   var LESS_UNDER = 0.02;
   var MAX_CANDIDATES = 5;
-  var PROCESSORS = [
-    "sumup",
-    "zettle",
-    "izettle",
-    "sq",
-    "stripe",
-    "adyen",
-    "worldline",
-    "nexi",
-    "concardis",
-    "payone",
-    "elavon",
-    "telecash",
-    "ingenico",
-    "mollie",
-    "klarna",
-    "paypal",
-    "ccv",
-    "unzer",
-    "computop",
-    "fiserv",
-    "vr payment",
-    "global payments",
-    "first data",
-    "viva wallet",
-    "apple pay",
-    "google pay"
-  ].map((name) => name.split(" "));
+  var PROCESSORS = RECEIPT_SERVICE_WORDS;
   var BOOKING = /* @__PURE__ */ new Set([
     "girocard",
     "debitkarte",

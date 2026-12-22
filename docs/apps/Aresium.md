@@ -40,7 +40,7 @@ Settings → **Look** holds every display choice. **Colours:** the **Appearance*
 
 Open a category in a month to see its payments. Tap a name to rename it or open the name's history. Search also finds earlier bank spellings. Adding up repeated names changes the list presentation and leaves exports unchanged.
 
-Choose the categories you want to use. Quick sort groups unsorted payments by name and direction. When changing a category, read the scope of the choice before saving. Applying it to a shop can affect future imports. To edit several payments together, select them in the list and review the selection before applying the change.
+Choose the categories you want to use. Quick sort groups unsorted payments by name and direction. When changing a category, read the scope of the choice before saving. Applying it to a shop can affect future imports. Some payments name only a payment service, such as Klarna or SumUp, and not the shop. A category or name you give one of them applies to that payment alone: Aresium asks nothing, remembers nothing, and Quick sort shows each one on its own. To edit several payments together, select them in the list and review the selection before applying the change.
 
 ## Receipts and reimbursements
 

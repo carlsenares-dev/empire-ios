@@ -155,7 +155,8 @@ extension PhoneBackend {
         try await beforeWork?(.saveReceipt)
         #endif
         let receipt = draft.receipt()
-        let learning = try await learnShop(of: receipt, category: draft.categorySource == .manual ? receipt.category : nil)
+        let learning = try await learnShop(of: receipt, category: draft.categorySource == .manual ? receipt.category : nil,
+                                           matching: true)
         try await ledger.addReceipt(receipt, learning: learning)
         if let change = ShopNames.change(read: receipt.shopAsRead, saved: receipt.shop) { try await ledger.apply(change) }
         let matched = try await matchSaved(receipt.id)
@@ -169,7 +170,9 @@ extension PhoneBackend {
         after.direction = before.direction
         after.kind = before.kind
         let teaching = draft.categorySource == .manual && after.category != before.category ? after.category : nil
-        let learning = try await learnShop(of: after, category: teaching)
+        let matching = ReceiptEdit.matchesAgain(before, after)
+        after.paymentID = matching ? nil : before.paymentID
+        let learning = try await learnShop(of: after, category: teaching, matching: matching)
         #if DEBUG
         try await beforeWork?(.updateReceipt)
         #endif
@@ -405,12 +408,14 @@ extension PhoneBackend {
         .sorted { $0.0 < $1.0 }.map(\.1)
     }
 
-    /// Teaches Aresium the receipt's shop (`learn`, as a Switch does with a payment's merchant).
-    private func learnShop(of receipt: LedgerReceipt, category: String?) async throws -> ReceiptLearning? {
+    /// Teaches Aresium the receipt's shop (`learn`, as a Switch does with a payment's merchant). What it teaches depends
+    /// on the payment it belongs to; `matching`: it is matched right after this and joins an exact payment by itself.
+    private func learnShop(of receipt: LedgerReceipt, category: String?, matching: Bool = false) async throws -> ReceiptLearning? {
         guard let category, receipt.kind == .receipt, let shop = receipt.shop, !shop.isEmpty else { return nil }
         let payment = Self.shopPayment(shop, total: receipt.totalValue, currency: receipt.currency, date: receipt.date,
                                        home: try await ledger.countedHome())
-        return try await ledger.receiptLearning(payment, category: category, engine: engine)
+        let joined = matching && receipt.state == .waiting ? try await match(receipt, declined: []).exact : receipt.paymentID
+        return try await ledger.receiptLearning(payment, category: category, joinedTo: joined, engine: engine)
     }
 
     /// A shop as the sorting rules see a payment of it imported now: the merchant a receipt teaches and looks up.
