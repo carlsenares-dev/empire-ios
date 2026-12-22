@@ -81,7 +81,7 @@ struct SampleCurrencyTests {
             + [try #require(PhoneSample.unknownBankFile())]
     }
 
-    static let euroFiles = "HASH"
+    static let euroFiles = "292d735680561b9d44aa802a57c8ff6d630b165e085d271c99bbe17055d5a529"
 
     /// The bytes from before the samples could be in another currency.
     @Test func inEurosEveryFileKeepsItsBytes() async throws {
