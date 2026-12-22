@@ -207,6 +207,15 @@ nonisolated enum ChromeTheme: Sendable {
         case .wine: ChromeColor(0xD4D8DE)
         }
     }
+
+    /// The tab bar's symbols that are not chosen: 3:1 or more against the bar, 4.5:1 or more under Increase Contrast.
+    func tabGrey(increasedContrast: Bool) -> ChromeColor {
+        switch self {
+        case .dark: ChromeColor(increasedContrast ? 0x9299A3 : 0x777C84)
+        case .light: ChromeColor(increasedContrast ? 0x666C76 : 0x868C95)
+        case .wine: ChromeColor(increasedContrast ? 0xA3979B : 0x9A8F93)
+        }
+    }
 }
 
 // MARK: - The style
@@ -315,9 +324,17 @@ nonisolated struct ChromeStyle: Sendable {
         glass = ChromeGlass.of(theme)
     }
 
-    /// The chosen tab's symbol and word on the system's tab bar (a tint takes one colour, not a gradient). Silver: a
-    /// bright silver without a hue, near white on the dark walls and near black on the light one; another finish: the
-    /// tab symbol's light metal in that finish, whatever its scope reaches elsewhere.
+    /// The chosen tab's symbol on the system's tab bar: the tab symbol's full metal in the finish, whatever the level and
+    /// the scope say elsewhere. Light silver takes a darker metal: graphite fades into the grey of the tabs not chosen.
+    static func chosenTabIcon(_ theme: ChromeTheme, _ finish: ChromeFinish) -> ChromeGradient {
+        if theme == .light, finish == .silver { return ChromeParts.graphiteTabBarIcon }
+        return ChromeStyle(theme: theme, level: .strong, finish: finish, scope: .everything).icon
+    }
+
+    /// The chosen tab's word on the system's tab bar, and on iOS 26 its symbol (a tint takes one colour, not a gradient;
+    /// from iOS 27 the symbol is `chosenTabIcon`). Silver: a bright silver without a hue, near white on the dark walls and
+    /// near black on the light one; another finish: the tab symbol's light metal in that finish, whatever its scope
+    /// reaches elsewhere.
     var tabTint: Color {
         guard finish != .silver else { return theme == .light ? Color(white: 0.06) : Color(white: 0.97) }
         let accent = ChromeStyle(theme: theme, level: level, finish: finish, scope: .everything)
@@ -423,6 +440,9 @@ private nonisolated struct ChromeParts {
     private static let graphiteTabLine = fill(css(90, [s(C(0xA3A9B2), 0), s(C(0x4B535E), 0.28), s(C(0x1D2127), 0.5),
                                                        s(C(0x4B535E), 0.72), s(C(0xA3A9B2), 1)]))
     private static let graphiteIcon = tabIcon([s(C(0x2B3038), 0), s(C(0x4B535E), 0.5), s(C(0x7B8490), 1)])
+    /// The chosen tab's symbol on the light tab bar (`ChromeStyle.chosenTabIcon`).
+    static let graphiteTabBarIcon = tabIcon([s(C(0x1B1E23), 0), s(C(0x5B636E), 1.0 / 3), s(C(0x1B1E23), 2.0 / 3),
+                                             s(C(0x3A414B), 1)])
     private static let graphiteWire = horizontal([s(C(0x9AA2AD), 0), s(C(0x2B3038), 0.22), s(C(0x1B1E23), 0.4),
                                                   s(C(0x6B7380), 0.58), s(C(0x2F343C), 0.8), s(C(0x1B1E23), 1)])
     private static let graphiteDot = radial([s(C(0xA3ABB6), 0), s(C(0x4B535E), 0.55), s(C(0x1B1E23), 1)])
