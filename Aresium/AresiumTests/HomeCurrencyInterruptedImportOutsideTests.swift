@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Aresium
 
-@MainActor
+@MainActor @Suite(.ownHomeCurrency)
 struct HomeCurrencyInterruptedImportOutsideTests {
     @Test func aFailedFirstSaveKeepsTheFileAnswerForRetryWithoutSettlingTheHome() async throws {
         let storage = PhoneTest.storage()

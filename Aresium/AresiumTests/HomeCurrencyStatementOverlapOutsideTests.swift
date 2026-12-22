@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Aresium
 
-@MainActor
+@MainActor @Suite(.ownHomeCurrency)
 struct HomeCurrencyStatementOverlapOutsideTests {
     enum Format: Sendable { case camt, mt940 }
 
