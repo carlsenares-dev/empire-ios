@@ -1,8 +1,8 @@
 import Foundation
 
-/// Whole cents and whole euros, so the number types compare what the screen shows without a binary rest of a sum
-/// turning half a euro the wrong way. Nothing here traps on an amount, however large: the ledger takes any number of
-/// digits, and the engine counts them.
+/// Whole cents and whole units of the home currency, so the number types compare what the screen shows without a binary
+/// rest of a sum turning half a unit the wrong way. Nothing here traps on an amount, however large: the ledger takes any
+/// number of digits, and the engine counts them.
 nonisolated enum Cents {
     /// An amount beyond `Int`'s range (above about €92 quadrillion) stops at its edge, ±`Int.max`, never `Int.min`, so
     /// negating or taking the size of any result is safe; not a number counts as 0.
@@ -26,30 +26,37 @@ nonisolated enum Cents {
         return clamped(cents < 0 ? -size : size)
     }
 
-    /// Whole euros as `Money` rounds them: half a euro away from zero.
-    static func euros(_ cents: Int) -> Int {
+    /// Whole units of the currency as `Money` rounds them: a half away from zero.
+    static func whole(_ cents: Int) -> Int {
         let (whole, rest) = cents.quotientAndRemainder(dividingBy: 100)
         return whole + (rest >= 50 ? 1 : rest <= -50 ? -1 : 0)
     }
 
-    /// Whole euros with their sign as `signed` shows them without cents ("+€50", "−€40", "€0").
-    static func signed(euros: Int, language: AppLanguage = .current) -> String {
-        let amount = Money.total(Double(euros.magnitude), language: language)
+    /// The exact amount reads as zero: nothing, or in a currency without decimals less than half a unit.
+    static func readsZero(_ cents: Int, currency: HomeCurrency = .current) -> Bool {
+        currency.decimals == 0 ? whole(cents) == 0 : cents == 0
+    }
+
+    /// Whole units with their sign as `signed` shows them without cents ("+€50", "−€40", "€0").
+    static func signed(euros: Int, currency: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        let amount = Money.total(Double(euros.magnitude), currency: currency, language: language)
         return euros == 0 ? amount : (euros < 0 ? "−" : "+") + amount
     }
 
-    /// The amount's size without a sign, in whole euros (`Money.total`) or with cents (`Money.precise`).
-    static func unsigned(_ cents: Int, withCents: Bool, language: AppLanguage = .current) -> String {
+    /// The amount's size without a sign, in whole units (`Money.total`) or with cents (`Money.precise`; none in a
+    /// currency without decimals).
+    static func unsigned(_ cents: Int, withCents: Bool, currency: HomeCurrency = .current,
+                         language: AppLanguage = .current) -> String {
         let size = Double(cents.magnitude) / 100
-        return withCents ? Money.precise(size, language: language) : Money.total(size, language: language)
+        return withCents ? Money.precise(size, currency: currency, language: language)
+            : Money.total(size, currency: currency, language: language)
     }
 
-    /// "+" above zero, a real minus (−) below, no sign at zero as shown; in whole euros (`Money.total`) or with cents
-    /// (`Money.precise`).
-    static func signed(_ cents: Int, withCents: Bool, language: AppLanguage = .current) -> String {
-        let size = Double(cents.magnitude) / 100
-        let amount = withCents ? Money.precise(size, language: language) : Money.total(size, language: language)
-        let shownZero = withCents ? cents == 0 : euros(cents) == 0
+    /// "+" above zero, a real minus (−) below, no sign at zero as shown; in whole units or with cents (`unsigned`).
+    static func signed(_ cents: Int, withCents: Bool, currency: HomeCurrency = .current,
+                       language: AppLanguage = .current) -> String {
+        let amount = unsigned(cents, withCents: withCents, currency: currency, language: language)
+        let shownZero = withCents ? readsZero(cents, currency: currency) : whole(cents) == 0
         return shownZero ? amount : (cents < 0 ? "−" : "+") + amount
     }
 }
@@ -75,16 +82,17 @@ nonisolated struct StatementFigures: Equatable {
     /// The running month: its numbers can still change.
     let soFar: Bool
 
-    init(_ month: MonthResult, language: AppLanguage = .current) {
+    init(_ month: MonthResult, currency: HomeCurrency = .current, language: AppLanguage = .current) {
         let income = Cents.of(month.income), expenses = Cents.of(month.expense), result = Cents.of(month.value)
-        let withCents = Cents.euros(income) - Cents.euros(expenses) != Cents.euros(result)
+        let withCents = currency.decimals > 0
+            && Cents.whole(income) - Cents.whole(expenses) != Cents.whole(result)
         self.withCents = withCents
-        self.income = Cents.signed(income, withCents: withCents, language: language)
-        self.expenses = Cents.signed(-expenses, withCents: withCents, language: language)
-        let resultAmount = Money.totalOrCents(Double(result.magnitude) / 100, language: language)
-        self.result = result == 0 ? resultAmount : (result < 0 ? "−" : "+") + resultAmount
-        incomeAmount = Cents.unsigned(income, withCents: withCents, language: language)
-        expensesAmount = Cents.unsigned(expenses, withCents: withCents, language: language)
+        self.income = Cents.signed(income, withCents: withCents, currency: currency, language: language)
+        self.expenses = Cents.signed(-expenses, withCents: withCents, currency: currency, language: language)
+        let resultAmount = Money.totalOrCents(Double(result.magnitude) / 100, currency: currency, language: language)
+        self.result = Cents.readsZero(result, currency: currency) ? resultAmount : (result < 0 ? "−" : "+") + resultAmount
+        incomeAmount = Cents.unsigned(income, withCents: withCents, currency: currency, language: language)
+        expensesAmount = Cents.unsigned(expenses, withCents: withCents, currency: currency, language: language)
         incomeValue = Double(income) / 100
         expensesValue = Double(expenses) / 100
         soFar = month.soFar
@@ -94,17 +102,20 @@ nonisolated struct StatementFigures: Equatable {
 extension DashboardStore {
     /// A month's statement (Current or a month's page); nil for Overview, which is no month, and for a month without
     /// totals (`totals(_:)`).
-    func statement(_ scope: DashboardScope, language: AppLanguage = .current) -> StatementFigures? {
+    func statement(_ scope: DashboardScope, currency: HomeCurrency = .current,
+                   language: AppLanguage = .current) -> StatementFigures? {
         guard scope.isMonth else { return nil }
-        return result(scope).map { StatementFigures($0, language: language) }
+        return result(scope).map { StatementFigures($0, currency: currency, language: language) }
     }
 }
 
 extension Money {
-    /// Whole euros as `total` shows them, except an amount under €1 that is not nothing: with its cents ("€0.12"), so a
-    /// small category never reads "€0".
-    nonisolated static func totalOrCents(_ value: Double, language: AppLanguage = .current) -> String {
+    /// Whole units as `total` shows them, except an amount under one that is not nothing: with its cents ("€0.12"), so a
+    /// small category never reads "€0". A currency without decimals has no cents to show.
+    nonisolated static func totalOrCents(_ value: Double, currency: HomeCurrency = .current,
+                                         language: AppLanguage = .current) -> String {
         let cents = Cents.of(value)
-        return cents != 0 && cents.magnitude < 100 ? precise(value, language: language) : total(value, language: language)
+        return currency.decimals > 0 && cents != 0 && cents.magnitude < 100
+            ? precise(value, currency: currency, language: language) : total(value, currency: currency, language: language)
     }
 }

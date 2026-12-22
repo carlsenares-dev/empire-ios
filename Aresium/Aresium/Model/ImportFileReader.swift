@@ -6,10 +6,12 @@ nonisolated struct ImportFile: Sendable, Equatable {
     let data: Data
 }
 
-/// A selection becomes a new attempt. The queue keeps the same identity through Retry and the column check.
-nonisolated struct ImportAttempt: Sendable {
+/// A selection becomes a new attempt. The queue keeps the same identity, and what the person answered, through Retry and
+/// every question.
+nonisolated struct ImportAttempt: Identifiable, Sendable {
     let id = UUID()
     let file: ImportFile
+    var choice = ImportChoice()
 }
 
 nonisolated enum ImportFileSource: Sendable {

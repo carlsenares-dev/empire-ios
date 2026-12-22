@@ -82,6 +82,64 @@ struct ImportWordingTests {
                 == ["1 Buchung, die du mit „Keine davon“ abgelehnt hast, wird vergessen."])
     }
 
+    @Test func theLineAboutStayingPaymentsNamesTheOtherImports() throws {
+        func record(_ day: Int, leftOut: Bool = false, earlier: Bool = false) -> LedgerImport {
+            var record = LedgerImport(id: UUID(), account: "fictional-bank", fileName: "fictional.csv",
+                                      importedAt: Date(timeIntervalSince1970: 1_760_000_000 + Double(day) * 86_400), earlier: earlier,
+                                      newCount: 1, alreadyCount: 0, markedCount: 0)
+            record.isLeftOut = leftOut
+            return record
+        }
+        func line(_ count: Int, _ others: [LedgerImport], _ language: AppLanguage = .english) -> String? {
+            var plan = Self.plan(deleted: ["a"])
+            plan.retainedCounted = Set((0..<count).map { "kept\($0)" })
+            plan.retainedIn = others
+            return ImportPresentation.deletion(plan, earlier: false, names: ImportNames(others), language: language).items.first
+                .map { $0.replacingOccurrences(of: "\u{a0}", with: " ") }
+        }
+        let (a, b, c, d) = (record(0), record(1), record(2), record(3))
+        #expect(line(1, [a]) == "1 payment will stay in the numbers: “Import 9 Oct 2025” has it too.")
+        #expect(line(3, [a]) == "3 payments will stay in the numbers: “Import 9 Oct 2025” has them too.")
+        #expect(line(1, [b, a]) == "1 payment will stay in the numbers: “Import 10 Oct 2025” and “Import 9 Oct 2025” have it too.")
+        #expect(line(3, [b, a]) == "3 payments will stay in the numbers: “Import 10 Oct 2025” and “Import 9 Oct 2025” have them too.")
+        #expect(line(3, [d, c, b, a])
+            == "3 payments will stay in the numbers: “Import 12 Oct 2025”, “Import 11 Oct 2025” and 2 more have them too.")
+        #expect(line(1, [a], .german) == "1 Buchung zählt weiter mit: „Import 9. Okt. 2025“ hat sie auch.")
+        #expect(line(3, [a], .german) == "3 Buchungen zählen weiter mit: „Import 9. Okt. 2025“ hat sie auch.")
+        #expect(line(3, [b, a], .german)
+            == "3 Buchungen zählen weiter mit: „Import 10. Okt. 2025“ und „Import 9. Okt. 2025“ haben sie auch.")
+        #expect(line(1, [c, b, a], .german)
+            == "1 Buchung zählt weiter mit: „Import 11. Okt. 2025“, „Import 10. Okt. 2025“ und 1 weiterer haben sie auch.")
+        #expect(line(3, [record(0, earlier: true)]) == "3 payments will stay in the numbers: “Earlier imports” has them too.")
+        // A left-out import keeps nothing in the numbers; without a name today's line stays.
+        #expect(line(3, [record(1, leftOut: true), a]) == "3 payments will stay in the numbers: “Import 9 Oct 2025” has them too.")
+        #expect(line(3, [record(1, leftOut: true)]) == "3 payments will stay in the numbers: another import has them too.")
+        #expect(line(1, []) == "1 payment will stay in the numbers: another import has it too.")
+        #expect(line(0, [a]) == nil)
+    }
+
+    // MARK: - the result
+
+    @Test func theResultSaysWhatDiffersAndNothingElse() {
+        func result(_ kept: Int, _ twins: Int, _ changed: Int) -> PhoneImportResult {
+            PhoneImportResult(name: "a.csv", added: 1, keptOtherCurrency: kept, sameDayOtherCurrency: twins, changedAmount: changed)
+        }
+        #expect(ImportWording.differences([result(0, 0, 0)], language: .english).isEmpty)
+        #expect(ImportBanner(success: true, results: [result(0, 0, 0)]).differences(language: .german).isEmpty)
+        #expect(ImportWording.differences([result(1, 1, 1)], language: .english)
+            == ["1 already there in another currency", "1 has a twin in another currency on the same day",
+                "1 already there with another amount"])
+        // Over all files of the import.
+        #expect(ImportWording.differences([result(1, 2, 0), result(2, 0, 3)], language: .english)
+            == ["3 already there in another currency", "2 have a twin in another currency on the same day",
+                "3 already there with another amount"])
+        #expect(ImportWording.differences([result(3, 2, 1)], language: .german)
+            == ["3 schon da, in anderer Währung", "2 mit Zwilling in anderer Währung am selben Tag", "1 schon da, mit anderem Betrag"])
+        #expect(ImportWording.differences([result(0, 1, 0)], language: .german) == ["1 mit Zwilling in anderer Währung am selben Tag"])
+        // The counts leave the summary as it was.
+        #expect(ImportWording.summary([result(3, 2, 1)], language: .english) == "1 new, 0 already there, 0 sorted, 0 not sorted")
+    }
+
     // MARK: - removing a copy
 
     @Test func theMergeSaysWhatComesBackWithThePaymentKept() throws {

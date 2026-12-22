@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SwiftData
 
 /// Who set a payment's category.
@@ -69,6 +70,9 @@ nonisolated struct LedgerPayment: Codable, Equatable, Sendable {
     /// A balance after booking supplied by a file, kept apart from calculated balances.
     var bankBalance: String? = nil
     var balanceEvidence: [ImportBalanceEvidence]? = nil
+    /// Schema 13: the home currency when the payment was first added. The sorting rules know more shops of some countries
+    /// with it, so it never changes; nil: sorted as before it was kept.
+    var homeAtImport: String? = nil
     /// What makes a payment unique: the same booking imported again (from the same export or an overlapping one) has
     /// the same key.
     static func key(account: String, source: String, externalId: String) -> String {
@@ -95,7 +99,8 @@ nonisolated struct LedgerPayment: Codable, Equatable, Sendable {
     func sorting(accountIban: String? = nil, raw: Bool = true) -> SortingPayment {
         SortingPayment(counterparty: counterparty, description: text, source: source, account: account,
                        accountIban: accountIban, counterpartyIban: counterpartyIban, amount: amountValue,
-                       currency: currency, date: bookingDate, raw: raw ? self.raw : nil, externalId: externalId)
+                       currency: currency, date: bookingDate, raw: raw ? self.raw : nil, externalId: externalId,
+                       homeAtImport: homeAtImport)
     }
 }
 
@@ -178,6 +183,15 @@ nonisolated struct AddedPayments: Equatable, Sendable {
     var added = 0
     var marked = 0
     var skippedBookedCount = 0
+    /// Payments found by their key whose stored currency is another one than this file's. They keep their own.
+    var keptOtherCurrency = 0
+    /// Added payments for which the account already had one of that day and amount in another currency.
+    var sameDayOtherCurrency = 0
+    /// Payments found by their key whose stored amount is another one than this file's. Not counted while the store is in
+    /// euros.
+    var changedAmount = 0
+    /// Set when this import decided the store's home currency.
+    var firstHome: HomeCurrency? = nil
 }
 
 /// All payments in the order the sorting rules get them, with what else sorting needs.
@@ -204,6 +218,8 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
     case importDeleted
     case importsSharePayment
     case importMatchConflict([ImportBookingEvidence.Field])
+    /// A file would separate a payment into two that have different currencies. Nothing of it was stored.
+    case importDisagrees
 
     var errorDescription: String? {
         switch self {
@@ -220,6 +236,7 @@ nonisolated enum LedgerError: LocalizedError, Equatable {
         case .importDeleted: String(localized: "This import has been deleted.")
         case .importsSharePayment: String(localized: "One import contains both payments as separate rows.")
         case .importMatchConflict(let fields): ImportPresentation.conflict(fields)
+        case .importDisagrees: ImportWording.disagrees()
         }
     }
 }
@@ -312,6 +329,73 @@ actor PhoneLedger: ModelActor {
         }
     }
 
+    // MARK: home currency
+
+    /// What this store adds up in; nil while nothing has decided it. A value that cannot be read is damage: the store
+    /// counts in euros and the row stays as it is. Amounts without a row (an upgrade that was cut off) are euros too.
+    func homeCurrency() throws -> HomeCurrency? {
+        guard let settings = try storedSettings() else { return try Self.holdsAmounts(in: modelContext) ? .euro : nil }
+        if let currency = HomeCurrency(settings.homeCurrency) { return currency }
+        Self.homeLog.error("the stored home currency cannot be read; the store counts in euros")
+        return .euro
+    }
+
+    /// What the store counts in now: its home currency, or the proposed one while nothing has decided it.
+    func countedHome() throws -> HomeCurrency { try homeCurrency() ?? HomeProposal.current }
+
+    /// The currencies of the stored payments and receipts that the app can add up in, the most used first.
+    func homeCodes() throws -> [String] {
+        var payments = FetchDescriptor<StoredPayment>(), receipts = FetchDescriptor<StoredReceipt>()
+        payments.propertiesToFetch = [\.currency]
+        receipts.propertiesToFetch = [\.currency]
+        let codes = try fetch(payments).map(\.currency) + fetch(receipts).map(\.currency)
+        let uses = codes.reduce(into: [String: Int]()) { $0[CountedCurrency.code($1), default: 0] += 1 }
+        return uses.filter { HomeCurrency($0.key) != nil }
+            .sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.map(\.key)
+    }
+
+    /// Changes only what the store adds up in: no payment, category, rule or link. False when it is that already.
+    @discardableResult
+    func setHomeCurrency(_ currency: HomeCurrency) throws -> Bool {
+        let settings = try storedSettings()
+        guard settings?.homeCurrency != currency.code else { return false }
+        do {
+            if let settings { settings.homeCurrency = currency.code }
+            else { modelContext.insert(StoredSettings(homeCurrency: currency.code)) }
+            try saveChanges()
+            return true
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+    }
+
+    /// The store's home currency, decided now if it is not yet. The caller saves, and calls this before it adds the
+    /// amounts it is about.
+    @discardableResult
+    func settleHome(_ proposal: HomeCurrency) throws -> HomeCurrency {
+        let home = try homeCurrency() ?? proposal
+        if try storedSettings() == nil { modelContext.insert(StoredSettings(homeCurrency: home.code)) }
+        return home
+    }
+
+    private func storedSettings() throws -> StoredSettings? { try fetch(FetchDescriptor<StoredSettings>()).first }
+
+    /// Before the store is exposed: amounts without a row (an upgrade that was cut off) are in euros, and stay so when
+    /// the last of them is deleted. A store without amounts stays undecided.
+    nonisolated static func giveAmountsTheirHome(in context: ModelContext) throws {
+        guard try context.fetchCount(FetchDescriptor<StoredSettings>()) == 0, try holdsAmounts(in: context) else { return }
+        context.insert(StoredSettings(homeCurrency: HomeCurrency.euro.code))
+    }
+
+    private nonisolated static func holdsAmounts(in context: ModelContext) throws -> Bool {
+        if try context.fetchCount(FetchDescriptor<StoredPayment>()) > 0 { return true }
+        if try context.fetchCount(FetchDescriptor<StoredReceipt>()) > 0 { return true }
+        return try context.fetch(FetchDescriptor<StoredAccount>()).contains { $0.typedBalanceData != nil }
+    }
+
+    private static let homeLog = Logger(subsystem: "de.ares-empire.aresium", category: "storage")
+
     // MARK: categories
 
     func chosen() throws -> [ChosenCategory] {
@@ -362,19 +446,22 @@ actor PhoneLedger: ModelActor {
         guard !pending.isEmpty else { return }
         let payments = try context.fetch(FetchDescriptor<StoredPayment>()).map(Self.value)
         let receipts = try context.fetch(FetchDescriptor<StoredReceipt>()).map(Self.value)
+        // Stores and backups from before the sides were in euros, whatever this one adds up in later.
+        let home = HomeCurrency.euro
         var list: PhoneCategoryList?
         let kinds = try AresiumEngine.legacyCategoryKinds { catalog in
             let old = PhoneCategoryList(catalog: catalog, chosen: all.map {
                 ChosenCategory(id: $0.id, name: $0.customName, order: $0.order)
             }, language: .english)
             list = old
-            let input = PhoneDashboard.input(payments: payments, list: old, today: LedgerExport.day(.now), receipts: receipts)
+            let input = PhoneDashboard.input(payments: payments, list: old, today: LedgerExport.day(.now), home: home,
+                                             receipts: receipts)
             // Classification is all-time. The date only selects the current dashboard month.
             let categories = input.categories.map {
                 SourceCategory(name: $0.name, icon: $0.icon, color: $0.color, excludeFromTotals: $0.excludeFromTotals)
             }
             return DashboardSourceInput(transactions: input.transactions, categories: categories,
-                                        today: input.today, receipts: input.receipts)
+                                        today: input.today, receipts: input.receipts, homeCurrency: input.homeCurrency)
         }
         guard let list else { return }
         for category in pending {
@@ -394,11 +481,11 @@ actor PhoneLedger: ModelActor {
         if payments.contains(where: { $0.category == id && ($0.amountValue > 0 ? .in : ReceiptDirection.out) == direction }) {
             return true
         }
-        let paymentIDs = Set(payments.map(\.id))
+        let paymentIDs = Set(payments.map(\.id)), home = try countedHome()
         return try receipts().contains { receipt in
             guard receipt.category == id,
                   receipt.kind == .manual || receipt.paymentID.map({ !paymentIDs.contains($0) }) ?? true,
-                  receipt.euros != nil else { return false }
+                  receipt.homeAmount(in: home) != nil else { return false }
             return (receipt.method == .card ? ReceiptDirection.out : receipt.direction) == direction
         }
     }
@@ -515,6 +602,12 @@ actor PhoneLedger: ModelActor {
 
     /// Saves a layout the person confirmed; one confirmed before for the same table is replaced.
     func saveLayout(_ layout: CsvLayout, at date: Date = .now) throws {
+        try storeLayout(layout, at: date)
+        try saveChanges()
+    }
+
+    /// For an action that saves by itself.
+    func storeLayout(_ layout: CsvLayout, at date: Date) throws {
         let id = Self.layoutID(layout)
         let data = try JSONEncoder().encode(layout)
         if let saved = try fetch(FetchDescriptor<StoredLayout>(predicate: #Predicate { $0.id == id })).first {
@@ -523,7 +616,6 @@ actor PhoneLedger: ModelActor {
         } else {
             modelContext.insert(StoredLayout(id: id, layout: data, savedAt: date))
         }
-        try saveChanges()
     }
 
     static func layoutID(_ layout: CsvLayout) -> String {
@@ -711,6 +803,7 @@ actor PhoneLedger: ModelActor {
         try validatePaidFrom(receipt.paidFrom, for: receipt.id)
         receipt.declined = try receipt.declined.filter { try storedPayment($0) != nil }
         try saveReceiptChanges(learning: learning) {
+            try settleHome(HomeProposal.current)
             modelContext.insert(StoredReceipt(receipt))
         }
     }
@@ -874,6 +967,7 @@ actor PhoneLedger: ModelActor {
             receipt.total = value.total
             receipt.currency = value.currency
             receipt.euroAmount = value.euroAmount
+            receipt.homeAmountCurrency = value.homeAmountCurrency
             receipt.method = value.method.rawValue
             receipt.category = value.category
             receipt.categorySource = (value.category == nil ? CategorySource.none : value.categorySource).rawValue
@@ -985,12 +1079,14 @@ actor PhoneLedger: ModelActor {
         guard unreadable == 0 else { throw LedgerError.unreadableBackupBalances(unreadable) }
         let export = try ledgerExport(on: date)
         try export.validateImports()
+        try export.validateCurrencies()
         return export
     }
 
     func malformedBalanceCount() throws -> Int {
         try fetch(FetchDescriptor<StoredAccount>()).count(where: \.hasMalformedTypedBalance)
             + fetch(FetchDescriptor<StoredPayment>()).count(where: \.hasMalformedBalanceEvidence)
+            + fetch(FetchDescriptor<StoredImport>()).count(where: \.hasMalformedBalanceBreaks)
     }
 
     func ledgerExport(on date: Date) throws -> LedgerExport {
@@ -1001,11 +1097,12 @@ actor PhoneLedger: ModelActor {
                      layouts: try fetch(FetchDescriptor<StoredLayout>(sortBy: [SortDescriptor(\.savedAt)]))
                         .compactMap { try? JSONDecoder().decode(CsvLayout.self, from: $0.layout) },
                      receipts: try receipts().reversed(), shopNames: try shopNames(), nameRules: try paymentNames(),
-                     fixedCostMarks: fixedCostMarks(), imports: importRecords(), deletionGaps: deletionGaps())
+                     fixedCostMarks: fixedCostMarks(), imports: importRecords(), deletionGaps: deletionGaps(),
+                     homeCurrency: homeCurrency()?.code)
     }
 
-    /// Restores an export: only into a store without data (chosen categories and corrected shop names are replaced:
-    /// neither counts as data), checked first, all or nothing.
+    /// Restores an export: only into a store without data (chosen categories, corrected shop names and the home currency
+    /// are replaced: none counts as data), checked first, all or nothing.
     func restore(_ export: LedgerExport, catalog: CategoryCatalog) throws {
         guard try summary().isEmpty else { throw LedgerError.notEmpty }
         try export.validate(catalog: catalog)
@@ -1013,6 +1110,7 @@ actor PhoneLedger: ModelActor {
         else { throw LedgerError.invalidExport("paybacks before schema 7") }
         configurePaybacks(catalog: catalog)
         do {
+            try replaceHome(with: export.schema < 13 ? HomeCurrency.euro.code : export.homeCurrency)
             try fetch(FetchDescriptor<StoredChosen>()).forEach(modelContext.delete)
             try fetch(FetchDescriptor<StoredShopName>()).forEach(modelContext.delete)
             for account in export.accounts {
@@ -1081,6 +1179,16 @@ actor PhoneLedger: ModelActor {
         }
     }
 
+    private func replaceHome(with code: String?) throws {
+        let settings = try storedSettings()
+        if let code {
+            if let settings { settings.homeCurrency = code }
+            else { modelContext.insert(StoredSettings(homeCurrency: code)) }
+        } else if let settings {
+            modelContext.delete(settings)
+        }
+    }
+
     // MARK: values
 
     private func storedPayments() throws -> [StoredPayment] {
@@ -1101,7 +1209,8 @@ actor PhoneLedger: ModelActor {
                       paysBack: payment.paysBack, importIDs: LedgerPayment.importIDs(in: keyImports ?? [:], primaryKey: payment.key),
                       checkAgainst: payment.checkAgainst, keyImports: keyImports,
                       primaryKey: originalKey == payment.key ? nil : payment.key, bankBalance: payment.bankBalance,
-                      balanceEvidence: payment.balanceEvidence.isEmpty ? nil : payment.balanceEvidence)
+                      balanceEvidence: payment.balanceEvidence.isEmpty ? nil : payment.balanceEvidence,
+                      homeAtImport: payment.homeAtImport)
     }
 
     private nonisolated static func value(_ receipt: StoredReceipt) -> LedgerReceipt {
@@ -1112,7 +1221,7 @@ actor PhoneLedger: ModelActor {
                       from: receipt.from, paymentID: receipt.paymentID, declined: receipt.declined,
                       created: receipt.created, direction: ReceiptDirection(rawValue: receipt.direction) ?? .out,
                       kind: ReceiptKind(rawValue: receipt.kind) ?? .receipt, paidFrom: receipt.paidFrom,
-                      shopAsRead: receipt.shopAsRead)
+                      shopAsRead: receipt.shopAsRead, homeAmountCurrency: receipt.homeAmountCurrency)
     }
 
     private static func value(_ account: StoredAccount) -> LedgerAccount {

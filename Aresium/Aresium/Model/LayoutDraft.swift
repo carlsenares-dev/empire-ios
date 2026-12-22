@@ -49,6 +49,8 @@ nonisolated struct LayoutDraft: Equatable, Sendable {
 
     let guess: LayoutGuess
     private(set) var meanings: [ColumnMeaning]
+    /// The guess's own, to tell what the person changed.
+    private let guessedMeanings: [ColumnMeaning]
     var dateFormat: String
     var numberFormat: String
     /// Money out and money in come from two columns (the amount question's last choice), not from one amount column.
@@ -79,6 +81,7 @@ nonisolated struct LayoutDraft: Equatable, Sendable {
             put(.status, columns.status)
         }
         self.meanings = meanings
+        guessedMeanings = meanings
         amountInTwoColumns = !meanings.contains(.amount) && (meanings.contains(.debit) || meanings.contains(.credit))
         dateFormat = guess.layout?.dateFormat
             ?? guess.columns.first { $0.kind == "date" }?.dateFormat ?? Self.dateFormats[0]
@@ -122,6 +125,14 @@ nonisolated struct LayoutDraft: Equatable, Sendable {
         }
     }
 
+    /// The payments' currency column: the picked one, or the one the engine found for their amount; nil for none.
+    var currencyColumn: Int? {
+        if let picked = columns(of: .currency).first { return picked }
+        guard let layout, let byAmount = layout.currencyByAmount else { return nil }
+        return [layout.columns.amount, layout.columns.debit, layout.columns.credit].compactMap(\.self)
+            .compactMap { byAmount[String($0)] }.first
+    }
+
     /// What the layout still needs: a date, and an amount (one column, or money out and money in).
     var missing: [ColumnMeaning] {
         var missing: [ColumnMeaning] = []
@@ -132,31 +143,68 @@ nonisolated struct LayoutDraft: Equatable, Sendable {
         return missing
     }
 
-    /// The layout to save and read with, or nil while something is missing.
+    /// The layout to save and read with, or nil while something is missing: the guess's with what the person changed.
+    /// What the check doesn't ask about (fees, payer and payee, status words, a balance's currency) and what wasn't
+    /// touched stays exactly as the engine gave it.
     var layout: CsvLayout? {
         guard missing.isEmpty, let date = meanings.firstIndex(of: .date) else { return nil }
-        func one(_ meaning: ColumnMeaning) -> Int? { meanings.firstIndex(of: meaning) }
-        func all(_ meaning: ColumnMeaning) -> [Int]? {
-            let indices = meanings.indices.filter { meanings[$0] == meaning }
-            return indices.isEmpty ? nil : indices
+        let guessed = guess.layout?.columns
+        // Columns that got another meaning by hand no longer have the one the guess gave them.
+        let taken = Set(meanings.indices.filter { meanings[$0] != guessedMeanings[$0] && meanings[$0] != .ignore })
+        func isTouched(_ meaning: ColumnMeaning) -> Bool {
+            self.columns(of: meaning) != guessedMeanings.indices.filter { guessedMeanings[$0] == meaning }
         }
-        let amount = one(.amount)
+        func free(_ column: Int?) -> Int? { column.flatMap { taken.contains($0) ? nil : $0 } }
+        func free(_ columns: [Int]?) -> [Int]? {
+            let left = (columns ?? []).filter { !taken.contains($0) }
+            return left.isEmpty ? nil : left
+        }
+        func one(_ meaning: ColumnMeaning, _ guessed: Int?) -> Int? {
+            isTouched(meaning) ? self.columns(of: meaning).first : free(guessed)
+        }
+        func all(_ meaning: ColumnMeaning, _ guessed: [Int]?) -> [Int]? {
+            guard isTouched(meaning) else { return free(guessed) }
+            let picked = self.columns(of: meaning)
+            return picked.isEmpty ? nil : picked
+        }
+        let amount = meanings.firstIndex(of: .amount)
+        // A picked name is the other party both ways; payer and payee would win over it.
+        let isNamePicked = isTouched(.counterparty)
         let columns = CsvLayout.Columns(
-            date: date, valueDate: one(.valueDate), amount: amount,
-            debit: amount == nil ? one(.debit) : nil, credit: amount == nil ? one(.credit) : nil,
-            sign: amount == nil ? nil : one(.sign), counterparty: all(.counterparty), text: all(.text), kind: one(.kind),
-            iban: one(.iban), accountIban: one(.accountIban), balance: one(.balance), currency: one(.currency),
-            reference: one(.reference), status: one(.status))
+            date: date, valueDate: one(.valueDate, guessed?.valueDate), amount: amount,
+            debit: amount == nil ? one(.debit, guessed?.debit) : nil,
+            credit: amount == nil ? one(.credit, guessed?.credit) : nil,
+            sign: amount == nil ? nil : one(.sign, guessed?.sign),
+            counterparty: all(.counterparty, guessed?.counterparty),
+            payer: isNamePicked ? nil : free(guessed?.payer), payee: isNamePicked ? nil : free(guessed?.payee),
+            text: all(.text, guessed?.text), kind: one(.kind, guessed?.kind), iban: one(.iban, guessed?.iban),
+            accountIban: one(.accountIban, guessed?.accountIban), balance: one(.balance, guessed?.balance),
+            currency: one(.currency, guessed?.currency), reference: one(.reference, guessed?.reference),
+            status: one(.status, guessed?.status), fees: free(guessed?.fees), addAmounts: free(guessed?.addAmounts))
         var layout = guess.layout ?? CsvLayout(separator: guess.separator, header: guess.header, dateFormat: dateFormat,
                                                numberFormat: numberFormat, columns: columns)
         layout.separator = guess.separator
         layout.header = guess.header
         layout.columnCount = guess.headerRow < 0 ? meanings.count : nil
         layout.dateFormat = dateFormat
-        layout.numberFormat = numberFormat
+        if let guessedLayout = guess.layout, numberFormat != guessedLayout.numberFormat {
+            // Said by hand, so the file isn't asked about it again; the payments keep the ids of the guess's format.
+            layout.numberFormat = numberFormat
+            layout.commaGrouping = "format"
+            layout.idNumberFormat = guessedLayout.idNumberFormat ?? guessedLayout.numberFormat
+        }
         layout.columns = columns
-        layout.skipStatus = columns.status == nil ? nil : (guess.layout?.skipStatus ?? Self.pendingStatus)
-        if columns.status == nil { layout.keepStatus = nil }
+        if isTouched(.currency) {
+            layout.currencyColumnConfirmed = columns.currency == nil ? nil : true
+            // It is the payments' currency; the ones of balances and fees stay.
+            let amounts = Set([columns.amount, columns.debit, columns.credit].compactMap(\.self).map(String.init))
+            layout.currencyByAmount = layout.currencyByAmount?.filter { !amounts.contains($0.key) }
+            if layout.currencyByAmount?.isEmpty == true { layout.currencyByAmount = nil }
+        }
+        if isTouched(.status) {
+            layout.skipStatus = columns.status == nil ? nil : (guess.layout?.skipStatus ?? Self.pendingStatus)
+            if columns.status == nil { layout.keepStatus = nil }
+        }
         return layout
     }
 }
@@ -189,94 +237,207 @@ nonisolated struct ColumnChoice: Equatable, Identifiable, Sendable {
 /// and Import (the layout is saved and the file read again) or Cancel (the file is not imported).
 @MainActor @Observable
 final class ColumnCheckModel {
-    let request: LayoutRequest
+    let file: ImportFile
     private(set) var draft: LayoutDraft
+    private(set) var answers: FileCheckAnswers
     private(set) var preview: [BankTxn]
     private(set) var previewProblem: String?
-    private(set) var isSaving = false
-    private(set) var saveProblem: String?
+    /// What the file says about its currencies, read with the draft; nil while it can't be read with it.
+    private(set) var question: CurrencyQuestion?
+    /// The file is being read again: Import waits for the newest answer.
+    private(set) var isReading = false
+    /// "Which column is the currency?" is asked: several columns could be it, or one the engine isn't sure of.
+    private(set) var asksCurrencyColumn: Bool
+    private let guess: LayoutGuess
+    /// The draft with what the engine noted about it, so the file reads through with it; nil: the draft itself.
+    private var readable: CsvLayout?
+    private var isRefused = false
+    private var isAnswered = false
+    private let asked: ImportQuestion
+    private let attempt: ImportAttempt
+    private let storeHome: HomeCurrency?
     @ObservationIgnored private let phone: PhoneBackend
     @ObservationIgnored private let imports: ImportStore
-    @ObservationIgnored private var previewTask: Task<Void, Never>?
+    @ObservationIgnored private var newest: Task<Void, Never>?
     static let previewRows = FileCheckModel.shownPayments
 
-    init(request: LayoutRequest, phone: PhoneBackend, imports: ImportStore) {
-        self.request = request
+    /// `guess`: the engine's for `asked`, or the one that came once another currency made its file unclear.
+    init(asked: ImportQuestion, attempt: ImportAttempt, guess: LayoutGuess, answers: FileCheckAnswers = FileCheckAnswers(),
+         storeHome: HomeCurrency?, phone: PhoneBackend, imports: ImportStore) {
+        self.asked = asked
+        self.attempt = attempt
+        file = attempt.file
+        self.guess = guess
+        self.answers = answers
+        self.storeHome = storeHome
         self.phone = phone
         self.imports = imports
-        draft = LayoutDraft(guess: request.guess)
-        preview = Array(request.guess.preview.prefix(Self.previewRows))
+        draft = LayoutDraft(guess: guess)
+        preview = Array(guess.preview.prefix(Self.previewRows))
+        question = guess.currencyCheck.map { CurrencyQuestion(table: $0, preview: guess.preview, storeHome: storeHome) }
+        asksCurrencyColumn = guess.unsure.contains(Self.currencyRole) || Self.mayHoldTheCurrency(guess)
+        if needsChoice { read() }
     }
 
-    var columns: [ColumnInfo] { request.guess.columns }
+    convenience init(request: LayoutRequest, phone: PhoneBackend, imports: ImportStore) {
+        self.init(asked: .layout(request), attempt: request.attempt ?? ImportAttempt(file: request.file), guess: request.guess,
+                  storeHome: request.storeHome, phone: phone, imports: imports)
+    }
+
+    /// The engine's word for the currency, among what it is unsure of and as a column's kind.
+    private static let currencyRole = "currency"
+
+    /// The engine found no currency column, but one that could be it: only currency codes, under a heading it doesn't know.
+    private static func mayHoldTheCurrency(_ guess: LayoutGuess) -> Bool {
+        guard let layout = guess.layout, layout.columns.currency == nil else { return false }
+        let bound = Set((layout.currencyByAmount ?? [:]).values)
+        return guess.columns.contains { column in
+            guard !bound.contains(column.index), !namesAnotherCurrency(column.header) else { return false }
+            return column.kind == currencyRole || (!column.samples.isEmpty && column.samples.allSatisfy {
+                ReadableCurrency.codes.contains($0.trimmingCharacters(in: .whitespaces).uppercased())
+            })
+        }
+    }
+
+    /// Headings of a column that never holds the payment's currency. The engine takes no such column, even picked by
+    /// hand, so asking about one would change nothing.
+    private static func namesAnotherCurrency(_ header: String) -> Bool {
+        ["originalcurrency", "accountcurrency", "channel"].contains(header.lowercased().filter(\.isLetter))
+    }
+
+    var columns: [ColumnInfo] { guess.columns }
     var choices: [ColumnChoice] { columns.map { ColumnChoice($0) } }
-    var canConfirm: Bool { draft.layout != nil && !isSaving }
+    /// Every question that needs an answer has one.
+    var canConfirm: Bool { draft.layout != nil && !isAnswered }
+    /// Import can be tapped: the payments shown are read with the answers.
+    var canImport: Bool { canConfirm && !isReading && !isRefused }
+
+    /// The currency line and what goes with it.
+    var currency: CurrencyLines { draft.layout == nil ? CurrencyLines(nil, FileCheckAnswers()) : CurrencyLines(question, answers) }
+
+    /// "None" is an answer about the currency only where the engine found none: it would take its own again.
+    var allowsNoCurrency: Bool { LayoutDraft(guess: guess).currencyColumn == nil }
 
     /// The column chosen for a meaning (the first, if the guess read it from several).
     func chosen(_ meaning: ColumnMeaning) -> ColumnChoice? {
-        guard let index = draft.columns(of: meaning).first else { return nil }
+        guard let index = meaning == .currency ? draft.currencyColumn : draft.columns(of: meaning).first else { return nil }
         return choices.first { $0.index == index }
     }
 
     func choose(_ meaning: ColumnMeaning, column: Int?) {
         draft.choose(meaning, column: column)
-        refreshPreview()
+        read()
     }
 
     func useTwoAmountColumns() {
         draft.useTwoAmountColumns()
-        refreshPreview()
+        read()
     }
 
     func setDateFormat(_ format: String) {
         draft.dateFormat = format
-        refreshPreview()
+        read()
     }
 
     func setNumberFormat(_ format: String) {
         draft.numberFormat = format
-        refreshPreview()
+        read()
     }
 
-    /// Reads the first rows again with the changed layout (the newest change wins).
-    func refreshPreview() {
-        previewTask?.cancel()
+    /// Another currency for the open payments. The line and the payments change together, once the file is read with it.
+    func changeRows(to code: String) {
+        guard code != currency.rows else { return }
+        answers.rows = code
+        read()
+    }
+
+    /// Another currency for the new store to add up in.
+    func changeHome(to home: HomeCurrency) { answers.home = home }
+
+    /// The answers the window's other steps gave meanwhile.
+    func take(_ answers: FileCheckAnswers) {
+        self.answers = answers
+        if needsChoice { read() }
+    }
+
+    /// The payments shown don't have the chosen currency yet.
+    private var needsChoice: Bool {
+        guard let rows = answers.rows, let shown = question?.openCode else { return false }
+        return rows != shown
+    }
+
+    /// Reads the file again with the draft (the newest change wins).
+    private func read() {
+        newest?.cancel()
+        readable = nil
+        isRefused = false
         guard let layout = draft.layout else {
-            preview = []
-            previewProblem = nil
+            isReading = false
+            show(nil, [])
             return
         }
-        previewTask = Task {
-            do {
-                let rows = try await phone.preview(request.file, layout: layout)
-                guard !Task.isCancelled else { return }
-                preview = Array(rows.prefix(Self.previewRows))
-                previewProblem = rows.isEmpty ? String(localized: "No payments could be read with these columns.") : nil
-            } catch {
-                guard !Task.isCancelled else { return }
-                preview = []
-                previewProblem = error.localizedDescription
+        isReading = true
+        newest = Task {
+            let answer: ReadAnswer?, failure: String?
+            do { (answer, failure) = (try await phone.answer(for: attempt, assuming: answers.rows, layout: layout), nil) }
+            catch { (answer, failure) = (nil, error.localizedDescription) }
+            guard !Task.isCancelled else { return }
+            isReading = false
+            switch answer {
+            case let .question(question)?:
+                show(question, question.preview)
+            case let .layout(guess, _)?:
+                // Still unclear: with its first payments as they read now, and what makes the file read through so.
+                if guess.unsure.contains(Self.currencyRole) { asksCurrencyColumn = true }
+                guard let noted = guess.layout, noted.readsLike(layout) else {
+                    isRefused = true
+                    show(nil, [])
+                    return
+                }
+                readable = noted
+                show(guess.currencyCheck.map { CurrencyQuestion(table: $0, preview: guess.preview, storeHome: storeHome) },
+                     guess.preview)
+            case let .refused(error)?:
+                isRefused = true
+                show(nil, [], problem: error.localizedDescription)
+            case nil:
+                isRefused = true
+                show(nil, [], problem: failure)
             }
         }
     }
 
-    /// Saves the layout and reads the file again with it. Returns whether the sheet can close.
-    func confirm() async -> Bool {
-        guard let layout = draft.layout, !isSaving else { return false }
-        isSaving = true
-        saveProblem = nil
-        defer { isSaving = false }
-        do {
-            try await phone.saveLayout(layout)
-            imports.layoutConfirmed(request)
-            return true
-        } catch {
-            saveProblem = error.localizedDescription
-            return false
-        }
+    private func show(_ question: CurrencyQuestion?, _ payments: [BankTxn], problem: String? = nil) {
+        self.question = question
+        preview = Array(payments.prefix(Self.previewRows))
+        previewProblem = problem ?? (payments.isEmpty && draft.layout != nil
+            ? String(localized: "No payments could be read with these columns.") : nil)
     }
 
-    func cancel() { imports.layoutSkipped(request) }
+    /// Waits until the newest answer is there (tests).
+    func settled() async { await newest?.value }
+
+    /// The file is read again with the layout, which is saved with its payments. Returns whether the sheet can close.
+    func confirm() async -> Bool {
+        guard canImport, let layout = readable ?? draft.layout else { return false }
+        isAnswered = true
+        imports.confirmed(asked, choice: answers.choice(question, layout: layout))
+        return true
+    }
+
+    func cancel() {
+        newest?.cancel()
+        imports.skipped(asked)
+    }
+}
+
+private extension CsvLayout {
+    /// It reads the same payments, whatever it says about their currency and the groups in their amounts.
+    nonisolated func readsLike(_ other: CsvLayout) -> Bool {
+        dateFormat == other.dateFormat && numberFormat == other.numberFormat && columns.date == other.columns.date
+            && columns.amount == other.columns.amount && columns.debit == other.columns.debit
+            && columns.credit == other.columns.credit
+    }
 }
 
 /// One payment of the file check's first payments as its row shows it: the day of the month for the tile, the whole date in

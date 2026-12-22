@@ -553,8 +553,8 @@ private struct UntickSheet: View {
 
 // MARK: - Settings → Aresium
 
-/// Settings → Data: Categories, Receipts, Imports, Export, Restore, a line on where the data is kept, and Delete all
-/// data apart in the soft red.
+/// Settings → Data: Categories, Receipts, Imports, Currency, Export, Restore, a line on where the data is kept, and
+/// Delete all data apart in the soft red.
 struct PhoneSettingsSection: View {
     let holder: PhoneStoreHolder
     @State var data: PhoneDataModel
@@ -562,8 +562,11 @@ struct PhoneSettingsSection: View {
     @State private var confirmsDelete = false
     @State private var pickingExport = false
     @State private var picker: CategoryPickerModel?
+    /// Kept while Settings is open, so a page opened again shows a change that is still under way.
+    @State private var currency: CurrencyChoiceModel?
+    @State private var showsCurrency = false
     #if DEBUG
-    /// Screenshots: `-openReceipts` opens Receipts at once, `-openCategories` Categories.
+    /// Screenshots: `-openReceipts` opens Receipts at once, `-openCategories` Categories, `-openCurrency` Currency.
     @State private var showsReceipts = LaunchArguments.current.contains("-openReceipts")
     @State private var showsImports = LaunchArguments.current.contains("-openImports")
     @State private var showsCategories = false
@@ -591,6 +594,14 @@ struct PhoneSettingsSection: View {
                         SettingsRow(symbol: ImportSymbol.name, title: String(localized: "Imports"), value: String(phone.summary.imports))
                     }
                     .buttonStyle(SettingsRowStyle())
+                    SettingsDivider()
+                    let home = holder.dashboard.home
+                    Button { openCurrency() } label: {
+                        SettingsRow(symbol: home.coinsSymbol, title: String(localized: "Currency"),
+                                    value: CurrencyChoiceWording.value(home))
+                    }
+                    .buttonStyle(SettingsRowStyle())
+                    .accessibilityIdentifier("settingsCurrency")
                     SettingsDivider()
                 }
                 Button { Task { await data.export() } } label: {
@@ -629,8 +640,14 @@ struct PhoneSettingsSection: View {
                 CategoryPickerScreen(model: picker).settingsBack()
             }
         }
+        .navigationDestination(isPresented: $showsCurrency) {
+            if let currency { CurrencySettingsScreen(model: currency).settingsBack() }
+        }
         #if DEBUG
-        .task { if LaunchArguments.current.contains("-openCategories") && picker == nil { openCategories() } }
+        .task {
+            if LaunchArguments.current.contains("-openCategories") && picker == nil { openCategories() }
+            if LaunchArguments.current.contains("-openCurrency") && currency == nil { openCurrency() }
+        }
         #endif
         .navigationDestination(isPresented: $showsReceipts) {
             if let phone = holder.phone {
@@ -665,6 +682,11 @@ struct PhoneSettingsSection: View {
         guard let phone = holder.phone else { return }
         picker = CategoryPickerModel(phone: phone) { await holder.dashboard.reloadAfterTransactionChange() }
         showsCategories = true
+    }
+
+    private func openCurrency() {
+        if currency == nil { currency = CurrencyChoiceModel(dashboard: holder.dashboard) }
+        showsCurrency = true
     }
 }
 

@@ -76,11 +76,11 @@ nonisolated struct IncomeBar: Equatable {
     let caption: Caption
 
     /// The bar of `side` for a month whose counted income and expenses are `income` and `expenses` cents; `rows` the
-    /// side's categories (or income sources) with their cents. Amounts in whole euros, or with cents where the month's
+    /// side's categories (or income sources) with their cents. Amounts in whole units, or with cents where the month's
     /// statement shows cents (`withCents`). nil where there is nothing to measure: no income on the income side; no
     /// spending and no income on the expenses side.
     init?(side: DashboardSide, income: Int, expenses: Int, rows: [Row], withCents: Bool,
-          language: AppLanguage = .current) {
+          currency: HomeCurrency = .current, language: AppLanguage = .current) {
         let whole: Int, scale: Int
         switch side {
         case .income:
@@ -100,10 +100,10 @@ nonisolated struct IncomeBar: Equatable {
                 // The words follow the amount as shown: a difference that rounds to nothing is nothing left, never
                 // "€0 more than came in".
                 let rest = Int128(income) - Int128(spent)
-                let shownRest = withCents ? rest : Int128(Cents.euros(Cents.clamped(rest)))
+                let shownRest = withCents && currency.decimals > 0 ? rest : Int128(Cents.whole(Cents.clamped(rest)))
                 caption = shownRest >= 0
-                    ? .left(Self.amount(max(rest, 0), withCents: withCents, language: language))
-                    : .over(Self.amount(-rest, withCents: withCents, language: language))
+                    ? .left(Self.amount(max(rest, 0), withCents: withCents, currency: currency, language: language))
+                    : .over(Self.amount(-rest, withCents: withCents, currency: currency, language: language))
             } else {
                 guard spent > 0 else { return nil }
                 whole = spent
@@ -190,8 +190,8 @@ nonisolated struct IncomeBar: Equatable {
         return nil
     }
 
-    private static func amount(_ cents: Int128, withCents: Bool, language: AppLanguage) -> String {
-        Cents.unsigned(Cents.clamped(cents), withCents: withCents, language: language)
+    private static func amount(_ cents: Int128, withCents: Bool, currency: HomeCurrency, language: AppLanguage) -> String {
+        Cents.unsigned(Cents.clamped(cents), withCents: withCents, currency: currency, language: language)
     }
 }
 /// The bar's words in full, as VoiceOver reads them and the tests pin them; the page sets the figure in them apart.

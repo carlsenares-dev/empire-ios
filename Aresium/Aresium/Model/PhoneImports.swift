@@ -14,6 +14,17 @@ nonisolated struct LedgerImport: Codable, Equatable, Identifiable, Sendable {
     var balanceBreakFirstDay: String?
     var balanceBreakLastDay: String?
     var skippedBookedCount: Int?
+    /// Schema 13: the days in which the balances of other currencies than the euro cannot be trusted; nil: none. The two
+    /// days above are the euro's.
+    var balanceBreaks: [CurrencyBreak]?
+}
+
+/// The days in which a statement's balances in one currency cannot be trusted.
+nonisolated struct CurrencyBreak: Codable, Equatable, Sendable {
+    /// ISO 4217.
+    let currency: String
+    let firstDay: String
+    let lastDay: String
 }
 
 nonisolated struct ImportListEntry: Equatable, Identifiable, Sendable {
@@ -104,11 +115,17 @@ nonisolated struct ImportDeletionPlan: Identifiable, Sendable {
     var newlyLeftOutRows: [LedgerPayment] = []
     var provisionalReceipts = 0
     var losesTypedBalance = false
+    /// The other imports that hold the payments that stay, newest first. Empty while every payment of the deleted import
+    /// is in the home currency.
+    var retainedIn: [LedgerImport] = []
     var sort = ImportSortPlan()
 }
 
 extension PhoneLedger {
+    /// Stores the file's new payments. The first ones decide the store's home currency: `home`, the file's or the
+    /// proposed one. `layout`: one the person confirmed for this file, saved with the payments or not at all.
     func add(_ file: BankFile, account: LedgerAccount, fileName: String, attemptID: UUID = UUID(),
+             home: HomeCurrency = HomeProposal.current, saving layout: CsvLayout? = nil,
              at date: Date = .now) throws -> AddedPayments {
         if let (_, counts) = try recordedImport(attemptID) { return counts }
         let accountID = account.id
@@ -116,22 +133,9 @@ extension PhoneLedger {
         let problems = file.statementProblems ?? []
         guard !file.transactions.isEmpty || !problems.isEmpty else { return added }
         let stored = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.account == accountID }))
-        var breakFirstDay: String?, breakLastDay: String?
-        if !problems.isEmpty {
-            let bookingDays = file.transactions.map(\.day).filter(LedgerExport.isDay)
-            let starts = problems.compactMap(\.firstDay).filter(LedgerExport.isDay)
-            let ends = problems.compactMap(\.lastDay).filter(LedgerExport.isDay)
-            var days = starts + ends + bookingDays
-            let first = (starts.count == problems.count ? days.min() : nil) ?? LedgerExport.openBreakStart
-            breakFirstDay = first
-            if ends.count != problems.count {
-                let calendar = ReceiptDay.calendar
-                let nextDay = calendar.date(byAdding: .day, value: 1, to: date) ?? date
-                days.append(LedgerExport.day(nextDay, calendar: calendar))
-            }
-            // The open-start sentinel must also form an ordered pair with any supplied end.
-            breakLastDay = days.reduce(first) { max($0, $1) }
-        }
+        let euroBreak = problems.isEmpty ? nil
+            : Self.breakDays(of: problems, bookingDays: file.transactions.map(\.day), at: date)
+        let otherBreaks = try currencyBreaks(in: file, stored: stored, at: date)
         let rows = file.transactions.map { txn in
             (key: LedgerPayment.key(account: accountID, source: file.source, externalId: txn.externalId), txn: txn)
         }
@@ -166,17 +170,32 @@ extension PhoneLedger {
                 collisions[index] = alias
             }
         }
+        // A payment is only separated when every row for one of its keys is in its currency. Otherwise the row in the
+        // other currency would keep the payment, or become a second one, and the booking could count twice.
+        let separated = Set(collisions.values.map(\.payment.id))
+        for row in rows {
+            guard let payment = canonical[row.key] ?? aliases[row.key]?.payment, separated.contains(payment.id),
+                  !Self.sameCurrency(row.txn.currency, payment.currency) else { continue }
+            throw LedgerError.importDisagrees
+        }
+        // A payment found by its key keeps its own currency and amount, whatever this file says.
+        let keyMatches = matched.map { (row: rows[$0.key].txn, payment: $0.value) }
+        added.keptOtherCurrency = keyMatches.count { !Self.sameCurrency($0.row.currency, $0.payment.currency) }
+        if try countedHome() != .euro {
+            added.changedAmount = keyMatches.count { Self.decimal($0.row.amount) != Self.decimal($0.payment.amount) }
+        }
         var groups: [BankBookingGroup: [Int]] = [:]
         if bank {
             for index in firstRows where matched[index] == nil {
                 let txn = rows[index].txn
-                if let group = BankBookingGroup(day: txn.day, amount: txn.amount, currency: txn.currency) {
+                if let group = BankBookingGroup(day: txn.day, amount: txn.amount, currency: txn.currency,
+                                                rounding: .ownDecimals) {
                     groups[group, default: []].append(index)
                 }
             }
         }
         let candidates = Dictionary(grouping: stored.filter { bank && $0.source == "bank" && !taken.contains($0.id) }) {
-            BankBookingGroup(day: $0.bookingDate, amount: $0.amount, currency: $0.currency)
+            BankBookingGroup(day: $0.bookingDate, amount: $0.amount, currency: $0.currency, rounding: .ownDecimals)
         }
         for (group, indices) in groups {
             guard let available = candidates[group] else { continue }
@@ -207,8 +226,19 @@ extension PhoneLedger {
                 }
             }
         }
+        added.sameDayOtherCurrency = Self.countInOtherCurrency(firstRows.filter { matched[$0] == nil }.map { rows[$0].txn },
+                                                               stored: stored)
 
         try withImportSave {
+            // Before any payment is added: a store without amounts takes the file's home currency.
+            var stamp: HomeCurrency?
+            if firstRows.contains(where: { matched[$0] == nil }) {
+                let isFirst = try homeCurrency() == nil
+                let settled = try settleHome(home)
+                if isFirst { added.firstHome = settled }
+                stamp = settled
+            }
+            if let layout { try storeLayout(layout, at: date) }
             if let storedAccount = try fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == accountID })).first {
                 if storedAccount.iban == nil { storedAccount.iban = account.iban }
                 if storedAccount.bank == nil { storedAccount.bank = account.bank }
@@ -223,9 +253,14 @@ extension PhoneLedger {
                 let suppliers = Set(collision.imports)
                 if !collision.payment.hasMalformedBalanceEvidence {
                     movedEvidence[index] = collision.payment.balanceEvidence.filter { Set($0.suppliers).isSubset(of: suppliers) }
-                    collision.payment.balanceEvidence.removeAll { !suppliers.isDisjoint(with: $0.suppliers) }
+                    collision.payment.balanceEvidence.removeAll { Set($0.suppliers).isSubset(of: suppliers) }
                 }
                 collision.payment.keyImports.removeValue(forKey: rows[index].key)
+            }
+            // Once every key has moved: a balance that several keys' imports supplied together stays where it is.
+            if !collisions.isEmpty {
+                let counting = Set(try fetch(FetchDescriptor<StoredImport>(predicate: #Predicate { !$0.isLeftOut })).map(\.id))
+                for collision in collisions.values { Self.keepOwnSuppliers(of: collision.payment, counting: counting) }
             }
             for index in firstRows {
                 let (key, txn) = rows[index]
@@ -233,18 +268,20 @@ extension PhoneLedger {
                 let bankBalance = bank ? ImportBookingEvidence.bankGivenBalance(txn.balance, raw: txn.raw, format: file.format) : nil
                 let existing = matched[index]
                 let bookedAmount = existing?.amount ?? txn.amount
+                let bookedCurrency = existing?.currency ?? txn.currency
                 let booked = BankBookingGroup(day: existing?.bookingDate ?? txn.day, amount: bookedAmount,
-                                              currency: existing?.currency ?? txn.currency)
+                                              currency: bookedCurrency, rounding: .hundredths)
                 let observed = bank ? byKey[key, default: []].compactMap { row -> ImportBalanceEvidence? in
                     if row.txn.balanceChecked == true, ImportBookingEvidence.hasStatementShape(row.txn.raw),
                        let balance = row.txn.balance, let cents = ImportBalanceEvidence.exactCents(balance) {
                         let locale = Locale(identifier: "en_US_POSIX")
                         guard let booked, BankBookingGroup(day: row.txn.day, amount: row.txn.amount,
-                                                           currency: row.txn.currency) == booked,
+                                                           currency: row.txn.currency, rounding: .hundredths) == booked,
                               Decimal(string: row.txn.amount, locale: locale) == Decimal(string: bookedAmount, locale: locale)
                         else { return nil }
                         return ImportBalanceEvidence(cents: cents, suppliers: [attemptID], calculated: true)
                     }
+                    guard Self.sameCurrency(row.txn.currency, bookedCurrency) else { return nil }
                     let amount = ImportBookingEvidence.bankGivenBalance(row.txn.balance, raw: row.txn.raw, format: file.format)
                     return ImportBalanceEvidence.legacy(amount, suppliers: [attemptID])
                 } : []
@@ -265,7 +302,8 @@ extension PhoneLedger {
                                             counterpartyIban: txn.counterpartyIban, balance: txn.balance, raw: txn.raw,
                                             category: nil, categorySource: .none, extraCategories: [], sequence: sequence,
                                             checkAgainst: check, keyImports: [key: imports],
-                                            bankBalance: bankBalance, balanceEvidence: evidence)
+                                            bankBalance: bankBalance, balanceEvidence: evidence,
+                                            homeAtImport: stamp?.code)
                 modelContext.insert(StoredPayment(payment))
                 added.newIDs.append(payment.id)
                 if !check.isEmpty { added.marked += 1 }
@@ -273,14 +311,100 @@ extension PhoneLedger {
             added.added = added.newIDs.count
             let record = LedgerImport(id: attemptID, account: accountID, fileName: fileName, importedAt: date,
                                       earlier: false, newCount: added.added, alreadyCount: added.already, markedCount: added.marked,
-                                      balanceBreakFirstDay: breakFirstDay, balanceBreakLastDay: breakLastDay,
-                                      skippedBookedCount: file.skippedBookedCount)
+                                      balanceBreakFirstDay: euroBreak?.first, balanceBreakLastDay: euroBreak?.last,
+                                      skippedBookedCount: file.skippedBookedCount, balanceBreaks: otherBreaks)
             modelContext.insert(StoredImport(record))
             if !rows.isEmpty {
                 modelContext.insert(StoredFollowUp(importID: attemptID, paymentIDs: added.newIDs, at: date))
             }
         }
         return added
+    }
+
+    private static func sameCurrency(_ one: String, _ other: String) -> Bool {
+        CountedCurrency.code(one) == CountedCurrency.code(other)
+    }
+
+    /// Cuts the suppliers of a payment's balances to the imports it still has, while every supplier counts. With one of them
+    /// left out the balance was withheld, and naming only the others would bring it back: it goes. So does a balance
+    /// without a supplier left.
+    private static func keepOwnSuppliers(of payment: StoredPayment, counting: Set<UUID>) {
+        guard !payment.hasMalformedBalanceEvidence else { return }
+        let imports = Set(payment.importIDs), before = payment.balanceEvidence
+        var seen = Set<ImportBalanceEvidence>()
+        let kept = before.compactMap { evidence -> ImportBalanceEvidence? in
+            let suppliers = evidence.suppliers.filter(imports.contains)
+            guard suppliers.count == evidence.suppliers.count || counting.isSuperset(of: evidence.suppliers) else { return nil }
+            let cut = ImportBalanceEvidence(cents: evidence.cents, suppliers: suppliers, calculated: evidence.calculated)
+            return !suppliers.isEmpty && seen.insert(cut).inserted ? cut : nil
+        }
+        if kept != before { payment.balanceEvidence = kept }
+    }
+
+    private static func decimal(_ amount: String) -> Decimal? {
+        Decimal(string: amount, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    /// How many of these bookings the account already had on that day, with that amount, in another currency.
+    private static func countInOtherCurrency(_ bookings: [BankTxn], stored: [StoredPayment]) -> Int {
+        struct Booking: Hashable {
+            let day: String
+            let amount: Decimal?
+        }
+        let days = Set(bookings.map(\.day))
+        var currencies: [Booking: Set<String>] = [:]
+        for payment in stored {
+            let day = String(payment.bookingDate.prefix(10))
+            guard days.contains(day) else { continue }
+            currencies[Booking(day: day, amount: decimal(payment.amount)), default: []]
+                .insert(CountedCurrency.code(payment.currency))
+        }
+        return bookings.count { row in
+            let known = currencies[Booking(day: row.day, amount: decimal(row.amount))] ?? []
+            return known.contains { $0 != CountedCurrency.code(row.currency) }
+        }
+    }
+
+    /// From the problems' first day to their last, with the bookings between; a missing start or end leaves that side open.
+    private static func breakDays(of problems: [StatementProblem], bookingDays: [String],
+                                  at date: Date) -> (first: String, last: String) {
+        let starts = problems.compactMap(\.firstDay).filter(LedgerExport.isDay)
+        let ends = problems.compactMap(\.lastDay).filter(LedgerExport.isDay)
+        var days = starts + ends + bookingDays.filter(LedgerExport.isDay)
+        let first = (starts.count == problems.count ? days.min() : nil) ?? LedgerExport.openBreakStart
+        if ends.count != problems.count {
+            let calendar = ReceiptDay.calendar
+            let nextDay = calendar.date(byAdding: .day, value: 1, to: date) ?? date
+            days.append(LedgerExport.day(nextDay, calendar: calendar))
+        }
+        // The open-start sentinel must also form an ordered pair with any supplied end.
+        return (first, days.reduce(first) { max($0, $1) })
+    }
+
+    /// One window for each currency but the euro whose balances a problem breaks. A problem that names none counts for
+    /// all the file's currencies; without a readable row, for the account's and the store's own.
+    private func currencyBreaks(in file: BankFile, stored: [StoredPayment], at date: Date) throws -> [CurrencyBreak]? {
+        let problems = file.statementProblems ?? []
+        guard !problems.isEmpty else { return nil }
+        let code = CountedCurrency.code
+        var unnamed = Set(file.transactions.map { code($0.currency) })
+        if file.transactions.isEmpty {
+            unnamed = Set(stored.map { code($0.currency) })
+            if let home = try homeCurrency() { unnamed.insert(home.code) }
+        }
+        let broken = problems.map { problem in
+            let named = Set((problem.currencies ?? []).map(code))
+            return (problem: problem, codes: named.isEmpty ? unnamed : named)
+        }
+        let codes = broken.reduce(into: Set<String>()) { $0.formUnion($1.codes) }
+            .filter { $0 != HomeCurrency.euro.code && LedgerExport.isCurrencyCode($0) }
+        let breaks = codes.sorted().map { currency in
+            let days = Self.breakDays(of: broken.filter { $0.codes.contains(currency) }.map(\.problem),
+                                      bookingDays: file.transactions.filter { code($0.currency) == currency }.map(\.day),
+                                      at: date)
+            return CurrencyBreak(currency: currency, firstDay: days.first, lastDay: days.last)
+        }
+        return breaks.isEmpty ? nil : breaks
     }
 
     func recordedImport(_ attemptID: UUID) throws -> (LedgerImport, AddedPayments)? {
@@ -357,7 +481,9 @@ extension PhoneLedger {
                 let otherEvidence = ImportBookingEvidence(other)
                 var differences = evidence.differences(from: otherEvidence)
                 if booking.bookingDate != other.bookingDate { differences.insert(.day) }
-                if booking.amountValue != other.amountValue || booking.currency != other.currency { differences.insert(.amount) }
+                if booking.amountValue != other.amountValue || booking.countedCurrency != other.countedCurrency {
+                    differences.insert(.amount)
+                }
                 let record = candidate.importIDs.first.flatMap { records[$0] }
                 return ImportMark.Candidate(payment: other, record: record, differences: differences,
                                             conflicts: Self.importMergeConflicts(booking, other, evidence: evidence, otherEvidence: otherEvidence))
@@ -385,11 +511,14 @@ extension PhoneLedger {
     private static func importMergeConflicts(_ payment: LedgerPayment, _ other: LedgerPayment,
                                              evidence: ImportBookingEvidence, otherEvidence: ImportBookingEvidence)
         -> [ImportBookingEvidence.Field] {
-        let group = BankBookingGroup(day: payment.bookingDate, amount: payment.amount, currency: payment.currency)
-        let otherGroup = BankBookingGroup(day: other.bookingDate, amount: other.amount, currency: other.currency)
+        let group = BankBookingGroup(day: payment.bookingDate, amount: payment.amount, currency: payment.currency,
+                                     rounding: .ownDecimals)
+        let otherGroup = BankBookingGroup(day: other.bookingDate, amount: other.amount, currency: other.currency,
+                                          rounding: .ownDecimals)
         var conflicts = evidence.conflicts(with: otherEvidence)
         if group?.day != otherGroup?.day { conflicts.append(.day) }
-        if group?.cents != otherGroup?.cents || group?.currency != otherGroup?.currency { conflicts.append(.amount) }
+        if group?.cents != otherGroup?.cents || group?.thousandths != otherGroup?.thousandths
+            || group?.currency != otherGroup?.currency { conflicts.append(.amount) }
         return conflicts
     }
 
@@ -475,7 +604,8 @@ extension PhoneLedger {
         guard let record = try fetch(FetchDescriptor<StoredImport>(predicate: #Predicate { $0.id == id })).first
         else { throw LedgerError.importDeleted }
         let accountID = record.account
-        let admission = PaymentAdmission(try importRecords())
+        let records = try importRecords()
+        let admission = PaymentAdmission(records)
         let counted = try countedPayments().ids
         let token = batchObserver().token
         let stored = try fetch(FetchDescriptor<StoredPayment>())
@@ -500,6 +630,11 @@ extension PhoneLedger {
         plan.newlyLeftOut = retainedLeftOut.intersection(counted)
         plan.newlyLeftOutRows = retained.filter { plan.newlyLeftOut.contains($0.id) }.map(Self.value)
             .sorted { ($0.bookingDate, $0.id) < ($1.bookingDate, $1.id) }
+        let home = try countedHome()
+        if members.contains(where: { !home.counts($0.currency) }) {
+            let holders = Set(retained.flatMap(\.importIDs)).subtracting([id])
+            plan.retainedIn = records.filter { holders.contains($0.id) }
+        }
         plan.losesTypedBalance = losesAccount ? try account(accountID)?.typedBalance != nil : false
         return plan
     }
@@ -508,7 +643,7 @@ extension PhoneLedger {
                                 sort: ImportSortPlan) throws -> ImportDeletionPlan {
         let stored = try allStoredPayments()
         let removed = stored.filter { deleted.contains($0.id) }
-        let receipts = try receipts()
+        let receipts = try receipts(), home = try countedHome()
         let paybacks = stored.reduce(0) { count, payment in
             count + (payment.paysBack ?? []).count { deleted.contains(payment.id) || deleted.contains($0.payment) }
         }
@@ -520,7 +655,7 @@ extension PhoneLedger {
             paidFromReferences: receipts.count { $0.paidFrom.map(deleted.contains) ?? false },
             paybacks: paybacks, fixedCostMarks: try fixedCostMarks().count { deleted.contains($0.anchor) },
             resorted: sort.changedCategories.count, resortedPaybacks: sort.paybacks,
-            provisionalReceipts: receipts.count { $0.isEuro && ($0.paymentID.map(deleted.contains) ?? false) }, sort: sort)
+            provisionalReceipts: receipts.count { $0.isIn(home) && ($0.paymentID.map(deleted.contains) ?? false) }, sort: sort)
     }
 
     func deleteImport(_ id: UUID, plan: ImportDeletionPlan) throws -> Set<String> {
@@ -556,16 +691,21 @@ extension PhoneLedger {
             }
             for payment in ordered {
                 if deleted.contains(payment.id) {
-                    run[payment.currency] = (run[payment.currency]?.first ?? payment.bookingDate, payment.bookingDate)
+                    let currency = CountedCurrency.code(payment.currency)
+                    run[currency] = (run[currency]?.first ?? payment.bookingDate, payment.bookingDate)
                 } else {
                     saveRun()
                 }
             }
             saveRun()
             if let first = record.balanceBreakFirstDay, let last = record.balanceBreakLastDay {
-                // Accounts applies statement breaks to its EUR balance line.
-                modelContext.insert(StoredDeletionGap(DeletionGap(account: accountID, currency: "EUR",
+                // The two days of a record are the euro's.
+                modelContext.insert(StoredDeletionGap(DeletionGap(account: accountID, currency: HomeCurrency.euro.code,
                                                                  firstDay: first, lastDay: last)))
+            }
+            for window in record.decodedBalanceBreaks ?? [] {
+                modelContext.insert(StoredDeletionGap(DeletionGap(account: accountID, currency: window.currency,
+                                                                 firstDay: window.firstDay, lastDay: window.lastDay)))
             }
             try removeImportedPayments(deleted)
             modelContext.delete(record)

@@ -130,13 +130,14 @@ nonisolated enum MessagePlan {
         } else if !complete {
             body = language.string("Import your bank’s file to complete \(month).")
         } else {
-            let spent = money(totals.expense, language: language)
-            let received = money(totals.income, language: language)
+            let home = dashboard.homeCurrency
+            let spent = money(totals.expense, in: home, language: language)
+            let received = money(totals.income, in: home, language: language)
             if let top = totals.categories.filter({ $0.total > 0 }).sorted(by: {
                 $0.total == $1.total ? $0.name < $1.name : $0.total > $1.total
             }).first {
                 let category = CategoryName.shown(top.name, language: language)
-                let amount = money(top.total, language: language)
+                let amount = money(top.total, in: home, language: language)
                 body = language.string("\(month): \(spent) spent, \(received) in. Most on \(category): \(amount).")
             } else {
                 body = language.string("\(month): \(spent) spent, \(received) in.")
@@ -146,7 +147,14 @@ nonisolated enum MessagePlan {
                               title: language.string("Month review"), body: body, url: AresiumURL.review(key).url)
     }
 
-    private static func money(_ amount: Double, language: AppLanguage) -> String {
-        amount.formatted(.number.locale(language.locale).precision(.fractionLength(0...2))) + " €"
+    /// Without decimals where there are none to say ("£1,234", "£1,234.50"). Euros keep a way of their own, the sign
+    /// behind the number in both languages.
+    private static func money(_ amount: Double, in currency: HomeCurrency, language: AppLanguage) -> String {
+        guard currency != .euro else {
+            return amount.formatted(.number.locale(language.locale).precision(.fractionLength(0...2))) + " €"
+        }
+        let isWhole = (amount * 100).rounded().truncatingRemainder(dividingBy: 100) == 0
+        return isWhole ? Money.total(amount, currency: currency, language: language)
+            : Money.precise(amount, currency: currency, language: language)
     }
 }

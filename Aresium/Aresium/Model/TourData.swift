@@ -16,12 +16,19 @@ nonisolated enum TourData {
         let bar: IncomeBar.Row
     }
 
-    /// Four categories from a complete sample month, rounded to the displayed euros; one the catalog lacks is left out.
-    static func exampleMonth(catalog: CategoryCatalog, language: AppLanguage = .current) -> [ExampleRow] {
+    /// The sample's amounts are made up in cents. A currency without decimals has as many units as another has cents
+    /// (45.00 becomes 4500), so a rent stays a rent. In hundredths of the currency.
+    private static func hundredths(_ cents: Int, in currency: HomeCurrency) -> Int {
+        currency.decimals == 0 ? cents * 100 : cents
+    }
+
+    /// Four categories from a complete sample month, in whole units; one the catalog lacks is left out.
+    static func exampleMonth(catalog: CategoryCatalog, currency: HomeCurrency = .current,
+                             language: AppLanguage = .current) -> [ExampleRow] {
         let categories = [("rent", 900), ("groceries", 365), ("cash", 100), ("bus-train", 50)]
         return categories.compactMap { id, amount in
             catalog.category(id).map {
-                ExampleRow(id: id, bar: IncomeBar.Row(name: $0.name(in: language), cents: amount * 100,
+                ExampleRow(id: id, bar: IncomeBar.Row(name: $0.name(in: language), cents: hundredths(amount * 100, in: currency),
                                                       color: catalog.look(id).color))
             }
         }
@@ -33,7 +40,8 @@ nonisolated enum TourData {
         let payments = try await phone.ledger.countedPayments().rows
         guard let expense = payments.first(where: { $0.place == paybackTripName }),
               let incoming = payments.first(where: { $0.place == paybackPersonName }) else { return nil }
-        _ = try await phone.setPayback(from: incoming.id, to: expense.id, amount: 64)
+        // All of it, whatever the currency's units.
+        _ = try await phone.setPayback(from: incoming.id, to: expense.id, amount: incoming.amountValue)
         return expense.id
     }
 
@@ -44,13 +52,16 @@ nonisolated enum TourData {
     static func customName(_ language: AppLanguage = .current) -> String { language.string("Pottery") }
 
     /// The made-up bank file for the nine months up to `now`; `fillThisMonth` dates this month's payments within the
-    /// days gone by, so the current month is full on any day (the tour opens on "this month").
-    static func bankFile(now: Date, fillThisMonth: Bool = true, calendar: Calendar = .current) -> ImportFile {
+    /// days gone by, so the current month is full on any day (the tour opens on "this month"). Every payment states
+    /// `currency`.
+    static func bankFile(now: Date, fillThisMonth: Bool = true, calendar: Calendar = .current,
+                         currency: HomeCurrency = .euro) -> ImportFile {
         ImportFile(name: "Umsaetze-Girokonto.csv",
-                   data: Data(sampleCSV(now: now, fillThisMonth: fillThisMonth, calendar: calendar).utf8))
+                   data: Data(sampleCSV(now: now, fillThisMonth: fillThisMonth, calendar: calendar, currency: currency).utf8))
     }
 
-    static func sampleCSV(now: Date, fillThisMonth: Bool = false, calendar: Calendar = .current) -> String {
+    static func sampleCSV(now: Date, fillThisMonth: Bool = false, calendar: Calendar = .current,
+                          currency: HomeCurrency = .euro) -> String {
         struct Row { let day: Date; let who: String; let kind: String; let text: String; let cents: Int }
         var rows: [Row] = []
         let thisMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now))!
@@ -113,8 +124,10 @@ nonisolated enum TourData {
         formatter.calendar = calendar
         formatter.locale = Locale(identifier: "de_DE")
         formatter.dateFormat = "dd.MM.yyyy"
-        func euros(_ cents: Int) -> String {
+        func written(_ cents: Int) -> String {
             let value = abs(cents)
+            // Without a thousands point it reads one way only.
+            if currency.decimals == 0 { return String(value) }
             let whole = String(value / 100)
             var grouped = ""
             for (index, digit) in whole.reversed().enumerated() {
@@ -128,7 +141,7 @@ nonisolated enum TourData {
         for row in rows {
             balance += row.cents
             let day = formatter.string(from: row.day)
-            lines.append(";\(day);\(day);\(row.who);\(row.kind);\(row.text);\(euros(row.cents));EUR;\(row.cents < 0 ? "S" : "H");\(euros(balance))")
+            lines.append(";\(day);\(day);\(row.who);\(row.kind);\(row.text);\(written(row.cents));\(currency.code);\(row.cents < 0 ? "S" : "H");\(written(balance))")
         }
         return lines.joined(separator: "\n") + "\n"
     }

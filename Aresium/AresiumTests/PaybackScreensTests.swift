@@ -72,6 +72,10 @@ struct PaybackScreensTests {
                 == "Fictional Friend, 29\u{a0}Oct, €64.00 paid back")
         #expect(PaybackWording.spokenLink(link, direction: .moneyIn, now: Self.now, language: .german)
                 == "Fictional Friend, 29.\u{a0}Okt., zahlt 64,00\u{a0}€ zurück")
+        var pounds = link
+        pounds.currency = "GBP"
+        #expect(PaybackWording.spokenLink(pounds, direction: .moneyOut, now: Self.now, language: .english)
+                == "Fictional Friend, 29\u{a0}Oct, GBP\u{a0}64.00 paid back", "its own currency, as the amount beside it")
         #expect(PaybackWording.windowTitle(direction: .moneyOut, language: .german) == "Rückzahlung")
         #expect(PaybackWording.question(direction: .moneyIn, language: .german) == "Welche Ausgaben werden damit zurückgezahlt?")
         #expect(PaybackWording.question(direction: .moneyOut, language: .english) == "Which payments paid this back?")

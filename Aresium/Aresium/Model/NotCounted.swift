@@ -123,7 +123,7 @@ extension DashboardStore {
     }
 
     /// Whether a payment with this category counts on neither side (its page and change window write the amount in ink).
-    /// A payment not in euros counts on neither side in any category (`TransactionDetailStore.countsOnNoSide`).
+    /// A payment not in the home currency counts on neither side in any category (`TransactionDetailStore.countsOnNoSide`).
     func countsOnNoSide(category: String?) -> Bool {
         category.map { dashboard?.transferNames.contains($0) == true } ?? false
     }
@@ -142,7 +142,7 @@ extension DashboardStore {
         return route
     }
 
-    /// A month's payments not in euros, whatever their category, oldest first as any month's list.
+    /// A month's payments not in the home currency, whatever their category, oldest first as any month's list.
     func foreignCurrencyPayments(month: String) -> [TransactionRow] {
         (dashboard?.transactions ?? []).filter { $0.month == month && $0.isForeignCurrency && $0.coveredBy == nil }
             .sorted(by: Transaction.listOrder).map { TransactionRow(transaction: $0, tagged: false) }

@@ -66,11 +66,11 @@ struct ContentView: View {
     private var palette: Palette { Palette(theme: shownTheme) }
 
     private enum OwnWindow: Identifiable {
-        case fileCheck(LayoutRequest), categories, receipt(ReceiptQuestion), importReview
+        case fileCheck(ImportQuestion), categories, receipt(ReceiptQuestion), importReview
 
         var id: String {
             switch self {
-            case let .fileCheck(request): request.id.uuidString
+            case let .fileCheck(question): question.id.uuidString
             case .categories: "categories"
             case .importReview: "importReview"
             case let .receipt(question): question.presentationID.uuidString
@@ -416,8 +416,8 @@ struct ContentView: View {
                                  set: { if $0 == nil { ownWindowClosed() } })) { asked in
                 if let phone = holder.phone {
                     switch asked.window {
-                    case let .fileCheck(request):
-                        FileCheckSheet(model: FileCheckModel(request: request, phone: phone, imports: imports), palette: palette)
+                    case let .fileCheck(question):
+                        FileCheckSheet(model: FileCheckModel(asked: question, phone: phone, imports: imports), palette: palette)
                     case .categories:
                         NavigationStack {
                             CategoryPickerScreen(model: CategoryPickerModel(phone: phone) {
@@ -461,6 +461,8 @@ struct ContentView: View {
             if let url = taps.take() { route(url) }
         }
         .onChange(of: tour != nil) { _, touring in store.messages?.setTour(touring) }
+        // The made-up numbers are in the currency shown when the tour began: they never get another one's symbol.
+        .onChange(of: store.homeChanges) { _, _ in tour?.end() }
         .onChange(of: place.quickSort != nil) { _, open in if open { imports.quickSortOfferAnswered() } }
         .onChange(of: quickSortOfferExpired) { _, expired in if expired { imports.quickSortOfferAnswered() } }
         .task(id: somethingWaits) {
@@ -703,7 +705,7 @@ struct ContentView: View {
     /// What the app has to ask and wasn't answered yet, in this order.
     private var ownWindows: [OwnWindow] {
         guard let phone = holder.phone else { return [] }
-        return [imports.layoutRequest.map(OwnWindow.fileCheck)].compactMap(\.self)
+        return [imports.layoutQueue.first.map(OwnWindow.fileCheck)].compactMap(\.self)
             + (imports.asksForCategories || cover.places.any(\.choosesCategories) ? [.categories] : [])
             + (imports.wantsPaymentReview ? [.importReview] : [])
             + phone.receiptQuestions.map(OwnWindow.receipt)
@@ -868,10 +870,12 @@ struct ContentView: View {
             await startReceiptSample(phone, arguments: arguments)
             // `-sampleImport`: the made-up bank file imported as if picked; on `-samplePhoneEmpty` (no category chosen)
             // the category picker opens after it, as after a real import (`-sampleTick`, `-samplePickerDone` in it).
-            if arguments.contains("-sampleImport") { imports.debugImport([TourData.bankFile(now: .now)]) }
+            if arguments.contains("-sampleImport") { imports.debugImport([TourData.bankFile(now: .now, currency: SampleHome.written)]) }
             if arguments.contains("-sampleLayout"), let file = PhoneSample.unknownBankFile() {
                 imports.debugImport([file])           // the window; `-sampleReading 2|columns` in it
             }
+            // `-sampleCurrency open|known|tie|bhd`: a made-up file that leaves something open about its currencies.
+            if let file = LaunchArguments.value("-sampleCurrency").flatMap(OpenCurrencySample.file) { imports.debugImport([file]) }
             if arguments.contains("-sampleFormat") { await showSampleFormat(phone) }
             await startQuickSortSample(arguments)
             if arguments.contains("-sampleImportResult") {
@@ -930,8 +934,9 @@ struct ContentView: View {
     /// `-sampleReceiptRefusal question|list`: another receipt takes the first of two matching payments.
     private func startReceiptRefusalSample(_ phone: PhoneBackend, inList: Bool) async throws {
         try await PhoneSample.addQuestionPayments(phone)
-        let draft = ReceiptDraft(date: "2025-10-26", shop: "MUSTERMARKT LINDE", total: 27.65, currency: "EUR",
-                                 method: .card, category: "groceries", categorySource: .starter, rows: [], from: "text")
+        let draft = ReceiptDraft(date: "2025-10-26", shop: "MUSTERMARKT LINDE", total: SampleHome.amount(27.65),
+                                 currency: SampleHome.written.code, method: .card, category: "groceries",
+                                 categorySource: .starter, rows: [], from: "text")
         if inList {
             guard case .question(let question) = try await phone.saveReceipt(draft),
                   let first = question.options.first else { return }
@@ -964,8 +969,7 @@ struct ContentView: View {
     private func showSampleFormat(_ phone: PhoneBackend) async {
         guard let file = PhoneSample.unknownBankFile(),
               let layout = try? await phone.engine.readings(file.data, layouts: []).first?.layout else { return }
-        try? await phone.saveLayout(layout)
-        imports.debugImport([file])
+        imports.debugImport([file], choice: ImportChoice(rows: SampleHome.written.code, layout: layout))
         for _ in 0..<50 where imports.banner?.share == nil { try? await Task.sleep(for: .milliseconds(100)) }
         guard let card = imports.banner?.share else { return }
         if let bank = LaunchArguments.value("-formatBank") { card.bank = bank }

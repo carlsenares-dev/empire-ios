@@ -72,6 +72,14 @@ nonisolated struct SharedFormat: Equatable, Sendable {
             Line(title: language.string("Amounts"), value: LayoutDraft.example(ofNumberFormat: layout.numberFormat)),
             Line(title: language.string("Separator"), value: Self.separatorName(layout.separator, language: language)),
         ]
+        // "currency" is the engine's own note and never goes out.
+        if let grouping = layout.commaGrouping, grouping != "currency" {
+            lines.append(Line(title: language.string("1,200 is read as"),
+                              value: Self.reading(of: grouping, numberFormat: layout.numberFormat, language: language)))
+        }
+        if let format = layout.idNumberFormat {
+            lines.append(Line(title: language.string("To recognise payments"), value: LayoutDraft.example(ofNumberFormat: format)))
+        }
         if layout.invertSign == true {
             lines.append(Line(title: language.string("Money in and out"), value: language.string("the other way round")))
         }
@@ -91,6 +99,15 @@ nonisolated struct SharedFormat: Equatable, Sendable {
             lines.append(Line(title: language.string("Currency"), value: currency))
         }
         self.lines = lines
+    }
+
+    /// What `1,200` in the file is: 1200, or 1.2 as people write it.
+    private static func reading(of grouping: String, numberFormat: String, language: AppLanguage) -> String {
+        switch grouping {
+        case "format" where numberFormat == "en": "1200"
+        case "format", "decimal": language == .german ? "1,2" : "1.2"
+        default: grouping
+        }
     }
 
     /// The separator by its name: "Semicolon", "Comma", "Tab", "Vertical bar".

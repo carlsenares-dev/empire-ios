@@ -20,7 +20,7 @@ struct PaymentPage {
     /// The title of the bank's own row (the disclosure), closed by default.
     let originalTitle: String
 
-    init(_ detail: TransactionDetail, language: AppLanguage = .current) {
+    init(_ detail: TransactionDetail, home: HomeCurrency = .current, language: AppLanguage = .current) {
         let words = PaymentWording.self
         date = words.date(detail.bookingDate, language: language) ?? detail.bookingDate
         categoryReason = detail.categorized ? words.categoryReason(detail.categorySource, language: language) : nil
@@ -39,7 +39,10 @@ struct PaymentPage {
                       value: detail.counterparty?.trimmingCharacters(in: .whitespacesAndNewlines)),
             DetailRow(label: language.string("Payment text"), value: repeated ? nil : text),
             DetailRow(label: language.string("Balance after"),
-                      value: detail.balance.map { Money.precise($0, language: language) }),
+                      value: detail.balance.map {
+                          home.counts(detail.currency) ? Money.precise($0, currency: home, language: language)
+                              : ForeignMoney.amount($0, code: detail.currency, language: language)
+                      }),
             DetailRow(label: language.string("Value date"),
                       value: words.valueDate(detail.valueDate, booked: detail.bookingDate, language: language))
         ].filter { !$0.value.isEmpty }

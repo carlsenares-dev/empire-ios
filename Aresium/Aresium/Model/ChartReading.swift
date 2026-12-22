@@ -37,14 +37,17 @@ enum ChartReading {
         return Int(min(max((x + 0.5).rounded(.down), Double(first)), Double(last)))
     }
 
-    static func chip(_ point: ChartPoint, signed: Bool = false, language: AppLanguage = .current)
-        -> (title: String, amount: String) {
-        guard signed, abs(point.value) >= 0.005 else { return (point.title, Money.precise(point.value, language: language)) }
-        return (point.title, (point.value < 0 ? "−" : "+") + Money.precise(abs(point.value), language: language))
+    static func chip(_ point: ChartPoint, signed: Bool = false, currency: HomeCurrency = .current,
+                     language: AppLanguage = .current) -> (title: String, amount: String) {
+        guard signed, abs(point.value) >= currency.smallestShown else {
+            return (point.title, Money.precise(point.value, currency: currency, language: language))
+        }
+        return (point.title, (point.value < 0 ? "−" : "+")
+            + Money.precise(abs(point.value), currency: currency, language: language))
     }
 
-    static func line(_ point: ChartPoint, language: AppLanguage = .current) -> String {
-        let chip = chip(point, language: language)
+    static func line(_ point: ChartPoint, currency: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        let chip = chip(point, currency: currency, language: language)
         return chip.title + ", " + chip.amount
     }
 

@@ -58,7 +58,7 @@ struct ReceiptCorrectionTests {
         check.currency = "GBP"                       // a euro receipt's currency can be changed too
         check.method = .cash
         #expect(check.missing == "Type what it cost in euros.")
-        check.euroText = "14,56"
+        check.homeText = "14,56"
         check.category = "eating-out"
         #expect(try #require(await check.save()) == .cash)
 
@@ -82,7 +82,7 @@ struct ReceiptCorrectionTests {
         #expect(check.editing?.id == id && !check.nothingRead && check.fieldsToCheck.isEmpty)
         #expect(check.shop == "Fictional Pub" && ReceiptDay.day(check.date) == "2025-10-26")
         #expect(check.totalText == "9.80" && check.currency == "GBP" && check.method == .cash)
-        #expect(check.euroText == "11.50" && check.category == "eating-out")
+        #expect(check.homeText == "11.50" && check.category == "eating-out")
         #expect(check.note(.shop) == nil && check.matchesAgainNote == nil && check.canSave)
         // Saved unchanged: only updated, the category's source as it was.
         #expect(try #require(await check.save()) == .updated)
@@ -334,7 +334,7 @@ struct ReceiptCorrectionTests {
         _ = try await phone.saveReceipt(draft("Mustermarkt Linde", shopAsRead: "MUSTERMARKT LINDE"))       // joins
         _ = try await phone.saveReceipt(draft("Cafe Fiktiva", total: 8.40, method: .cash, category: "eating-out"))
         let export = try await phone.export()
-        #expect(export.schema == LedgerExport.currentSchema && LedgerExport.currentSchema == 12)
+        #expect(export.schema == LedgerExport.currentSchema && LedgerExport.currentSchema == 13)
         #expect(export.shopNames == [ShopNameCorrection(read: "mustermarktlinde", name: "Mustermarkt Linde")])
         let file = try export.encoded()
         let text = String(decoding: file, as: UTF8.self)

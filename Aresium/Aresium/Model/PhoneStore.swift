@@ -2243,9 +2243,407 @@ private extension LedgerSchemaV10 {
     }
 }
 
+nonisolated enum LedgerSchemaV11: VersionedSchema {
+    static let versionIdentifier = Schema.Version(11, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        [Account.self, Payment.self, Chosen.self, Rule.self, Layout.self, Receipt.self, ShopName.self, PaymentName.self, FixedCostExclusion.self, ImportRecord.self, DeletedImport.self, PendingFollowUp.self, DeletedBookingSpan.self, LedgerSettings.self]
+    }
+
+    /// A bank account, card or PayPal account the person imported from.
+    @Model final class Account {
+        /// The account's key (`AccountKey`): "iban:DE…", "paypal", "bank:<profile>…", "layout:<header>".
+        @Attribute(.unique) var id: String
+        var name: String
+        var iban: String?
+        var bank: String?
+        var currency: String?
+        var typedBalanceData: Data? = nil
+
+        var hasMalformedTypedBalance: Bool { typedBalanceData != nil && typedBalance == nil }
+
+        var typedBalance: TypedBalance? {
+            get { typedBalanceData.flatMap { try? JSONDecoder().decode(TypedBalance.self, from: $0) } }
+            set { typedBalanceData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+        }
+
+        init(id: String, name: String, iban: String?, bank: String?, currency: String?) {
+            self.id = id
+            self.name = name
+            self.iban = iban
+            self.bank = bank
+            self.currency = currency
+        }
+    }
+
+    /// One payment. Unique by (account, source, `externalId`), kept as `key`.
+    @Model final class Payment {
+        @Attribute(.unique) var id: String
+        @Attribute(.unique) var key: String
+        var account: String
+        /// "bank" or "paypal".
+        var source: String
+        var externalId: String
+        /// `YYYY-MM-DD`.
+        var bookingDate: String
+        var valueDate: String?
+        var amount: String
+        var currency: String
+        var text: String
+        var counterparty: String?
+        /// The other party's IBAN, where the file has one (the own-transfer proof).
+        var counterpartyIban: String?
+        var balance: String?
+        /// The bank's original row, as JSON.
+        var raw: Data
+        /// A category id (a default one, a built-in, or "custom-…"), or nil: not sorted.
+        var category: String?
+        /// Who set the category: `CategorySource`'s raw value.
+        var categorySource: String
+        /// Extra ("Add") categories it is also listed under.
+        var extraCategories: [String]
+        /// The order it was added in, so payments of one day keep their order.
+        var sequence: Int
+        /// The name for this payment alone; nil lets the shop rule apply.
+        var ownName: String? = nil
+        /// Schema 7: positive decimal euros, on the incoming payment only.
+        var paybackData: Data? = nil
+        var keyImportsData: Data? = nil
+        var bankBalance: String? = nil
+        var checkAgainst: [String] = []
+
+        var balanceEvidenceData: Data? = nil
+        /// The home currency when the row was first added (ISO 4217). Written once, then never changed; nil for rows from
+        /// before it was kept.
+        var homeAtImport: String? = nil
+
+        var decodedBalanceEvidence: [ImportBalanceEvidence]? {
+            balanceEvidenceData.flatMap { try? JSONDecoder().decode([ImportBalanceEvidence].self, from: $0) }
+        }
+
+        var hasMalformedBalanceEvidence: Bool { balanceEvidenceData != nil && decodedBalanceEvidence == nil }
+
+        var balanceEvidence: [ImportBalanceEvidence] {
+            get { decodedBalanceEvidence ?? [] }
+            set { balanceEvidenceData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+        }
+
+        var decodedKeyImports: [String: [UUID]]? {
+            keyImportsData.flatMap { try? JSONDecoder().decode([String: [UUID]].self, from: $0) }
+        }
+
+        var keyImports: [String: [UUID]] {
+            get { decodedKeyImports ?? [:] }
+            set { keyImportsData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+        }
+
+        var importIDs: [UUID] {
+            LedgerPayment.importIDs(in: keyImports, primaryKey: key)
+        }
+
+        var paysBack: [LedgerPayback]? {
+            get { paybackData.flatMap { try? JSONDecoder().decode([LedgerPayback].self, from: $0) } }
+            set { paybackData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+        }
+
+        init(_ value: LedgerPayment) {
+            id = value.id
+            key = value.key
+            account = value.account
+            source = value.source
+            externalId = value.externalId
+            bookingDate = value.bookingDate
+            valueDate = value.valueDate
+            amount = value.amount
+            currency = value.currency
+            text = value.text
+            counterparty = value.counterparty
+            counterpartyIban = value.counterpartyIban
+            balance = value.balance
+            raw = (try? JSONEncoder().encode(value.raw ?? .null)) ?? Data("null".utf8)
+            category = value.category
+            categorySource = value.categorySource.rawValue
+            extraCategories = value.extraCategories
+            sequence = value.sequence
+            ownName = value.ownName
+            paysBack = value.paysBack
+            keyImports = value.keyImports ?? [:]
+            bankBalance = value.bankBalance
+            balanceEvidence = value.balanceEvidence ?? []
+            checkAgainst = value.checkAgainst ?? []
+            homeAtImport = value.homeAtImport
+        }
+    }
+
+    /// A category the person chose: a default one by id, or their own (`custom-…`, with its name and its look).
+    @Model final class Chosen {
+        @Attribute(.unique) var id: String
+        var customName: String?
+        var order: Int
+        /// One's own category: its icon (an engine icon name, drawn by `CategorySymbol`) and colour (`#RRGGBB`), chosen
+        /// when it was made and kept so it never changes. Nil for a default category (the engine's look).
+        var icon: String? = nil
+        var color: String? = nil
+
+        /// Only one's own category stores a home side; defaults use the engine's catalog.
+        var side: String? = nil
+        var otherSide: Bool = false
+        /// Internal, once-only migration marker: removing otherSide must survive reopening an older store.
+        var sidesAssigned: Bool = false
+
+        init(id: String, customName: String?, order: Int, look: CategoryLook? = nil, side: String? = nil, otherSide: Bool = false,
+             sidesAssigned: Bool = true) {
+            self.id = id
+            self.customName = customName
+            self.order = order
+            icon = look?.icon
+            color = look?.color
+            self.side = side
+            self.otherSide = otherSide
+            self.sidesAssigned = sidesAssigned
+        }
+    }
+
+    /// A learned rule: payments of this merchant (the engine's `merchantKey`) go to this category.
+    @Model final class Rule {
+        @Attribute(.unique) var merchant: String
+        var category: String
+
+        init(merchant: String, category: String) {
+            self.merchant = merchant
+            self.category = category
+        }
+    }
+
+    /// A CSV layout the person confirmed from a guess (never a known bank's layout, which would freeze it).
+    @Model final class Layout {
+        /// The separator and header row it is recognised by: a newer confirmation of the same table replaces it.
+        @Attribute(.unique) var id: String
+        var layout: Data
+        var savedAt: Date
+
+        init(id: String, layout: Data, savedAt: Date) {
+            self.id = id
+            self.layout = layout
+            self.savedAt = savedAt
+        }
+    }
+
+    @Model final class Receipt {
+        @Attribute(.unique) var id: String
+        /// The purchase day, `YYYY-MM-DD`, and its time (`HH:MM`) when the receipt printed one.
+        var date: String
+        var time: String?
+        var shop: String?
+        var total: String
+        /// ISO 4217 ("EUR").
+        var currency: String
+        /// A cash receipt in another currency: what it cost in `homeAmountCurrency`, as the person typed it (decimal
+        /// string).
+        var euroAmount: String?
+        /// `ReceiptMethod`'s raw value: "card" or "cash".
+        var method: String
+        /// A category id, or nil: not sorted. Who set it: `CategorySource`'s raw value.
+        var category: String?
+        var categorySource: String
+        /// The receipt's lines as the engine read them, top to bottom (what is kept instead of a photo).
+        var rows: [String]
+        /// "code" when the register's QR code was read, else "text".
+        var from: String
+        /// The bank payment it is joined to; nil while it waits (card) or for cash.
+        var paymentID: String?
+        /// Payments the person said are not this receipt's: never offered for it again.
+        var declined: [String]
+        var created: Date
+        /// `ReceiptDirection`'s raw value: "out" (a purchase), or "in" (cash received, entered by hand).
+        var direction: String = "out"
+        /// `ReceiptKind`'s raw value: "receipt" (scanned or picked) or "manual" (typed by hand).
+        var kind: String = "receipt"
+        /// Cash out: the withdrawal payment or received-cash entry it was paid from; nil: automatic.
+        var paidFrom: String? = nil
+        /// The shop's name as the engine read it (a later change of the shop teaches the name, `ShopNames`).
+        var shopAsRead: String? = nil
+        /// The currency of `euroAmount` (ISO 4217); nil: euros.
+        var homeAmountCurrency: String? = nil
+
+        init(_ value: LedgerReceipt) {
+            id = value.id
+            date = value.date
+            time = value.time
+            shop = value.shop
+            total = value.total
+            currency = value.currency
+            euroAmount = value.euroAmount
+            method = value.method.rawValue
+            category = value.category
+            categorySource = value.categorySource.rawValue
+            rows = value.rows
+            from = value.from
+            paymentID = value.paymentID
+            declined = value.declined
+            created = value.created
+            direction = value.direction.rawValue
+            kind = value.kind.rawValue
+            paidFrom = value.paidFrom
+            shopAsRead = value.shopAsRead
+            homeAmountCurrency = value.homeAmountCurrency
+        }
+    }
+
+    @Model final class ShopName {
+        @Attribute(.unique) var read: String
+        var name: String
+        var saved: Date
+
+        init(read: String, name: String, saved: Date) {
+            self.read = read
+            self.name = name
+            self.saved = saved
+        }
+    }
+    /// A payment name for every bank payment with the engine's merchant key.
+    @Model final class PaymentName {
+        @Attribute(.unique) var merchant: String
+        var name: String
+
+        init(merchant: String, name: String) {
+            self.merchant = merchant
+            self.name = name
+        }
+    }
+
+    /// A person's exclusion of one detected series, independent of amount and shown name.
+    @Model final class FixedCostExclusion {
+        @Attribute(.unique) var id: String
+        var key: String
+        var side: String
+        var cadence: String
+        var anchor: String
+
+        init(_ mark: FixedCostMark) {
+            id = mark.id
+            key = mark.key
+            side = mark.side.rawValue
+            cadence = mark.cadence.rawValue
+            anchor = mark.anchor
+        }
+    }
+
+    @Model final class ImportRecord {
+        @Attribute(.unique) var id: UUID
+        var account: String
+        var fileName: String?
+        var importedAt: Date
+        var earlier: Bool
+        var newCount: Int
+        var alreadyCount: Int
+        var markedCount: Int
+        var isLeftOut: Bool = false
+        var balanceBreakFirstDay: String?
+        var balanceBreakLastDay: String?
+        var skippedBookedCount: Int?
+
+        /// The breaks of other currencies than the euro, as `[CurrencyBreak]`; nil: none.
+        var balanceBreaksData: Data? = nil
+
+        var decodedBalanceBreaks: [CurrencyBreak]? {
+            balanceBreaksData.flatMap { try? JSONDecoder().decode([CurrencyBreak].self, from: $0) }
+        }
+
+        var hasMalformedBalanceBreaks: Bool { balanceBreaksData != nil && decodedBalanceBreaks == nil }
+
+        init(_ record: LedgerImport) {
+            id = record.id
+            account = record.account
+            fileName = record.fileName
+            importedAt = record.importedAt
+            earlier = record.earlier
+            newCount = record.newCount
+            alreadyCount = record.alreadyCount
+            markedCount = record.markedCount
+            isLeftOut = record.isLeftOut
+            balanceBreakFirstDay = record.balanceBreakFirstDay
+            balanceBreakLastDay = record.balanceBreakLastDay
+            skippedBookedCount = record.skippedBookedCount
+            balanceBreaksData = record.balanceBreaks.flatMap { try? JSONEncoder().encode($0) }
+        }
+
+        var value: LedgerImport {
+            LedgerImport(id: id, account: account, fileName: fileName, importedAt: importedAt, earlier: earlier,
+                         newCount: newCount, alreadyCount: alreadyCount, markedCount: markedCount, isLeftOut: isLeftOut,
+                         balanceBreakFirstDay: balanceBreakFirstDay, balanceBreakLastDay: balanceBreakLastDay,
+                         skippedBookedCount: skippedBookedCount, balanceBreaks: decodedBalanceBreaks)
+        }
+    }
+
+    @Model final class DeletedBookingSpan {
+        var account: String
+        var currency: String
+        var firstDay: String
+        var lastDay: String
+
+        init(_ value: DeletionGap) {
+            account = value.account
+            currency = value.currency
+            firstDay = value.firstDay
+            lastDay = value.lastDay
+        }
+
+        var value: DeletionGap {
+            DeletionGap(account: account, currency: currency, firstDay: firstDay, lastDay: lastDay)
+        }
+    }
+
+    @Model final class DeletedImport {
+        @Attribute(.unique) var id: UUID
+
+        init(id: UUID) { self.id = id }
+    }
+
+    @Model final class PendingFollowUp {
+        @Attribute(.unique) var id: UUID
+        var kind: String
+        var importID: UUID?
+        var createdAt: Date
+        /// Membership can later grow or shrink. Keep the original scope of the receipt match here.
+        var paymentIDs: [String]
+
+        init(importID: UUID? = nil, paymentIDs: [String] = [], at date: Date = .now) {
+            id = UUID()
+            kind = importID == nil ? FollowUpKind.sort.rawValue : FollowUpKind.sortAndMatch.rawValue
+            self.importID = importID
+            createdAt = date
+            self.paymentIDs = paymentIDs
+        }
+    }
+
+    /// What holds for the whole store: one row. A store without it has not decided its home currency yet.
+    @Model final class LedgerSettings {
+        static let onlyKey = "store"
+
+        /// Always `onlyKey`.
+        @Attribute(.unique) var key: String
+        /// ISO 4217. Read it through `PhoneLedger.homeCurrency()`.
+        var homeCurrency: String
+
+        init(homeCurrency: String) {
+            key = Self.onlyKey
+            self.homeCurrency = homeCurrency
+        }
+    }
+}
+
+private extension LedgerSchemaV11 {
+    /// Every store from before the home currency was kept counts in euros, an empty one too.
+    static func settleEuro(in context: ModelContext) throws {
+        guard try context.fetch(FetchDescriptor<LedgerSettings>()).isEmpty else { return }
+        context.insert(LedgerSettings(homeCurrency: "EUR"))
+        try context.save()
+    }
+}
+
 nonisolated enum LedgerMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [LedgerSchemaV1.self, LedgerSchemaV2.self, LedgerSchemaV3.self, LedgerSchemaV4.self, LedgerSchemaV5.self, LedgerSchemaV6.self, LedgerSchemaV7.self, LedgerSchemaV8.self, LedgerSchemaV9.self, LedgerSchemaV10.self]
+        [LedgerSchemaV1.self, LedgerSchemaV2.self, LedgerSchemaV3.self, LedgerSchemaV4.self, LedgerSchemaV5.self, LedgerSchemaV6.self, LedgerSchemaV7.self, LedgerSchemaV8.self, LedgerSchemaV9.self, LedgerSchemaV10.self, LedgerSchemaV11.self]
     }
     /// Earlier stages are lightweight. Versions 2 and 8 only add a model; versions 3–7 add attributes with defaults (3 and 5 also a model): SwiftData moves the
     /// store on by itself, one stage after the other. Version 4's looks are chosen when the store is opened
@@ -2272,26 +2670,31 @@ nonisolated enum LedgerMigrationPlan: SchemaMigrationPlan {
          .custom(fromVersion: LedgerSchemaV9.self, toVersion: LedgerSchemaV10.self, willMigrate: nil,
                  didMigrate: { context in
              try LedgerSchemaV10.migrateImportsAndBalances(in: context)
+         }),
+         .custom(fromVersion: LedgerSchemaV10.self, toVersion: LedgerSchemaV11.self, willMigrate: nil,
+                 didMigrate: { context in
+             try LedgerSchemaV11.settleEuro(in: context)
          })]
     }
 }
 
 /// The version the app opens its store with; tests that make a store use it too, so a new version needs no change there.
-typealias LedgerSchemaCurrent = LedgerSchemaV10
-typealias StoredAccount = LedgerSchemaV10.Account
-typealias StoredPayment = LedgerSchemaV10.Payment
-typealias StoredChosen = LedgerSchemaV10.Chosen
-typealias StoredRule = LedgerSchemaV10.Rule
-typealias StoredLayout = LedgerSchemaV10.Layout
-typealias StoredReceipt = LedgerSchemaV10.Receipt
-typealias StoredShopName = LedgerSchemaV10.ShopName
-typealias StoredPaymentName = LedgerSchemaV10.PaymentName
-typealias StoredFixedCostExclusion = LedgerSchemaV10.FixedCostExclusion
-typealias StoredImport = LedgerSchemaV10.ImportRecord
-typealias StoredDeletedImport = LedgerSchemaV10.DeletedImport
-typealias StoredFollowUp = LedgerSchemaV10.PendingFollowUp
+typealias LedgerSchemaCurrent = LedgerSchemaV11
+typealias StoredAccount = LedgerSchemaV11.Account
+typealias StoredPayment = LedgerSchemaV11.Payment
+typealias StoredChosen = LedgerSchemaV11.Chosen
+typealias StoredRule = LedgerSchemaV11.Rule
+typealias StoredLayout = LedgerSchemaV11.Layout
+typealias StoredReceipt = LedgerSchemaV11.Receipt
+typealias StoredShopName = LedgerSchemaV11.ShopName
+typealias StoredPaymentName = LedgerSchemaV11.PaymentName
+typealias StoredFixedCostExclusion = LedgerSchemaV11.FixedCostExclusion
+typealias StoredImport = LedgerSchemaV11.ImportRecord
+typealias StoredDeletedImport = LedgerSchemaV11.DeletedImport
+typealias StoredFollowUp = LedgerSchemaV11.PendingFollowUp
 
-typealias StoredDeletionGap = LedgerSchemaV10.DeletedBookingSpan
+typealias StoredDeletionGap = LedgerSchemaV11.DeletedBookingSpan
+typealias StoredSettings = LedgerSchemaV11.LedgerSettings
 
 nonisolated struct PhoneStorage: Sendable {
     let root: URL
@@ -2335,6 +2738,7 @@ nonisolated struct PhoneStorage: Sendable {
         opening.autosaveEnabled = false
         try PhoneLedger.giveOwnCategoriesLooks(in: opening)
         try PhoneLedger.giveCategoriesSides(in: opening)
+        try PhoneLedger.giveAmountsTheirHome(in: opening)
         if opening.hasChanges { try opening.save() }
         // New files inherit the folder's protection; the ones SQLite made before (or an older store's) get it here.
         for file in (try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {

@@ -17,7 +17,8 @@ struct PhoneBackendTests {
             ("03.10.2025", "Fiktiv Laden", "Einkauf", -500),
         ])
         let results = try await phone.importFiles([file])
-        #expect(results == [PhoneImportResult(name: "vr.csv", added: 3, already: 0, sorted: 2, waiting: 1,
+        #expect(results == [PhoneImportResult(name: "vr.csv", attemptID: results.first?.attemptID,
+                                               added: 3, already: 0, sorted: 2, waiting: 1,
                                                account: results.first?.account, accountID: results.first?.accountID,
                                                newIDs: results.first?.newIDs ?? [])])
         #expect(results.first?.accountID == (try await phone.ledger.payments().first?.account))
@@ -42,12 +43,12 @@ struct PhoneBackendTests {
         // Confirmed as guessed: saved, then the file reads with it.
         let layout = try #require(LayoutDraft(guess: guess).layout)
         try await phone.saveLayout(layout)
-        let second = try await phone.importFiles([file])
+        let second = try await phone.importConfirmed([file])
         #expect(second.first?.layoutGuess == nil && second.first?.added == 4 && phone.summary.payments == 4)
         let payments = try await phone.ledger.payments()
         #expect(Set(payments.map(\.amount)) == ["-12.34", "-2.50", "1200.00"])
-        // The next file of that bank needs no question, and its payments are already there.
-        let third = try await phone.importFiles([file])
+        // The next file of that bank needs no column check, and its payments are already there.
+        let third = try await phone.importConfirmed([file])
         #expect(third.first?.layoutGuess == nil && third.first?.added == 0 && third.first?.already == 4)
     }
 

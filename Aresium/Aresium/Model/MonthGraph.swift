@@ -62,10 +62,10 @@ struct MonthGraph: Equatable {
     /// 2.5 or 5 times a power of ten) at or above the highest over 2.2, so the upper line lies near the top. The top
     /// leaves at least a tenth above the highest and a twentieth above the upper line, rounded up to half a step (422:
     /// lines at 200 and 400, top 500).
-    static func scale(_ values: [Double]) -> (top: Double, grid: [Double]) {
+    static func scale(_ values: [Double], currency: HomeCurrency = .current) -> (top: Double, grid: [Double]) {
         let highest = values.filter(\.isFinite).max() ?? 0
         guard highest > 0 else { return (1, []) }
-        let step = max(ChartAxis.niceStep(highest / 2.2), Self.leastStep)
+        let step = step(over: highest, currency)
         let half = step / 2
         return ((max(highest * 1.1, 2 * step * 1.05) / half).rounded(.up) * half, [step, 2 * step])
     }
@@ -73,12 +73,13 @@ struct MonthGraph: Equatable {
     /// The scale where a value lies below 0: the step from the whole span (the roundest number at or above it over
     /// 2.2), the bottom and the top a tenth of the span past the lowest and the highest (the top at least 0), each rounded
     /// out to half a step, and a grid line at every step between them but 0, which the base line marks.
-    static func signedScale(_ values: [Double]) -> (bottom: Double, top: Double, grid: [Double]) {
+    static func signedScale(_ values: [Double], currency: HomeCurrency = .current)
+        -> (bottom: Double, top: Double, grid: [Double]) {
         let finite = values.filter(\.isFinite)
         let lowest = min(finite.min() ?? 0, 0), highest = max(finite.max() ?? 0, 0)
         let span = highest - lowest
         guard span > 0 else { return (0, 1, []) }
-        let step = max(ChartAxis.niceStep(span / 2.2), Self.leastStep)
+        let step = step(over: span, currency)
         let half = step / 2
         let bottom = ((lowest - span * 0.1) / half).rounded(.down) * half
         let top = highest > 0 ? ((highest + span * 0.1) / half).rounded(.up) * half : 0
@@ -86,20 +87,27 @@ struct MonthGraph: Equatable {
         return (bottom, top, lines.filter { $0 != 0 }.map { Double($0) * step })
     }
 
-    /// The smallest grid step: a cent, so two lines never read the same amount.
-    static let leastStep = 0.01
+    /// The grid's step for a graph `span` high: the roundest number at or above it over 2.2, at least the smallest step.
+    /// Without decimals it is a whole number too (3 instead of 2.5), since a line can't say it lies between two units.
+    private static func step(over span: Double, _ currency: HomeCurrency) -> Double {
+        let step = max(ChartAxis.niceStep(span / 2.2), leastStep(currency))
+        return currency.decimals == 0 ? step.rounded(.up) : step
+    }
 
-    /// The grid lines' labels show cents: a line lies off a whole euro (a step of 2.5 or below 1).
-    var gridShowsCents: Bool { grid.contains { Cents.of($0) % 100 != 0 } }
+    /// The smallest grid step: a cent, or a whole unit without decimals, so two lines never read the same amount.
+    static func leastStep(_ currency: HomeCurrency = .current) -> Double { currency.decimals == 0 ? 1 : 0.01 }
 
-    /// A grid line's label: in whole euros, or with cents where a line lies off a whole euro (`gridShowsCents`), so no
+    /// The grid lines' labels show cents: a line lies off a whole unit (a step of 2.5 or below 1). Never without decimals.
+    var gridShowsCents: Bool { HomeCurrency.current.decimals > 0 && grid.contains { Cents.of($0) % 100 != 0 } }
+
+    /// A grid line's label: in whole units, or with cents where a line lies off a whole one (`gridShowsCents`), so no
     /// two lines read the same; below 0 with the minus before the amount, as a balance shows it ("−€1,000").
     func gridLabel(_ value: Double, language: AppLanguage = .current) -> String {
         gridShowsCents ? AccountsPage.preciseBalance(Cents.of(value), language: language)
             : AccountsPage.balance(Cents.of(value), language: language)
     }
 
-    /// A point's amount as VoiceOver reads it: whole euros, cents under €1, below 0 with the minus before the amount,
+    /// A point's amount as VoiceOver reads it: whole units, cents under one, below 0 with the minus before the amount,
     /// as a balance shows it.
     nonisolated static func amount(_ value: Double, language: AppLanguage = .current) -> String {
         AccountsPage.balance(Cents.of(value), language: language)

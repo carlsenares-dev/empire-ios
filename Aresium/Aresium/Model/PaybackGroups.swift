@@ -36,7 +36,7 @@ nonisolated struct PaybackPlanLink: Equatable, Sendable {
 
 nonisolated struct PaybackAllocation: Equatable, Sendable, Identifiable {
     let id: String
-    /// Euros given or received in this plan alone.
+    /// Given or received in this plan alone.
     let amount: Double
     let rest: Double
 }
@@ -119,7 +119,7 @@ extension Paybacks {
             if let receipt = row.receiptId {
                 if entryIDs.contains(receipt) { skipped.cashEntries += 1 } else { skipped.receipts += 1 }
             } else if let payment = stored[row.id] {
-                if payment.currency != "EUR" { skipped.otherCurrencies += 1 }
+                if !canBeLinked(row, payment, in: dashboard) { skipped.otherCurrencies += 1 }
                 else if payment.category.map(transferIDs.contains) ?? false { skipped.transfers += 1 }
                 else if row.cashWithdrawal == true { skipped.withdrawals += 1 }
                 else if let candidate = candidates[row.id], candidate.state.rest > 0 { included.append(candidate) }
@@ -210,8 +210,8 @@ nonisolated enum PaybackGroupWording {
     /// What is left of a payment in after linking. While paybacks count as booked all of it is income anyway, so only
     /// the link is spoken of.
     static func income(_ amount: Double, subtracted: Bool = true, language: AppLanguage = .current) -> String {
-        let euros = Money.precise(amount, language: language)
-        return subtracted ? language.string("\(euros) stays income.") : language.string("\(euros) not linked.")
+        let text = Money.precise(amount, language: language)
+        return subtracted ? language.string("\(text) stays income.") : language.string("\(text) not linked.")
     }
 }
 

@@ -1,11 +1,13 @@
 import Foundation
 
-/// Amounts in a currency other than the euro, in the app's language.
+/// Amounts in a currency other than the home currency, with its code and its own decimals, in the app's language.
 nonisolated enum ForeignMoney {
-    static let euro = "EUR"
-
-    static func payment(_ value: Double, currency: String?, language: AppLanguage = .current) -> String {
-        guard let currency, currency != euro else { return Money.transaction(value, language: language) }
+    /// A payment's amount: in the home currency (or without one) as `Money` writes it, in any other with its code.
+    static func payment(_ value: Double, currency: String?, home: HomeCurrency = .current,
+                        language: AppLanguage = .current) -> String {
+        guard let currency, currency != home.code else {
+            return Money.transaction(value, currency: home, language: language)
+        }
         return signed(value, code: currency, language: language)
     }
 
@@ -82,8 +84,11 @@ nonisolated struct ForeignCurrencyRow: Equatable {
     /// "Foreign currency" / "Fremdwährung": the row's name, and its list's title.
     static func title(language: AppLanguage = .current) -> String { language.string("Foreign currency") }
 
-    /// "Not in euros, so in no total": the row's line.
-    static func caption(language: AppLanguage = .current) -> String { language.string("Not in euros, so in no total") }
+    /// "Not in euros, so in no total", "Not in GBP, so in no total": the row's line.
+    static func caption(home: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        home == .euro ? language.string("Not in euros, so in no total")
+            : language.string("Not in \(home.code), so in no total")
+    }
 
     /// The row's tile and its list's header icon: a globe in the quiet grey of Own transfers.
     static func tile(catalog: CategoryCatalog? = nil, language: AppLanguage = .current) -> Category {

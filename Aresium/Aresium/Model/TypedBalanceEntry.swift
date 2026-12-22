@@ -7,10 +7,29 @@ nonisolated enum TypedBalanceAmount {
 
     /// The spaces a number may group its thousands with: a plain one, a no-break one, a narrow no-break one.
     private static let spaces: Set<Character> = [" ", "\u{a0}", "\u{202f}"]
+    private static let apostrophes: Set<Character> = ["'", "’"]
     private static let signs: Set<Character> = ["-", "−", "+"]
 
-    static func cents(_ text: String) -> Int? {
+    /// What a typed balance says (`read`).
+    enum Reading: Equatable {
+        /// In hundredths, also in a currency without decimals.
+        case value(Int)
+        case empty
+        case noNumber
+        /// A balance with decimals, in a currency that has none.
+        case noDecimals
+    }
+
+    /// The balance typed, in hundredths; nil for anything else.
+    static func cents(_ text: String, currency: HomeCurrency = .current) -> Int? {
+        guard case let .value(cents) = read(text, currency: currency) else { return nil }
+        return cents
+    }
+
+    /// The number with an optional sign, and the home currency before or after it (`marks`); anything else is no number.
+    static func read(_ text: String, currency: HomeCurrency = .current) -> Reading {
         var rest = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !rest.isEmpty else { return .empty }
         var negative = false
         var signed = false
         if let first = rest.first, signs.contains(first) {
@@ -18,19 +37,21 @@ nonisolated enum TypedBalanceAmount {
             signed = true
             rest.removeFirst()
         }
-        if rest.first == "€" {
-            rest = rest.dropFirst().drop { spaces.contains($0) }
+        let marks = marks(of: currency)
+        if let mark = marks.first(where: { $0.lowercased() == rest.prefix($0.count).lowercased() }) {
+            rest = rest.dropFirst(mark.count).drop { spaces.contains($0) }
             if !signed, let first = rest.first, signs.contains(first) {
                 negative = first != "+"
                 rest.removeFirst()
             }
-        } else if rest.last == "€" {
-            rest = rest.dropLast()
+        } else if let mark = marks.first(where: { $0.lowercased() == rest.suffix($0.count).lowercased() }) {
+            rest = rest.dropLast(mark.count)
             while let last = rest.last, spaces.contains(last) { rest.removeLast() }
         }
-        let number = String(rest.map { spaces.contains($0) ? " " : $0 })
-        guard !number.isEmpty, number.allSatisfy({ ($0.isASCII && $0.isNumber) || $0 == "," || $0 == "." || $0 == " " })
-        else { return nil }
+        let number = String(rest.map { spaces.contains($0) ? " " : apostrophes.contains($0) ? "'" : $0 })
+        guard !number.isEmpty,
+              number.allSatisfy({ ($0.isASCII && $0.isNumber) || $0 == "," || $0 == "." || $0 == " " || $0 == "'" })
+        else { return .noNumber }
         // The last "," or "." with one or two digits after it is the decimal one; any other separator groups thousands.
         var whole = Substring(number), fraction = Substring("")
         var decimal: Character?
@@ -42,13 +63,22 @@ nonisolated enum TypedBalanceAmount {
                 decimal = number[last]
             }
         }
-        guard !whole.isEmpty, fraction.allSatisfy(\.isNumber), let groups = grouped(whole, decimal: decimal) else { return nil }
-        guard groups.count <= 14, let euros = Int(groups), let part = Int(fraction.padding(toLength: 2, withPad: "0",
-                                                                                            startingAt: 0))
-        else { return nil }
-        let cents = euros * 100 + part
-        guard cents <= limit else { return nil }
-        return negative ? -cents : cents
+        guard !whole.isEmpty, fraction.allSatisfy(\.isNumber), let groups = grouped(whole, decimal: decimal),
+              groups.count <= 14, let units = Int(groups),
+              let part = Int(fraction.padding(toLength: 2, withPad: "0", startingAt: 0))
+        else { return .noNumber }
+        if decimal != nil, currency.decimals == 0 { return .noDecimals }
+        let cents = units * 100 + part
+        guard cents <= limit else { return .noNumber }
+        return .value(negative ? -cents : cents)
+    }
+
+    /// How the currency may stand beside the number, the longest first: its symbol or its code; the euro only its symbol.
+    private static func marks(of currency: HomeCurrency) -> [String] {
+        let symbols = [AppLanguage.english, .german].map { currency.symbol(language: $0) }
+        return Set(currency == .euro ? symbols : symbols + [currency.code]).sorted {
+            ($0.count, $1) > ($1.count, $0)
+        }
     }
 
     private static func grouped(_ whole: Substring, decimal: Character?) -> String? {
@@ -62,8 +92,14 @@ nonisolated enum TypedBalanceAmount {
         return parts.joined()
     }
 
-    static func field(_ cents: Int, language: AppLanguage = .current) -> String {
-        ReceiptAmount.field(Double(cents) / 100, language: language)
+    /// One with decimals in a currency that has none keeps them in sight.
+    static func field(_ cents: Int, currency: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        ReceiptAmount.shown(Double(cents) / 100, currency: currency, language: language)
+    }
+
+    /// The empty field's hint: "0.00", or "0" without decimals.
+    static func placeholder(currency: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        field(0, currency: currency, language: language)
     }
 }
 
@@ -76,8 +112,8 @@ final class TypedBalanceModel: Identifiable {
         /// The saved typed balance (Edit, the pens): the sheet opens on its day and amount.
         case edit
         /// A balance for `day` (`YYYY-MM-DD`, never after today; nil: today), as "Enter balance" and "Add balance" ask.
-        /// The sheet opens on that day with an empty amount; a saved balance of another day is replaced only once the
-        /// person confirms it (`replaces`, `save(replacing:)`).
+        /// The sheet opens on that day with an empty amount; a saved balance of another day, or in another currency than the
+        /// home one, is replaced only once the person confirms it (`replaces`, `save(replacing:)`).
         case enter(day: String?)
     }
 
@@ -92,6 +128,8 @@ final class TypedBalanceModel: Identifiable {
     /// The saved typed balance could not be read (`problem` says why). What a save would replace is then unknown, so
     /// the sheet keeps no saved balance and offers neither Save nor Remove until a read succeeds, as it opens again.
     private(set) var unread = false
+    /// What the shown page adds up in; a new balance is in it.
+    private(set) var home: HomeCurrency = .current
     var amountText = ""
     var date: Date
     private(set) var working: Work?
@@ -105,6 +143,8 @@ final class TypedBalanceModel: Identifiable {
     @ObservationIgnored private var token: LedgerRevision?
     /// The values once loaded, to tell what the person changed.
     @ObservationIgnored private var start: Values?
+    /// The saved balance the fields were filled from, and the text it gave.
+    @ObservationIgnored private var filled: (balance: TypedBalance, text: String)?
     /// `load()` ran: the sheet keeps what it loaded and what was typed since.
     @ObservationIgnored private var loadStarted = false
     /// The day the date starts on unless the sheet edits the saved typed balance: the day entered for (`Purpose.enter`,
@@ -129,19 +169,29 @@ final class TypedBalanceModel: Identifiable {
         date = opening
     }
 
-    var cents: Int? { TypedBalanceAmount.cents(amountText) }
+    /// The balance's currency, shown beside it: the saved one's own while the sheet edits it, else the home currency.
+    var currency: String { editsSaved ? existing?.currency ?? home.code : home.code }
+    /// The digits and marks the balance is typed with.
+    var digits: HomeCurrency { HomeCurrency(currency) ?? .euro }
+
+    /// A saved balance whose text wasn't touched keeps its cents: the text isn't read back, as it can't show every one.
+    var cents: Int? {
+        if let filled, filled.text == amountText, filled.balance.currency == currency { return filled.balance.cents }
+        return TypedBalanceAmount.cents(amountText, currency: digits)
+    }
     var day: String { ReceiptDay.day(date) }
 
-    /// The saved typed balance a balance entered for another day replaces (`Purpose.enter`): Save asks first, and only
-    /// `save(replacing:)` with it writes. nil while the sheet edits the saved balance, enters one on its own day, or the
-    /// account has none.
+    /// The saved typed balance a balance entered for another day, or in another currency, replaces (`Purpose.enter`): Save
+    /// asks first, and only `save(replacing:)` with it writes. nil while the sheet edits the saved balance, enters one on
+    /// its own day, or the account has none.
     var replaces: TypedBalance? {
-        guard case .enter = purpose, let existing, existing.day != ReceiptDay.day(opening) else { return nil }
+        guard case .enter = purpose, let existing,
+              existing.day != ReceiptDay.day(opening) || !home.counts(existing.currency) else { return nil }
         return existing
     }
 
     /// The sheet changes the saved typed balance (its title says so, it offers Remove); false while it types a new one,
-    /// also one that replaces the saved balance of another day.
+    /// also one that replaces the saved balance.
     var editsSaved: Bool { existing != nil && replaces == nil }
     /// The last day the date picker offers: today.
     var latestDate: Date { max(now(), date) }
@@ -149,7 +199,9 @@ final class TypedBalanceModel: Identifiable {
     /// What Save still waits for, in one line; nil when the amount reads.
     var missing: String? {
         if amountText.trimmingCharacters(in: .whitespaces).isEmpty { return language.string("Type the balance.") }
-        return cents == nil ? language.string("Type the balance as a number.") : nil
+        guard cents == nil else { return nil }
+        return TypedBalanceAmount.read(amountText, currency: digits) == .noDecimals
+            ? HomeWords.noDecimals(in: currency, language: language) : language.string("Type the balance as a number.")
     }
 
     /// The line under the fields: `missing` once something is typed; nothing while the amount is still empty, where
@@ -191,7 +243,7 @@ final class TypedBalanceModel: Identifiable {
     /// overwritten unasked, nor after a refusal showed another one than the person was asked about.
     func save(replacing: TypedBalance? = nil) async -> Bool {
         guard canSave, replacing == replaces, let cents else { return false }
-        let balance = TypedBalance(day: day, cents: cents)
+        let balance = TypedBalance(day: day, cents: cents, currency: currency)
         guard (try? balance.validate(today: store.phone?.today() ?? ReceiptDay.day(now()))) != nil else {
             problem = language.string("Pick a day up to today.")
             return false
@@ -242,16 +294,16 @@ final class TypedBalanceModel: Identifiable {
         }
     }
 
-    /// Reads the saved typed balance at the ledger's revision now. The revision and the balance change together once
-    /// the read is done, so a write never pairs a newer revision with a balance read before it: where the ledger moves
-    /// during the read, the write is refused and reads again.
+    /// Reads the saved typed balance at the ledger's revision now. The revision, its home currency and the balance change
+    /// together once the read is done, so a write never pairs a newer revision with a balance read before it: where the
+    /// ledger moves during the read, the write is refused and reads again.
     private func readSaved() async {
-        let revision = store.currentLedgerRevision
+        let revision = store.currentLedgerRevision, shown = store.dashboard?.homeCurrency ?? .current
         do {
             let saved = try await read(accountID)
-            (token, existing, unread) = (revision, saved, false)
+            (token, home, existing, unread) = (revision, shown, saved, false)
         } catch {
-            (token, existing, unread) = (revision, nil, true)
+            (token, home, existing, unread) = (revision, shown, nil, true)
             problem = error.ledgerFailureMessage
         }
     }
@@ -261,19 +313,25 @@ final class TypedBalanceModel: Identifiable {
         guard editsSaved, let existing else {
             amountText = ""
             date = opening
+            filled = nil
             return
         }
-        amountText = TypedBalanceAmount.field(existing.cents, language: language)
+        amountText = TypedBalanceAmount.field(existing.cents, currency: digits, language: language)
+        filled = (existing, amountText)
         date = ReceiptDay.date(existing.day) ?? now()
     }
 
-    /// The question before a balance replaces the saved one of another day: "Replace the balance of 1 October 2025
-    /// (€50.00)?".
-    static func replaceQuestion(_ balance: TypedBalance, language: AppLanguage = .current) -> String {
+    /// The question before a balance replaces the saved one: "Replace the balance of 1 October 2025 (€50.00)?", with the
+    /// code of a currency that isn't the home one ("EUR 50.00").
+    static func replaceQuestion(_ balance: TypedBalance, home: HomeCurrency = .current,
+                                language: AppLanguage = .current) -> String {
         let date = ReceiptDay.date(balance.day)
             .map { DayWording.unbroken($0.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: language.locale))) }
             ?? balance.day
-        let amount = AccountsPage.preciseBalance(balance.cents, language: language)
+        let amount = home.counts(balance.currency)
+            ? AccountsPage.preciseBalance(balance.cents, currency: home, language: language)
+            : (balance.cents < 0 ? "−" : "")
+                + ForeignMoney.amount(Decimal(abs(balance.cents)) / 100, code: balance.currency, language: language)
         return language.string("Replace the balance of \(date) (\(amount))?")
     }
 

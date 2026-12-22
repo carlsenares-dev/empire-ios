@@ -101,13 +101,15 @@ final class PhoneStoreHolder {
             opening = task
         }
         let result = await task.result
+        var home: HomeCurrency?
+        if case .success(let phone) = result { home = try? await phone.ledger.homeCurrency() }
         guard generation == storeGeneration.current, state == .opening else { return }
         opening = nil
         openingBackend = nil
         switch result {
         case .success(let phone):
             self.phone = phone
-            dashboard.use(phone)
+            dashboard.use(phone, home: home)
             state = .open
             await dashboard.reload()
         case .failure(let error):
@@ -212,9 +214,10 @@ final class PhoneStoreHolder {
 
     func showFixed(_ phone: PhoneBackend, storage: PhoneStorage) async {
         fixed = true
+        let home = try? await phone.ledger.homeCurrency()
         self.storage = storage
         self.phone = phone
-        dashboard.use(phone)
+        dashboard.use(phone, home: home)
         state = .open
         await dashboard.reload()
     }

@@ -5,7 +5,7 @@ import Foundation
 enum AccountsSample {
     enum Setup: String { case known, partial, `break`, failure }
 
-    static var setup: Setup? { LaunchArguments.value("-sampleAccounts").flatMap(Setup.init(rawValue:)) }
+    static var setup: Setup? { SampleLaunch.value("-sampleAccounts").flatMap(Setup.init(rawValue:)) }
 
     /// A made-up test IBAN.
     private static let iban = "DE84000000000000000009"
@@ -99,7 +99,7 @@ enum AccountsSample {
             if back == 2 { pay(day(back, 4), concertFriend, 4_200, "HALF") }
         }
         files.append(ImportFile(name: "PayPal-Aktivitaeten.csv", data: Data((paypal.joined(separator: "\n") + "\n").utf8)))
-        return files
+        return files.map { SampleHome.file($0) }
     }
 
     private static let concertShop = "Kartenkasse Klangfarn"
@@ -120,14 +120,15 @@ enum AccountsSample {
         try await backend.refresh()
         if let concert = payments.first(where: { $0.counterparty == concertShop }),
            let half = payments.first(where: { $0.counterparty == concertFriend }) {
-            _ = try await backend.setPayback(from: half.id, to: concert.id, amount: 42)
+            _ = try await backend.setPayback(from: half.id, to: concert.id, amount: SampleHome.amount(42))
         }
         let calendar = ReceiptDay.calendar
         let thisMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
         if let month = calendar.date(byAdding: .month, value: -2, to: thisMonth),
            let day = calendar.date(byAdding: .day, value: 4, to: month) {
-            _ = try await backend.addCashEntry(CashEntryDraft(direction: .out, amount: 60, date: ReceiptDay.day(day),
-                                                              what: "Flohmarkt am Krähengarten"))
+            _ = try await backend.addCashEntry(CashEntryDraft(
+                direction: .out, amount: SampleHome.amount(60), date: ReceiptDay.day(day), what: "Flohmarkt am Krähengarten",
+                currency: SampleHome.written.code))
         }
         let today = ReceiptDay.day(now)
         let erlensteg = payments.first { $0.text.contains("Sparplan Weidensteg Fonds") }?.account
@@ -140,7 +141,8 @@ enum AccountsSample {
         }
         for case let (account?, cents) in typed {
             let token = await ledger.batchObserver().token
-            _ = try await backend.setTypedBalance(TypedBalance(day: today, cents: cents), accountID: account, matching: token)
+            let balance = TypedBalance(day: today, cents: SampleHome.hundredths(cents), currency: SampleHome.written.code)
+            _ = try await backend.setTypedBalance(balance, accountID: account, matching: token)
         }
         if setup == .failure { backend.accountsFailure = failure(today: today) }
         try await backend.refresh()

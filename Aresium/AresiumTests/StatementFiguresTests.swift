@@ -160,10 +160,10 @@ struct StatementFiguresTests {
 struct CentsTests {
     @Test func wholeEurosRoundAsMoneyShowsThem() {
         // Half a euro away from zero, on both sides of zero, as `Money.total` rounds (not to the even euro).
-        #expect([50, -50, 49, -49, 250, -250, 1_050, -1_050, 36_950, -36_950].map(Cents.euros)
+        #expect([50, -50, 49, -49, 250, -250, 1_050, -1_050, 36_950, -36_950].map(Cents.whole)
                 == [1, -1, 0, 0, 3, -3, 11, -11, 370, -370])
         for amount in [0.50, -0.50, 2.50, -2.50, 10.50, -10.50, 11.49, -11.49, 369.50, -369.50, 12_345.50, -12_345.50] {
-            let euros = Double(Cents.euros(Cents.of(amount)))
+            let euros = Double(Cents.whole(Cents.of(amount)))
             #expect(Money.total(euros, language: .english) == Money.total(amount, language: .english), "\(amount)")
             #expect(Money.total(euros, language: .german) == Money.total(amount, language: .german), "\(amount)")
         }
@@ -174,7 +174,7 @@ struct CentsTests {
         // Beyond Int's range an amount stops at ±Int.max (never Int.min, so negating it is safe); not a number is 0.
         #expect(Cents.of(1e30) == .max && Cents.of(-1e30) == -.max && Cents.of(-9.3e16) == -.max)
         #expect(Cents.of(.infinity) == .max && Cents.of(-.infinity) == -.max && Cents.of(.nan) == 0)
-        #expect(Cents.euros(.max) == 92_233_720_368_547_758 && Cents.euros(-.max) == -92_233_720_368_547_758)
+        #expect(Cents.whole(.max) == 92_233_720_368_547_758 && Cents.whole(-.max) == -92_233_720_368_547_758)
         // Sums are wide; back in Int they stop at the edge too.
         let twice = Cents.sum([1e30, 1e30])
         #expect(twice == 2 * Int128(Int.max))

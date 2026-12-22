@@ -4,7 +4,8 @@ import SwiftUI
 
 /// The Accounts tab's root under its large title: today's total over the accounts as the big chrome number (or that
 /// there is none), the graph of the total at each month's end, and the accounts as plain rows, each with today's
-/// balance and the way to its page; an account without a balance offers to enter one. Every figure comes from
+/// balance and the way to its page; an account without a balance offers to enter one. Accounts in another currency than
+/// the home one are in none of it and named under the graph. Every figure comes from
 /// `DashboardStore.accountsTab`.
 struct AccountsScreen: View {
     let store: DashboardStore
@@ -69,6 +70,15 @@ struct AccountsScreen: View {
         .padding(.horizontal, 20).padding(.top, 12)
         if !tab.graph.points.isEmpty {
             ChromeGraph(graph: tab.graph, identifier: "accountsGraph").padding(.horizontal, 20).padding(.top, 20)
+        }
+        if let without = tab.without {
+            Text(verbatim: without).font(.system(.footnote)).foregroundStyle(AresiumColor.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .wrapsBetweenWords()
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 20).padding(.top, 10)
+                .accessibilityIdentifier("accountsWithout")
         }
         VStack(spacing: 0) {
             ForEach(Array(tab.rows.enumerated()), id: \.element.id) { index, row in

@@ -135,6 +135,20 @@ private struct ImportToast: View {
             ForEach(Array(banner.files(language: language).enumerated()), id: \.offset) { _, result in
                 Text(result).font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.ink2)
             }
+            ForEach(banner.differences(language: language), id: \.self) { line in
+                Text(verbatim: line).font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let home = banner.home {
+                // What a new store adds up in, where its first file could not say.
+                CurrencyLine(text: FileCheckWording.addUp(in: home.chosen.code, language: language), code: home.chosen.code,
+                             currencies: home.among.map(\.code), suggested: [home.chosen.code],
+                             font: Font.system(.footnote, weight: .semibold)) { code in
+                    guard let currency = HomeCurrency(code) else { return }
+                    Task { await store.changeHome(to: currency) }
+                }
+                if let problem = home.problem { FormProblem(text: problem) }
+            }
             if !banner.results.isEmpty, store.paymentsToCheck > 0 {
                 Rectangle().fill(AresiumColor.rowLine).frame(height: 1).padding(.vertical, 2)
                 Button(action: store.reviewPayments) {

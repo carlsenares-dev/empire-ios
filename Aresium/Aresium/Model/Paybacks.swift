@@ -10,7 +10,7 @@ nonisolated enum PaybackDirection: Equatable, Sendable { case moneyIn, moneyOut 
 
 nonisolated struct PaybackState: Equatable, Sendable {
     let direction: PaybackDirection
-    /// Positive euros still available, also zero when all of the payment is linked.
+    /// The positive amount still available, also zero when all of the payment is linked.
     let rest: Double
     var canPayBack: Bool { direction == .moneyIn }
     var canBePaidBack: Bool { direction == .moneyOut }
@@ -22,7 +22,7 @@ nonisolated struct PaybackSuggestion: Identifiable, Sendable {
     let transaction: Transaction
     let state: PaybackState
     let fit: PaybackFit?
-    /// Positive euros the proposed link would take, never more than either end's rest.
+    /// The positive amount the proposed link would take, never more than either end's rest.
     let amount: Double
     var id: String { transaction.id }
 }
@@ -56,7 +56,7 @@ nonisolated enum Paybacks {
         return Int(scaled.rounded())
     }
 
-    /// The euros of a payment already linked, in cents. What is free is read from the links, never from what the
+    /// What of a payment is already linked, in cents. What is free is read from the links, never from what the
     /// payment counts: while paybacks count as booked (Settings) a linked payment counts its whole amount.
     static func linked(_ row: Transaction) -> Int {
         total(((row.amount < 0 ? row.paidBackBy : row.paysBack) ?? []).map(\.amount))
@@ -67,8 +67,8 @@ nonisolated enum Paybacks {
     }
 
     private static func storedCents(_ link: LedgerPayback) -> Int? {
-        guard LedgerExport.isAmount(link.amount), let euros = Double(link.amount),
-              let amount = cents(euros), amount > 0 else { return nil }
+        guard LedgerExport.isAmount(link.amount), let value = Double(link.amount),
+              let amount = cents(value), amount > 0 else { return nil }
         return amount
     }
 
@@ -78,9 +78,9 @@ nonisolated enum Paybacks {
         return overflow ? .max : sum
     }
 
-    /// Positive euros added up in cents, capped as above; an amount that is not whole cents adds nothing.
-    static func total(_ euros: [Double]) -> Int {
-        euros.reduce(0) { addingCents(cents($1) ?? 0, to: $0) }
+    /// Positive amounts added up in cents, capped as above; an amount that is not whole cents adds nothing.
+    static func total(_ amounts: [Double]) -> Int {
+        amounts.reduce(0) { addingCents(cents($1) ?? 0, to: $0) }
     }
 
     static func candidates(dashboard: Dashboard, payments: [LedgerPayment], transferIDs: Set<String>,
@@ -102,11 +102,9 @@ nonisolated enum Paybacks {
             var seen = Set<String>()
             return group.rows.compactMap { stored[$0.id]?.place }.filter { seen.insert($0).inserted }
         } ?? [:]
-        // TODO(api): the engine's transaction output has no currency after PayPal conversion folding. Until it
-        // exposes that, only stored EUR payments can safely be offered; do not guess euro eligibility from an amount.
         return dashboard.transactions.compactMap { row -> PaybackCandidate? in
             guard countedIDs?.contains(row.id) != false, !changed.contains(row.id),
-                  let payment = stored[row.id], payment.currency == "EUR",
+                  let payment = stored[row.id], canBeLinked(row, payment, in: dashboard),
                   payment.category.map({ !transferIDs.contains($0) }) ?? true,
                   row.receiptId == nil, row.coveredBy == nil, row.cashWithdrawal != true, row.amount != 0,
                   let original = cents(abs(row.amount)) else { return nil }
@@ -117,6 +115,13 @@ nonisolated enum Paybacks {
                                     state: PaybackState(direction: row.amount > 0 ? .moneyIn : .moneyOut,
                                                         rest: Double(max(0, original - (includeReservedLinks ? reserved[row.id, default: 0] : linked(row)))) / 100), names: names)
         }
+    }
+
+    /// Only a payment stored and counted in the home currency, at the amount the bank booked: a PayPal purchase that the
+    /// numbers have in another currency, or only half converted, has no amount of its own to link.
+    static func canBeLinked(_ row: Transaction, _ payment: LedgerPayment, in dashboard: Dashboard) -> Bool {
+        dashboard.homeCurrency.counts(payment.currency) && !row.isForeignCurrency
+            && !dashboard.splitPaypalPurchaseIds.contains(row.id)
     }
 
     static func suggestion(_ candidate: PaybackCandidate, for payment: PaybackCandidate) -> PaybackSuggestion? {
@@ -161,9 +166,11 @@ nonisolated enum Paybacks {
 
     /// No dangling, repeated, non-cent, wrong-direction or over-limit links. A restore passes `checkingTotals` false: a
     /// store can hold links that add up to more than their payment, and its backup must come back with every one of them.
-    /// The engine counts what fits, as before the backup.
+    /// The engine counts what fits, as before the backup. Both sides of a link are counted in one currency; `currency`:
+    /// in this one only.
     static func validateStored(payments: [LedgerPayment], transferIDs: Set<String>,
-                               touching: Set<String>? = nil, checkingTotals: Bool = true) throws {
+                               touching: Set<String>? = nil, checkingTotals: Bool = true,
+                               currency: String? = nil) throws {
         let byID = Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) })
         var received: [String: Int] = [:], paid: [String: Int] = [:]
         var checkedPayers: [String: Int] = [:], checkedTargets: [String: Int] = [:]
@@ -177,10 +184,10 @@ nonisolated enum Paybacks {
                     received[link.payment] = addingCents(amount, to: received[link.payment, default: 0])
                 }
                 if let touching, !touching.contains(payer.id), !touching.contains(link.payment) { continue }
-                guard payer.currency == "EUR", payer.amountValue > 0,
+                guard currency == nil || payer.countedCurrency == currency, payer.amountValue > 0,
                       payer.category.map({ !transferIDs.contains($0) }) ?? true,
                       let available = cents(payer.amountValue) else { throw LedgerError.invalidExport("payback payer") }
-                guard let expense = byID[link.payment], expense.currency == "EUR", expense.amountValue < 0,
+                guard let expense = byID[link.payment], expense.countedCurrency == payer.countedCurrency, expense.amountValue < 0,
                       expense.category.map({ !transferIDs.contains($0) }) ?? true,
                       targets.insert(link.payment).inserted, amount != nil,
                       let maximum = cents(-expense.amountValue)

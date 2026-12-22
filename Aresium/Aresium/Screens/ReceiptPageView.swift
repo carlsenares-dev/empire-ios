@@ -124,7 +124,7 @@ struct ReceiptPageView: View {
                 // Cash received: what it still holds, after what was paid from it.
                 line(String(localized: "Left")) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: Money.precise(model.movement?.left ?? receipt.totalValue))
+                        Text(verbatim: ReceiptPageWording.left(receipt, movement: model.movement))
                         Text(verbatim: ReceiptPageWording.standing(receipt)).font(Font.system(.footnote, weight: .medium))
                             .foregroundStyle(AresiumColor.ink2)
                     }
@@ -137,8 +137,8 @@ struct ReceiptPageView: View {
                             Text(verbatim: note)
                                 .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         }
-                        if let euros = ReceiptPageWording.euros(receipt) {
-                            Text(verbatim: euros).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+                        if let cost = ReceiptPageWording.homeAmount(receipt) {
+                            Text(verbatim: cost).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         }
                     }
                 }
@@ -185,7 +185,7 @@ struct ReceiptPageView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(verbatim: payment.place)
                         Text(verbatim: [PaymentWording.date(payment.bookingDate) ?? payment.bookingDate,
-                                        ForeignMoney.payment(payment.amountValue, currency: payment.currency)]
+                                        ForeignMoney.payment(payment.amountValue, currency: payment.countedCurrency)]
                                         .joined(separator: ", "))
                             .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         Button { Task { await model.unjoin() } } label: {

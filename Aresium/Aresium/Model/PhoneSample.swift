@@ -25,49 +25,50 @@ enum PhoneSample {
         let backend = PhoneBackend(ledger: ledger, engine: try await AresiumEngine.bundledForPhone(),
                                    defaults: UserDefaults(suiteName: "aresium.phone.sample")!)
         // Pin the generated statement and quick-sort example independently of the dashboard's opening day.
-        let sampleDay = LaunchArguments.value("-sampleOn").flatMap { ReceiptDay.date($0) }
+        let sampleDay = SampleLaunch.value("-sampleOn").flatMap { ReceiptDay.date($0) }
         if let sampleDay { backend.today = { LedgerExport.day(sampleDay) } }
         try await backend.load()
         guard !empty else { return (backend, storage) }
         for id in chosen { try await ledger.choose(id) }
-        let odd = LaunchArguments.current.contains("-sampleOdd")
-        if LaunchArguments.current.contains("-sampleChooseAll") || odd, let catalog = backend.catalog {
+        let odd = SampleLaunch.current.contains("-sampleOdd")
+        if SampleLaunch.current.contains("-sampleChooseAll") || odd, let catalog = backend.catalog {
             for category in catalog.defaults where !chosen.contains(category.id) { try await ledger.choose(category.id) }
         }
         // Seed the same requested ticks before import too, so screenshot fixtures can change their offers or payments.
-        for id in (LaunchArguments.value("-sampleTick") ?? "").split(separator: ",").map(String.init) {
+        for id in (SampleLaunch.value("-sampleTick") ?? "").split(separator: ",").map(String.init) {
             try await ledger.choose(id)
         }
         try await backend.addCustom(named: customName, side: .spend)
-        if let size = LaunchArguments.value("-sampleSize").flatMap(Int.init), size > 0 {
-            _ = try await backend.importFiles([sizedFile(size: size)])
+        if let size = SampleLaunch.value("-sampleSize").flatMap(Int.init), size > 0 {
+            _ = try await backend.importFiles([SampleHome.file(sizedFile(size: size))])
             backend.setOwnNames(true)
             return (backend, storage)
         }
         // `-sampleOwn <name,name,…>`: more own categories after Pottery, each with the look its name gives it.
-        for name in (LaunchArguments.value("-sampleOwn") ?? "").split(separator: ",") {
+        for name in (SampleLaunch.value("-sampleOwn") ?? "").split(separator: ",") {
             try await backend.addCustom(named: String(name), side: .spend)
         }
-        for name in (LaunchArguments.value("-sampleOwnIncome") ?? "").split(separator: ",") {
+        for name in (SampleLaunch.value("-sampleOwnIncome") ?? "").split(separator: ",") {
             try await backend.addCustom(named: String(name), side: .income)
         }
-        for key in (LaunchArguments.value("-sampleOtherSide") ?? "").split(separator: ",").map(String.init) {
+        for key in (SampleLaunch.value("-sampleOtherSide") ?? "").split(separator: ",").map(String.init) {
             let list = try await backend.categories()
             try await backend.setOtherSide(true, for: list.id(named: key) ?? key)
         }
-        for id in (LaunchArguments.value("-sampleNoOtherSide") ?? "").split(separator: ",").map(String.init) {
+        for id in (SampleLaunch.value("-sampleNoOtherSide") ?? "").split(separator: ",").map(String.init) {
             try await backend.setOtherSide(false, for: id)
         }
-        if let key = LaunchArguments.value("-sampleRenameCategory"), let name = LaunchArguments.value("-categoryName") {
+        if let key = SampleLaunch.value("-sampleRenameCategory"), let name = SampleLaunch.value("-categoryName") {
             let id = try await backend.categories().id(named: key) ?? key
             try await backend.rename(id, to: name)
         }
-        let tourOnly = LaunchArguments.current.contains("-sampleTourOnly") || AccountsSample.setup != nil
+        if SampleLaunch.current.contains("-sampleFormerHome") { try await FormerHomeSample.add(to: backend) }
+        let tourOnly = SampleLaunch.current.contains("-sampleTourOnly") || AccountsSample.setup != nil
         // `-sampleMadeUpNames` (the App Store screenshots): the tour's contracts under made-up names (`MadeUpContracts`).
-        let madeUpNames = LaunchArguments.current.contains("-sampleMadeUpNames")
+        let madeUpNames = SampleLaunch.current.contains("-sampleMadeUpNames")
         var tourFile = TourData.sampleCSV(now: sampleDay ?? .now)
         if madeUpNames { tourFile = MadeUpContracts.rename(tourFile) }
-        let savingsAccount = LaunchArguments.value("-sampleSavingsAccount")
+        let savingsAccount = SampleLaunch.value("-sampleSavingsAccount")
         if savingsAccount != nil { tourFile = SavingsAccount.withTransfers(tourFile, now: .now) }
         var files = [ImportFile(name: "Umsaetze-Girokonto.csv", data: Data(tourFile.utf8))]
         if savingsAccount != nil {
@@ -76,67 +77,69 @@ enum PhoneSample {
         if !tourOnly {
             files.append(ImportFile(name: "Umsaetze-Girokonto-Februar.csv", data: Data(paypalBankLine.utf8)))
         }
-        if LaunchArguments.current.contains("-sampleLongName") {
+        if SampleLaunch.current.contains("-sampleLongName") {
             files.append(ImportFile(name: "Umsaetze-Lange-Namen.csv", data: Data(longNameLines(now: .now).utf8)))
         }
-        if LaunchArguments.current.contains("-sampleDay31") {
+        if SampleLaunch.current.contains("-sampleDay31") {
             files.append(ImportFile(name: "Umsaetze-Monatsende.csv", data: Data(day31Line(now: .now).utf8)))
         }
-        if LaunchArguments.current.contains("-sampleRefund") {
+        if SampleLaunch.current.contains("-sampleRefund") {
             files.append(ImportFile(name: "Umsaetze-Retoure.csv", data: Data(refundLine(now: .now).utf8)))
         }
-        if LaunchArguments.current.contains("-sampleShopLines") {
+        if SampleLaunch.current.contains("-sampleShopLines") {
             files.append(ImportFile(name: "Umsaetze-Quarzo AG.csv", data: Data(shopLines(now: .now).utf8)))
         }
-        if LaunchArguments.current.contains("-sampleQuickSort") {
+        if SampleLaunch.current.contains("-sampleQuickSort") {
             files.append(ImportFile(name: "Umsaetze-Privat.csv", data: Data(quickSortLines(now: sampleDay ?? .now).utf8)))
         }
-        if LaunchArguments.current.contains("-sampleSuggestion") {
+        if SampleLaunch.current.contains("-sampleSuggestion") {
             files.append(ImportFile(name: "Umsaetze-Tier.csv", data: Data(petShopLines(now: .now).utf8)))
         }
-        if LaunchArguments.current.contains("-sampleLoss") {
+        if SampleLaunch.current.contains("-sampleLoss") {
             files.append(ImportFile(name: "Umsaetze-Umzug.csv", data: Data(line(monthsBack: 4, "Moebeltransporte Klappersteg", -1_334).utf8)))
         }
         // `-sampleLargeLoss`: a large made-up bill with cents two months back, for a long negative amount.
-        if LaunchArguments.current.contains("-sampleLargeLoss") {
+        if SampleLaunch.current.contains("-sampleLargeLoss") {
             files.append(ImportFile(name: "Umsaetze-Werkstatt.csv",
                                     data: Data(line(monthsBack: 2, "Werkstatt am Ambossrain", cents: -1_234_567).utf8)))
         }
-        if LaunchArguments.current.contains("-sampleLarge") {
+        if SampleLaunch.current.contains("-sampleLarge") {
             files.append(ImportFile(name: "Umsaetze-Verkauf.csv", data: Data(line(monthsBack: 1, "Autohaus Kieselsteg", 250_000).utf8)))
             files.append(ImportFile(name: "Umsaetze-Kauf.csv", data: Data(line(monthsBack: 1, "Baugesellschaft Ziegelfurt", -132_700).utf8)))
         }
-        if LaunchArguments.current.contains("-sampleYears") {
+        if SampleLaunch.current.contains("-sampleYears") {
             files.append(ImportFile(name: "Umsaetze-Archiv.csv", data: Data(yearsLines(now: .now).utf8)))
         }
         // `-sampleOdd`: odd data, with a category of 40 characters (`oddLines`).
         let oddCategory = odd ? try await backend.addCustom(named: oddCategoryName, side: .spend) : nil
         if odd { files.append(ImportFile(name: "Umsaetze-Sonderfaelle.csv", data: Data(oddLines(now: .now).utf8))) }
-        if LaunchArguments.current.contains("-sampleBankTexts") {
+        if SampleLaunch.current.contains("-sampleBankTexts") {
             files.append(ImportFile(name: "Umsaetze-Karte.csv", data: Data(bankTextLines(now: .now).utf8)))
         }
-        if let euros = LaunchArguments.value("-sampleBig").flatMap(Int.init) {
+        if let euros = SampleLaunch.value("-sampleBig").flatMap(Int.init) {
             files.append(ImportFile(name: "Umsaetze-Grundstueck.csv", data: Data(bigLines(euros: euros, now: .now).utf8)))
         }
-        let sharedBill = LaunchArguments.current.contains("-sampleSharedBill")
+        let sharedBill = SampleLaunch.current.contains("-sampleSharedBill")
         if sharedBill {
             files.append(ImportFile(name: "Umsaetze-Mietstudio.csv", data: Data(SharedBill.lines(now: .now).utf8)))
         }
-        let paybackGroup = LaunchArguments.current.contains("-samplePaybackGroup")
+        let paybackGroup = SampleLaunch.current.contains("-samplePaybackGroup")
         if paybackGroup {
             files.append(ImportFile(name: "Umsaetze-Geteilt.csv", data: Data(paybackGroupLines(now: .now).utf8)))
         }
-        let fixedCosts = LaunchArguments.current.contains("-sampleFixedCosts")
+        let fixedCosts = SampleLaunch.current.contains("-sampleFixedCosts")
         if fixedCosts {
             for id in FixedCostSample.categories.values where !chosen.contains(id) { try await ledger.choose(id) }
             files.append(ImportFile(name: "Umsaetze-Vorjahr.csv", data: Data(fixedCostLines(now: .now).utf8)))
         }
-        if LaunchArguments.current.contains("-sampleNotCounted") {
+        if SampleLaunch.current.contains("-sampleNotCounted") {
             let lines = notCountedLines(now: .now)
             files.append(ImportFile(name: "Umsaetze-Sparen.csv", data: Data(lines.current.utf8)))
             files.append(ImportFile(name: "Umsaetze-Tagesgeld.xml", data: Data(lines.savings.utf8)))
         }
+        files = files.map { SampleHome.file($0) }
         if let setup = AccountsSample.setup { files += AccountsSample.files(setup) }
+        // The app's own two test files stay in euros: under another home currency they are payments no total counts.
         for name in ["sample-paypal.csv", "sample-camt.xml"] where !tourOnly {
             let parts = name.split(separator: ".")
             if let url = Bundle.main.url(forResource: String(parts[0]), withExtension: String(parts[1])) {
@@ -145,28 +148,28 @@ enum PhoneSample {
         }
         _ = try await backend.importFiles(files)
         if let oddCategory { try await finishOdd(backend, category: oddCategory) }
-        if let name = LaunchArguments.value("-sampleAccountName") {
+        if let name = SampleLaunch.value("-sampleAccountName") {
             try await ledger.renameMadeUpAccounts(to: name)
             try await backend.refresh()
         }
         if let savingsAccount { try await SavingsAccount.finish(backend, name: savingsAccount) }
         if madeUpNames { try await MadeUpContracts.sort(backend) }
-        if !LaunchArguments.current.contains("-sampleNoPayback") { try await TourData.linkSamplePayback(in: backend) }
+        if !SampleLaunch.current.contains("-sampleNoPayback") { try await TourData.linkSamplePayback(in: backend) }
         if paybackGroup { try await sortPaybackGroup(backend) }
         if sharedBill { try await SharedBill.link(backend) }
         if fixedCosts { try await sortFixedCosts(backend) }
         if let setup = AccountsSample.setup { try await AccountsSample.finish(setup, backend) }
         // Confirmation screenshots: give a category made-up primary payments, never changing the real store.
-        if let key = LaunchArguments.value("-sampleCategoryPayments"),
+        if let key = SampleLaunch.value("-sampleCategoryPayments"),
            let id = try await backend.categories().id(named: key) ?? (backend.summary.chosen.contains { $0.id == key } ? key : nil) {
-            let count = LaunchArguments.value("-sampleCategoryPaymentCount").flatMap(Int.init) ?? 12
+            let count = SampleLaunch.value("-sampleCategoryPaymentCount").flatMap(Int.init) ?? 12
             let payments = try await ledger.allStoredPayments().filter { $0.categorySource != .structural }.prefix(max(0, count))
             for payment in payments { try await ledger.setCategory(payment.id, category: id, source: .manual) }
             try await backend.refresh()
         }
-        backend.setOwnNames(LaunchArguments.value("-ownNames") != "off")
-        backend.setSubtractPaybacks(LaunchArguments.value("-subtractPaybacks") != "off")
-        if LaunchArguments.current.contains("-sampleNames") { try await addNames(backend) }
+        backend.setOwnNames(SampleLaunch.value("-ownNames") != "off")
+        backend.setSubtractPaybacks(SampleLaunch.value("-subtractPaybacks") != "off")
+        if SampleLaunch.current.contains("-sampleNames") { try await addNames(backend) }
         return (backend, storage)
     }
 
@@ -398,7 +401,7 @@ enum PhoneSample {
     private enum SharedBill {
         static let house = "Mietstudio Tonfenster"
         static let friends = ["Lena Fiedelbogen", "Jonas Wiesensteg", "Mia Finkenbogen"]
-        static let share = 120.0
+        static var share: Double { SampleHome.amount(120) }
 
         static func lines(now: Date) -> String {
             var rows: [(Int, String, String, String, String, String)] = [
@@ -642,26 +645,29 @@ enum PhoneSample {
         let payments = try await phone.ledger.allStoredPayments()
         let month = String(today.prefix(7))
         func draft(_ shop: String, _ date: String, _ total: Double, _ method: ReceiptMethod, _ category: String?,
-                   currency: String = "EUR", rows: [String]) -> ReceiptDraft {
+                   currency: String = SampleHome.written.code, rows: [String]) -> ReceiptDraft {
             ReceiptDraft(date: date, shop: shop, total: total, currency: currency, method: method, category: category,
-                         categorySource: category == nil ? .none : .starter, rows: rows, from: "text")
+                         categorySource: category == nil ? .none : .starter, rows: rows.map { SampleHome.text($0) }, from: "text")
         }
-        _ = try await phone.saveReceipt(draft(ReceiptSample.shop, day(-1), 27.65, .card, "groceries",
+        _ = try await phone.saveReceipt(draft(ReceiptSample.shop, day(-1), SampleHome.amount(27.65), .card, "groceries",
                                               rows: ReceiptSample.textRows))
         if let withdrawal = payments.last(where: { $0.counterparty?.contains("Geldautomat") == true }) {
-            _ = try await phone.saveReceipt(draft("Café am Mohnbogen", day(2, from: withdrawal.bookingDate), 8.40, .cash,
-                                                  "eating-out", rows: ["CAFÉ AM MOHNBOGEN", "Cappuccino 3,40", "Croissant 2,20",
-                                                                       "Apfelschorle 2,80", "8,40"]))
+            _ = try await phone.saveReceipt(draft("Café am Mohnbogen", day(2, from: withdrawal.bookingDate),
+                                                  SampleHome.amount(8.40), .cash, "eating-out",
+                                                  rows: ["CAFÉ AM MOHNBOGEN", "Cappuccino 3,40", "Croissant 2,20",
+                                                         "Apfelschorle 2,80", "8,40"]))
         }
         if let nimbo = payments.first(where: { $0.bookingDate.hasPrefix(month) && $0.counterparty == "NIMBO Supermarkt GmbH" }) {
             let total = -nimbo.amountValue
-            let amount = ReceiptAmount.field(total, language: .german)
+            let amount = ReceiptAmount.field(total, currency: SampleHome.written, language: .german)
             _ = try await phone.saveReceipt(draft("NIMBO", nimbo.bookingDate, total, .card, "groceries",
                                                   rows: ["NIMBO Supermarkt GmbH", "Erlenknick 1", "SUMME EUR \(amount)",
                                                          "Geg. Mastercard EUR \(amount)"]))
         }
-        _ = try await phone.saveReceipt(draft("Wrenstile Books", day(-3), 12.40, .card, nil, currency: "GBP",
-                                              rows: ["FICTIONAL BOOKSHOP", "1 Example Lane, Quarzstadt", "TOTAL £12.40",
+        // Always one in another currency.
+        let (code, sign) = SampleHome.written.code == "GBP" ? ("USD", "$") : ("GBP", "£")
+        _ = try await phone.saveReceipt(draft("Wrenstile Books", day(-3), 12.40, .card, nil, currency: code,
+                                              rows: ["FICTIONAL BOOKSHOP", "1 Example Lane, Quarzstadt", "TOTAL \(sign)12.40",
                                                      "CARD PAYMENT"]))
     }
 
@@ -669,10 +675,10 @@ enum PhoneSample {
         let calendar = ReceiptDay.calendar
         let start = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
         let date = min(ReceiptDay.day(calendar.date(byAdding: .day, value: 1, to: start) ?? start), ReceiptDay.day(now))
-        _ = try await phone.saveReceipt(ReceiptDraft(date: date, shop: "Wolkora Supermarkt", total: 7.50, currency: "EUR",
-                                                     method: .cash, category: "groceries", categorySource: .starter,
-                                                     rows: ["WOLKORA", "Brot 2,50", "Milch 1,00", "Äpfel 4,00", "SUMME 7,50"],
-                                                     from: "text"))
+        _ = try await phone.saveReceipt(ReceiptDraft(
+            date: date, shop: "Wolkora Supermarkt", total: SampleHome.amount(7.50), currency: SampleHome.written.code,
+            method: .cash, category: "groceries", categorySource: .starter,
+            rows: ["WOLKORA", "Brot 2,50", "Milch 1,00", "Äpfel 4,00", "SUMME 7,50"].map { SampleHome.text($0) }, from: "text"))
     }
 
     static func addCash(_ phone: PhoneBackend, now: Date = .now) async throws {
@@ -684,16 +690,18 @@ enum PhoneSample {
             let date = calendar.date(byAdding: .day, value: number - 1, to: month) ?? month
             return min(ReceiptDay.day(date), today)
         }
-        let gift = try await phone.addCashEntry(CashEntryDraft(direction: .in, amount: 50, date: day(3),
-                                                               what: "Basar", category: "selling-things"))
-        try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 12, date: day(6), what: "Flohmarkt",
-                                                    category: "clothes", paidFrom: gift.id))
-        try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 6.50, date: day(20), what: "Eis mit Freunden",
-                                                    category: "eating-out"))
-        try await phone.addCashEntry(CashEntryDraft(direction: .in, amount: 80, date: day(10, monthsBack: 1),
-                                                    what: "Fahrrad verkauft"))
-        try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 11, date: day(12, monthsBack: 1),
-                                                    what: "Kino", category: "other"))
+        @discardableResult
+        func add(_ direction: ReceiptDirection, _ euros: Double, _ date: String, _ what: String, _ category: String? = nil,
+                 paidFrom: String? = nil) async throws -> LedgerReceipt {
+            try await phone.addCashEntry(CashEntryDraft(direction: direction, amount: SampleHome.amount(euros), date: date,
+                                                        what: what, category: category, paidFrom: paidFrom,
+                                                        currency: SampleHome.written.code))
+        }
+        let gift = try await add(.in, 50, day(3), "Basar", "selling-things")
+        try await add(.out, 12, day(6), "Flohmarkt", "clothes", paidFrom: gift.id)
+        try await add(.out, 6.50, day(20), "Eis mit Freunden", "eating-out")
+        try await add(.in, 80, day(10, monthsBack: 1), "Fahrrad verkauft")
+        try await add(.out, 11, day(12, monthsBack: 1), "Kino", "other")
     }
 
     static func addQuestionPayments(_ phone: PhoneBackend) async throws {
@@ -704,7 +712,7 @@ enum PhoneSample {
             ;27.10.2025;27.10.2025;MUSTERMARKT LINDE;Kartenzahlung;Girocard 4713;47,65;EUR;S;
 
             """
-        _ = try await phone.importFiles([ImportFile(name: "Umsaetze-Fragen.csv", data: Data(csv.utf8))])
+        _ = try await phone.importFiles([SampleHome.file(ImportFile(name: "Umsaetze-Fragen.csv", data: Data(csv.utf8)))])
     }
 
     /// `-sampleImportQuestion`: two made-up card receipts wait for their bank payments, then a made-up bank file brings
@@ -721,7 +729,7 @@ enum PhoneSample {
         IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung
         ;07.02.2025;07.02.2025;\(includeCounterparty ? shop : "");Kartenzahlung;Kartenzahlung bei \(shop);20,00;EUR;S;
         """
-        return ImportFile(name: name, data: Data(csv.utf8))
+        return SampleHome.file(ImportFile(name: name, data: Data(csv.utf8)))
     }
 
     static func addImportQuestions(_ phone: PhoneBackend, now: Date = .now) async throws {
@@ -736,25 +744,26 @@ enum PhoneSample {
         ]
         var rows = ["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
         for (index, receipt) in receipts.enumerated() {
-            let amount = ReceiptAmount.field(receipt.total, language: .german)
+            let amount = ReceiptAmount.field(receipt.total, currency: .euro, language: .german)
             _ = try await phone.saveReceipt(ReceiptDraft(
-                date: ReceiptDay.day(day(receipt.day)), shop: receipt.shop, total: receipt.total, currency: "EUR",
-                method: .card, category: receipt.category, categorySource: .starter,
-                rows: [receipt.shop.uppercased(), "SUMME EUR \(amount)", "Geg. girocard EUR \(amount)"], from: "text"))
+                date: ReceiptDay.day(day(receipt.day)), shop: receipt.shop, total: SampleHome.amount(receipt.total),
+                currency: SampleHome.written.code, method: .card, category: receipt.category, categorySource: .starter,
+                rows: [receipt.shop.uppercased(), "SUMME EUR \(amount)", "Geg. girocard EUR \(amount)"].map { SampleHome.text($0) },
+                from: "text"))
             for (offset, card) in [(receipt.day, 4720 + 2 * index), (receipt.day + 1, 4721 + 2 * index)] {
                 let date = bank(day(min(offset, 0)))
                 rows.append(";\(date);\(date);\(receipt.shop.uppercased());Kartenzahlung;Girocard \(card);\(amount);EUR;S;")
             }
         }
         let csv = rows.joined(separator: "\n") + "\n"
-        _ = try await phone.importFiles([ImportFile(name: "Umsaetze-Belege.csv", data: Data(csv.utf8))])
+        _ = try await phone.importFiles([SampleHome.file(ImportFile(name: "Umsaetze-Belege.csv", data: Data(csv.utf8)))])
     }
 
     /// A made-up unknown bank's CSV (the engine's fixture), for the layout confirmation sheet (`-sampleLayout`).
     static func unknownBankFile() -> ImportFile? {
         guard let url = Bundle.main.url(forResource: "sample-unknown-bank", withExtension: "csv"),
               let data = try? Data(contentsOf: url) else { return nil }
-        return ImportFile(name: "Erlensteg-Bank-Umsaetze.csv", data: data)
+        return SampleHome.file(ImportFile(name: "Erlensteg-Bank-Umsaetze.csv", data: data), keepsCents: true)
     }
 }
 #endif

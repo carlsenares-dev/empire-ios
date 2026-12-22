@@ -12,7 +12,7 @@ struct ColumnCheckPage: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    FileCheckFileRow(name: model.request.file.name, palette: palette)
+                    FileCheckFileRow(name: model.file.name, palette: palette)
                         .padding(.top, 16)
                     Text("Then show Aresium where things are in your file. The payments below follow your answers.")
                         .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
@@ -30,6 +30,10 @@ struct ColumnCheckPage: View {
                         }
                         SettingsDivider()
                         question(Text("Which column is the name?"), meaning: .counterparty, optional: true)
+                        if model.asksCurrencyColumn {
+                            SettingsDivider()
+                            question(Text("Which column is the currency?"), meaning: .currency, optional: model.allowsNoCurrency)
+                        }
                         SettingsDivider()
                         question(Text("Which column is the payment text?"), meaning: .text, optional: true)
                     }
@@ -60,10 +64,13 @@ struct ColumnCheckPage: View {
                         }
                         ForEach(Array(model.preview.enumerated()), id: \.offset) { index, payment in
                             if index > 0 { TileRowDivider() }
-                            FileCheckPaymentRow(payment: PreviewPayment(payment), palette: palette)
+                            FileCheckPaymentRow(payment: PreviewPayment(payment), palette: palette, home: model.currency.total)
                         }
                     }
                     if let problem = model.previewProblem { FormProblem(text: problem).padding(.top, 12) }
+                    FileCheckCurrency(lines: model.currency, isReading: model.isReading, changeRows: model.changeRows,
+                                      changeHome: model.changeHome)
+                        .padding(.top, 8)
                 }
                 .padding(.horizontal, 18).padding(.bottom, 24)
             }
@@ -75,7 +82,6 @@ struct ColumnCheckPage: View {
     /// Import, with Back before it as No sits before Yes in the readings: side by side when they fit, else Import first.
     private var actions: some View {
         VStack(spacing: 10) {
-            if let problem = model.saveProblem { FormProblem(text: problem) }
             if let back {
                 ViewThatFits(in: .horizontal) {
                     EqualWidthRow {
@@ -96,18 +102,14 @@ struct ColumnCheckPage: View {
     }
 
     private var importButton: some View {
-        Button { Task { if await model.confirm() { close() } } } label: {
-            BusyLabel(text: Text("Import"), busy: model.isSaving)
-        }
-        .buttonStyle(FormButtonStyle(accent: nil, busy: model.isSaving))
-        .disabled(model.draft.layout == nil)
-        .allowsHitTesting(!model.isSaving)
+        Button { Task { if await model.confirm() { close() } } } label: { Text("Import") }
+            .buttonStyle(FormButtonStyle(accent: nil))
+            .disabled(!model.canImport)
     }
 
     private func backButton(_ back: @escaping () -> Void) -> some View {
         Button(action: back) { Text("Back") }
             .buttonStyle(LookWordButtonStyle())
-            .disabled(model.isSaving)
     }
 
     // MARK: questions

@@ -1,41 +1,51 @@
 import Foundation
 
+/// Amounts in the home currency: its symbol and its decimals, figures and signs as the language writes them.
 nonisolated enum Money {
-    static func total(_ value: Double, language: AppLanguage = .current) -> String {
-        euros(formatted(value, digits: 0, language: language), language)
+    static func total(_ value: Double, currency: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        written(formatted(value, digits: 0, language: language), currency, language)
     }
-    static func precise(_ value: Double, language: AppLanguage = .current) -> String {
-        euros(formatted(value, digits: 2, language: language), language)
+    /// With the currency's decimals. `rounding`: how a half of the last digit goes.
+    static func precise(_ value: Double, currency: HomeCurrency = .current,
+                        rounding: NumberFormatter.RoundingMode = .halfUp, language: AppLanguage = .current) -> String {
+        written(formatted(value, digits: currency.decimals, rounding: rounding, language: language), currency, language)
     }
-    static func signedTotal(_ value: Double, language: AppLanguage = .current) -> String {
-        let amount = total(abs(value), language: language)
+    static func signedTotal(_ value: Double, currency: HomeCurrency = .current,
+                            language: AppLanguage = .current) -> String {
+        let amount = total(abs(value), currency: currency, language: language)
         return abs(value) < 0.5 ? amount : (value < 0 ? "−" : "+") + amount
     }
-    static func transaction(_ value: Double, language: AppLanguage = .current) -> String {
-        (value < 0 ? "−" : "+") + formatted(abs(value), digits: 2, language: language)
+    static func transaction(_ value: Double, currency: HomeCurrency = .current,
+                            language: AppLanguage = .current) -> String {
+        (value < 0 ? "−" : "+") + formatted(abs(value), digits: currency.decimals, language: language)
     }
-    /// German after the number; English before it, after a sign ("-€1,234.56").
-    private static func euros(_ amount: String, _ language: AppLanguage) -> String {
-        guard language != .german else { return amount + "\u{a0}€" }
-        return amount.hasPrefix("-") ? "-€" + amount.dropFirst() : "€" + amount
+    /// German after the number; English before it, after a sign ("-€1,234.56", "-CHF 1,234.56").
+    private static func written(_ amount: String, _ currency: HomeCurrency, _ language: AppLanguage) -> String {
+        let mark = currency.mark(language: language)
+        guard language != .german else { return amount + mark.space + mark.symbol }
+        let lead = mark.symbol + mark.space
+        return amount.hasPrefix("-") ? "-" + lead + amount.dropFirst() : lead + amount
     }
-    private static func formatted(_ value: Double, digits: Int, language: AppLanguage) -> String {
+    private static func formatted(_ value: Double, digits: Int, rounding: NumberFormatter.RoundingMode = .halfUp,
+                                  language: AppLanguage) -> String {
         let formatter = NumberFormatter()
         formatter.locale = language.locale
         formatter.numberStyle = .decimal
         formatter.minimumFractionDigits = digits
         formatter.maximumFractionDigits = digits
-        formatter.roundingMode = .halfUp
+        formatter.roundingMode = rounding
         return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 }
 
 nonisolated enum CategorySymbol {
-    static func name(for icon: String) -> String {
-        symbols[icon] ?? "tag"
+    static func name(for icon: String) -> String { name(for: icon, currency: .current) }
+    /// "Coins" shows the currency's own coin.
+    static func name(for icon: String, currency: HomeCurrency) -> String {
+        icon == "Coins" ? currency.coinsSymbol : symbols[icon] ?? "tag"
     }
     /// Whether the app has a symbol for this icon name (else it draws the tag).
-    static func knows(_ icon: String) -> Bool { symbols[icon] != nil }
+    static func knows(_ icon: String) -> Bool { icon == "Coins" || symbols[icon] != nil }
     private static let symbols = [
         "Beer": "mug", "CircleHelp": "questionmark.circle", "Code": "chevron.left.forwardslash.chevron.right",
         "Dumbbell": "dumbbell", "GraduationCap": "graduationcap", "Handshake": "hands.clap",
@@ -47,7 +57,7 @@ nonisolated enum CategorySymbol {
         "Trash2": "trash", "Utensils": "fork.knife", "Wallet": "wallet.bifold",
 
         "Baby": "figure.child", "Banknote": "banknote", "BookOpen": "book", "Briefcase": "briefcase",
-        "CarTaxiFront": "car", "Coffee": "cup.and.saucer", "Coins": "eurosign.circle", "Ellipsis": "ellipsis.circle",
+        "CarTaxiFront": "car", "Coffee": "cup.and.saucer", "Ellipsis": "ellipsis.circle",
         "Fuel": "fuelpump", "Gift": "gift", "HandHeart": "heart", "HeartHandshake": "figure.2.and.child.holdinghands",
         "Landmark": "building.columns", "Package": "shippingbox", "Palette": "paintpalette", "PawPrint": "pawprint",
         "Percent": "percent", "Plane": "airplane", "Shield": "shield", "Smartphone": "iphone", "Sofa": "sofa",

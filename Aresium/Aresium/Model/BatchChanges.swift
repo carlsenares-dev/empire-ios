@@ -12,7 +12,7 @@ struct PaymentSelectionSummary {
     let counts: BatchCounts
     /// One category month list has one side. Nil for an empty or mixed-side set.
     let side: DashboardSide?
-    /// Magnitude, in euros; added in integer cents, as the list's sums are.
+    /// Magnitude, in the home currency; added in integer cents, as the list's sums are.
     let total: Double
     let currentCategory: String?
     let canSwitch: Bool

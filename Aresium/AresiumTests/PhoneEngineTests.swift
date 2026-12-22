@@ -38,7 +38,7 @@ struct EngineHostTests {
         await #expect(throws: EngineError.self) { try await engine.readBankFile(Data(), layouts: []) }
         do { _ = try await engine.readBankFile(Data("   ".utf8), layouts: []) }
         catch let error as EngineError {
-            guard case .bankFile(let code, _) = error else { Issue.record("not a bank-file error"); return }
+            guard case .bankFile(let code, _, _) = error else { Issue.record("not a bank-file error"); return }
             #expect(code == "empty")
             #expect(error.localizedDescription == "The file is empty.")
         }

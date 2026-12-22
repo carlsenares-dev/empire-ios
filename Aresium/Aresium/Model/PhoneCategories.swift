@@ -206,17 +206,25 @@ nonisolated struct CategoryGroup: Identifiable, Equatable, Sendable {
 /// Which account a file's payments belong to: its IBAN when the file names one, PayPal for PayPal's export, else the
 /// bank the engine recognised, else the table's own header (a layout the person confirmed).
 nonisolated enum AccountKey {
-    static func account(for file: BankFile, layout: CsvLayout? = nil, language: AppLanguage = .current) -> LedgerAccount {
+    /// Begins the id of an account known only by its table's columns.
+    static let layoutPrefix = "layout:"
+
+    /// `bankProfile`: the bank whose own layout the file was read with, when the engine doesn't name it.
+    static func account(for file: BankFile, layout: CsvLayout? = nil, bankProfile: String? = nil,
+                        language: AppLanguage = .current) -> LedgerAccount {
         let iban = file.account?.iban.flatMap { $0.isEmpty ? nil : $0 }
         let named = file.account?.name.flatMap { $0.isEmpty ? nil : $0 }
         let name = named ?? file.bank?.name ?? (file.source == "paypal" ? "PayPal" : language.string("Bank account"))
         let id: String
         if let iban { id = "iban:" + iban.uppercased().replacingOccurrences(of: " ", with: "") }
         else if file.source == "paypal" { id = "paypal" }
-        else if let bank = file.bank { id = "bank:" + bank.id + (named.map { ":" + $0 } ?? "") }
+        else if let bank = file.bank?.id ?? bankProfile { id = "bank:" + bank + (named.map { ":" + $0 } ?? "") }
         else if let table = layout ?? file.layout {
-            id = "layout:" + ([table.separator] + table.header).joined(separator: "|")
+            id = layoutPrefix + ([table.separator] + table.header).joined(separator: "|")
         } else { id = "file:" + file.format + (named.map { ":" + $0 } ?? "") }
-        return LedgerAccount(id: id, name: name, iban: iban, bank: file.bank?.name, currency: file.account?.currency)
+        // A file with payments in several currencies: its last payment's is kept, whichever most of them have.
+        let isMixed = (file.currencyCheck?.votes.count ?? 0) > 1
+        return LedgerAccount(id: id, name: name, iban: iban, bank: file.bank?.name,
+                             currency: isMixed ? file.transactions.last?.currency : file.account?.currency)
     }
 }

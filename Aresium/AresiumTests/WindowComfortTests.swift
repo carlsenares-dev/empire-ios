@@ -21,7 +21,7 @@ struct WindowComfortTests {
     }
 
     private func reading(nothing: Bool = false) -> ReceiptReading {
-        guard !nothing else { return .nothing }
+        guard !nothing else { return .nothing(in: .euro) }
         return ReceiptReading(shop: "MUSTERMARKT LINDE", date: "2025-10-26", time: "12:00", total: 27.65, currency: "EUR",
                               method: .card, language: "de", from: "text", rows: ["MUSTERMARKT LINDE", "SUMME EUR 27,65"],
                               sure: .init(shop: true, date: true, total: true, method: true))
@@ -200,18 +200,18 @@ struct WindowComfortTests {
     // MARK: Back in the file check
 
     /// The file check's window for the made-up card statement (four readings).
-    private func fileCheck() async throws -> (PhoneBackend, FileCheckModel) {
+    private func fileCheck() async throws -> (PhoneBackend, FileCheckModel, ImportStore) {
         let phone = try await PhoneTest.backend(chosen: ["groceries", "eating-out"])
         let imports = ImportStore(dashboard: DashboardStore(phone: phone), background: PhoneActivity())
         imports.debugImport([FileCheckTests.cardFile])
         await imports.importAndWait()
         let request = try #require(imports.layoutRequest)
-        return (phone, FileCheckModel(request: request, phone: phone, imports: imports))
+        return (phone, FileCheckModel(request: request, phone: phone, imports: imports), imports)
     }
 
     /// No by mistake: Back shows the reading before with its line; the first reading has no Back.
     @Test func backShowsTheReadingBefore() async throws {
-        let (phone, model) = try await fileCheck()
+        let (phone, model, imports) = try await fileCheck()
         #expect(!model.canGoBack)
         model.back()
         #expect(model.step == .reading(0), "nothing before the first")
@@ -230,12 +230,16 @@ struct WindowComfortTests {
         model.no()
         model.back()
         #expect(await model.yes())
-        #expect(try await phone.ledger.layouts() == [model.readings[0].layout])
+        #expect(try await phone.ledger.layouts().isEmpty, "it is saved with the payments")
+        await imports.importAndWait()
+        var layout = model.readings[0].layout
+        layout.currency = "EUR"
+        #expect(try await phone.ledger.layouts() == [layout])
     }
 
     /// From the column check, Back returns to the last reading; No goes there again with the answers kept.
     @Test func backFromTheColumnCheckReturnsToTheLastReading() async throws {
-        let (_, model) = try await fileCheck()
+        let (_, model, _) = try await fileCheck()
         for _ in model.readings { model.no() }
         #expect(model.step == .columns && model.canGoBack)
         let columns = try #require(model.columns)
@@ -251,8 +255,9 @@ struct WindowComfortTests {
 
     /// With no reading at all the column check comes at once, and has nothing to go back to.
     @Test func noBackWhenTheColumnCheckCameAtOnce() async throws {
-        let (phone, model) = try await fileCheck()
-        let bare = FileCheckModel(request: LayoutRequest(file: model.request.file, guess: model.request.guess, readings: []),
+        let (phone, model, imports) = try await fileCheck()
+        let guess = try #require(imports.layoutRequest).guess
+        let bare = FileCheckModel(request: LayoutRequest(file: model.file, guess: guess, readings: []),
                                   phone: phone, imports: ImportStore(dashboard: DashboardStore(phone: phone),
                                                                      background: PhoneActivity()))
         #expect(bare.step == .columns && !bare.canGoBack)
