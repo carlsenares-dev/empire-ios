@@ -210,10 +210,9 @@ struct DisplayAndFirstRunTests {
             let label = try #require(app.identified(id)?.accessibilityLabel, "\(id)")
             #expect(words.allSatisfy(label.contains), "\(label)")
         }
-        func stack(_ controller: UIViewController) -> UINavigationController? {
-            controller as? UINavigationController ?? controller.children.lazy.compactMap(stack).first
-        }
-        _ = app.windows.last.flatMap(stack)?.popViewController(animated: true)
+        // Back as a person goes back, by the page's own button: SwiftUI then knows that Look has gone before it leaves the
+        // screen. Popped by UIKit, it could still hold Look open as Lists was tapped, and Lists never came.
+        try await app.tap("Back")
         try await app.wait("Settings again") { app.rests && app.identified("settingsLists") != nil }
         try await app.tap(id: "settingsLists")
         try await app.wait("Lists") { app.rests && app.identified("sumEverywhere") != nil }
