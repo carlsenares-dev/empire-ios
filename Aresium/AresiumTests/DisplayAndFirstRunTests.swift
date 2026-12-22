@@ -275,7 +275,7 @@ struct DisplayAndFirstRunTests {
                 try await screen.wait(control) {
                     screen.rests && (screen.identified(control) ?? screen.control(control)) != nil
                 }
-                _ = (screen.identified(control) ?? screen.control(control))?.accessibilityActivate()
+                #expect((screen.identified(control) ?? screen.control(control))?.accessibilityActivate() == true, "\(control) tapped")
                 try await screen.wait("\(value) stored") { defaults.string(forKey: key) == value }
                 #expect(fades == expected, "\(control)")
                 // The screen shows the choice before the next one is made.
