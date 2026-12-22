@@ -34,7 +34,7 @@ struct PaybackRestoreOutsideTests {
         var groceries = payment("z-groceries", "-30.00", day: "2025-09-29", category: "groceries")
         groceries.extraCategories = ["other"]
         groceries.raw = .object(["Fictional slip": .string("shelf 4")])
-        return [
+        let rows = [
             groceries,
             payment("a-supplies", "-40.00"),
             payment("over-payer", "10.00", category: "salary",
@@ -49,6 +49,12 @@ struct PaybackRestoreOutsideTests {
             payment("spare-purchase", "-30.00", day: "2025-10-13"),
             payment("another-purchase", "-25.00", day: "2025-10-14")
         ]
+        // Numbered as an import does it, so payments of one day have an order.
+        return rows.enumerated().map { index, row in
+            var row = row
+            row.sequence = index + 1
+            return row
+        }
     }
 
     private func oldStore() async throws -> PhoneBackend {
