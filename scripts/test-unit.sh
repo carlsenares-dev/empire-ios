@@ -126,7 +126,7 @@ run_tests() {
     : >"$log"
     if (( ci && ! timing )); then
         # A hosted runner is small: nothing collects what nobody reads (code coverage), and the app is built before the
-        # simulator boots and the tests start only once that has settled. The build is reused by a rerun.
+        # simulator boots. The build is reused by a rerun.
         action=test-without-building
         if (( ! built )); then
             run_xcodebuild "$app" build-for-testing "$log" -enableCodeCoverage NO
@@ -138,10 +138,13 @@ run_tests() {
             local patience=$((ci_limit - SECONDS - 600))
             if (( patience > 480 )); then patience=480; fi
             if (( patience > 0 )); then
-                python3 scripts/test-unit-boot.py "$udid" "$patience" &
+                # The tests don't wait for the machine to calm down: it stays busy for longer than there is time.
+                local began=$SECONDS boot=booted
+                python3 scripts/bounded_run.py "$patience" xcrun simctl bootstatus "$udid" -b >/dev/null &
                 child=$!
-                wait "$child" || true
+                wait "$child" || boot='not booted'
                 child=''
+                echo "Simulator $boot after $((SECONDS - began)) s"
             fi
             booted=1
         fi
@@ -152,7 +155,7 @@ run_tests() {
 }
 
 mkdir -p build/test-unit
-udid='' child='' watcher='' summary='' built=0 booted=0
+udid='' owned=0 child='' watcher='' summary='' built=0 booted=0
 locks=()
 delete_simulator() {
     if (( ci )); then
@@ -173,7 +176,9 @@ cleanup() {
         wait "$child" 2>/dev/null || true
     fi
     if [[ -n "$udid" ]]; then
-        if (( keep )); then
+        if (( ! owned )); then
+            :                                                                   # the machine's own
+        elif (( keep )); then
             echo "Kept simulator: $udid"
         elif ! delete_simulator >/dev/null; then
             echo "Could not delete owned simulator $udid." >&2
@@ -201,14 +206,9 @@ for app in "${apps[@]}"; do
     fi
     locks+=("$lock")
 done
-runtime=$(xcrun simctl list runtimes --json | python3 -c '
-import json, sys
-runtimes = [r["identifier"] for r in json.load(sys.stdin)["runtimes"]
-            if r.get("isAvailable") and r.get("version", "").split(".")[:2] == ["27", "0"] and r["name"].startswith("iOS ")]
-if not runtimes:
-    sys.exit("An available iOS 27.0 simulator runtime is required.")
-print(sorted(runtimes)[0])')
-udid=$(xcrun simctl create "test-unit-$(uuidgen)" 'iPhone 17' "$runtime")
+simulator=$(python3 scripts/test-unit-simulator.py)
+IFS='|' read -r udid owned simulator <<< "$simulator"
+if (( owned )); then echo "Simulator: $simulator (new)"; else echo "Simulator: $simulator (the machine's own)"; fi
 failed=0
 summary=$(mktemp "$PWD/build/test-unit/summary.XXXXXX")
 for app in "${apps[@]}"; do
@@ -279,13 +279,13 @@ for app in "${apps[@]}"; do
         failed=1
     fi
 done
-python3 - "$summary" <<'PY'
+python3 - "$summary" "$simulator" <<'PY'
 import json, sys
 with open(sys.argv[1]) as file:
     rows = [json.loads(line) for line in file]
 flaky = sum(r.get('flaky', 0) for r in rows)
 print(f"Total: {sum(r['tests'] for r in rows)} tests, {sum(r['failures'] for r in rows)} failures, "
-      f"{sum(r['duration'] for r in rows):.2f}s; {sum(not r['ok'] for r in rows)} app runs failed"
+      f"{sum(r['duration'] for r in rows):.2f}s; {sum(not r['ok'] for r in rows)} app runs failed; {sys.argv[2]}"
       + (f"; {flaky} flaky (passed on a rerun)" if flaky else ""))
 PY
 rm "$summary"

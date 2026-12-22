@@ -5,8 +5,8 @@ import subprocess
 import sys
 
 
-def run(command, limit, check=False):
-    """A command's output, or None when it hung past `limit` seconds, couldn't start or, with `check`, failed.
+def run(command, limit):
+    """A command's output, or None when it hung past `limit` seconds or couldn't start.
 
     A command past its limit is killed and left behind, not waited for: stuck in the kernel it only goes once it comes
     out of there, and `subprocess.run(timeout=...)` would wait for that without a limit."""
@@ -16,11 +16,10 @@ def run(command, limit, check=False):
     except OSError:
         return None
     try:
-        out = child.communicate(timeout=limit)[0]
+        return child.communicate(timeout=limit)[0]
     except subprocess.TimeoutExpired:
         child.kill()
         return None
-    return None if check and child.returncode else out
 
 
 def main(limit, *command):

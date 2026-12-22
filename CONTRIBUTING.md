@@ -15,7 +15,8 @@ Everything on GitHub is public, and edits and deleted comments can survive elsew
 ## Code changes
 
 1. Open an issue first for anything bigger than a small fix, so we agree on the direction before you spend time on it.
-2. Build and test on a Mac with Xcode 27 and the iOS 27.0 simulator runtime, the way CI does:
+2. Build and test on a Mac with Xcode 27 and the iOS 27.0 simulator runtime (CI runs the same tests with the
+   newest iOS version its Xcode brings):
    ```sh
    bash scripts/test-unit.sh <App>      # or --all
    python3 scripts/strings.py check

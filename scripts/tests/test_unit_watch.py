@@ -1,8 +1,9 @@
-"""Tests of scripts/test-unit-watch.py, scripts/test-unit-boot.py and how scripts/test-unit.sh uses them, with made-up
-processes in place of xcodebuild and the simulator. Run: python3 -m unittest discover -s scripts/tests -v"""
+"""Tests of scripts/test-unit-watch.py, scripts/test-unit-limit.py, scripts/test-unit-simulator.py and how
+scripts/test-unit.sh uses them, with made-up processes in place of xcodebuild and the simulator.
+Run: python3 -m unittest discover -s scripts/tests -v"""
 import importlib.util
 import io
-import itertools
+import json
 import os
 import pathlib
 import re
@@ -18,7 +19,7 @@ import time
 import unittest
 from unittest import mock
 
-from made_up_repo import SCRIPTS, UDID, Repo
+from made_up_repo import IMAGE_UDID, SCRIPTS, SIMULATORS, UDID, Repo, runtime
 
 sys.path.insert(0, str(SCRIPTS))                                                # what the scripts import from each other
 FAST = "0.2,0.5,1"                                                            # poll, report after, stop after
@@ -151,12 +152,6 @@ class BoundTests(Folder):
         self.assertIn("idle for 300 s", self.report.read_text())
         self.assertIn("== load\na line", self.report.read_text())
 
-
-    def test_a_command_that_failed_gives_nothing_when_it_is_checked(self):
-        run = load("bounded_run.py").run
-        self.assertEqual(run(["bash", "-c", "echo said; exit 3"], 5), "said\n")
-        self.assertIsNone(run(["bash", "-c", "echo said; exit 3"], 5, check=True))
-        self.assertEqual(run(["echo", "said"], 5, check=True), "said\n")
 
     def test_a_bounded_command_keeps_its_status_and_ends_at_its_limit(self):
         def status(*arguments):
@@ -318,7 +313,7 @@ class EndTests(Folder):
 
     def test_whatever_hangs_is_killed_at_the_end_of_the_time(self):
         pid = self.folder / "hanging"
-        repo = Repo(self.folder, delete=f"echo $$ > '{pid}'; sleep 60")          # after the tests, in the shell's cleanup
+        repo = Repo(self.folder, boot=f"echo $$ > '{pid}'; sleep 60")
         began = time.monotonic()
         result = repo.run("--ci", "Empire", TEST_UNIT_END="12", GITHUB_ACTIONS="true")
         self.assertEqual(result.returncode, 124, result.stdout + result.stderr)
@@ -391,43 +386,63 @@ class OrderTests(Folder):
         self.assertFalse(any("-enableCodeCoverage" in call for call in repo.calls))
 
 
-class BootTests(unittest.TestCase):
-    """test-unit-boot.py with made-up answers in place of simctl and iostat."""
+class SimulatorTests(Folder):
+    """Which simulator the tests run in (test-unit-simulator.py)."""
 
-    def wait(self, looks, limit=60, boots=True):
-        """The time limit of each look at the processors it took, and what it said."""
-        boot = load("test-unit-boot.py")
-        boot.LOOK_SECONDS, looks, taken = 0, iter(looks), []
-        def run(command, limit, check=False):
-            if command[0] != "iostat":
-                return "" if boots or not check else None
-            taken.append(limit)
-            idle = next(looks)
-            return None if idle is None else f"      cpu\n us sy id\n 1 1 98  5.0 5.0 5.0\n {100 - idle} 0 {idle}  5.0 5.0 5.0\n"
-        boot.run = run
-        with mock.patch("sys.stdout", io.StringIO()) as said:
-            boot.main(UDID, limit)
-        return taken, said.getvalue()
+    def choose(self, github, simulators=SIMULATORS, sdk="27.2"):
+        chooser, self.created = load("test-unit-simulator.py"), []
+        def output(*command):
+            if command[1] == "create":
+                self.created.append(command[3:])
+            return {"list": json.dumps(simulators), "create": UDID, "iphonesimulator": sdk}[command[1]] + "\n"
+        chooser.output = output
+        with mock.patch("sys.stderr", io.StringIO()) as said:
+            chosen = chooser.choose(github)
+        return chosen, said.getvalue()
 
-    def test_it_waits_for_three_quiet_looks_in_a_row(self):
-        looks, said = self.wait([5, 80, 80, 10, 60, 70, 80, 90])
-        self.assertEqual(len(looks), 7)
-        self.assertIn("quiet after", said)
+    def test_on_github_it_is_the_image_s_own_for_the_selected_xcode(self):
+        self.assertEqual(self.choose(True), ((IMAGE_UDID, 0, "iPhone 17, iOS 27.2"), ""))
+        self.assertEqual(self.created, [])
 
-    def test_a_look_that_hangs_is_no_quiet_one(self):
-        self.assertEqual(len(self.wait([80, 80, None, 80, 80, 80])[0]), 6)
+    def test_on_a_mac_it_is_a_new_one_with_27_0(self):
+        self.assertEqual(self.choose(False), ((UDID, 1, "iPhone 17, iOS 27.0"), ""))
+        self.assertEqual(self.created, [("iPhone 17", "iOS-27.0")])
 
-    def test_a_machine_that_never_settles_does_not_hold_the_tests_up_for_good(self):
-        began = time.monotonic()
-        self.assertIn("still busy", self.wait(itertools.repeat(3), limit=0.5)[1])
-        self.assertLess(time.monotonic() - began, 5)
+    def test_an_image_without_one_gets_a_new_one_with_the_newest_runtime_and_says_so(self):
+        chosen, said = self.choose(True, sdk="27.4")
+        self.assertEqual(chosen, (UDID, 1, "iPhone 17, iOS 27.2"))
+        self.assertEqual(self.created, [("iPhone 17", "iOS-27.2")])
+        self.assertIn("no iPhone 17 with iOS 27.4; creating one with iOS 27.2", said)
 
-    def test_no_look_may_take_longer_than_what_is_left(self):
-        self.assertLessEqual(max(self.wait(itertools.repeat(3), limit=0.5)[0]), 0.5)
+    def test_a_newer_runtime_is_not_taken_for_an_older_one_by_its_text(self):
+        simulators = {"runtimes": [runtime("27.9"), runtime("27.10")], "devices": {}}
+        self.assertEqual(self.choose(True, simulators)[0][2], "iPhone 17, iOS 27.10")
 
-    def test_a_boot_that_failed_is_not_reported_as_booted(self):
-        self.assertIn("not booted after", self.wait([80, 80, 80], boots=False)[1])
-        self.assertNotIn("not booted", self.wait([80, 80, 80])[1])
+    def test_without_the_runtime_it_needs_a_mac_run_stops(self):
+        with self.assertRaisesRegex(SystemExit, "27.0 simulator runtime is required"):
+            self.choose(False, {"runtimes": [runtime("27.2")], "devices": {}})
+
+    def test_the_image_s_simulator_runs_the_tests_and_is_not_deleted(self):
+        repo = Repo(self.folder)
+        result = repo.run("--ci", "Empire", GITHUB_ACTIONS="true")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"id={IMAGE_UDID}", next(call for call in repo.calls if call.startswith("xcodebuild test")))
+        self.assertFalse({"simctl create", "simctl delete"} & set(repo.calls))
+        self.assertIn("Simulator: iPhone 17, iOS 27.2 (the machine's own)", result.stdout)
+        self.assertRegex(result.stdout, "Total: .*; iPhone 17, iOS 27.2")
+
+    def test_a_mac_run_deletes_the_simulator_it_created(self):
+        for ci in ((), ("--ci",)):
+            repo = Repo(pathlib.Path(tempfile.mkdtemp(dir=self.folder)))
+            self.assertEqual(repo.run(*ci, "Empire").returncode, 0)
+            self.assertIn(f"id={UDID}", next(call for call in repo.calls if call.startswith("xcodebuild test")))
+            self.assertEqual([call for call in repo.calls if call in ("simctl create", "simctl delete")],
+                             ["simctl create", "simctl delete"])
+
+    def test_a_boot_that_failed_is_not_reported_as_booted_and_the_tests_still_start(self):
+        result = Repo(self.folder, boot="exit 1").run("--ci", "Empire")
+        self.assertIn("Simulator not booted after", result.stdout)
+        self.assertIn("Empire: 3 tests, 0 failures", result.stdout)
 
 
 if __name__ == "__main__":
