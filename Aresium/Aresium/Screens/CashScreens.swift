@@ -125,7 +125,8 @@ struct CashEntryView: View {
 }
 
 struct CashEntrySheet: View {
-    let model: CashEntryModel
+    /// Kept from the opening on: the page under it may draw again, with another model, while the person types.
+    @State var model: CashEntryModel
     let saved: (LedgerReceipt) async -> Void
     @Environment(\.dismiss) private var dismiss
 

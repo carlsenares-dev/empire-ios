@@ -1,6 +1,6 @@
 """Check the Month screen (its month list, All months, its month's page and a category's page with a category change),
-History, Accounts with an account's page, Display, First run with Look around, and the lock, using invented
-payments."""
+History, Accounts with an account's page, the Cash page with an entry added, Display, First run with Look around, and
+the lock, using invented payments."""
 from decimal import Decimal
 import re
 
@@ -36,6 +36,7 @@ def run(r):
     accounts(r)
     show_tab(r, 'Month')
     r.expect(id='heroResult')
+    cash(r)
     display(r)
     first_run_and_look_around(r)
     check_lock_and_forget(r)
@@ -235,6 +236,40 @@ def accounts(r):
     r.tap(id='chevron.left', type='Button')
     r.expect(id='accountBalance', present=False)
     r.expect(id='accountsTotal')
+
+
+def cash(r):
+    """The month's Cash page: Add received cash keeps the amount and the words typed, offers the categories, and Save puts
+    the entry on the page; the back chevrons return."""
+    open_expenses(r)
+    r.scroll_to(id='cashRow')
+    r.tap(id='cashRow')
+    r.wait_for('Add received cash', type='Button')
+    r.expect('Kiosk', literal=True, contains=True, present=False)
+    r.tap('Add received cash', type='Button')
+    r.wait_for('Add cash', type='Heading')
+    r.expect('Not sorted', type='StaticText')                     # the category menu's choice, once the categories are read
+    r.tap('Amount', type='TextField')
+    r.expect('Done', type='Button')                               # over the number pad
+    r.type('37')
+    r.expect('Amount', type='TextField', value='37')
+    r.tap('Done', type='Button')
+    r.expect('Done', type='Button', present=False)
+    r.tap('What', type='TextField')
+    r.type('Kiosk')
+    r.expect('What', type='TextField', value='Kiosk')
+    r.expect('Amount', type='TextField', value='37')
+    r.screenshot('cash-form')
+    r.tap('Save', type='Button')
+    r.expect('Add cash', type='Heading', present=False)
+    r.scroll_to('Kiosk', literal=True, contains=True, type='Button')
+    entry = r.wait_for('Kiosk', literal=True, contains=True, type='Button')[0]['AXLabel']
+    r.require(cents(entry, r.language) == 3700, f'The Cash page lists the entry with its amount: {entry!r}')
+    r.screenshot('cash')
+    r.tap(id='chevron.left', type='Button')
+    r.wait_for(id='side-expenses')
+    r.tap(id='chevron.left', type='Button')
+    r.expect(id='expensesCard')
 
 
 def display(r):
