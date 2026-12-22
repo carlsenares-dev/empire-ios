@@ -28,7 +28,7 @@ jobs:
   unit:
     name: unit (${{ matrix.app }}${{ matrix.shard && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 64
     strategy:
       fail-fast: false
       matrix:
@@ -44,19 +44,24 @@ jobs:
         with:
           persist-credentials: false
       - name: Select Xcode and show runtimes
+        timeout-minutes: 3
         run: |
           sudo xcode-select -s /Applications/Xcode_27.2.app
           xcodebuild -version
           xcrun simctl list runtimes
-      # The step stops before the job's limit, and test-unit.sh --ci ends a run that hangs four minutes before the step's
-      # limit (scripts/test-unit-watch.py), so the steps below have time to keep what it left.
+      # Nobody searches the runner: its index of the build output only takes processors and memory from the tests.
+      - name: Turn off Spotlight indexing
+        run: sudo mdutil -a -i off || true
+      # test-unit.sh --ci ends a run that hangs, with everything it started, three minutes before this step's limit
+      # (scripts/test-unit-watch.py, scripts/test-unit-limit.py), so the steps below have time to keep what it left.
       - name: Unit tests
         timeout-minutes: 50
         run: bash scripts/test-unit.sh --ci ${{ matrix.shard && format('--shard={0}/{1} ', matrix.shard, matrix.shards) || '' }}${{ matrix.app }}
-      # The small files first: the logs and the watcher's report of a run that hung, also of one that went on.
+      # The small files first: the logs and the watcher's report of a run that hung. Always, as a run that went on may have
+      # a report too: looking for one here (hashFiles) took minutes on a starved machine.
       - name: Keep the test logs
-        if: failure() || hashFiles('build/test-unit/*.stall.txt') != ''
-        timeout-minutes: 3
+        if: always()
+        timeout-minutes: 4
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-logs-${{ matrix.app }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}

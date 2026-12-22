@@ -30,6 +30,14 @@ if (( sharded )) && (( shards < 2 || shard > shards || ${#apps[@]} != 1 || timin
     exit 2
 fi
 
+# Seconds a --ci run may take: after ci_limit the watcher ends the tests with a report, and after ci_end everything that is
+# left is killed (test-unit-limit.py). Between them is the time for the report, the stop, the results and the cleanup; the
+# rest of the Unit tests step's limit in .github/workflows/ci.yml is spare. TEST_UNIT_END is for this script's tests.
+ci_limit=2580 ci_end=2820
+if (( ci )) && [[ -z "${TEST_UNIT_BOUNDED:-}" ]]; then
+    TEST_UNIT_BOUNDED=1 exec python3 scripts/test-unit-limit.py "${TEST_UNIT_END:-$ci_end}" bash scripts/test-unit.sh "$@"
+fi
+
 # Explicit inventory: keep budgets in the tests unchanged. Measurements run only with --timing.
 timing_tests() {
     case "$1" in
@@ -57,48 +65,21 @@ ci_skips() {
     esac
 }
 
-# The app's suite types, sorted: top-level types named ...Tests in its test files that hold tests. Only for dealing them
-# over shards; a suite this misses still runs, in the last shard.
-suites() {
-    python3 - "$1/$1Tests" <<'PY'
-import pathlib, re, sys
-names = set()
-for path in pathlib.Path(sys.argv[1]).glob('*.swift'):
-    text = path.read_text()
-    if '@Test' in text or 'func test' in text:
-        names.update(re.findall(r'^(?:@\w+(?:\([^)\n]*\))?\s+)*(?:final\s+)?(?:struct|class|enum|actor)\s+(\w+Tests)\b', text, re.M))
-print('\n'.join(sorted(names)))
-PY
-}
-
-# Shard K of N: the sorted suites are dealt in turn; K < N runs its own, the last runs the whole bundle without the
-# others' (so also any suite the list misses). Suites skipped whole for timing stay with the last, skipped there.
+# The filters of shard K of N, one per line (scripts/test-unit-shards.py): the timing tests are in none.
 shard_filters() {
-    local app="$1" suite index=0 list
-    local mine=() others=()
-    list=$(suites "$app") || return 1
-    while IFS= read -r suite; do
-        [[ -n "$suite" ]] || continue
-        if timing_tests "$app" | grep -qx "${app}Tests/$suite"; then continue; fi
-        if (( index % shards + 1 == shard )); then mine+=("$suite"); else others+=("$suite"); fi
-        index=$((index + 1))
-    done <<< "$list"
-    if (( shard < shards )); then
-        if (( ${#mine[@]} == 0 )); then echo "$app: shard $shard/$shards has no suites." >&2; return 1; fi
-        echo "$app: shard $shard/$shards runs ${#mine[@]} suites: ${mine[*]}" >&2
-        for suite in "${mine[@]}"; do echo "-only-testing:${app}Tests/$suite"; done
-    else
-        echo "$app: shard $shard/$shards runs the bundle without the other shards' ${#others[@]} suites." >&2
-        echo "-only-testing:${app}Tests"
-        for suite in ${others[@]+"${others[@]}"}; do echo "-skip-testing:${app}Tests/$suite"; done
-    fi
+    local test left_out=()
+    while IFS= read -r test; do
+        if [[ -n "$test" ]]; then left_out+=("$test"); fi
+    done < <(timing_tests "$1")
+    python3 scripts/test-unit-shards.py "$1" "$shard" "$shards" ${left_out[@]+"${left_out[@]}"}
 }
 
-# One xcodebuild test run into its own result bundle and log. Sets status.
-run_tests() {
-    local app="$1" bundle="$2" log="$3"
+# One xcodebuild run of an action (test, or on GitHub build-for-testing and test-without-building) for an app, added to
+# its log. Sets status.
+run_xcodebuild() {
+    local app="$1" action="$2" log="$3"
     shift 3
-    rm -rf "$bundle" "$log.stopped"
+    rm -f "$log.stopped"
     # Avoid a ten-minute simulator sysdiagnose after an assertion failure; test issues stay in the result bundle.
     # Ad-hoc signing preserves simulator entitlements (Keychain/App Groups) without an Apple account.
     env \
@@ -106,11 +87,10 @@ run_tests() {
         TEST_RUNNER_LOCAL_PLACES_MEASURE="$timing" TEST_RUNNER_LOCAL_PLACES_PACKED=1 \
         TEST_RUNNER_LOCAL_PLACES_SCRIPT="$PWD/Aresium/Aresium/Engine/aresium-engine.js" \
         TEST_RUNNER_LOCAL_PLACES_GZIP="$PWD/Aresium/Aresium/Engine/de.places.bin.gz" \
-        xcodebuild test -project "$app/$app.xcodeproj" -scheme "$app" -configuration Debug \
+        xcodebuild "$action" -project "$app/$app.xcodeproj" -scheme "$app" -configuration Debug \
         -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "build/test-unit/$app" \
-        -resultBundlePath "$bundle" -parallel-testing-enabled NO -collect-test-diagnostics never "$@" \
-        CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-        >"$log" 2>&1 &
+        "$@" CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+        >>"$log" 2>&1 &
     child=$!
     if (( ci )); then
         # On GitHub a run that hangs is ended in time, with a report of what the app was doing (test-unit-watch.py).
@@ -119,22 +99,71 @@ run_tests() {
         watcher=$!
     fi
     status=0
-    wait "$child" || status=$?
-    child=''
+    # The watcher goes when xcodebuild has gone, or when it has ended it: one stuck in the kernel is not waited for.
     if [[ -n "$watcher" ]]; then
         wait "$watcher" || true
         watcher=''
     fi
+    if [[ -e "$log.stopped" ]]; then
+        kill -KILL "$child" 2>/dev/null || true
+    else
+        wait "$child" || status=$?
+    fi
+    child=''
     # A run the watcher ended fails, whatever xcodebuild said as it went; the watcher marks it before its first signal.
-    if [[ -e "$log.stopped" ]]; then status=124; fi
+    if [[ -e "$log.stopped" ]]; then
+        echo "$app: $(cat "$log.stopped") (ended by test-unit-watch.py)"
+        status=124
+        booted=0                                                                # the watcher shut the simulator down
+    fi
+}
+
+# One run of an app's tests into its own result bundle and log. Sets status.
+run_tests() {
+    local app="$1" bundle="$2" log="$3" action=test
+    shift 3
+    rm -rf "$bundle"
+    : >"$log"
+    if (( ci && ! timing )); then
+        # A hosted runner is small: nothing collects what nobody reads (code coverage), and the app is built before the
+        # simulator boots. The build is reused by a rerun.
+        action=test-without-building
+        if (( ! built )); then
+            run_xcodebuild "$app" build-for-testing "$log" -enableCodeCoverage NO
+            if (( status )); then return; fi
+            built=1
+        fi
+        if (( ! booted )); then
+            # At most eight minutes, and never into the last ten of the run's time.
+            local patience=$((ci_limit - SECONDS - 600))
+            if (( patience > 480 )); then patience=480; fi
+            if (( patience > 0 )); then
+                # The tests don't wait for the machine to calm down: it stays busy for longer than there is time.
+                local began=$SECONDS boot=booted
+                python3 scripts/bounded_run.py "$patience" xcrun simctl bootstatus "$udid" -b >/dev/null &
+                child=$!
+                wait "$child" || boot='not booted'
+                child=''
+                echo "Simulator $boot after $((SECONDS - began)) s"
+            fi
+            booted=1
+        fi
+        set -- -enableCodeCoverage NO "$@"
+    fi
+    run_xcodebuild "$app" "$action" "$log" -resultBundlePath "$bundle" -parallel-testing-enabled NO \
+        -collect-test-diagnostics never "$@"
 }
 
 mkdir -p build/test-unit
-udid='' child='' watcher='' summary=''
-# Seconds a --ci run may take in all: four minutes under the Unit tests step's limit in .github/workflows/ci.yml, so
-# the steps after it still keep the results.
-ci_limit=2760
+udid='' owned=0 child='' watcher='' summary='' built=0 booted=0
 locks=()
+delete_simulator() {
+    if (( ci )); then
+        python3 scripts/bounded_run.py 60 xcrun simctl delete "$udid"
+    else
+        xcrun simctl delete "$udid"
+    fi
+}
 cleanup() {
     cleanup_status=$?
     trap - EXIT INT TERM
@@ -147,9 +176,11 @@ cleanup() {
         wait "$child" 2>/dev/null || true
     fi
     if [[ -n "$udid" ]]; then
-        if (( keep )); then
+        if (( ! owned )); then
+            :                                                                   # the machine's own
+        elif (( keep )); then
             echo "Kept simulator: $udid"
-        elif ! xcrun simctl delete "$udid" >/dev/null; then
+        elif ! delete_simulator >/dev/null; then
             echo "Could not delete owned simulator $udid." >&2
             if (( cleanup_status == 0 )); then cleanup_status=1; fi
         fi
@@ -175,14 +206,9 @@ for app in "${apps[@]}"; do
     fi
     locks+=("$lock")
 done
-runtime=$(xcrun simctl list runtimes --json | python3 -c '
-import json, sys
-runtimes = [r["identifier"] for r in json.load(sys.stdin)["runtimes"]
-            if r.get("isAvailable") and r.get("version", "").split(".")[:2] == ["27", "0"] and r["name"].startswith("iOS ")]
-if not runtimes:
-    sys.exit("An available iOS 27.0 simulator runtime is required.")
-print(sorted(runtimes)[0])')
-udid=$(xcrun simctl create "test-unit-$(uuidgen)" 'iPhone 17' "$runtime")
+simulator=$(python3 scripts/test-unit-simulator.py)
+IFS='|' read -r udid owned simulator <<< "$simulator"
+if (( owned )); then echo "Simulator: $simulator (new)"; else echo "Simulator: $simulator (the machine's own)"; fi
 failed=0
 summary=$(mktemp "$PWD/build/test-unit/summary.XXXXXX")
 for app in "${apps[@]}"; do
@@ -216,6 +242,7 @@ for app in "${apps[@]}"; do
         echo "$app: 0 tests, 0 failures, 0.00s (no timing tests)"
         continue
     fi
+    built=0                                                                     # each app has a build of its own
     result="build/test-unit/$app.xcresult"
     log="build/test-unit/$app.log"
     started=$SECONDS
@@ -252,13 +279,13 @@ for app in "${apps[@]}"; do
         failed=1
     fi
 done
-python3 - "$summary" <<'PY'
+python3 - "$summary" "$simulator" <<'PY'
 import json, sys
 with open(sys.argv[1]) as file:
     rows = [json.loads(line) for line in file]
 flaky = sum(r.get('flaky', 0) for r in rows)
 print(f"Total: {sum(r['tests'] for r in rows)} tests, {sum(r['failures'] for r in rows)} failures, "
-      f"{sum(r['duration'] for r in rows):.2f}s; {sum(not r['ok'] for r in rows)} app runs failed"
+      f"{sum(r['duration'] for r in rows):.2f}s; {sum(not r['ok'] for r in rows)} app runs failed; {sys.argv[2]}"
       + (f"; {flaky} flaky (passed on a rerun)" if flaky else ""))
 PY
 rm "$summary"
