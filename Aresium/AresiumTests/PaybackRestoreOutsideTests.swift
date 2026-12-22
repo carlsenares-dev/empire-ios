@@ -269,10 +269,10 @@ struct PaybackRestoreOutsideTests {
         #expect(after.payments.filter { existing.contains($0.id) } == before.payments.filter { existing.contains($0.id) })
     }
 
-    @Test(arguments: ["0.01", "92233720368547758.07"])
-    func manyLinksAtBothEndsCanBeRestoredAndDisplayed(amount: String) async throws {
-        // The larger value is Int64.max cents. Each direction has its own overflowing sum.
-        let indices = 0..<128
+    // The second case holds the largest amount one link can have, often enough that each end's sum passes Int64.max cents.
+    @Test(arguments: zip(["0.01", "90071992547409.91"], [128, 1_100]))
+    func manyLinksAtBothEndsCanBeRestoredAndDisplayed(amount: String, count: Int) async throws {
+        let indices = 0..<count
         let outgoing = indices.map { link("purchase-\($0)", amount) }
         let purchases = indices.map { payment("purchase-\($0)", "-0.01") }
         let payers = indices.map { payment("payer-\($0)", "0.01", links: [link("busy-purchase", amount)]) }
