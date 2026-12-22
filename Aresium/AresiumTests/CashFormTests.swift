@@ -1,4 +1,5 @@
 import Testing
+import UIKit
 @testable import Aresium
 
 /// Add cash as opened from the Cash page, on the app's whole screen.
