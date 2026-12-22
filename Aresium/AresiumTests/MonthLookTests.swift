@@ -196,12 +196,21 @@ struct MonthLookTests {
         defer { app.close() }
         try await app.wait("the Month screen") { app.rests && app.control(id: "expensesCard") != nil }
         let category = try #require(app.store.dashboard?.transactions.first { ($0.place ?? "").contains("NIMBO") }?.categoryName)
-        let route = DashboardRoute(category: category, side: .expenses, month: "2025-10")
+        // The route a tap opens, with the category's id: one without it gets it when the dashboard is built again.
+        let route = app.store.route(category: category, side: .expenses, scope: .month("2025-10"))
+        #expect(route.categoryID != nil)
         app.cover.places.month.open(route)
         try await app.wait("the list's day headings") { app.rests && app.identifiers("day-").count == 2 }
         app.cover.places.month.selection = PaymentSelection(route: route)
         try await app.wait("plain day headings while selecting") { app.rests && app.identifiers("day-").isEmpty }
         #expect(app.cover.places.month.path == [route] && app.cover.places.month.selection != nil)
+        // The dashboard built again meanwhile: the same page, still selecting.
+        let built = app.store.revision
+        await app.store.reload()
+        try await app.wait("the dashboard built again") { app.store.revision > built && app.rests }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.cover.places.month.path == [route] && app.cover.places.month.selection?.route == route)
+        #expect(app.identifiers("day-").isEmpty, "still plain day headings")
     }
 
     /// The Month screen's cards and links push its pages on the Month tab's place, each card on its side, and their
