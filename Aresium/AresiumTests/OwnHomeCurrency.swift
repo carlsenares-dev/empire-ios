@@ -7,7 +7,7 @@ nonisolated struct OwnHomeCurrency: SuiteTrait, TestTrait, TestScoping {
     var isRecursive: Bool { true }
 
     func provideScope(for test: Test, testCase: Test.Case?,
-                      performing function: @Sendable () async throws -> Void) async throws {
+                      performing function: @concurrent @Sendable () async throws -> Void) async throws {
         try await HomeCurrency.$screen.withValue(HomeCurrency.Screen()) { try await function() }
     }
 }
