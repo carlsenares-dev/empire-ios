@@ -210,7 +210,7 @@ struct MonthLookTests {
         try await app.wait("the dashboard built again") { app.store.revision > built && app.rests }
         try await Task.sleep(for: .milliseconds(300))
         #expect(app.cover.places.month.path == [route] && app.cover.places.month.selection?.route == route)
-        #expect(app.identifiers("day-").isEmpty, "still plain day headings")
+        #expect(app.identifiers("day-").isEmpty && !app.controls("NIMBO").isEmpty, "still the list, with plain day headings")
     }
 
     /// The Month screen's cards and links push its pages on the Month tab's place, each card on its side, and their

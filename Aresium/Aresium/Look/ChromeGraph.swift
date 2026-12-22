@@ -34,6 +34,8 @@ struct ChromeGraph: View {
     static let inset: CGFloat = 6
     /// The room under the plot for the months' initials, and the room at the end for the grid's values.
     static let labels: CGFloat = 30
+    /// How far under the plot the initials' middle stands. A tap less than half as far under it still means the plot.
+    private static let initials: CGFloat = 18
     static let values: CGFloat = 52
     /// The series' name of each line and area (each segment's own, never shown).
     private static let part = "part"
@@ -182,7 +184,7 @@ struct ChromeGraph: View {
                                 .foregroundStyle(point.index == inked ? chrome.graphChosenLabel.color
                                                     : chrome.graphLabel.color)
                                 .fixedSize()
-                                .position(x: frame.minX + x, y: frame.maxY + 18)
+                                .position(x: frame.minX + x, y: frame.maxY + Self.initials)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
@@ -263,7 +265,8 @@ struct ChromeGraph: View {
     /// The month a tap chooses (`ChartReading.tapped`): under the plot are the months' initials.
     private func tapped(at location: CGPoint) -> Int? {
         scale(at: location).flatMap {
-            ChartReading.tapped(at: $0, onInitials: location.y > plotFrame.maxY, points: graph.points, axis: graph.axis)
+            ChartReading.tapped(at: $0, onInitials: location.y > plotFrame.maxY + Self.initials / 2,
+                                points: graph.points, axis: graph.axis)
         }
     }
 
