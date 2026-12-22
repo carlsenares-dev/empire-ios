@@ -28,7 +28,7 @@ jobs:
   unit:
     name: unit (${{ matrix.app }}${{ matrix.shard && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 64
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +44,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Select Xcode and show runtimes
+        timeout-minutes: 3
         run: |
           sudo xcode-select -s /Applications/Xcode_27.2.app
           xcodebuild -version

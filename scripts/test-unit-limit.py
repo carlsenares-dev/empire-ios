@@ -18,15 +18,17 @@ def main(limit, *command):
     child = subprocess.Popen(command, start_new_session=True)                    # a process group of its own
     for sig in (signal.SIGINT, signal.SIGTERM):                                 # a cancelled job
         signal.signal(sig, lambda number, _: child.send_signal(number))
+    late = False
     try:
         status = child.wait(float(limit))
         status = status if status >= 0 else 128 - status                        # as a shell says it
     except subprocess.TimeoutExpired:
-        print(f"test-unit-limit: not done after {limit} s; ending everything it started", flush=True)
         os.killpg(child.pid, signal.SIGKILL)                                    # not waited for: it may be stuck
-        status = 124
+        status, late = 124, True
     if os.environ.get("GITHUB_ACTIONS") == "true":
         run(["killall", "-9", "launchd_sim"], 15)
+    if late:                                                                    # last: nobody may be reading any more
+        print(f"test-unit-limit: not done after {limit} s; ended everything it started", flush=True)
     return status
 
 

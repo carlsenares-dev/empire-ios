@@ -318,9 +318,24 @@ class EndTests(Folder):
         result = repo.run("--ci", "Empire", TEST_UNIT_END="12", GITHUB_ACTIONS="true")
         self.assertEqual(result.returncode, 124, result.stdout + result.stderr)
         self.assertLess(time.monotonic() - began, 25)
-        self.assertIn("ending everything it started", result.stdout)
+        self.assertIn("ended everything it started", result.stdout)
         self.assertEqual(subprocess.run(["ps", "-p", pid.read_text().strip()], capture_output=True).returncode, 1)
         self.assertEqual(repo.calls[-1], "killall -9 launchd_sim")
+
+    def test_output_nobody_reads_does_not_hold_up_the_end(self):
+        pid = self.folder / "child"
+        fills = f"import os, sys\nopen({str(pid)!r}, 'w').write(str(os.getpid()))\nwhile True: sys.stdout.write('x' * 4096)"
+        hard_end = subprocess.Popen([sys.executable, str(SCRIPTS / "test-unit-limit.py"), "3", sys.executable, "-c", fills],
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.addCleanup(hard_end.stdout.close)
+        self.addCleanup(hard_end.kill)
+        began = time.monotonic()
+        while time.monotonic() - began < 15:
+            time.sleep(0.2)
+            if pid.exists() and subprocess.run(["ps", "-o", "stat=", "-p", pid.read_text() or "0"], capture_output=True,
+                                               text=True).stdout.strip()[:1] in ("", "Z") and time.monotonic() - began > 1:
+                return
+        self.fail("the command is still there after its limit")
 
     def test_on_github_the_simulator_is_ended_whatever_the_run_came_to(self):
         repo = Repo(self.folder)
@@ -337,13 +352,13 @@ class EndTests(Folder):
     def test_the_times_fit_into_the_workflow_s_limits(self):
         limit, end = map(int, re.search(r"^ci_limit=(\d+) ci_end=(\d+)$", (SCRIPTS / "test-unit.sh").read_text(), re.M).groups())
         workflow = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text().split("\n  unit:")[1]
-        job, step, *after = (60 * int(minutes) for minutes in re.findall(r"timeout-minutes: (\d+)", workflow))
+        job, before, step, *after = (60 * int(minutes) for minutes in re.findall(r"timeout-minutes: (\d+)", workflow))
         watcher = load("test-unit-watch.py")
         # The last report, the stop with a hanging ps at each look, and the simulator's shutdown and deletion.
         self.assertLessEqual(limit + watcher.REPORT_LIMIT + watcher.TERM_WAIT + watcher.KILL_WAIT + 4 * watcher.PROBE_LIMIT
                              + watcher.SHUTDOWN_LIMIT + 30, end)
         self.assertLessEqual(end + 120, step)
-        self.assertLessEqual(step + sum(after), job)
+        self.assertLessEqual(before + step + sum(after), job)
 
 
 class OrderTests(Folder):
