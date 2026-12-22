@@ -23,9 +23,10 @@ nonisolated struct PaybackTotals: Sendable {
             let linked = Paybacks.linked(row)
             guard linked > 0 else { continue }
             let side: DashboardSide = row.amount < 0 ? .expenses : .income
-            months[side, default: [:]][row.month, default: 0] += linked
+            months[side, default: [:]][row.month] = Paybacks.addingCents(linked, to: months[side]?[row.month] ?? 0)
             for name in side == .expenses ? row.categoriesIn : row.incomeBuckets {
-                categories[side, default: [:]][name, default: [:]][row.month, default: 0] += linked
+                categories[side, default: [:]][name, default: [:]][row.month] =
+                    Paybacks.addingCents(linked, to: categories[side]?[name]?[row.month] ?? 0)
             }
             if row.counted == nil { subtracted = false }
         }
@@ -34,13 +35,13 @@ nonisolated struct PaybackTotals: Sendable {
     /// `month` nil: every month. `category` nil: the side's headline.
     func linked(side: DashboardSide, month: String?, category: String? = nil) -> Double {
         let values = category.map { categories[side]?[$0] ?? [:] } ?? months[side] ?? [:]
-        return Double(month.map { values[$0] ?? 0 } ?? values.values.reduce(0, +)) / 100
+        return Double(month.map { values[$0] ?? 0 } ?? values.values.reduce(0) { Paybacks.addingCents($1, to: $0) }) / 100
     }
 
     /// The same over the months `keys` (each counted once, however often it is listed).
     func linked(side: DashboardSide, months keys: [String], category: String? = nil) -> Double {
         let values = category.map { categories[side]?[$0] ?? [:] } ?? months[side] ?? [:]
-        return Double(Set(keys).reduce(0) { $0 + (values[$1] ?? 0) }) / 100
+        return Double(Set(keys).reduce(0) { Paybacks.addingCents(values[$1] ?? 0, to: $0) }) / 100
     }
 }
 
