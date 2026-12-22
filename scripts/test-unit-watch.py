@@ -7,7 +7,7 @@ that, and the job limit then ends the machine with its logs. So this watcher:
 - writes what the app in the run's own simulator is doing to <report> once the run has been idle for REPORT_AFTER
   seconds: the last test started, a short `sample` of the app's process, and the machine's load and memory. Idle means
   the log has stopped growing, or, once tests run, no test has started or ended. It waits REPORT_LIMIT seconds for the
-  report, then goes on without the rest of it;
+  report, then goes on without the rest of it, and never past <seconds left>;
 - ends the run when it has been idle for STOP_AFTER seconds or <seconds left> are used up. Before its first signal it
   creates `<log>.stopped`, which makes test-unit.sh fail the run whatever xcodebuild says, and holds what happened in
   words (that every test had passed and xcodebuild did not return, or that the run was stopped); then it stops xcodebuild
@@ -193,9 +193,11 @@ def report(log, udid, app, path, idle, reason):
         write("== top processes by memory", probe(["ps", "-axm", "-o", "pid,rss,pcpu,comm"], 13), "")
 
 
-def bounded_report(*arguments):
-    """A report in at most REPORT_LIMIT seconds: one that hangs or fails says so and never keeps the run from being
-    stopped."""
+def bounded_report(*arguments, limit=None):
+    """A report in at most `limit` seconds (REPORT_LIMIT without one): one that hangs or fails says so and never keeps
+    the run from being stopped."""
+    limit = REPORT_LIMIT if limit is None else limit
+
     def write():
         try:
             report(*arguments)
@@ -204,9 +206,9 @@ def bounded_report(*arguments):
 
     writer = threading.Thread(target=write, daemon=True)
     writer.start()
-    writer.join(REPORT_LIMIT)
+    writer.join(limit)
     if writer.is_alive():
-        say(f"the report took more than {REPORT_LIMIT} s; going on without the rest of it")
+        say(f"the report took more than {limit:.0f} s; going on without the rest of it")
 
 
 def stop(pid, started, log, udid):
@@ -252,7 +254,7 @@ def watch(pid, log_path, udid, app, path, left):
             stop(pid, started_at, log_path, udid)
             return
         if idle >= REPORT_AFTER and not reported:
-            bounded_report(log_path, udid, app, path, idle, "idle")
+            bounded_report(log_path, udid, app, path, idle, "idle", limit=min(REPORT_LIMIT, begun + left - now))
             reported = True
 
 

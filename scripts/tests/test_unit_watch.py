@@ -5,6 +5,7 @@ import io
 import itertools
 import os
 import pathlib
+import re
 import shlex
 import shutil
 import signal
@@ -151,6 +152,29 @@ class BoundTests(Folder):
         self.assertIn("== load\na line", self.report.read_text())
 
 
+    def test_a_command_that_failed_gives_nothing_when_it_is_checked(self):
+        run = load("bounded_run.py").run
+        self.assertEqual(run(["bash", "-c", "echo said; exit 3"], 5), "said\n")
+        self.assertIsNone(run(["bash", "-c", "echo said; exit 3"], 5, check=True))
+        self.assertEqual(run(["echo", "said"], 5, check=True), "said\n")
+
+    def test_a_bounded_command_keeps_its_status_and_ends_at_its_limit(self):
+        def status(*arguments):
+            return subprocess.run([sys.executable, str(SCRIPTS / "bounded_run.py"), *arguments], capture_output=True,
+                                  timeout=15).returncode
+        self.assertEqual(status("5", "bash", "-c", "exit 3"), 3)
+        self.assertEqual(status("0.5", "sleep", "20"), 124)
+
+    def test_a_report_of_an_idle_run_gets_no_more_than_the_time_left(self):
+        watcher = load_watcher()
+        child, limits = self.start("import time\nwhile True: time.sleep(0.1)"), []
+        watcher.STOP_AFTER = 60
+        watcher.bounded_report = lambda *arguments, limit=None: limits.append(limit)
+        watcher.watch(child.pid, str(self.log), UDID, "App", str(self.report), left=1.5)
+        self.assertLessEqual(limits[0], 1.0)                                    # while it was idle
+        self.assertIsNotNone(child.wait(timeout=10))
+
+
 class ProcessTests(Folder):
     def test_a_ps_that_hangs_does_not_count_as_the_run_having_ended(self):
         watcher = load_watcher()
@@ -276,6 +300,57 @@ class RunnerTests(Folder):
         self.assertIn("Empire: all tests passed, xcodebuild did not return", result.stdout)
 
 
+    def test_an_xcodebuild_that_does_not_go_after_the_stop_is_not_waited_for(self):
+        repo = Repo(self.folder, tests="trap '' TERM\n" + textwrap.dedent(self.HANGS).replace("trap 'exit 0' TERM", ""))
+        # A watcher that marks the run as stopped and is gone, with xcodebuild still there.
+        (repo.root / "scripts" / "test-unit-watch.py").write_text(
+            "import pathlib, sys, time\ntime.sleep(0.5)\n"
+            f"if 'test-without-building' in pathlib.Path({str(repo.log)!r}).read_text():\n"
+            "    pathlib.Path(sys.argv[2] + '.stopped').write_text('stopped')\n")
+        began = time.monotonic()
+        result = repo.run("--ci", "Empire", TEST_UNIT_END="30")
+        self.assertIn("Empire: stopped (ended by", result.stdout)
+        self.assertLess(time.monotonic() - began, 25)
+
+
+class EndTests(Folder):
+    """The hard end over a whole --ci run (test-unit-limit.py)."""
+
+    def test_whatever_hangs_is_killed_at_the_end_of_the_time(self):
+        pid = self.folder / "hanging"
+        repo = Repo(self.folder, delete=f"echo $$ > '{pid}'; sleep 60")          # after the tests, in the shell's cleanup
+        began = time.monotonic()
+        result = repo.run("--ci", "Empire", TEST_UNIT_END="12", GITHUB_ACTIONS="true")
+        self.assertEqual(result.returncode, 124, result.stdout + result.stderr)
+        self.assertLess(time.monotonic() - began, 25)
+        self.assertIn("ending everything it started", result.stdout)
+        self.assertEqual(subprocess.run(["ps", "-p", pid.read_text().strip()], capture_output=True).returncode, 1)
+        self.assertEqual(repo.calls[-1], "killall -9 launchd_sim")
+
+    def test_on_github_the_simulator_is_ended_whatever_the_run_came_to(self):
+        repo = Repo(self.folder)
+        self.assertEqual(repo.run("--ci", "Empire", GITHUB_ACTIONS="true").returncode, 0)
+        self.assertEqual(repo.calls[-1], "killall -9 launchd_sim")
+        self.assertNotEqual(repo.run("--ci", "Empire", GITHUB_ACTIONS="true", MADE_UP_BUILD_STATUS="65").returncode, 0)
+        self.assertEqual(repo.calls[-1], "killall -9 launchd_sim")
+
+    def test_elsewhere_no_other_simulator_is_touched(self):
+        repo = Repo(self.folder)
+        self.assertEqual(repo.run("--ci", "Empire").returncode, 0)
+        self.assertFalse(any(call.startswith("killall") for call in repo.calls))
+
+    def test_the_times_fit_into_the_workflow_s_limits(self):
+        limit, end = map(int, re.search(r"^ci_limit=(\d+) ci_end=(\d+)$", (SCRIPTS / "test-unit.sh").read_text(), re.M).groups())
+        workflow = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text().split("\n  unit:")[1]
+        job, step, *after = (60 * int(minutes) for minutes in re.findall(r"timeout-minutes: (\d+)", workflow))
+        watcher = load("test-unit-watch.py")
+        # The last report, the stop with a hanging ps at each look, and the simulator's shutdown and deletion.
+        self.assertLessEqual(limit + watcher.REPORT_LIMIT + watcher.TERM_WAIT + watcher.KILL_WAIT + 4 * watcher.PROBE_LIMIT
+                             + watcher.SHUTDOWN_LIMIT + 30, end)
+        self.assertLessEqual(end + 120, step)
+        self.assertLessEqual(step + sum(after), job)
+
+
 class OrderTests(Folder):
     """What test-unit.sh starts, and when."""
 
@@ -319,33 +394,40 @@ class OrderTests(Folder):
 class BootTests(unittest.TestCase):
     """test-unit-boot.py with made-up answers in place of simctl and iostat."""
 
-    def wait(self, looks, limit=60):
-        """How many looks at the processors it took, and what it said."""
+    def wait(self, looks, limit=60, boots=True):
+        """The time limit of each look at the processors it took, and what it said."""
         boot = load("test-unit-boot.py")
         boot.LOOK_SECONDS, looks, taken = 0, iter(looks), []
-        def run(command, limit):
+        def run(command, limit, check=False):
             if command[0] != "iostat":
-                return ""
-            taken.append(1)
+                return "" if boots or not check else None
+            taken.append(limit)
             idle = next(looks)
             return None if idle is None else f"      cpu\n us sy id\n 1 1 98  5.0 5.0 5.0\n {100 - idle} 0 {idle}  5.0 5.0 5.0\n"
         boot.run = run
         with mock.patch("sys.stdout", io.StringIO()) as said:
             boot.main(UDID, limit)
-        return len(taken), said.getvalue()
+        return taken, said.getvalue()
 
     def test_it_waits_for_three_quiet_looks_in_a_row(self):
         looks, said = self.wait([5, 80, 80, 10, 60, 70, 80, 90])
-        self.assertEqual(looks, 7)
+        self.assertEqual(len(looks), 7)
         self.assertIn("quiet after", said)
 
     def test_a_look_that_hangs_is_no_quiet_one(self):
-        self.assertEqual(self.wait([80, 80, None, 80, 80, 80])[0], 6)
+        self.assertEqual(len(self.wait([80, 80, None, 80, 80, 80])[0]), 6)
 
     def test_a_machine_that_never_settles_does_not_hold_the_tests_up_for_good(self):
         began = time.monotonic()
         self.assertIn("still busy", self.wait(itertools.repeat(3), limit=0.5)[1])
         self.assertLess(time.monotonic() - began, 5)
+
+    def test_no_look_may_take_longer_than_what_is_left(self):
+        self.assertLessEqual(max(self.wait(itertools.repeat(3), limit=0.5)[0]), 0.5)
+
+    def test_a_boot_that_failed_is_not_reported_as_booted(self):
+        self.assertIn("not booted after", self.wait([80, 80, 80], boots=False)[1])
+        self.assertNotIn("not booted", self.wait([80, 80, 80])[1])
 
 
 if __name__ == "__main__":

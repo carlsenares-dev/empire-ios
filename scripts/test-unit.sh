@@ -30,6 +30,14 @@ if (( sharded )) && (( shards < 2 || shard > shards || ${#apps[@]} != 1 || timin
     exit 2
 fi
 
+# Seconds a --ci run may take: after ci_limit the watcher ends the tests with a report, and after ci_end everything that is
+# left is killed (test-unit-limit.py). Between them is the time for the report, the stop, the results and the cleanup; the
+# rest of the Unit tests step's limit in .github/workflows/ci.yml is spare. TEST_UNIT_END is for this script's tests.
+ci_limit=2580 ci_end=2820
+if (( ci )) && [[ -z "${TEST_UNIT_BOUNDED:-}" ]]; then
+    TEST_UNIT_BOUNDED=1 exec python3 scripts/test-unit-limit.py "${TEST_UNIT_END:-$ci_end}" bash scripts/test-unit.sh "$@"
+fi
+
 # Explicit inventory: keep budgets in the tests unchanged. Measurements run only with --timing.
 timing_tests() {
     case "$1" in
@@ -91,12 +99,17 @@ run_xcodebuild() {
         watcher=$!
     fi
     status=0
-    wait "$child" || status=$?
-    child=''
+    # The watcher goes when xcodebuild has gone, or when it has ended it: one stuck in the kernel is not waited for.
     if [[ -n "$watcher" ]]; then
         wait "$watcher" || true
         watcher=''
     fi
+    if [[ -e "$log.stopped" ]]; then
+        kill -KILL "$child" 2>/dev/null || true
+    else
+        wait "$child" || status=$?
+    fi
+    child=''
     # A run the watcher ended fails, whatever xcodebuild said as it went; the watcher marks it before its first signal.
     if [[ -e "$log.stopped" ]]; then
         echo "$app: $(cat "$log.stopped") (ended by test-unit-watch.py)"
@@ -140,10 +153,14 @@ run_tests() {
 
 mkdir -p build/test-unit
 udid='' child='' watcher='' summary='' built=0 booted=0
-# Seconds a --ci run may take in all: four minutes under the Unit tests step's limit in .github/workflows/ci.yml, so
-# the steps after it still keep the results.
-ci_limit=2760
 locks=()
+delete_simulator() {
+    if (( ci )); then
+        python3 scripts/bounded_run.py 60 xcrun simctl delete "$udid"
+    else
+        xcrun simctl delete "$udid"
+    fi
+}
 cleanup() {
     cleanup_status=$?
     trap - EXIT INT TERM
@@ -158,7 +175,7 @@ cleanup() {
     if [[ -n "$udid" ]]; then
         if (( keep )); then
             echo "Kept simulator: $udid"
-        elif ! xcrun simctl delete "$udid" >/dev/null; then
+        elif ! delete_simulator >/dev/null; then
             echo "Could not delete owned simulator $udid." >&2
             if (( cleanup_status == 0 )); then cleanup_status=1; fi
         fi

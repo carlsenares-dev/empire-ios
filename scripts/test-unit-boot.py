@@ -19,9 +19,9 @@ QUIET_LOOKS = 3                   # looks in a row
 LOOK_SECONDS = 5
 
 
-def idle_percent():
+def idle_percent(limit):
     """How idle the processors were over the last LOOK_SECONDS, from iostat's second line; None when it can't tell."""
-    out = run(["iostat", "-n", "0", "-c", "2", "-w", str(LOOK_SECONDS)], LOOK_SECONDS + 15)
+    out = run(["iostat", "-n", "0", "-c", "2", "-w", str(LOOK_SECONDS)], min(LOOK_SECONDS + 15, limit))
     lines = (out or "").strip().splitlines()
     if len(lines) < 4 or not re.match(r"\s*\d+\s+\d+\s+\d+\s", lines[-1]):          # two headings, two looks
         return None
@@ -33,22 +33,22 @@ def settle(deadline):
     quiet = 0
     while time.monotonic() < deadline:
         began = time.monotonic()
-        idle = idle_percent()
+        idle = idle_percent(deadline - began)
         quiet = quiet + 1 if idle is not None and idle >= IDLE_PERCENT else 0
         if quiet == QUIET_LOOKS:
             return True
         if idle is None:
-            time.sleep(max(0, LOOK_SECONDS - (time.monotonic() - began)))
+            time.sleep(max(0, min(began + LOOK_SECONDS, deadline) - time.monotonic()))
     return False
 
 
 def main(udid, limit):
     began = time.monotonic()
     deadline = began + limit
-    booted = run(["xcrun", "simctl", "bootstatus", udid, "-b"], limit) is not None
+    booted = run(["xcrun", "simctl", "bootstatus", udid, "-b"], limit, check=True) is not None
     boot_seconds = time.monotonic() - began
     settled = settle(deadline)
-    print(f"test-unit-boot: {'booted' if booted else 'not booted in time'} after {boot_seconds:.0f} s, "
+    print(f"test-unit-boot: {'booted' if booted else 'not booted'} after {boot_seconds:.0f} s, "
           f"{'quiet' if settled else 'still busy'} after {time.monotonic() - began:.0f} s", flush=True)
 
 
