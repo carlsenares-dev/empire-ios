@@ -125,8 +125,7 @@ extension PhoneLedger {
     /// Stores the file's new payments. The first ones decide the store's home currency: `home`, the file's or the
     /// proposed one. `basis`: what the file was read with; throws `homeChanged` when the store adds up in something else
     /// by now. `layout`: one the person confirmed for this file, saved with the payments or not at all. `currency`: chosen
-    /// for the open payments of a file read with a saved layout, which proposes it from now on, unless another file's
-    /// answer replaced that layout meanwhile.
+    /// for the open payments of a file read with a saved layout. See `keepLayout`.
     func add(_ file: BankFile, account: LedgerAccount, fileName: String, attemptID: UUID = UUID(),
              home: HomeCurrency = HomeProposal.current, expecting basis: ReadBasis? = nil, saving layout: CsvLayout? = nil,
              proposing currency: String? = nil, at date: Date = .now) throws -> AddedPayments {
@@ -233,6 +232,7 @@ extension PhoneLedger {
         added.sameDayOtherCurrency = Self.countInOtherCurrency(firstRows.filter { matched[$0] == nil }.map { rows[$0].txn },
                                                                stored: stored)
 
+        var replaced: CsvLayout?
         try withImportSave {
             // Before any payment is added: a store without amounts takes the file's home currency.
             var stamp: HomeCurrency?
@@ -242,13 +242,7 @@ extension PhoneLedger {
                 if isFirst { added.firstHome = settled }
                 stamp = settled
             }
-            if let layout {
-                try storeLayout(layout, at: date)
-            } else if let currency, let used = file.layout, var saved = basis?.layout(like: used), saved.currency != currency,
-                      try savedLayout(like: used) == saved {
-                saved.currency = currency
-                try storeLayout(saved, at: date)
-            }
+            replaced = try keepLayout(confirmed: layout, of: file, proposing: currency, readWith: basis, at: date)
             if let storedAccount = try fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == accountID })).first {
                 if storedAccount.iban == nil { storedAccount.iban = account.iban }
                 if storedAccount.bank == nil { storedAccount.bank = account.bank }
@@ -328,7 +322,30 @@ extension PhoneLedger {
                 modelContext.insert(StoredFollowUp(importID: attemptID, paymentIDs: added.newIDs, at: date))
             }
         }
+        if let replaced { markTable(of: replaced) }
         return added
+    }
+
+    /// What the bank's next files are read with is only a reading nobody disagreed about. When another file's answer
+    /// changed what is saved for the table since this one was read (`basis`; nil: just now), and that isn't the same reading
+    /// as this one's answer (`confirmed`), neither stays: the next file asks. A currency only proposes: the last one is
+    /// kept. Returns the layout of a table that is read another way from now on, to be marked once that is saved.
+    private func keepLayout(confirmed: CsvLayout?, of file: BankFile, proposing currency: String?, readWith basis: ReadBasis?,
+                            at date: Date) throws -> CsvLayout? {
+        guard let layout = confirmed ?? file.layout else { return nil }
+        let saved = try savedLayout(like: layout), table = Self.tableKey(layout)
+        let mark = tableMarks[table] ?? ledgerMark
+        let isUnchanged = basis.map { ($0.layouts.marks[table] ?? $0.layouts.ledger) == mark } ?? true
+        if let confirmed {
+            let isOther = if isUnchanged || CsvLayout.readAlike(saved, confirmed) { try storeLayout(confirmed, at: date) }
+                else { try removeLayout(like: confirmed) }
+            return isOther ? confirmed : nil
+        }
+        if let currency, isUnchanged, var saved, saved.currency != currency {
+            saved.currency = currency
+            _ = try storeLayout(saved, at: date)
+        }
+        return nil
     }
 
     private static func sameCurrency(_ one: String, _ other: String) -> Bool {

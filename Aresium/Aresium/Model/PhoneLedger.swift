@@ -271,6 +271,10 @@ actor PhoneLedger: ModelActor {
     }
 
     private var ended = false
+    /// One for every table (`tableKey`) whose saved layout became another one since the app started.
+    private(set) var tableMarks: [String: UUID] = [:]
+    /// The mark of every other table: a reading from another ledger over the same data never counts as unchanged.
+    let ledgerMark = UUID()
 
     func end() {
         ended = true
@@ -600,37 +604,90 @@ actor PhoneLedger: ModelActor {
 
     /// What a file is read with now.
     func readBasis() throws -> ReadBasis {
-        ReadBasis(layouts: try layouts(), home: try homeCurrency(), counted: try countedHome())
+        ReadBasis(layouts: SavedLayouts(list: try layouts(), marks: tableMarks, ledger: ledgerMark),
+                  home: try homeCurrency(), counted: try countedHome())
     }
 
     func layouts() throws -> [CsvLayout] {
         try fetch(FetchDescriptor<StoredLayout>(sortBy: [SortDescriptor(\.savedAt, order: .reverse)]))
-            .compactMap { try? JSONDecoder().decode(CsvLayout.self, from: $0.layout) }
+            .compactMap(Self.decoded)
     }
 
     /// Saves a layout the person confirmed; one confirmed before for the same table is replaced.
     func saveLayout(_ layout: CsvLayout, at date: Date = .now) throws {
-        try storeLayout(layout, at: date)
+        let isNew = try storeLayout(layout, at: date)
         try saveChanges()
+        if isNew { markTable(of: layout) }
     }
 
-    /// For an action that saves by itself.
-    func storeLayout(_ layout: CsvLayout, at date: Date) throws {
-        let id = Self.layoutID(layout)
+    /// For an action that saves by itself, and marks the table then. Returns whether it is read another way from now on.
+    func storeLayout(_ layout: CsvLayout, at date: Date) throws -> Bool {
+        let isNew = !CsvLayout.readAlike(try savedLayout(like: layout), layout)
         let data = try JSONEncoder().encode(layout)
-        if let saved = try fetch(FetchDescriptor<StoredLayout>(predicate: #Predicate { $0.id == id })).first {
+        let rows = try storedLayouts(like: layout)
+        if let saved = rows.first {
             saved.layout = data
             saved.savedAt = date
+            for older in rows.dropFirst() { modelContext.delete(older) }
         } else {
-            modelContext.insert(StoredLayout(id: id, layout: data, savedAt: date))
+            modelContext.insert(StoredLayout(id: Self.layoutID(layout), layout: data, savedAt: date))
         }
+        return isNew
     }
+
+    /// The bank's next file asks about its columns again. As `storeLayout`: whether there was one.
+    func removeLayout(like layout: CsvLayout) throws -> Bool {
+        let rows = try storedLayouts(like: layout)
+        for saved in rows { modelContext.delete(saved) }
+        return !rows.isEmpty
+    }
+
+    /// What is saved for this layout's table was replaced, removed or restored.
+    func markTable(of layout: CsvLayout) { tableMarks[Self.tableKey(layout)] = UUID() }
 
     /// The layout saved for the same table.
     func savedLayout(like layout: CsvLayout) throws -> CsvLayout? {
-        let id = Self.layoutID(layout)
-        return try fetch(FetchDescriptor<StoredLayout>(predicate: #Predicate { $0.id == id })).first
-            .flatMap { try? JSONDecoder().decode(CsvLayout.self, from: $0.layout) }
+        try storedLayouts(like: layout).lazy.compactMap(Self.decoded).first
+    }
+
+    /// Newest first. Two only where an earlier version saved one for each spelling of the header.
+    private func storedLayouts(like layout: CsvLayout) throws -> [StoredLayout] {
+        let id = Self.layoutID(layout), table = Self.tableKey(layout)
+        return try fetch(FetchDescriptor<StoredLayout>(sortBy: [SortDescriptor(\.savedAt, order: .reverse)]))
+            .filter { $0.id == id || Self.decoded($0).map(Self.tableKey) == table }
+    }
+
+    private static func decoded(_ saved: StoredLayout) -> CsvLayout? {
+        try? JSONDecoder().decode(CsvLayout.self, from: saved.layout)
+    }
+
+    /// The table as the engine recognises it (`findTable`, `headerKey`): its separator and its headings, however they are
+    /// spelled. By code points as there, not by whole characters.
+    static func tableKey(_ layout: CsvLayout) -> String {
+        var header = layout.header[...]
+        while header.last?.unicodeScalars.allSatisfy(isBlank) == true { header.removeLast() }
+        let words = header.map { heading in
+            heading.precomposedStringWithCanonicalMapping.lowercased().unicodeScalars.map { scalar in
+                switch scalar {
+                case "a"..."z", "0"..."9": String(scalar)
+                case "ä": "ae"
+                case "ö": "oe"
+                case "ü": "ue"
+                case "ß": "ss"
+                case "€": "eur"
+                default: ""
+                }
+            }.joined()
+        }
+        return ([layout.separator] + words).joined(separator: "\u{1F}")
+    }
+
+    /// What JavaScript's `trim` takes away.
+    private static func isBlank(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar {
+        case "\t", "\n", "\u{B}", "\u{C}", "\r", "\u{2028}", "\u{2029}", "\u{FEFF}": true
+        default: scalar.properties.generalCategory == .spaceSeparator
+        }
     }
 
     static func layoutID(_ layout: CsvLayout) -> String {
@@ -1188,6 +1245,7 @@ actor PhoneLedger: ModelActor {
             try Self.giveOwnCategoriesLooks(in: modelContext)
             try Self.giveCategoriesSides(in: modelContext)
             try saveChanges()
+            for layout in export.layouts { markTable(of: layout) }
         } catch {
             modelContext.rollback()
             throw error

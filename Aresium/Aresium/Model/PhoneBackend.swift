@@ -539,14 +539,23 @@ final class PhoneBackend {
     /// One file: stored, or left alone with what it asks. When the store adds up in something else than it was read with,
     /// it is read once more with what the store has now; the answers given before are proposals then.
     private func read(_ attempt: ImportAttempt, into result: inout PhoneImportResult) async throws {
+        var attempt = attempt
+        let basis = try await basis(for: attempt)
         do {
-            let basis = if let basis = attempt.basis { basis } else { try await ledger.readBasis() }
             try await take(attempt, basis: basis, into: &result)
         } catch LedgerError.homeChanged {
-            var again = attempt
-            again.startOver()
-            try await take(again, basis: try await ledger.readBasis(), into: &result)
+            attempt.basis = basis
+            attempt.startOver()
+            try await take(attempt, basis: try await self.basis(for: attempt), into: &result)
         }
+    }
+
+    /// What its question was read with; else what the store has now, with the layouts of the reading that was answered.
+    private func basis(for attempt: ImportAttempt) async throws -> ReadBasis {
+        if let basis = attempt.basis { return basis }
+        var basis = try await ledger.readBasis()
+        if let layouts = attempt.layouts { basis.layouts = layouts }
+        return basis
     }
 
     private func take(_ attempt: ImportAttempt, basis: ReadBasis, into result: inout PhoneImportResult) async throws {
@@ -556,7 +565,7 @@ final class PhoneBackend {
         case let .layout(guess, readings):
             result.layoutGuess = guess
             result.readings = readings
-            result.askedAccount = await bankAccount(of: attempt.file, guess: guess, saved: basis.layouts)
+            result.askedAccount = await bankAccount(of: attempt.file, guess: guess, saved: basis.layouts.list)
             (result.basis, result.changed) = (basis, attempt.changed)
             return
         case let .read(file, currencies):
@@ -564,7 +573,7 @@ final class PhoneBackend {
         }
         try checkActive()
         let used = read.layout
-        let isBanksOwn = used?.isBanksOwn(saved: basis.layouts) == true
+        let isBanksOwn = used?.isBanksOwn(saved: basis.layouts.list) == true
         let account = choice.account(for: AccountKey.account(for: read, bankProfile: isBanksOwn ? used?.profile : nil))
         let isOpen = check.proposedRows > 0
         if isOpen, choice.rows == nil || attempt.changed {
@@ -604,7 +613,7 @@ final class PhoneBackend {
 
     /// `layout`: the only one to read it with; nil: those of its basis.
     private func fileAnswer(_ file: ImportFile, basis: ReadBasis, layout: CsvLayout?, assuming: String?) async throws -> FileAnswer {
-        let layouts = layout.map { [$0] } ?? basis.layouts
+        let layouts = layout.map { [$0] } ?? basis.layouts.list
         let options = ReaderOptions(defaultCurrency: basis.counted.code, assumedCurrency: assuming)
         let read = try await engine.readBankFile(file.data, layouts: layouts, options: options)
         if let guess = read.needsLayout {
@@ -618,7 +627,7 @@ final class PhoneBackend {
     /// currency can make a clear file unclear or unreadable.
     func answer(for attempt: ImportAttempt, assuming: String?, layout: CsvLayout?) async throws -> ReadAnswer {
         do {
-            let basis = if let basis = attempt.basis { basis } else { try await ledger.readBasis() }
+            let basis = try await basis(for: attempt)
             switch try await fileAnswer(attempt.file, basis: basis, layout: layout ?? attempt.choice.layout, assuming: assuming) {
             case let .layout(guess, readings): return .layout(guess, readings)
             case let .read(read, check): return .question(currencyQuestion(of: read, check: check, basis: basis))
@@ -630,7 +639,7 @@ final class PhoneBackend {
 
     private func currencyQuestion(of read: BankFile, check: CurrencyCheck, basis: ReadBasis) -> CurrencyQuestion {
         CurrencyQuestion(check: check, codes: read.currencyCodes, preview: read.transactions, basis: basis,
-                         layout: read.layout.flatMap { $0.isBanksOwn(saved: basis.layouts) ? nil : $0 })
+                         layout: read.layout.flatMap { $0.isBanksOwn(saved: basis.layouts.list) ? nil : $0 })
     }
 
     /// The account of a recognised bank's file that needs an answer about its columns: once it is read with a layout,

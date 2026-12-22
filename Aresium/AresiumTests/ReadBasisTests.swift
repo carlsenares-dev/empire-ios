@@ -59,7 +59,7 @@ struct ReadBasisTests {
             let phone = try await PhoneTest.backend(), other = try await PhoneTest.backend()
             let ledger = phone.ledger, new = other.ledger, file = T.file([T.row("first", "EUR")])
             let undecided = try await ledger.readBasis()
-            #expect(undecided == ReadBasis(home: nil, counted: T.pounds))
+            #expect(undecided.layouts.list.isEmpty && undecided.home == nil && undecided.counted == T.pounds)
             _ = try await ledger.setHomeCurrency(T.dollars)
             await #expect(throws: LedgerError.homeChanged(T.dollars)) {
                 try await ledger.add(file, account: T.account, fileName: "a.csv", home: .euro, expecting: undecided, saving: Q.german)
@@ -69,7 +69,7 @@ struct ReadBasisTests {
             #expect(try await ledger.layouts().isEmpty)
             #expect(try await ledger.settingsForTest() == ["USD"])
             let decided = try await ledger.readBasis()
-            #expect(decided == ReadBasis(home: T.dollars, counted: T.dollars))
+            #expect(decided.home == T.dollars && decided.counted == T.dollars)
             #expect(try await ledger.add(file, account: T.account, fileName: "a.csv", home: .euro, expecting: decided).added == 1)
 
             await #expect(throws: LedgerError.homeChanged(T.pounds)) {
@@ -210,7 +210,8 @@ struct ReadBasisTests {
         #expect(!s.imports.canRetry)
         // The other one had asked before: it says what it was read with.
         let request = try #require(s.imports.currencyRequest)
-        #expect(request.attempt.basis == ReadBasis(layouts: [Q.german], home: .euro, counted: .euro))
+        let basis = try #require(request.attempt.basis)
+        #expect(basis.layouts.list == [Q.german] && basis.home == .euro && basis.counted == .euro)
         #expect(request.question.openCode == "EUR" && request.question.counted == .euro)
         #expect(try await s.window().appeared() == false)
         await s.imports.importAndWait()
@@ -294,7 +295,258 @@ struct ReadBasisTests {
         }
     }
 
+    /// The newer layout of the same table reads a currency on every row, so with it nothing would be open any more: the
+    /// file still asks about the payments the person answered for. `twice`: once more while its window waits.
+    @Test(arguments: [false, true]) func anAnswerBelongsToItsReading(twice: Bool) async throws {
+        var layout = Q.german
+        layout.header.append("Kennung")
+        var newer = layout
+        newer.columns.currency = 4
+        let s = try await setup(home: .euro, layouts: [layout]), work = PhoneWork(s.phone)
+        await s.give([Q.table(["01.10.2025;Fiktiv Laden;Eins;-12,00;NOK", "02.10.2025;Fiktiv Kiosk;Zwei;-3,50;NOK"],
+                              header: "Datum;Name;Zweck;Betrag;Kennung")])
+        #expect(s.imports.currencyRequest?.question.codes == ["EUR": 2])
+        work.intercept[.importFiles] = { throw CancellationError() }
+        s.imports.confirmed(try #require(s.imports.layoutQueue.first), choice: ImportChoice(rows: "SEK"))
+        await s.imports.pendingImportsFinished()
+        #expect(s.imports.canRetry && work.count(.importFiles) == 2)
+        try await s.phone.saveLayout(newer)
+
+        var homes = [T.dollars]
+        if twice { homes.append(T.pounds) }
+        for (index, home) in homes.enumerated() {
+            _ = try await s.phone.setHomeCurrency(home)
+            if index > 0 { #expect(try await s.window().appeared() == false) }
+            await s.imports.importAndWait()
+            #expect(try await s.phone.ledger.payments().isEmpty)
+            let request = try #require(s.imports.currencyRequest)
+            #expect(request.attempt.changed && request.question.codes == ["SEK": 2] && request.question.counted == home)
+        }
+        try await s.confirm("SEK")
+        #expect(s.imports.layoutQueue.isEmpty)
+        #expect(try await s.phone.ledger.payments().map(\.currency) == ["SEK", "SEK"])
+        #expect(try await s.phone.ledger.layouts() == [newer])
+    }
+
+    /// Nobody answered yet, and a newer layout finds another account in the same table: the payments go there.
+    @Test func aFileNobodyAnsweredForgetsTheAccountOfItsFirstReading() async throws {
+        let other = "DE95000000000000000005"
+        var layout = Q.german
+        layout.header += ["Konto", "Zielkonto"]
+        layout.columns.accountIban = 4
+        var newer = layout
+        newer.columns.accountIban = 5
+        let s = try await setup(home: .euro, layouts: [layout])
+        await s.give([Q.table(["01.10.2025;Fiktiv Laden;Eins;-12,00;\(Self.iban);\(other)",
+                               "02.10.2025;Fiktiv Kiosk;Zwei;-3,50;\(Self.iban);\(other)"],
+                              header: "Datum;Name;Zweck;Betrag;Konto;Zielkonto")])
+        #expect(s.imports.currencyRequest?.attempt.choice.account?.iban == Self.iban)
+        try await s.phone.saveLayout(newer)
+        _ = try await s.phone.setHomeCurrency(T.dollars)
+        #expect(try await s.window().appeared() == false)
+        await s.imports.pendingImportsFinished()
+        #expect(s.imports.currencyRequest?.attempt.choice.account?.iban == other)
+        try await s.confirm("USD")
+        #expect(try await s.phone.ledger.payments().count == 2)
+        #expect(try await s.phone.ledger.accounts().map(\.iban) == [other])
+    }
+
     // MARK: what is saved for the bank's next files
+
+    private static let second = Q.table(["05.10.2025;Fiktiv Markt;Drei;-13,00"], name: "second.csv")
+    private static let third = Q.table(["09.10.2025;Fiktiv Werke;Fuenf;-14,00"], name: "third.csv")
+
+    private static func proposing(_ code: String, _ layout: CsvLayout) -> CsvLayout {
+        var layout = layout
+        layout.currency = code
+        return layout
+    }
+
+    /// The person confirms the columns of the first file that waits, and the import is interrupted before it is stored.
+    private func confirmInterrupted(_ layout: CsvLayout, _ code: String = "EUR", in s: Setup, _ work: PhoneWork) async throws {
+        work.intercept[.importFiles] = { throw CancellationError() }
+        s.imports.confirmed(try #require(s.imports.layoutQueue.first), choice: ImportChoice(rows: code, layout: layout))
+        await s.imports.pendingImportsFinished()
+        #expect(work.intercept.isEmpty && s.imports.canRetry)
+    }
+
+    /// Both files waited for their columns. The first one's answer is interrupted and saved on Retry, or the second one's.
+    @Test(arguments: [(false, true), (true, true), (false, false), (true, false)])
+    func onlyColumnsNobodyDisagreedAboutAreKept(isSecondInterrupted: Bool, disagree: Bool) async throws {
+        let s = try await setup(home: .euro), work = PhoneWork(s.phone)
+        await s.give([Q.open, Self.second])
+        #expect(s.imports.layoutQueue.count == 2 && s.imports.layoutRequest != nil)
+        let answers = [Q.german, disagree ? Self.swapped(Q.german) : Q.german]
+        @MainActor func confirm(_ layout: CsvLayout) async throws {
+            s.imports.confirmed(try #require(s.imports.layoutQueue.first), choice: ImportChoice(rows: "EUR", layout: layout))
+            await s.imports.pendingImportsFinished()
+        }
+        if isSecondInterrupted {
+            try await confirm(answers[0])
+            try await confirmInterrupted(answers[1], in: s, work)
+        } else {
+            try await confirmInterrupted(answers[0], in: s, work)
+            try await confirm(answers[1])
+        }
+        #expect(try await s.phone.ledger.layouts() == [Self.proposing("EUR", answers[isSecondInterrupted ? 0 : 1])])
+        await s.imports.importAndWait()
+        #expect(!s.imports.canRetry && s.imports.layoutQueue.isEmpty)
+        #expect(Set(try await s.phone.ledger.payments().compactMap(\.counterparty))
+                == ["Fiktiv Laden", "Fiktiv Kiosk", disagree ? "Drei" : "Fiktiv Markt"], "each as it was confirmed")
+        #expect(try await s.phone.ledger.layouts() == (disagree ? [] : [Self.proposing("EUR", Q.german)]))
+        await s.give([Self.third])
+        #expect((s.imports.layoutRequest != nil) == disagree && (s.imports.currencyRequest != nil) == !disagree)
+    }
+
+    /// Three files of a new bank: the answers to the first two disagreed, so nothing is saved, as when they were read. The
+    /// third one's answer, right or wrong, started from there too and isn't kept: the next file asks, and that answer is.
+    /// `queued`: the last two are answered while the first is imported; else the first is interrupted and comes last.
+    @Test(arguments: [false, true]) func anOldAnswerDoesNotFillTheEmptyPlace(queued: Bool) async throws {
+        let s = try await setup(home: .euro), work = PhoneWork(s.phone), other = Self.swapped(Q.german)
+        await s.give([Q.open, Self.second, Self.third])
+        let waiting = s.imports.layoutQueue
+        try #require(waiting.count == 3)
+        if queued {
+            let entered = TestSignal(), resume = TestSignal()
+            work.intercept[.importFiles] = { entered.send(); await resume.wait() }
+            s.imports.confirmed(waiting[0], choice: ImportChoice(rows: "EUR", layout: other))
+            let importing = Task { await s.imports.pendingImportsFinished() }
+            await entered.wait()
+            s.imports.confirmed(waiting[2], choice: ImportChoice(rows: "EUR", layout: other))
+            s.imports.confirmed(waiting[1], choice: ImportChoice(rows: "EUR", layout: Q.german))
+            resume.send()
+            await importing.value
+        } else {
+            try await confirmInterrupted(other, in: s, work)
+            for (question, layout) in [(waiting[1], other), (waiting[2], Q.german)] {
+                s.imports.confirmed(question, choice: ImportChoice(rows: "EUR", layout: layout))
+                await s.imports.pendingImportsFinished()
+            }
+            #expect(try await s.phone.ledger.layouts().isEmpty && s.imports.canRetry)
+        }
+        await s.imports.importAndWait()
+        #expect(!s.imports.canRetry && s.imports.layoutQueue.isEmpty)
+        #expect(try await s.phone.ledger.payments().count == 4)
+        #expect(try await s.phone.ledger.layouts().isEmpty)
+
+        await s.give([Q.table(["12.10.2025;Fiktiv Hafen;Sechs;-15,00"], name: "fourth.csv")])
+        s.imports.confirmed(.layout(try #require(s.imports.layoutRequest)), choice: ImportChoice(rows: "EUR", layout: Q.german))
+        await s.imports.importAndWait()
+        #expect(try await s.phone.ledger.layouts() == [Self.proposing("EUR", Q.german)])
+    }
+
+    /// The engine reads both tables with either layout, so there is one for them.
+    @Test(arguments: [false, true]) func twoSpellingsOfAHeaderAreOneTable(disagree: Bool) async throws {
+        var loud = disagree ? Self.swapped(Q.german) : Q.german
+        loud.header = ["DATUM", "Name", "Zweck ", "Betrag"]
+        #expect(PhoneLedger.tableKey(loud) == PhoneLedger.tableKey(Q.german))
+        let s = try await setup(home: .euro)
+        await s.give([Q.open, Q.table(["05.10.2025;Fiktiv Markt;Drei;-13,00"], header: "DATUM;Name;Zweck ;Betrag", name: "second.csv")])
+        for layout in [Q.german, loud] {
+            s.imports.confirmed(try #require(s.imports.layoutQueue.first), choice: ImportChoice(rows: "EUR", layout: layout))
+            await s.imports.importAndWait()
+        }
+        #expect(try await s.phone.ledger.payments().count == 3)
+        #expect(try await s.phone.ledger.layouts() == (disagree ? [] : [Self.proposing("EUR", loud)]))
+        await s.give([Self.third])
+        #expect((s.imports.layoutRequest != nil) == disagree)
+    }
+
+    /// Two headings are the same here exactly when the engine reads a file with the one by a layout with the other.
+    @Test func aTableIsRecognisedAsTheEngineDoesIt() async throws {
+        let engine = try PhoneTest.engine(), base = Q.german.header
+        func layout(_ heading: String) -> CsvLayout {
+            var layout = Q.german
+            layout.header = base + [heading]
+            return layout
+        }
+        let headings = ["\u{130}\u{15F}lem", "i\u{15F}lem", "ilem", "lem", "Größe", "GROESSE", "Gro\u{308}\u{1E9E}e",
+                        "Gr\u{F6}\u{331}\u{DF}e", "Betrag (€)", "BetragEUR", "Café", "Cafe\u{301}", "caf", "cafe",
+                        "Hall\u{212A}", "hallk", "\u{2460}", "-", "", "\u{FEFF}", "\u{85}", "\u{A0}", "\u{2028} "]
+        var same = 0
+        for file in headings {
+            let data = Q.table(["01.10.2025;Fiktiv Laden;Eins;-12,00;x", "02.10.2025;Fiktiv Kiosk;Zwei;-3,50;x"],
+                               header: (base + [file]).joined(separator: ";")).data
+            for saved in headings {
+                // Without a heading that fits, it asks or finds no table.
+                let read = try? await engine.readBankFile(data, layouts: [layout(saved)], options: ReaderOptions(defaultCurrency: "EUR"))
+                let isRead = read.map { $0.needsLayout == nil } ?? false
+                #expect((PhoneLedger.tableKey(layout(file)) == PhoneLedger.tableKey(layout(saved))) == isRead,
+                        "\(file.debugDescription) and \(saved.debugDescription)")
+                if isRead { same += 1 }
+            }
+        }
+        #expect(same > headings.count, "some are spelled differently and read alike")
+        var other = Q.german
+        other.separator = ","
+        #expect(PhoneLedger.tableKey(other) != PhoneLedger.tableKey(Q.german))
+    }
+
+    /// The store was opened again over the same data, as after a deletion that failed: the new ledger knows of no change.
+    @Test func aReadingFromAnotherLedgerCountsAsChanged() async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        let first = try await PhoneTest.backend(storage: storage)
+        _ = try await first.ledger.setHomeCurrency(.euro)
+        let basis = try await first.ledger.readBasis()
+        try await first.ledger.saveLayout(Self.swapped(Q.german))
+        await first.ledger.end()
+        let second = try await PhoneTest.backend(storage: storage)
+        let added = try await second.ledger.add(T.file([T.row("first", "EUR")]), account: T.account, fileName: "a.csv",
+                                                expecting: basis, saving: Q.german)
+        #expect(added.added == 1)
+        #expect(try await second.ledger.layouts().isEmpty, "the two disagree")
+    }
+
+    /// The saved layout is still the one the file was read with, so its other columns take that one's place.
+    @Test func otherColumnsForAFileReadWithASavedLayoutReplaceIt() async throws {
+        let s = try await setup(home: .euro, layouts: [Q.german]), other = Self.swapped(Q.german)
+        await s.give([Q.open])
+        s.imports.confirmed(try #require(s.imports.layoutQueue.first), choice: ImportChoice(rows: "EUR", layout: other))
+        await s.imports.importAndWait()
+        #expect(try await s.phone.ledger.layouts() == [Self.proposing("EUR", other)])
+    }
+
+    @Test func theLastCurrencyOfTwoFilesReadTogetherIsProposedNext() async throws {
+        let s = try await setup(home: .euro, layouts: [Q.german])
+        await s.give([Q.open, Self.second])
+        try await s.confirm("SEK")
+        #expect(try await s.phone.ledger.layouts() == [Self.proposing("SEK", Q.german)])
+        try await s.confirm("NOK")
+        #expect(try await s.phone.ledger.layouts() == [Self.proposing("NOK", Q.german)])
+        await s.give([Self.third])
+        #expect(s.imports.currencyRequest?.question.openCode == "NOK")
+    }
+
+    @Test func confirmedColumnsAreKeptOnceThroughAChangeOfTheHome() async throws {
+        let s = try await setup(home: .euro), work = PhoneWork(s.phone)
+        await s.give([Q.open])
+        try await confirmInterrupted(Self.swapped(Q.german), in: s, work)
+        _ = try await s.phone.setHomeCurrency(T.dollars)
+        await s.imports.importAndWait()
+        #expect(s.imports.currencyRequest?.attempt.changed == true)
+        #expect(try await s.phone.ledger.layouts().isEmpty)
+        try await s.confirm("SEK")
+        #expect(try await s.phone.ledger.layouts() == [Self.proposing("SEK", Self.swapped(Q.german))])
+        #expect(Set(try await s.phone.ledger.payments().compactMap(\.counterparty)) == ["Eins", "Zwei"])
+    }
+
+    /// The backup's layout for the same table reads it differently: the older answer doesn't take its place.
+    @Test func anAnswerFromBeforeARestoreIsNotKeptOverTheBackups() async throws {
+        let backup = try await PhoneTest.backend()
+        _ = try await backup.ledger.add(T.file([T.row("own", "EUR")]), account: T.account, fileName: "own.csv", home: .euro)
+        try await backup.saveLayout(Self.swapped(Q.german))
+        let s = try await setup(), work = PhoneWork(s.phone)
+        await s.give([Q.open])
+        try await confirmInterrupted(Q.german, in: s, work)
+        try await s.phone.restore(try await backup.export().encoded())
+        await s.imports.importAndWait()
+        #expect(s.imports.currencyRequest?.attempt.changed == true)
+        #expect(try await s.phone.ledger.layouts() == [Self.swapped(Q.german)])
+        try await s.confirm("EUR")
+        #expect(try await s.phone.ledger.payments().count == 3)
+        #expect(try await s.phone.ledger.layouts().isEmpty, "the next file asks")
+    }
 
     @Test func theChosenCurrencyIsProposedNextUnlessTheLayoutIsNewer() async throws {
         let s = try await setup(home: .euro, layouts: [Q.german])

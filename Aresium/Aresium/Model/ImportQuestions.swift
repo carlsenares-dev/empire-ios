@@ -167,6 +167,19 @@ extension CsvLayout {
         return layout
     }
 
+    /// Whether both read the same table the same way, however its headings are spelled: their currency only proposes. Two
+    /// missing ones do.
+    nonisolated static func readAlike(_ one: CsvLayout?, _ other: CsvLayout?) -> Bool {
+        let readings = [one, other].map { layout in
+            layout.map {
+                var reading = $0.withoutChosenCurrency
+                reading.header = [PhoneLedger.tableKey($0)]
+                return reading
+            }
+        }
+        return readings[0] == readings[1]
+    }
+
     /// Whether the engine itself knows this layout, a recognised bank's: it serves the file that asked, and is neither
     /// saved, which would freeze it, nor sent. One saved before (`saved`) is the person's own.
     nonisolated func isBanksOwn(saved: [CsvLayout]) -> Bool {

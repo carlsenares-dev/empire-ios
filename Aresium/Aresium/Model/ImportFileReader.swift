@@ -9,16 +9,20 @@ nonisolated struct ImportFile: Sendable, Equatable {
 /// What a file is read with, besides the person's answers: taken from the store in one step before its first reading, and
 /// kept. So the file is saved the way it was shown, whatever is saved or chosen meanwhile.
 nonisolated struct ReadBasis: Equatable, Sendable {
-    var layouts: [CsvLayout] = []
+    var layouts = SavedLayouts()
     /// What the store added up in; nil: nothing had decided it. The file is saved only while that is still so.
     var home: HomeCurrency?
     /// The same, or what the region proposes.
     var counted: HomeCurrency = HomeProposal.current
+}
 
-    /// The layout saved for the same table.
-    func layout(like layout: CsvLayout) -> CsvLayout? {
-        layouts.first { PhoneLedger.layoutID($0) == PhoneLedger.layoutID(layout) }
-    }
+/// The layouts the person confirmed, as they were saved at one moment.
+nonisolated struct SavedLayouts: Equatable, Sendable {
+    var list: [CsvLayout] = []
+    /// `PhoneLedger.tableMarks`: a table with another mark by now got another layout, or lost its own, in between.
+    var marks: [String: UUID] = [:]
+    /// The mark of a table that has none of its own (`PhoneLedger.ledgerMark`).
+    var ledger: UUID?
 }
 
 /// A selection becomes a new attempt. The queue keeps the same identity, and what the person answered, through Retry and
@@ -29,14 +33,23 @@ nonisolated struct ImportAttempt: Identifiable, Sendable {
     var choice = ImportChoice()
     /// What its question was read with; nil: it is read with what the store has then.
     var basis: ReadBasis?
+    /// The saved layouts the person's answer was given under: an answer belongs to its reading, so every later one has
+    /// them too. Nil before an answer had to be read again.
+    var layouts: SavedLayouts?
     /// The store adds up in something else since the person answered: the answers are proposals until they confirm again.
     var changed = false
     let saved = SavedAttempt()
 
-    /// The store adds up in something else than it was read with: it is read with what the store has now.
+    /// The store adds up in something else than it was read with: it is read with what the store has now. Once the person
+    /// answered, only the home currency is new, and the answers are proposals; else nothing of the first reading stays.
     mutating func startOver() {
+        if choice.rows != nil || choice.layout != nil {
+            layouts = basis?.layouts ?? layouts
+            changed = true
+        } else {
+            choice.account = nil
+        }
         basis = nil
-        changed = changed || choice.rows != nil || choice.layout != nil
     }
 }
 
