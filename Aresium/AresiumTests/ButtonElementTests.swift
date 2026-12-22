@@ -74,7 +74,7 @@ private final class Shown {
     func wait(_ what: String, _ condition: () -> Bool) async throws {
         let start = ContinuousClock.now
         while !condition() {
-            try #require(ContinuousClock.now - start < .seconds(5), "waited for \(what)")
+            try #require(ContinuousClock.now - start < .seconds(ShownApp.patience), "waited for \(what)")
             try await Task.sleep(for: .milliseconds(4))
         }
     }

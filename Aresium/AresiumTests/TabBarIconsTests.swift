@@ -257,7 +257,7 @@ private final class HostedTabs {
     func wait(_ what: String, _ condition: () -> Bool) async throws {
         let start = ContinuousClock.now
         while !condition() {
-            guard ContinuousClock.now - start < .seconds(10) else { throw ShownApp.TookTooLong(what: what) }
+            guard ContinuousClock.now - start < .seconds(ShownApp.patience) else { throw ShownApp.TookTooLong(what: what) }
             try await Task.sleep(for: .milliseconds(4))
         }
     }

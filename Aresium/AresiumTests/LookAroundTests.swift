@@ -351,7 +351,7 @@ struct LookAroundTests {
         let folders = Self.tempFolders()
         try await app.startLookAround()
         try await app.models.holder.deleteLocalData()
-        try await app.wait("First run", seconds: 15) {
+        try await app.wait("First run") {
             app.rests && app.identifiers("endLookAround").isEmpty && !app.identifiers("lookAround").isEmpty
         }
         #expect(Self.tempFolders().isSubset(of: folders), "its folder is gone")

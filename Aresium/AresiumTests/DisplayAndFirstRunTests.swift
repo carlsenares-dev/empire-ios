@@ -111,7 +111,7 @@ private class HostedScreen {
         })
     }
 
-    func wait(_ what: String, seconds: Int = 10, _ condition: () -> Bool) async throws {
+    func wait(_ what: String, seconds: Int = ShownApp.patience, _ condition: () -> Bool) async throws {
         let start = ContinuousClock.now
         while !condition() {
             guard ContinuousClock.now - start < .seconds(seconds) else { throw ShownApp.TookTooLong(what: what) }
@@ -438,14 +438,14 @@ struct DisplayAndFirstRunTests {
         app.defaults.set(ChromeFinish.gold.rawValue, forKey: ChromeChoice.finishKey)
         try await app.tap(id: "lookAround")
         // The Month screen on the made-up store once it is filled (while it is made, or could not be, only "Done").
-        try await app.wait("Look around's Month screen", seconds: 30) {
+        try await app.wait("Look around's Month screen") {
             app.rests && app.identified("heroResult") != nil && app.identified("endLookAround") != nil
         }
         #expect(app.identified("lookAround") == nil)
         #expect(app.control("Next") == nil && app.control("End tour") == nil, "no tour cards")
         #expect(app.control("Turn Wine on") == nil, "the band changes nothing here")
         try await app.tap(id: "endLookAround")
-        try await app.wait("First run again", seconds: 15) { app.rests && app.identified("lookAround") != nil }
+        try await app.wait("First run again") { app.rests && app.identified("lookAround") != nil }
         try await app.phone.refresh()
         #expect(app.phone.summary.payments == 0, "the made-up data never reaches the person's store")
         #expect(app.defaults.string(forKey: ChromeChoice.finishKey) == "gold", "nor the Display choices")
