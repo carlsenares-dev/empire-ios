@@ -1,11 +1,12 @@
 import SwiftUI
 
 /// Settings → Appearance: like the iPhone, light or dark, and after them the extra appearance the app's look offers
-/// (Aresium's Wine; `AppearanceSetting`). The app (this page and Settings with it) switches at once, without a restart.
+/// (Aresium's Wine; `AppearanceSetting`). The app (this page and Settings with it) fades to it, without a restart.
 struct AppearanceScreen: View {
     let app: SettingsApp
     @AppStorage(Appearance.key) private var saved = Appearance.iPhone.rawValue
     @Environment(\.drawnLook) private var look
+    @Environment(\.changeLook) private var changeLook
 
     var body: some View {
         ExtraAppearanceFlag(extra: look.extraAppearance) { extraOn in
@@ -18,8 +19,10 @@ struct AppearanceScreen: View {
                         row(option, in: setting) {
                             var chosen = setting
                             chosen.choose(option)
-                            saved = chosen.saved.rawValue
-                            if chosen.extraOn != extraOn.wrappedValue { extraOn.wrappedValue = chosen.extraOn }
+                            changeLook(fading: option != setting.chosen) {
+                                saved = chosen.saved.rawValue
+                                if chosen.extraOn != extraOn.wrappedValue { extraOn.wrappedValue = chosen.extraOn }
+                            }
                         }
                     }
                 }

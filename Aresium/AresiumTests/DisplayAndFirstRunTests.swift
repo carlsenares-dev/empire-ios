@@ -258,6 +258,46 @@ struct DisplayAndFirstRunTests {
         }
     }
 
+    /// Every look choice goes through the window's fade (`changeLook`) and is stored; the one already chosen is stored
+    /// without a fade.
+    @Test func everyLookChoiceFades() async throws {
+        let defaults = PhoneTest.defaults()
+        var fades = 0
+        func shown(_ view: some View) throws -> HostedScreen {
+            try HostedScreen(NavigationStack { view }
+                .environment(\.changeLook, ChangeLookAction { write in fades += 1; write() })
+                .environment(\.appLook, AresiumLaunchLook.identity(arguments: []).look)
+                .defaultAppStorage(defaults))
+        }
+        func choose(_ choices: [(String, String, Int)], key: String, on screen: HostedScreen) async throws {
+            for (control, value, expected) in choices {
+                fades = 0
+                try await screen.wait(control) {
+                    screen.rests && (screen.identified(control) ?? screen.control(control)) != nil
+                }
+                _ = (screen.identified(control) ?? screen.control(control))?.accessibilityActivate()
+                try await screen.wait("\(value) stored") { defaults.string(forKey: key) == value }
+                #expect(fades == expected, "\(control)")
+                // The screen shows the choice before the next one is made.
+                try await screen.wait("\(control) chosen") {
+                    (screen.identified(control) ?? screen.control(control))?.accessibilityTraits.contains(.selected) == true
+                }
+            }
+        }
+        let look = try shown(ScrollView { DisplaySettingsSection() })
+        try await choose([("accent-silver", "silver", 0), ("accent-gold", "gold", 1), ("accent-gold", "gold", 0)],
+                         key: ChromeChoice.finishKey, on: look)
+        look.close()
+        let level = try shown(DisplayChoiceScreen(title: "Chrome", key: ChromeChoice.levelKey, fallback: ChromeChoice.defaultLevel,
+                                                  name: \.name, id: "chromeLevel", note: nil))
+        try await choose([("chromeLevel-numberAndGraph", "numberAndGraph", 0), ("chromeLevel-strong", "strong", 1),
+                          ("chromeLevel-strong", "strong", 0)], key: ChromeChoice.levelKey, on: level)
+        level.close()
+        let appearance = try shown(AppearanceScreen(app: SettingsApp(name: "Aresium", accent: Palette.appAccent)))
+        try await choose([("Dark", "dark", 1), ("Dark", "dark", 0), ("Light", "light", 1)], key: Appearance.key, on: appearance)
+        appearance.close()
+    }
+
     /// Aresium's Settings shows Appearance on Look, not under General; Accent on only for a finish other than silver.
     @Test func appearanceIsOnLookNotUnderGeneral() async throws {
         let app = try await LookedApp(arguments: ["-redesignLook"], payments: true)
