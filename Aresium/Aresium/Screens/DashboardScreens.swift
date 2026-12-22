@@ -142,6 +142,9 @@ struct DashboardPlace {
     /// How many links have led into this place (`follow(_:in:)`): the pages take it as their identity, so a page a link
     /// opens starts as the link opens it, also where the same page was open already with a month chosen on it.
     private(set) var links = 0
+    /// The tab's navigation stack, which takes this as its identity: another number is a new stack, built on the path as
+    /// it then is (`DashboardCover.follow`).
+    var stacks = 0
 
     /// Selecting belongs to the list on top: it follows that list (a category renamed meanwhile) and ends when another
     /// page is on top.
@@ -298,6 +301,7 @@ struct DashboardStack<Top: View, Root: View>: View {
                     .id(place.links)
                 }
         }
+        .id(place.stacks)
     }
 
     @ViewBuilder private var rootPage: some View {
