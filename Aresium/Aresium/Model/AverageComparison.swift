@@ -1,12 +1,13 @@
 import Foundation
 
 extension MonthlyAverage {
-    /// The months this average counts (the engine's rule: finished, not left out, from `first` to `last`, so an earliest
-    /// month whose data starts after day 7 is not among them), from `months` (the dashboard's `barMonths`), oldest
-    /// first; nil when they are not all there any more (the dashboard changed meanwhile).
-    nonisolated func eligible(in months: [Month]) -> [Month]? {
-        let counted = months.filter { $0.key >= first && $0.key <= last && !$0.partial && !$0.isLeftOut }
-        guard count > 0, counted.count == count else { return nil }
+    /// The months this average counts (`months`: finished, not left out, with data from day 7 at the latest), from `bar`
+    /// (the dashboard's `barMonths`), oldest first; nil when they are not all there any more (the dashboard changed
+    /// meanwhile). A month between them that the average doesn't count is not among them.
+    nonisolated func eligible(in bar: [Month]) -> [Month]? {
+        let keys = Set(months)
+        let counted = bar.filter { keys.contains($0.key) && !$0.partial && !$0.isLeftOut }
+        guard !keys.isEmpty, counted.count == keys.count else { return nil }
         return counted
     }
 
@@ -15,7 +16,7 @@ extension MonthlyAverage {
     nonisolated static func of(months keys: [String], total: (String) -> Double) -> MonthlyAverage? {
         guard keys.count >= 2, let first = keys.first, let last = keys.last else { return nil }
         return MonthlyAverage(cents: Cents.divided(Cents.sum(keys.map(total)), by: keys.count), count: keys.count,
-                              first: first, last: last)
+                              first: first, last: last, months: keys)
     }
 }
 

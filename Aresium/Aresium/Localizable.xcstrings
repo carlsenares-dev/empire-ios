@@ -8748,6 +8748,16 @@
         }
       }
     },
+    "Sort only this payment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sortier nur diese Buchung."
+          }
+        }
+      }
+    },
     "Sorted by Aresium’s built-in list." : {
       "localizations" : {
         "de" : {
@@ -9832,6 +9842,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das ist Aresium mit erfundenen Beispieldaten."
+          }
+        }
+      }
+    },
+    "This is only about payments with exactly the same name at the bank." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es geht nur um Buchungen, die bei der Bank genau so heißen."
           }
         }
       }

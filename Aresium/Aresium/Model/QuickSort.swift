@@ -1,9 +1,10 @@
 import Foundation
 
 /// One card: one name's Not sorted payments in one direction, over every month. A name's money in and money out are two
-/// cards (a refund and a purchase at the same shop are different questions).
+/// cards (a refund and a purchase at the same shop are different questions). A payment that names only a payment service
+/// ("Klarna") is a card of its own, since any shop can be behind it.
 nonisolated struct QuickSortGroup: Identifiable, Equatable, Sendable {
-    /// The name's group key (`Transaction.nameKey`) with the direction.
+    /// The name's group key (`Transaction.nameKey`) with the direction; for a payment on its own, its id with them.
     let id: String
     let nameKey: String
     let side: CategorySide
@@ -19,8 +20,12 @@ nonisolated struct QuickSortGroup: Identifiable, Equatable, Sendable {
     /// name.
     let examples: [String]
     let ids: Set<String>
+    /// One payment that names only a payment service: sorted alone, nothing is remembered.
+    var isAlone: Bool { newest.namesOnlyService == true }
 
     var name: String { newest.place }
+    /// One per name and direction, however many cards it has.
+    var nameID: String { QuickSort.id(nameKey: nameKey, side: side) }
     /// Positive euros.
     var total: Double { Double(cents) / 100 }
     var signedTotal: Double { side == .income ? total : -total }
@@ -37,7 +42,8 @@ nonisolated enum QuickSort {
         for (offset, row) in dashboard.transactions.enumerated()
             where row.categoryName == CategoryName.uncategorised && row.coveredBy == nil && !row.isForeignCurrency {
             guard let key = row.nameKey else { continue }
-            grouped[id(nameKey: key, side: CategorySide(amount: row.amount)), default: []].append((offset, row))
+            let id = id(nameKey: key, side: CategorySide(amount: row.amount))
+            grouped[row.namesOnlyService == true ? id + "\u{1F}" + row.id : id, default: []].append((offset, row))
         }
         return grouped.map { id, entries in
             // Newest first; on one day the dashboard's later row first, as a name's page lists them.
@@ -79,11 +85,13 @@ nonisolated enum QuickSort {
         return lines
     }
 
+    /// Whether the shop's other payments a choice reaches may go along with the card: only when each of them would be on it
+    /// if it were made now (`groups`), so none in another currency.
     static func takesFollowUp(_ ids: Set<String>, of group: QuickSortGroup, in dashboard: Dashboard?) -> Bool {
         guard !ids.isEmpty, let dashboard else { return false }
         let same = Set(dashboard.transactions.filter {
             $0.nameKey == group.nameKey && CategorySide(amount: $0.amount) == group.side
-                && $0.categoryName == CategoryName.uncategorised && $0.coveredBy == nil
+                && $0.categoryName == CategoryName.uncategorised && $0.coveredBy == nil && !$0.isForeignCurrency
         }.map(\.id))
         return ids.isSubset(of: same)
     }
@@ -126,7 +134,7 @@ nonisolated enum QuickSort {
 
 /// How much is Not sorted: the offer's and the card's numbers.
 nonisolated struct QuickSortTally: Equatable, Sendable {
-    /// Cards: names, each direction counted on its own.
+    /// Names, each direction counted on its own.
     let names: Int
     let payments: Int
     /// Some name has two or more payments: the card on Not sorted's list shows (single payments alone are as quick to
@@ -134,7 +142,7 @@ nonisolated struct QuickSortTally: Equatable, Sendable {
     let hasRepeats: Bool
 
     init(_ groups: [QuickSortGroup]) {
-        names = groups.count
+        names = Set(groups.map(\.nameID)).count
         payments = groups.reduce(0) { $0 + $1.count }
         hasRepeats = groups.contains { $0.count >= 2 }
     }
@@ -260,9 +268,9 @@ nonisolated enum QuickSortWording {
             + range(first: group.first, last: group.last, language: language)
     }
 
-    /// The line over the tiles: what one tap does.
-    static func tapLine(_ count: Int, language: AppLanguage = .current) -> String {
-        language.string("Sort all \(count) and remember the name.")
+    /// The line over the tiles: what one tap does. `alone`: only this payment, nothing is remembered.
+    static func tapLine(_ count: Int, alone: Bool = false, language: AppLanguage = .current) -> String {
+        alone ? language.string("Sort only this payment.") : language.string("Sort all \(count) and remember the name.")
     }
 
     /// The months of a group's payments, as the other month ranges write them (`DayWording.months`).

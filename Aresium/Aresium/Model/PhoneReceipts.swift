@@ -161,7 +161,8 @@ extension PhoneBackend {
         try await beforeWork?(.saveReceipt)
         #endif
         let receipt = draft.receipt()
-        let learning = try await learnShop(of: receipt, category: draft.categorySource == .manual ? receipt.category : nil)
+        let learning = try await learnShop(of: receipt, category: draft.categorySource == .manual ? receipt.category : nil,
+                                           matching: true)
         try await ledger.addReceipt(receipt, learning: learning)
         if let change = ShopNames.change(read: receipt.shopAsRead, saved: receipt.shop) { try await ledger.apply(change) }
         let matched = try await matchSaved(receipt.id)
@@ -175,7 +176,9 @@ extension PhoneBackend {
         after.direction = before.direction
         after.kind = before.kind
         let teaching = draft.categorySource == .manual && after.category != before.category ? after.category : nil
-        let learning = try await learnShop(of: after, category: teaching)
+        let matching = ReceiptEdit.matchesAgain(before, after)
+        after.paymentID = matching ? nil : before.paymentID
+        let learning = try await learnShop(of: after, category: teaching, matching: matching)
         #if DEBUG
         try await beforeWork?(.updateReceipt)
         #endif
@@ -223,7 +226,7 @@ extension PhoneBackend {
                 try await beforeReceiptJoin?(receipt, exact)
                 #endif
                 try Task.checkCancellation()
-                let choice = try await ledger.applyReceiptChoice(receipt, paymentID: exact, automatically: true)
+                let choice = try await ledger.applyReceiptChoice(receipt, paymentID: exact, automatically: true, engine: engine)
                 if case .joined(let payment, let gaveCategory) = choice {
                     retireReceiptQuestions(for: receipt)
                     return .joined(payment, gaveCategory: gaveCategory)
@@ -248,7 +251,7 @@ extension PhoneBackend {
         #endif
         let choice = try await ledger.applyReceiptChoice(question.receipt, paymentID: paymentID,
                                                          declining: question.options.map(\.id), expectedRevision: question.ledgerRevision,
-                                                         expectedAdmissionRevision: question.admissionRevision)
+                                                         expectedAdmissionRevision: question.admissionRevision, engine: engine)
         switch choice {
         case .refused(let reason):
             var next: ReceiptQuestion?
@@ -292,7 +295,7 @@ extension PhoneBackend {
         #if DEBUG
         try await beforeWork?(.joinReceipt)
         #endif
-        let choice = try await ledger.applyReceiptChoice(receipt, paymentID: paymentID, expectedRevision: expectedRevision)
+        let choice = try await ledger.applyReceiptChoice(receipt, paymentID: paymentID, expectedRevision: expectedRevision, engine: engine)
         switch choice {
         case .joined, .alreadyJoined:
             retireReceiptQuestions(for: receipt)
@@ -411,12 +414,14 @@ extension PhoneBackend {
         .sorted { $0.0 < $1.0 }.map(\.1)
     }
 
-    /// Teaches Aresium the receipt's shop (`learn`, as a Switch does with a payment's merchant).
-    private func learnShop(of receipt: LedgerReceipt, category: String?) async throws -> ReceiptLearning? {
+    /// Teaches Aresium the receipt's shop (`learn`, as a Switch does with a payment's merchant). What it teaches depends
+    /// on the payment it belongs to; `matching`: it is matched right after this and joins an exact payment by itself.
+    private func learnShop(of receipt: LedgerReceipt, category: String?, matching: Bool = false) async throws -> ReceiptLearning? {
         guard let category, receipt.kind == .receipt, let shop = receipt.shop, !shop.isEmpty else { return nil }
         let payment = Self.shopPayment(shop, total: receipt.totalValue, currency: receipt.currency, date: receipt.date,
                                        home: try await ledger.countedHome())
-        return try await ledger.receiptLearning(payment, category: category, engine: engine)
+        let joined = matching && receipt.state == .waiting ? try await match(receipt, declined: []).exact : receipt.paymentID
+        return try await ledger.receiptLearning(payment, category: category, joinedTo: joined, engine: engine)
     }
 
     /// A shop as the sorting rules see a payment of it imported now: the merchant a receipt teaches and looks up.
@@ -424,6 +429,43 @@ extension PhoneBackend {
                                     home: HomeCurrency) -> SortingPayment {
         SortingPayment(counterparty: shop, description: shop, source: "bank", account: "receipt", amount: -total,
                        currency: currency, date: date, homeAtImport: home.code)
+    }
+}
+
+extension PhoneLedger {
+    /// `applyReceiptChoice` for the app: also finds out whether a preset that leaves the totals holds for the payment.
+    func applyReceiptChoice(_ asMatched: LedgerReceipt, paymentID: String?, declining: [String] = [],
+                            automatically: Bool = false, expectedRevision: LedgerRevision? = nil,
+                            expectedAdmissionRevision: UInt64? = nil, engine: AresiumEngine) async throws -> ReceiptChoice {
+        let observer = batchObserver()
+        for _ in 0..<3 {
+            let token = observer.token
+            let sameKey = try await presetNeedsSameKey(asMatched.id) ? sharesKey(asMatched.id, with: paymentID, engine: engine) : false
+            guard token == observer.token else { continue }
+            return try applyReceiptChoice(asMatched, paymentID: paymentID, declining: declining, automatically: automatically,
+                                          expectedRevision: expectedRevision,
+                                          expectedAdmissionRevision: expectedAdmissionRevision, sameKey: sameKey)
+        }
+        throw BatchChangeError.changed
+    }
+
+    private func presetNeedsSameKey(_ receiptID: String) throws -> Bool {
+        try receipt(receiptID).map { Self.needsSameKey($0, transfers: transferCategoryIDs) } ?? false
+    }
+
+    /// A receipt's category that was preset from a learned choice leaving the totals: it holds for that merchant key only,
+    /// and only while the key has the rule (`sharesKey`).
+    nonisolated static func needsSameKey(_ receipt: LedgerReceipt, transfers: Set<String>) -> Bool {
+        receipt.categorySource == .learned && receipt.category.map(transfers.contains) == true
+    }
+
+    private func sharesKey(_ receiptID: String, with paymentID: String?, engine: AresiumEngine) async throws -> Bool {
+        guard let paymentID, let payment = try allStoredPayment(paymentID),
+              let receipt = try receipt(receiptID) else { return false }
+        let keys = try await engine.merchantKeys([receipt.sorting, payment.sorting(raw: false)])
+        guard keys.count == 2, !keys[0].isEmpty, keys[0] == keys[1] else { return false }
+        // The preset may come from the shop's name before the person corrected it, or from a rule that has gone since.
+        return try learned()[keys[0]] == receipt.category
     }
 }
 

@@ -554,7 +554,7 @@ final class DashboardStore {
     /// The cash not accounted for in a scope's month, or in every month (Overview).
     func cashUnaccounted(_ scope: DashboardScope) -> Double {
         guard let cash = dashboard?.cash else { return 0 }
-        guard scope.isMonth else { return cash.months.values.reduce(0) { $0 + $1.unaccounted } }
+        guard scope.isMonth else { return cash.unaccounted }
         return monthKey(scope).flatMap { cash.months[$0]?.unaccounted } ?? 0
     }
 

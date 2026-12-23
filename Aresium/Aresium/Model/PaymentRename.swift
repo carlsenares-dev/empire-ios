@@ -82,6 +82,10 @@ nonisolated struct RenamePlan: Equatable {
                                  onlyThis: onlyThis))
         case .bankName:
             guard info.ownName != nil else { return nil }
+            // A payment service's name from before stays for its other payments; this one keeps the bank's name.
+            if info.namesOnlyService, info.shopOwnName != nil {
+                return .save([.payment(PaymentNames.keptBankName(info.bankName))])
+            }
             let shopName = info.canRenameShop ? info.shopOwnName : nil
             let steps = (info.paymentOwnName == nil ? [] : [PaymentNameStep.payment("")])
                 + (shopName == nil ? [] : [.shop("")])

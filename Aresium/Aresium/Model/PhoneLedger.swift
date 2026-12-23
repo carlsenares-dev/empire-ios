@@ -18,9 +18,11 @@ nonisolated enum CategorySource: String, Codable, Sendable, CaseIterable {
     /// Nothing yet: not sorted.
     case none
 
-    static func movedSource(_ previous: String, target: String?) -> Self {
+    /// The source after an unticked category's payments moved to `target`. A target outside the totals (`leavesTotals`) teaches
+    /// a rule only from what the person had sorted by hand (`PhoneLedger.rebuildMerchantRules`).
+    static func movedSource(_ previous: String, target: String?, leavesTotals: Bool) -> Self {
         guard target != nil else { return .none }
-        return previous == single.rawValue ? .single : .manual
+        return previous == single.rawValue || (leavesTotals && previous != manual.rawValue) ? .single : .manual
     }
 
     /// A category the person gave (by hand, or through the receipt they checked): sorting and the "also the others"
@@ -557,10 +559,11 @@ actor PhoneLedger: ModelActor {
     /// every payment's extra categories. Learned rules into one's own category go with it; rules into a default one
     /// stay (the engine ignores them while it is not on the list, and they work again when it is ticked again).
     func unchoose(_ id: String, moveTo target: String?) throws {
+        let leavesTotals = target.map(transferCategoryIDs.contains) ?? false
         try PickerTiming.measure("ledger.unchoose") {
             for payment in try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.category == id })) {
                 payment.category = target
-                payment.categorySource = CategorySource.movedSource(payment.categorySource, target: target).rawValue
+                payment.categorySource = CategorySource.movedSource(payment.categorySource, target: target, leavesTotals: leavesTotals).rawValue
                 payment.extraCategories.removeAll { $0 == id || $0 == target }
             }
             for payment in try fetch(FetchDescriptor<StoredPayment>()) where payment.extraCategories.contains(id) {
@@ -568,7 +571,7 @@ actor PhoneLedger: ModelActor {
             }
             for receipt in try fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.category == id })) {
                 receipt.category = target
-                receipt.categorySource = CategorySource.movedSource(receipt.categorySource, target: target).rawValue
+                receipt.categorySource = CategorySource.movedSource(receipt.categorySource, target: target, leavesTotals: leavesTotals).rawValue
             }
             if ChosenCategory.isCustom(id) {
                 try fetch(FetchDescriptor<StoredRule>(predicate: #Predicate { $0.category == id }))
@@ -600,6 +603,12 @@ actor PhoneLedger: ModelActor {
             if let rule = existing[merchant] { rule.category = category }
             else { modelContext.insert(StoredRule(merchant: merchant, category: category)) }
         }
+    }
+
+    /// For an action that saves by itself.
+    func endRules(_ keys: Set<String>) throws {
+        guard !keys.isEmpty else { return }
+        for rule in try fetch(FetchDescriptor<StoredRule>()) where keys.contains(rule.merchant) { modelContext.delete(rule) }
     }
 
     /// What a file is read with now.
@@ -763,13 +772,15 @@ actor PhoneLedger: ModelActor {
         }
     }
 
-    /// Applies `sortPayments`'s results (one per id of `snapshot`, in order) to the payments they concern: every
-    /// payment in `fresh` (new from an import); of the others, those without a category, and those whose structural
-    /// status changed (a new PayPal export makes the bank's PayPal lines own transfers; a new account's payment pairs
-    /// with an older one). A category set by hand never changes, and neither does one sorted before by a shop rule or
-    /// a learned merchant (the "also N others?" answer stays as given). A linked payment stays put if it would otherwise
-    /// move into Savings or a non-structural transfer. A structural own transfer applies and ends its link.
-    /// - Returns: the new category of each payment in `fresh` (nil: not sorted).
+    /// Applies `sortPayments`'s results (one per id of `snapshot`, in order) to the payments they concern: those
+    /// without a category (as every new one from an import has none), and those whose structural status changed (a new
+    /// PayPal export makes the bank's PayPal lines own transfers; a new account's payment pairs with an older one). A
+    /// category set by hand never changes, and neither does one sorted before by a shop rule or a learned merchant (the
+    /// "also N others?" answer stays as given). A linked payment stays put if it would otherwise move into Savings or a
+    /// non-structural transfer. A structural own transfer applies and ends its link.
+    /// That holds for `fresh` too, the payments of an import: when its work runs again after its sort was saved, they are
+    /// sorted already, and a rule may have ended since.
+    /// - Returns: the category of each payment in `fresh` (nil: not sorted).
     @discardableResult
     func applySort(ids: [String], results: [SortResult], fresh: Set<String>, token: LedgerRevision,
                    saving: Bool = true) throws -> [String: String?] {
@@ -783,7 +794,7 @@ actor PhoneLedger: ModelActor {
             do {
                 for (id, result) in zip(ids, results) {
                     guard let payment = byID[id] else { continue }
-                    let source = sortSource(for: payment, result: result, fresh: fresh.contains(id), linked: linked)
+                    let source = sortSource(for: payment, result: result, linked: linked)
                     guard let source else {
                         if fresh.contains(id), !CategorySource.keeps(payment.categorySource) { sortedFresh[id] = payment.category }
                         continue
@@ -803,11 +814,11 @@ actor PhoneLedger: ModelActor {
         }
     }
 
-    func sortSource(for payment: StoredPayment, result: SortResult, fresh: Bool, linked: Set<String>) -> CategorySource? {
+    func sortSource(for payment: StoredPayment, result: SortResult, linked: Set<String>) -> CategorySource? {
         guard !CategorySource.keeps(payment.categorySource) else { return nil }
         let source = result.categoryId == nil ? CategorySource.none : CategorySource(rawValue: result.source ?? "") ?? .none
         let wasStructural = payment.categorySource == CategorySource.structural.rawValue
-        guard fresh || payment.category == nil || wasStructural != (source == .structural) else { return nil }
+        guard payment.category == nil || wasStructural != (source == .structural) else { return nil }
         let structuralTransfer = source == .structural && result.categoryId == CategoryCatalog.ownTransfers
         if !structuralTransfer, linked.contains(payment.id),
            let category = result.categoryId, transferCategoryIDs.contains(category) { return nil }
@@ -885,10 +896,11 @@ actor PhoneLedger: ModelActor {
         Set(try fetch(FetchDescriptor<StoredReceipt>()).compactMap { $0.id == receiptID ? nil : $0.paymentID })
     }
 
-    /// Checks the purchase and takes the answer on the ledger's executor in a single turn.
+    /// Checks the purchase and takes the answer on the ledger's executor in a single turn. `sameKey`: the receipt's shop
+    /// and the payment have the same merchant key, which only a preset that leaves the totals asks for (`needsSameKey`).
     func applyReceiptChoice(_ asMatched: LedgerReceipt, paymentID: String?, declining: [String] = [],
                             automatically: Bool = false, expectedRevision: LedgerRevision? = nil,
-                            expectedAdmissionRevision: UInt64? = nil) throws -> ReceiptChoice {
+                            expectedAdmissionRevision: UInt64? = nil, sameKey: Bool = false) throws -> ReceiptChoice {
         guard let receipt = try storedReceipt(asMatched.id) else { return .refused(.changed) }
         let now = Self.value(receipt)
         if now.state == .joined {
@@ -916,7 +928,7 @@ actor PhoneLedger: ModelActor {
 
         let gaveCategory: Bool
         // A transfer carries no link of money paid back, and the person moved nothing here: a linked payment stays.
-        if payment.category == nil, let category = receipt.category,
+        if payment.category == nil, let category = receipt.category, sameKey || !Self.needsSameKey(now, transfers: transferCategoryIDs),
            try !transferCategoryIDs.contains(category)
                || !Self.linkedPayments(try fetch(FetchDescriptor<StoredPayment>())).contains(paymentID) {
             gaveCategory = true

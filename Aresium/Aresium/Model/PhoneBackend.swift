@@ -20,13 +20,15 @@ struct MerchantFollowUp: Identifiable {
     var unsortedCount = 0
     var added: [String] = []
     var removed: [String] = []
+    /// The category leaves the totals: only payments with exactly this name (`CategoryChoice.leavesTotals`).
+    var exactNames = false
     let applyAnswer: (CategoryFollowUpAnswer) async throws -> Void
 
     func apply(_ answer: CategoryFollowUpAnswer = .all) async throws { try await applyAnswer(answer) }
 
     var wording: CategoryQuestionWording {
         CategoryQuestionWording(count: count, selectedCount: 1, shopCount: 1, shop: shop, category: category,
-                                added: added, removed: removed, unsortedCount: unsortedCount)
+                                added: added, removed: removed, unsortedCount: unsortedCount, exactNames: exactNames)
     }
 }
 
@@ -437,7 +439,7 @@ final class PhoneBackend {
         let detail = try await buildDetail(id: id)
         let followUp = result.followUp.map { question in
             MerchantFollowUp(shop: question.shop ?? detail.place, category: question.category, count: question.count,
-                             unsortedCount: question.unsortedCount) {
+                             unsortedCount: question.unsortedCount, exactNames: question.exactNames) {
                 _ = try await question.apply($0)
             }
         }

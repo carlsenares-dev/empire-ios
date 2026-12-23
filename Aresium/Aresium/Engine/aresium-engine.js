@@ -122,7 +122,7 @@ var __AresiumEngine = (() => {
         ["datumdesabschlusses", "datum"]
       ]);
       var keyForRole = (key, role) => role === "date" ? DATE_LABELS.get(key) ?? key : key;
-      function wordScore2(header, role) {
+      function wordScore3(header, role) {
         const key = headerKey2(header);
         let best = 0;
         for (const word of WORDS[role]) {
@@ -130,6 +130,18 @@ var __AresiumEngine = (() => {
           if (fits && word.length > best) best = word.length;
         }
         return best;
+      }
+      var PAIR_AMOUNTS = ["amount", "betrag", "umsatz"];
+      var PAIR_LABELS = new Map(["debit", "credit"].flatMap((side) => WORDS[side].flatMap((word) => [
+        [word, { side, compound: false }],
+        ...PAIR_AMOUNTS.flatMap((amount2) => [word + amount2, amount2 + word].map((label) => [label, { side, compound: true }]))
+      ])).concat(PAIR_AMOUNTS.map((amount2) => [amount2, { side: "amount", compound: false }])));
+      function pairLabel2(header) {
+        return PAIR_LABELS.get(headerKey2(header)) ?? null;
+      }
+      function namedSides2(header) {
+        const words2 = header.split(/[^\p{L}\p{N}]+/u).map(pairLabel2);
+        return ["debit", "credit"].filter((side) => wordScore3(header, side) > 0 || words2.some((label) => label?.side === side));
       }
       function hasHeaderWords2(header, columns) {
         const matches = (index, roles, suffixes2) => {
@@ -147,7 +159,7 @@ var __AresiumEngine = (() => {
         if (columns.amount !== void 0) return matches(columns.amount, ["amount", "debit", "credit"], moneySuffixes);
         return columns.debit !== columns.credit && matches(columns.debit, ["debit", "amount"], moneySuffixes) && matches(columns.credit, ["credit", "amount"], moneySuffixes);
       }
-      module.exports = { headerKey: headerKey2, wordScore: wordScore2, hasHeaderWords: hasHeaderWords2 };
+      module.exports = { headerKey: headerKey2, wordScore: wordScore3, hasHeaderWords: hasHeaderWords2, pairLabel: pairLabel2, namedSides: namedSides2 };
     }
   });
 
@@ -203,6 +215,7 @@ var __AresiumEngine = (() => {
     readReceipt: () => readReceipt2,
     readingsOfUnknownFile: () => readingsOfUnknownFile2,
     selectionSummary: () => selectionSummary,
+    serviceOnlyKeys: () => serviceOnlyKeys,
     setLocalPlaces: () => setLocalPlaces,
     shareableLayout: () => shareableLayout,
     shopIdentities: () => shopIdentities,
@@ -9727,7 +9740,94 @@ var __AresiumEngine = (() => {
   }
 
   // src/engine/readers/guess.ts
+  var import_header_words3 = __toESM(require_header_words(), 1);
+
+  // src/engine/readers/money-pair.ts
   var import_header_words2 = __toESM(require_header_words(), 1);
+  var SIDES = ["debit", "credit"];
+  var isZero = (amount2) => amount2 !== null && /^-?0\.0+$/.test(amount2);
+  function clearMoneyPair({ columns, booked, read: read2, hasDecimals, ordinary: ordinary2, wholeUnits }) {
+    const cell2 = (row, j) => (row[j] ?? "").trim();
+    const labels = columns.map((col) => (0, import_header_words2.pairLabel)(monetaryHeading(col.header)));
+    const [debits, credits] = SIDES.map((side) => columns.filter((_, j) => labels[j]?.compound && labels[j].side === side));
+    if (debits.length !== 1 || credits.length !== 1) return null;
+    const pair = { debit: debits[0].index, credit: credits[0].index };
+    if (ordinary2 !== void 0 && ordinary2 !== pair.debit && ordinary2 !== pair.credit) return null;
+    const holdsMoney = ({ kind, values }) => {
+      const filled2 = values.filter((v) => v !== "" && !isZero(read2(v)));
+      return wholeUnits && filled2.length > 0 ? kind === "amount" || kind === "number" : filled2.filter(hasDecimals).length >= filled2.length / 2;
+    };
+    if (!SIDES.every((side) => holdsMoney(columns[pair[side]]))) return null;
+    const amounts = { debit: [], credit: [] };
+    for (const row of booked) {
+      for (const side of SIDES) {
+        const value = cell2(row, pair[side]);
+        const amount2 = value === "" ? null : read2(value);
+        if (value !== "" && amount2 === null) return null;
+        amounts[side].push(isZero(amount2) ? null : amount2);
+      }
+      if (amounts.debit.at(-1) && amounts.credit.at(-1)) return null;
+    }
+    const filled = (side) => booked.filter((_, i2) => amounts[side][i2] !== null);
+    if (SIDES.every((side) => filled(side).length === 0)) return null;
+    const rest = columns.filter((col) => col.index !== pair.debit && col.index !== pair.credit && col.kind !== "date");
+    const holdsAmounts = ({ index, kind }) => {
+      const cells = booked.map((row) => cell2(row, index)).filter(Boolean).map(read2);
+      return (kind === "amount" || cells.every((v) => v !== null)) && cells.some((v) => v !== null && !isZero(v));
+    };
+    const wholeNumbers = SIDES.every((side) => columns[pair[side]].kind !== "amount");
+    const competes = (col) => {
+      const heading = monetaryHeading(col.header);
+      return holdsAmounts(col) && (labels[col.index]?.side === "amount" || (0, import_header_words2.namedSides)(heading).length > 0 && (0, import_header_words2.wordScore)(heading, "balance") === 0 && (col.kind === "amount" || wholeNumbers || (0, import_header_words2.wordScore)(heading, "amount") > 0));
+    };
+    if (rest.some(competes)) return null;
+    const signs2 = (side) => new Set(booked.flatMap((row, i2) => {
+      const amount2 = amounts[side][i2];
+      return amount2 === null ? [] : amount2.startsWith("-") ? "-" : cell2(row, pair[side]).includes("+") ? "+" : "none";
+    }));
+    if (signs2("credit").has("-") || signs2("debit").has("+") || signs2("debit").size > 1) return null;
+    if (signs2("debit").has("-") && filled("credit").length === 0) return null;
+    for (const { index } of rest) {
+      const cells = booked.map((row) => cell2(row, index));
+      const marks = cells.map(signMark);
+      if (hasBothMarks(cells) && marks.some((mark, i2) => mark === "debit" && amounts.credit[i2] || mark === "credit" && amounts.debit[i2])) return null;
+    }
+    const units = { debit: /* @__PURE__ */ new Set(), credit: /* @__PURE__ */ new Set() };
+    const currencyColumns = (side) => rest.filter((col) => (0, import_header_words2.wordScore)(col.header, "currency") > 0 && (0, import_header_words2.namedSides)(col.header).join() === side);
+    const labelsOf = { debit: currencyColumns("debit"), credit: currencyColumns("credit") };
+    const code = (row, j) => {
+      const unit = decodeCurrencyCell(cell2(row, j));
+      return unit.kind === "valid" ? unit.code : void 0;
+    };
+    for (const side of SIDES) {
+      const named = headerCodes(columns[pair[side]].header);
+      if (named.length > 1) return null;
+      for (const unit of named) units[side].add(unit);
+      for (const row of filled(side)) {
+        const { unit } = readMonetaryCell(cell2(row, pair[side]), "de");
+        if (unit.kind === "conflicting") return null;
+        if (unit.kind === "valid") units[side].add(unit.code);
+        for (const col of labelsOf[side]) {
+          const written = code(row, col.index);
+          if (written) units[side].add(written);
+        }
+      }
+    }
+    if (units.debit.size && units.credit.size && ![...units.debit].some((unit) => units.credit.has(unit))) return null;
+    const exchanged = booked.some((row) => labelsOf.debit.some((out) => labelsOf.credit.some((inn) => {
+      const [from2, to] = [code(row, out.index), code(row, inn.index)];
+      return from2 !== void 0 && to !== void 0 && from2 !== to;
+    })));
+    return exchanged ? null : pair;
+  }
+  function balanceDirection(payments) {
+    const balances2 = payments.map((t) => ({ amount: t.balance ?? null, currency: t.currency }));
+    const fits = (amounts) => balanceFits(amounts, balances2) >= 0.8;
+    const labelled = fits(payments.map((t) => t.amount)), reversed = fits(payments.map((t) => negate(t.amount)));
+    return labelled === reversed ? null : labelled ? "labelled" : "reversed";
+  }
+
+  // src/engine/readers/guess.ts
   var hasLetter = (v) => /\p{L}/u.test(v);
   var DE_DECIMAL = /\d,\d{1,2}(?!\d)/;
   var EN_DECIMAL = /\d\.\d{1,2}(?!\d)/;
@@ -9735,7 +9835,7 @@ var __AresiumEngine = (() => {
   var AMOUNT_ROLES = ["amount", "debit", "credit"];
   var SKIP_STATUS = ["vorgemerkt", "pending", "offen", "reverted", "declined", "failed", "storniert"];
   var SIGN_VALUE = /^(s|h|soll|haben|d|c|db|cr|dbit|crdt|debit|credit|\+|-)$/i;
-  var hasDateAndAmountHeaders = (row) => row.some((value) => (0, import_header_words2.wordScore)(value, "date") > 0) && row.some((value) => AMOUNT_ROLES.some((role) => (0, import_header_words2.wordScore)(monetaryHeading(value), role) > 0));
+  var hasDateAndAmountHeaders = (row) => row.some((value) => (0, import_header_words3.wordScore)(value, "date") > 0) && row.some((value) => AMOUNT_ROLES.some((role) => (0, import_header_words3.wordScore)(monetaryHeading(value), role) > 0));
   function findHeader(rows, preferRoles) {
     let first = -1;
     for (let i2 = 0; i2 < Math.min(rows.length, 60); i2++) {
@@ -9812,8 +9912,9 @@ var __AresiumEngine = (() => {
     const separator = detectSeparator(text2);
     return analyseCsvTable({ separator, rows: checkedCsvRows(text2, separator) });
   }
-  function analyseCsvTable({ separator, rows }, options, inBookingOrder = false) {
+  function analyseCsvTable({ separator, rows }, options, inBookingOrder = false, labelledPair = true) {
     const withCurrencies = options !== void 0;
+    const wholeUnits = hasWholeCurrencyUnits(options?.assumedCurrency ?? options?.defaultCurrency);
     const table = findTableStart(rows, options);
     if (!table) throw new BankFileError("noTable", "No table with a header row and dates was found in this file.");
     const { headerRow, width } = table;
@@ -9822,7 +9923,7 @@ var __AresiumEngine = (() => {
     const data = rows.slice(headerRow + 1).map(trimRow).filter((r) => r.length >= Math.ceil(width / 2) && r.some(isDateLike));
     const column = (j) => data.map((r) => r[j] ?? "");
     const heading = (name, role) => withCurrencies && (role === "amount" || role === "debit" || role === "credit" || role === "balance") ? monetaryHeading(name) : name;
-    const score = (name, role) => (0, import_header_words2.wordScore)(heading(name, role), role);
+    const score = (name, role) => (0, import_header_words3.wordScore)(heading(name, role), role);
     const excluded2 = /* @__PURE__ */ new Set();
     const boundDate = options ? names2.findIndex((name, j) => score(name, "date") > 0 && data.some((row) => isDateLike(row[j] ?? ""))) : -1;
     const anyDate = boundDate >= 0 ? boundDate : options ? names2.findIndex((_, j) => data.some((row) => isDateLike(row[j] ?? ""))) : -1;
@@ -9922,7 +10023,7 @@ var __AresiumEngine = (() => {
           ...boundBalance >= 0 ? { balance: boundBalance } : {}
         }) : void 0;
         const owner = ownerMap?.owners.get(j);
-        const labelledMoney = owner?.qualifier.length || owner?.column !== void 0 || ownerMap?.mappings.some(({ currency }) => currency !== void 0) || amountLabel && hasWholeCurrencyUnits(options?.assumedCurrency ?? options?.defaultCurrency) && values.some((value) => readMonetaryCell(value, "de").commaGrouped);
+        const labelledMoney = owner?.qualifier.length || owner?.column !== void 0 || ownerMap?.mappings.some(({ currency }) => currency !== void 0) || amountLabel && wholeUnits && values.some((value) => readMonetaryCell(value, "de").commaGrouped);
         const money2 = values.filter((v) => decimalMark.test(v) || options && readMonetaryCell(v, numberFormat).unit.kind === "valid").length / values.length;
         const codes = values.map((v) => /^[A-Za-z]{3}$/.test(v) ? currencyCode(v) : void 0);
         if (date2.share >= 0.9) {
@@ -9933,10 +10034,10 @@ var __AresiumEngine = (() => {
         else if (amounts >= 0.9 && (money2 >= 0.5 || labelledMoney)) kind = "amount";
         else if (withCurrencies && rolesMap?.labelColumns.has(j) && values.some((v) => decodeCurrencyCell(v).kind === "valid")) kind = "currency";
         else if (values.every((v) => SIGN_VALUE.test(v)) && new Set(values.map((v) => v.toLowerCase())).size <= 4) kind = "sign";
-        else if ((!withCurrencies || rolesMap?.excludedColumns.has(j)) && codes.every(Boolean) && new Set(codes).size <= 3 && !(0, import_header_words2.wordScore)(names2[j], "text") && !(0, import_header_words2.wordScore)(names2[j], "counterparty") && !(0, import_header_words2.wordScore)(names2[j], "kind") && !(0, import_header_words2.wordScore)(names2[j], "status")) kind = "currency";
+        else if ((!withCurrencies || rolesMap?.excludedColumns.has(j)) && codes.every(Boolean) && new Set(codes).size <= 3 && !(0, import_header_words3.wordScore)(names2[j], "text") && !(0, import_header_words3.wordScore)(names2[j], "counterparty") && !(0, import_header_words3.wordScore)(names2[j], "kind") && !(0, import_header_words3.wordScore)(names2[j], "status")) kind = "currency";
         else if (values.every((v) => /^[\d\s/-]+$/.test(v))) kind = "number";
       }
-      if (options && rolesMap?.excludedColumns.has(j) && kind === "text" && (0, import_header_words2.wordScore)(names2[j], "currency") > 0) kind = "currency";
+      if (options && rolesMap?.excludedColumns.has(j) && kind === "text" && (0, import_header_words3.wordScore)(names2[j], "currency") > 0) kind = "currency";
       columns.push({ index: j, header: names2[j], kind, samples: values.slice(0, 3), values: all, dateFormat: dateFormat3, ambiguous });
     }
     const roles = {};
@@ -9948,24 +10049,25 @@ var __AresiumEngine = (() => {
     };
     const byWord = (role, kinds) => columns.filter((col) => !taken.has(col.index) && kinds.includes(col.kind) && score(col.header, role) > 0).sort((a, b) => score(b.header, role) - score(a.header, role))[0];
     const dates = columns.filter((col) => col.kind === "date");
-    const booking = [...dates].sort((a, b) => (0, import_header_words2.wordScore)(b.header, "date") - (0, import_header_words2.wordScore)(b.header, "valueDate") - ((0, import_header_words2.wordScore)(a.header, "date") - (0, import_header_words2.wordScore)(a.header, "valueDate")) || a.index - b.index)[0];
+    const booking = [...dates].sort((a, b) => (0, import_header_words3.wordScore)(b.header, "date") - (0, import_header_words3.wordScore)(b.header, "valueDate") - ((0, import_header_words3.wordScore)(a.header, "date") - (0, import_header_words3.wordScore)(a.header, "valueDate")) || a.index - b.index)[0];
     if (booking) {
       take("date", booking.index);
-      if ((0, import_header_words2.wordScore)(booking.header, "date") === 0) unsure.add("date");
-      const value = dates.find((col) => col !== booking && (0, import_header_words2.wordScore)(col.header, "valueDate") > 0) ?? dates.find((col) => col !== booking);
+      if ((0, import_header_words3.wordScore)(booking.header, "date") === 0) unsure.add("date");
+      const value = dates.find((col) => col !== booking && (0, import_header_words3.wordScore)(col.header, "valueDate") > 0) ?? dates.find((col) => col !== booking);
       if (value) take("valueDate", value.index);
     }
     const amountCols = columns.filter((col) => col.kind === "amount");
     const parsed = (j) => columns[j].values.map((v) => parse2(v));
     const balanceStatus = options ? byWord("status", ["text"]) : void 0;
     const hasBalanceStatus = balanceStatus && new Set(balanceStatus.values).size <= 6;
+    const isPending = (row) => hasBalanceStatus && SKIP_STATUS.some((word) => row[balanceStatus.index]?.toLowerCase().includes(word));
     const fittingBalances = (balance, amount2, debit, credit) => {
       const date2 = roles.date;
       if (!options || date2 === void 0) return parsed(balance).map((amount3) => ({ amount: amount3 }));
       const columns2 = { date: date2, amount: amount2, debit, credit, balance };
       const resolvers = resolversFor(columns2).filter((candidate) => candidate.columns.amount === amount2);
       return data.map((row, i2) => {
-        if (parseDate(row[date2] ?? "", booking.dateFormat) === null || hasBalanceStatus && SKIP_STATUS.some((word) => row[balanceStatus.index]?.toLowerCase().includes(word))) return { amount: null };
+        if (parseDate(row[date2] ?? "", booking.dateFormat) === null || isPending(row)) return { amount: null };
         const money2 = readRowMoney(row, columns2, numberFormat);
         if (!filledAmount(money2.payment.amount)) return { amount: null };
         const balances2 = resolvers.map(({ resolve }) => readInferenceBalance(money2, resolve(row, i2, money2, false)));
@@ -9977,7 +10079,24 @@ var __AresiumEngine = (() => {
     const splitKinds = options ? ["amount", "empty"] : ["amount"];
     const debitWord = byWord("debit", splitKinds), creditWord = byWord("credit", splitKinds);
     const amountWord = byWord("amount", ["amount"]);
-    if (amountWord) take("amount", amountWord.index);
+    const labelled = options && labelledPair && booking ? clearMoneyPair({
+      columns,
+      read: parse2,
+      hasDecimals: (cell2) => decimalMark.test(cell2),
+      wholeUnits,
+      booked: data.filter((row) => parseDate(row[booking.index] ?? "", booking.dateFormat) !== null && !isPending(row)),
+      ordinary: (amountWord ?? amountCols.find((col) => !taken.has(col.index)))?.index
+    }) : null;
+    const numbers = labelled && !balanceWord ? byWord("balance", ["number", "text"]) : void 0;
+    const wholeBalance = numbers?.values.every((v) => v === "" || parse2(v) !== null) ? numbers.index : void 0;
+    if (labelled) {
+      take("debit", labelled.debit);
+      take("credit", labelled.credit);
+      if (wholeUnits) {
+        if (wholeBalance !== void 0) take("balance", wholeBalance);
+        for (const j of [labelled.debit, labelled.credit, wholeBalance]) if (j !== void 0 && columns[j].kind !== "empty") columns[j].kind = "amount";
+      }
+    } else if (amountWord) take("amount", amountWord.index);
     else if (debitWord && creditWord && (debitWord.kind === "amount" || creditWord.kind === "amount")) {
       take("debit", debitWord.index);
       take("credit", creditWord.index);
@@ -10030,7 +10149,7 @@ var __AresiumEngine = (() => {
     else if (roles.amount !== void 0 && !anyNegative) unsure.add("sign");
     for (const col of columns.filter((c) => c.kind === "iban" && !taken.has(c.index))) {
       const distinct = new Set(col.values.map(normalizeIban));
-      if (distinct.size === 1 && !distinct.has(null) && data.length > 1 || (0, import_header_words2.wordScore)(col.header, "accountIban") > 0) {
+      if (distinct.size === 1 && !distinct.has(null) && data.length > 1 || (0, import_header_words3.wordScore)(col.header, "accountIban") > 0) {
         if (roles.accountIban === void 0) take("accountIban", col.index);
       } else if (roles.iban === void 0) take("iban", col.index);
     }
@@ -10043,9 +10162,9 @@ var __AresiumEngine = (() => {
     const reference2 = byWord("reference", ["text", "number"]);
     if (reference2 && new Set(reference2.values.filter(Boolean)).size === reference2.values.filter(Boolean).length) take("reference", reference2.index);
     const bookingType = (col) => col.values.filter(Boolean).every((v) => /^(lastschrift|sepa.lastschrift|überweisung|sepa.überweisung|gutschrift|kartenzahlung|kartenverfügung|dauerauftrag|card payment|transfer)$/i.test(v.trim()));
-    const purpose = columns.filter((col) => col.kind === "text" && !taken.has(col.index) && (0, import_header_words2.wordScore)(col.header, "text") > (0, import_header_words2.wordScore)(col.header, "kind") && (0, import_header_words2.wordScore)(col.header, "text") > 0).sort((a, b) => (0, import_header_words2.wordScore)(b.header, "text") - (0, import_header_words2.wordScore)(a.header, "text"))[0];
+    const purpose = columns.filter((col) => col.kind === "text" && !taken.has(col.index) && (0, import_header_words3.wordScore)(col.header, "text") > (0, import_header_words3.wordScore)(col.header, "kind") && (0, import_header_words3.wordScore)(col.header, "text") > 0).sort((a, b) => (0, import_header_words3.wordScore)(b.header, "text") - (0, import_header_words3.wordScore)(a.header, "text"))[0];
     if (purpose) take("text", purpose.index);
-    const type = columns.filter((col) => col.kind === "text" && !taken.has(col.index) && (0, import_header_words2.wordScore)(col.header, "kind") > 0 && bookingType(col)).sort((a, b) => (0, import_header_words2.wordScore)(b.header, "kind") - (0, import_header_words2.wordScore)(a.header, "kind"))[0];
+    const type = columns.filter((col) => col.kind === "text" && !taken.has(col.index) && (0, import_header_words3.wordScore)(col.header, "kind") > 0 && bookingType(col)).sort((a, b) => (0, import_header_words3.wordScore)(b.header, "kind") - (0, import_header_words3.wordScore)(a.header, "kind"))[0];
     if (type) take("kind", type.index);
     for (const role of ["kind", "counterparty", "text"]) {
       if (roles[role] !== void 0) continue;
@@ -10104,13 +10223,25 @@ var __AresiumEngine = (() => {
     };
     const unbound = layout2;
     const bindings = options ? bind(layout2.columns) : void 0;
-    let reading;
+    let reading, labelsOnly = false;
     if (options && bindings) {
       if (bindings.unsure) unsure.add("currency");
-      ({ layout: layout2, reading } = firstReadableBinding(
-        currencyCandidates(layout2, bindings),
+      const readColumns = (columns2) => firstReadableBinding(
+        currencyCandidates({ ...unbound, columns: columns2 }, bind(columns2)),
         (candidate) => readCandidate(() => readTableEvidence(rows, headerRow, candidate.layout, options, candidate.map), options)
-      ));
+      );
+      try {
+        ({ layout: layout2, reading } = readColumns(unbound.columns));
+        if (labelled) {
+          const withBalance = wholeBalance === void 0 || wholeUnits ? reading : readColumns({ ...unbound.columns, balance: wholeBalance }).reading;
+          const direction = balanceDirection(withBalance.file.transactions);
+          if (direction === "reversed") return analyseCsvTable({ separator, rows }, options, inBookingOrder, false);
+          labelsOnly = direction === null;
+        }
+      } catch (error) {
+        if (!labelled || !(error instanceof BankFileError)) throw error;
+        return analyseCsvTable({ separator, rows }, options, inBookingOrder, false);
+      }
       if (reading.numberAmbiguous) {
         unsure.add("numberFormat");
         layout2 = { ...layout2, commaGrouping: "currency" };
@@ -10140,7 +10271,7 @@ var __AresiumEngine = (() => {
       columns,
       rows,
       payments: read2.transactions,
-      ...reading ? { reading, bindings, unbound } : {}
+      ...reading ? { reading, bindings, unbound, labelsOnly } : {}
     };
   }
 
@@ -10214,6 +10345,10 @@ var __AresiumEngine = (() => {
   function signMark(value) {
     const v = value.trim();
     return DEBIT_MARK.test(v) ? "debit" : CREDIT_MARK.test(v) ? "credit" : null;
+  }
+  function hasBothMarks(values) {
+    const marks = values.filter((v) => v.trim() !== "").map(signMark);
+    return marks.every(Boolean) && marks.includes("debit") && marks.includes("credit");
   }
   function accountName(bank, iban) {
     return iban ? `${bank} \u2022\u2022${iban.slice(-4)}` : bank;
@@ -12546,7 +12681,7 @@ ${line}`;
     for (const key of Object.keys(columns)) if (columns[key] === void 0) delete columns[key];
     return { ...layout2, columns };
   }
-  function alternatives(guess, columns, guessed, options) {
+  function alternatives(guess, columns, guessed, options, labelsOnly = false) {
     const layout2 = guess.layout, c = layout2.columns;
     const unsure = new Set(guess.unsure);
     const used = usedColumns(layout2);
@@ -12555,7 +12690,7 @@ ${line}`;
     const offer = (reason, changed, doubted) => out.push({ layout: changed, reason, doubted });
     const otherOrder = OTHER_DAY_ORDER[layout2.dateFormat];
     if (otherOrder) offer("dateFormat", { ...layout2, dateFormat: otherOrder }, unsure.has("dateFormat"));
-    if (c.debit !== void 0 && c.credit !== void 0 && unsure.has("amount")) {
+    if (c.debit !== void 0 && c.credit !== void 0 && (unsure.has("amount") || labelsOnly)) {
       offer("debitCredit", withColumns(layout2, { debit: c.credit, credit: c.debit }), true);
     }
     if (c.amount !== void 0 && unsure.has("amount")) {
@@ -12577,10 +12712,7 @@ ${line}`;
     }
     if (c.amount !== void 0 && c.sign === void 0) {
       for (const col of columns.filter((col2) => col2.index !== c.date && col2.index !== c.amount)) {
-        const marks = col.values.filter((v) => v.trim() !== "").map(signMark);
-        if (marks.length > 0 && marks.every(Boolean) && marks.includes("debit") && marks.includes("credit")) {
-          offer("sign", withColumns(layout2, { sign: col.index }), unsure.has("sign"));
-        }
+        if (hasBothMarks(col.values)) offer("sign", withColumns(layout2, { sign: col.index }), unsure.has("sign"));
       }
       if (options || !balanceFitsDirection(layout2, guessed, guessed.map((t) => ({ amount: t.balance ?? null })))) {
         offer("invertSign", { ...layout2, invertSign: true }, unsure.has("sign"));
@@ -12712,7 +12844,7 @@ ${line}`;
       }
       return offerReadings(candidates, options, inBookingOrder);
     }
-    const { guess, columns, payments, reading, bindings, unbound } = analyseCsvTable(table, options);
+    const { guess, columns, payments, reading, bindings, unbound, labelsOnly } = analyseCsvTable(table, options);
     if (!guess.layout || !reading || !bindings || !unbound) return [];
     const primary = guess.layout;
     evaluated.set(JSON.stringify(primary), reading);
@@ -12721,7 +12853,7 @@ ${line}`;
       const bound = bind(layout2);
       return bound.scopedColumns.has(layout2.columns.amount) ? make(layout2, "amount", bound) : [];
     });
-    const extra = alternatives({ ...guess, layout: unbound }, columns, payments, options).flatMap(({ layout: layout2, reason }) => make(layout2, reason, bind(layout2)));
+    const extra = alternatives({ ...guess, layout: unbound }, columns, payments, options, labelsOnly).flatMap(({ layout: layout2, reason }) => make(layout2, reason, bind(layout2)));
     return offerReadings(
       [...primaryReadings, ...amountChanges, ...extra],
       options,
@@ -12955,6 +13087,77 @@ ${line}`;
     return variants.some((variant) => actual === variant || cutoff && actual.replaceAll(" ", "").length >= 7 && variant.startsWith(actual) && variant.length - actual.length <= 2);
   }
 
+  // src/engine/sorting/services.ts
+  var SERVICES = [
+    { prefixes: ["paypal"], receipt: ["paypal"] },
+    // SPC is a SumUp descriptor.
+    { prefixes: ["sumup", "spc"], receipt: ["sumup"] },
+    { prefixes: ["sq"], receipt: ["sq"] },
+    // Square
+    { prefixes: ["iz", "izettle", "zettle"], receipt: ["zettle", "izettle"] },
+    { prefixes: ["stripe"], receipt: ["stripe"] },
+    { prefixes: ["adyen"], receipt: ["adyen"] },
+    { prefixes: ["klarna"], receipt: ["klarna"] },
+    { prefixes: ["nexi"], receipt: ["nexi"] },
+    { prefixes: ["worldline"], receipt: ["worldline"] },
+    ...[
+      "concardis",
+      "payone",
+      "elavon",
+      "telecash",
+      "ingenico",
+      "mollie",
+      "ccv",
+      "unzer",
+      "computop",
+      "fiserv",
+      "vr payment",
+      "global payments",
+      "first data",
+      "viva wallet",
+      "apple pay",
+      "google pay"
+    ].map((name) => ({ receipt: [name] }))
+  ];
+  var SERVICE_PREFIXES = SERVICES.flatMap((service) => service.prefixes ?? []);
+  var RECEIPT_SERVICE_WORDS = SERVICES.flatMap((service) => service.receipt ?? []).map((name) => name.split(" "));
+  var SERVICE_NAMES = new Set(SERVICES.flatMap((service) => [...service.prefixes ?? [], ...service.receipt ?? []]));
+  var SHORT_NAMES = /* @__PURE__ */ new Set(["sq", "iz", "spc"]);
+  var SERVICE_FULL_NAMES = [...SERVICE_NAMES].filter((name) => !SHORT_NAMES.has(name));
+  var SERVICE_COMPANY_WORDS = [
+    "publ",
+    "et",
+    "cie",
+    "s c a",
+    "sca",
+    "spa",
+    "sa",
+    "bv",
+    "nv",
+    "srl",
+    // legal forms
+    "bank",
+    "payment",
+    "payments",
+    "financial",
+    "services",
+    "technology",
+    "e com",
+    "ecom",
+    "by",
+    "eu",
+    "europe",
+    "uk",
+    "germany",
+    "german",
+    "deutschland",
+    "branch",
+    "niederlassung"
+  ];
+  function serviceAlternatives(names2) {
+    return [...new Set(names2)].sort((a, b) => b.length - a.length || (a < b ? -1 : 1)).map((name) => name.split(" ").join(String.raw`\s+`)).join("|");
+  }
+
   // src/engine/sorting/merchant.ts
   var townSpellings = new Set(SHOP_TOWNS.flatMap((town) => [town, shopWords(town).join(" ")]));
   var citySuffix = new RegExp(String.raw`[\s,/*-]+(?:${[...townSpellings].join("|")})(?:\s+(?:de|deu|deutschland))?\s*$`, "u");
@@ -12970,7 +13173,7 @@ ${line}`;
     return parts ? { merchant: parts[1].trim(), town: parts[2].trim() } : null;
   }
   var BOOKING_TYPE = /^(?:(?:sepa[ -])?(?:basis[ -]?)?lastschrift|kartenzahlung|debitkartenzahlung|kaufumsatz|sepa überweisung)\s*[:/-]?\s*/u;
-  var SHOP_PROCESSOR_PREFIX = /^(?:paypal|sumup|spc|sq|iz|izettle|zettle|stripe|adyen|klarna|nexi|worldline)\s*[*_]\s*/iu;
+  var SHOP_PROCESSOR_PREFIX = new RegExp(String.raw`^(?:${serviceAlternatives(SERVICE_PREFIXES)})\s*[*_]\s*`, "iu");
   function sortingPayee(payment) {
     return payment.counterparty?.trim() || (payment.description || payment.bookingText || "").match(
       /^\s*empfänger:\s*(\S[^\r\n]*?)\s+kto\/iban:\s*[a-z]{2}\d{2}[a-z0-9]+\s+buchungstext:/iu
@@ -24337,6 +24540,7 @@ ${line}`;
   }
 
   // src/engine/counting.ts
+  var unaccountedCash = (months) => Object.values(months).reduce((cents7, month) => cents7 + Math.round(month.unaccounted * 100), 0) / 100;
   var money = (n) => Math.round(n * 100) / 100;
   var UNSORTED = "Uncategorised";
   var isUnsorted = (categoryName) => !categoryName || categoryName === UNSORTED;
@@ -24513,7 +24717,7 @@ ${line}`;
         balance: months.map((m) => byMonth[m.key].endBalance)
       },
       ...source.balanceUncertainDays?.length ? { balanceUncertainDays: source.balanceUncertainDays.map((day2) => ({ ...day2 })) } : {},
-      ...source.cash ? { cash: source.cash } : {},
+      ...source.cash ? { cash: { ...source.cash, unaccounted: source.cash.unaccounted ?? unaccountedCash(source.cash.months) } } : {},
       ...source.paybacksIgnored?.length ? { paybacksIgnored: source.paybacksIgnored.map((link) => ({ ...link })) } : {}
     };
   }
@@ -24933,7 +25137,8 @@ ${line}`;
     ["apple tv", "apple"],
     ["kleiderkreisel", "vinted"]
   ]);
-  var legalSuffix = /(?:^| )(?:ug haftungsbeschraenkt|gmbh (?:und )?co kg|pte ltd|sp z o o|s a r l|s r l|s p a|s l|s a|b v|n v|e v|e k|uab|aps|ltd|limited|sas|sarl|ab|as|oy|inc|llc|corp|plc|pty|ohg|mbh|ug|ggmbh|kgaa|aktiengesellschaft|gmbh|ag|se|kg)$/u;
+  var LEGAL_FORMS = "ug haftungsbeschraenkt|gmbh (?:und )?co kg|pte ltd|sp z o o|s a r l|s r l|s p a|s l|s a|b v|n v|e v|e k|uab|aps|ltd|limited|sas|sarl|ab|as|oy|inc|llc|corp|plc|pty|ohg|mbh|ug|ggmbh|kgaa|aktiengesellschaft|gmbh|ag|se|kg";
+  var legalSuffix = new RegExp(`(?:^| )(?:${LEGAL_FORMS})$`, "u");
   function cleaned(key) {
     let text2 = shopWords(key.replace(/['’‘`´]/gu, " ")).filter((word) => word !== "&" && word !== "+").join(" ").replace(/\bsagt danke\b|\bdankt\b/gu, " ").replace(/\s+/gu, " ").trim();
     let previous;
@@ -24942,6 +25147,31 @@ ${line}`;
       text2 = text2.replace(legalSuffix, "").trim();
     } while (text2 !== previous);
     return text2;
+  }
+  var SERVICE_COMPANY = (() => {
+    const names2 = serviceAlternatives(SERVICE_FULL_NAMES), words2 = `${LEGAL_FORMS}|${serviceAlternatives(SERVICE_COMPANY_WORDS)}`;
+    return new RegExp(`^(?:(?:${words2}) )*(?:${names2})(?: (?:${names2}|${words2}))*$`, "u");
+  })();
+  function namesOnlyAService(text2) {
+    const name = text2.split(" ").filter((word) => /\p{L}/u.test(word)).join(" ");
+    return SERVICE_NAMES.has(name) || SERVICE_COMPANY.test(name);
+  }
+  var STARTS_WITH_SERVICE = new RegExp(`^(?:${serviceAlternatives(SERVICE_NAMES)}) `, "u");
+  function afterService(key) {
+    const text2 = key.trim().toLowerCase(), separator = text2.search(/[*_]/u);
+    return separator > 0 && namesOnlyAService(cleaned(text2.slice(0, separator))) ? text2.slice(separator + 1).trim() : null;
+  }
+  function serviceOnly(key) {
+    const text2 = cleaned(key);
+    if (!text2) return false;
+    if (namesOnlyAService(text2)) return true;
+    const rest = afterService(key);
+    if (rest === null) return false;
+    const seller = cleaned(rest);
+    return !/\p{L}/u.test(rest) || !seller || namesOnlyAService(seller);
+  }
+  function serviceOnlyKeys(keys) {
+    return keys.map(serviceOnly);
   }
   function descriptorHead(key) {
     const star = key.indexOf("*");
@@ -24982,27 +25212,80 @@ ${line}`;
   }
   var node = () => ({ children: /* @__PURE__ */ new Map(), best: "", lastWord: "" });
   function shopIdentities(keys) {
-    const forms = /* @__PURE__ */ new Map();
-    const known = /* @__PURE__ */ new Map();
+    const identities = /* @__PURE__ */ new Map();
+    const forms = /* @__PURE__ */ new Map(), known = /* @__PURE__ */ new Map();
     const plain2 = /* @__PURE__ */ new Set(), descriptors = [];
+    const services = [];
     for (const key of new Set(keys)) {
       const text2 = cleaned(key);
+      if (!text2) {
+        identities.set(key, "");
+        continue;
+      }
+      if (serviceOnly(key)) {
+        identities.set(key, text2);
+        continue;
+      }
+      const rest = afterService(key);
+      if (rest !== null) {
+        const seller = cleaned(rest);
+        services.push({ key, name: text2, seller, shop: knownShop(rest, seller) });
+        continue;
+      }
       forms.set(key, text2);
-      if (!text2) continue;
-      const shop = knownShop(key, text2);
-      if (shop && (!known.has(text2) || shop < known.get(text2))) known.set(text2, shop);
+      remember(known, text2, knownShop(key, text2));
       const head = descriptorHead(key);
       if (head === null) plain2.add(text2);
-      else if (head !== text2 && !SHOP_PROCESSOR_PREFIX.test(key.trimStart()) && !SELLER_PLATFORM_HEAD.test(head)) {
-        descriptors.push([text2, head]);
-      }
+      else if (head !== text2 && !SELLER_PLATFORM_HEAD.test(head)) descriptors.push([text2, head]);
     }
-    const names2 = [...new Set(forms.values())].filter(Boolean).sort();
-    const identities = joinDescriptors(nameIdentities(names2, known), descriptors, plain2);
-    return keys.map((key) => {
-      const text2 = forms.get(key);
-      return text2 ? identities.get(text2) : "";
-    });
+    const names2 = [...new Set(forms.values())].sort();
+    const plainIdentities = joinDescriptors(nameIdentities(names2, known), descriptors, plain2);
+    for (const [key, text2] of forms) identities.set(key, plainIdentities.get(text2));
+    for (const [key, identity] of serviceDescriptors(services, names2, known, plainIdentities)) identities.set(key, identity);
+    return keys.map((key) => identities.get(key));
+  }
+  function remember(known, name, shop) {
+    if (shop && (!known.has(name) || shop < known.get(name))) known.set(name, shop);
+  }
+  function serviceDescriptors(services, plainNames, plainKnown, plainIdentities) {
+    const result = /* @__PURE__ */ new Map();
+    if (!services.length) return result;
+    const sellerShops = /* @__PURE__ */ new Map();
+    for (const { seller, shop } of services) remember(sellerShops, seller, shop);
+    const known = new Map(plainKnown);
+    for (const [seller, shop] of sellerShops) remember(known, seller, shop);
+    const combined = nameIdentities([.../* @__PURE__ */ new Set([...plainNames, ...sellerShops.keys(), ...services.map((s) => s.seller)])].sort(), known);
+    const plainOf = /* @__PURE__ */ new Map();
+    for (const name of plainNames) {
+      const group = combined.get(name).identity;
+      plainOf.set(group, (plainOf.get(group) ?? /* @__PURE__ */ new Set()).add(plainIdentities.get(name)));
+    }
+    const apart = [];
+    for (const service of services) {
+      if (service.shop) {
+        apart.push(service);
+        continue;
+      }
+      const exact = plainIdentities.get(service.seller), found = plainOf.get(combined.get(service.seller).identity);
+      if (exact !== void 0) result.set(service.key, exact);
+      else if (found?.size === 1) result.set(service.key, [...found][0]);
+      else apart.push(service);
+    }
+    const sellers = nameIdentities([...new Set(apart.map((s) => s.seller))].sort(), sellerShops);
+    const groups2 = /* @__PURE__ */ new Map();
+    for (const service of apart) {
+      const group = sellers.get(service.seller).identity;
+      groups2.set(group, [...groups2.get(group) ?? [], service]);
+    }
+    for (const [group, members2] of groups2) {
+      const identity = sellers.get(members2[0].seller).shop ? group : members2.map((m) => m.name).reduce(fewerWords);
+      for (const { key } of members2) result.set(key, identity);
+    }
+    return result;
+  }
+  function fewerWords(a, b) {
+    const aWords = a.split(" ").length, bWords = b.split(" ").length;
+    return aWords < bWords || aWords === bWords && a < b ? a : b;
   }
   function nameIdentities(names2, known) {
     const parent = new Map(names2.map((name) => [name, name]));
@@ -25034,6 +25317,7 @@ ${line}`;
         [permutations, [...words2].sort().join(" ")],
         [endpoints, `${words2[0]} ${words2.at(-1)}`]
       ]) {
+        if (index === endpoints && STARTS_WITH_SERVICE.test(name)) continue;
         const previous = index.get(signature);
         if (previous) join(name, previous);
         else index.set(signature, name);
@@ -25678,13 +25962,11 @@ ${line}`;
     const distinct = [.../* @__PURE__ */ new Set([...keys, ...learnedKeys])];
     const shops = shopIdentities(distinct);
     const identities = new Map(distinct.map((key, index) => [key, shops[index]]));
-    const rememberedShops = /* @__PURE__ */ new Map();
     const countedShops = /* @__PURE__ */ new Map();
     for (const key of learnedKeys) {
       const identity = identities.get(key);
-      if (!identity || !allowed.has(learned[key])) continue;
-      if (!rememberedShops.has(identity)) rememberedShops.set(identity, learned[key]);
-      if (!leavesTotals.has(learned[key]) && !countedShops.has(identity)) countedShops.set(identity, learned[key]);
+      if (!identity || !allowed.has(learned[key]) || leavesTotals.has(learned[key])) continue;
+      if (!countedShops.has(identity)) countedShops.set(identity, learned[key]);
     }
     return payments.map((payment, index) => {
       const bankRow = tradeRepublicRow(payment.raw);
@@ -25699,7 +25981,8 @@ ${line}`;
       const key = keys[index];
       let decision;
       const starter = () => decision ?? (decision = starterDecision(payment, towns));
-      const remembered = !key ? null : Object.hasOwn(learned, key) ? learned[key] : !inEnglishScope(payment) ? rememberedShops.get(identities.get(key)) : starter().notAShop ? void 0 : countedShops.get(identities.get(key));
+      const counted2 = key ? countedShops.get(identities.get(key)) : void 0;
+      const remembered = key && Object.hasOwn(learned, key) ? learned[key] : counted2 && !(inEnglishScope(payment) && starter().notAShop) ? counted2 : null;
       const amount2 = payment.amount ?? 0;
       const outgoingSalary = remembered === "salary" && Number.isFinite(amount2) && amount2 < 0;
       if (remembered && allowed.has(remembered) && !outgoingSalary) {
@@ -25875,7 +26158,7 @@ ${line}`;
     for (const [key, m] of tally) {
       months[key] = { withdrawn: m.withdrawn / 100, received: m.received / 100, spent: m.spent / 100, unaccounted: m.unaccounted / 100 };
     }
-    return { months, movements };
+    return { months, unaccounted: unaccountedCash(months), movements };
   }
 
   // src/engine/paybacks.ts
@@ -26246,7 +26529,7 @@ ${line}`;
   }
 
   // src/engine/readers/share.ts
-  var import_header_words3 = __toESM(require_header_words(), 1);
+  var import_header_words4 = __toESM(require_header_words(), 1);
   var MAX_CELL = 60;
   var MAX_COLUMNS = 80;
   var MAX_BYTES = 8e3;
@@ -26360,7 +26643,7 @@ ${line}`;
       const reason = looksPersonal(word);
       if (reason) return no(reason);
     }
-    if (!(0, import_header_words3.hasHeaderWords)(header, copy2)) return no("unrecognisedHeader");
+    if (!(0, import_header_words4.hasHeaderWords)(header, copy2)) return no("unrecognisedHeader");
     const confirmedFormat = commaGrouping === "format" || commaGrouping === "decimal" ? commaGrouping : void 0;
     const shared = {
       version: 1,
@@ -26385,34 +26668,7 @@ ${line}`;
   var MORE_AT_MOST = 2e4;
   var LESS_UNDER = 0.02;
   var MAX_CANDIDATES = 5;
-  var PROCESSORS = [
-    "sumup",
-    "zettle",
-    "izettle",
-    "sq",
-    "stripe",
-    "adyen",
-    "worldline",
-    "nexi",
-    "concardis",
-    "payone",
-    "elavon",
-    "telecash",
-    "ingenico",
-    "mollie",
-    "klarna",
-    "paypal",
-    "ccv",
-    "unzer",
-    "computop",
-    "fiserv",
-    "vr payment",
-    "global payments",
-    "first data",
-    "viva wallet",
-    "apple pay",
-    "google pay"
-  ].map((name) => name.split(" "));
+  var PROCESSORS = RECEIPT_SERVICE_WORDS;
   var BOOKING = /* @__PURE__ */ new Set([
     "girocard",
     "debitkarte",
@@ -26855,7 +27111,9 @@ ${line}`;
       amount: cents7 / 100,
       count: months.length,
       first: months[0].key,
-      last: months.at(-1).key
+      last: months.at(-1).key,
+      /** The counted months, oldest first: `count` of them, from `first` to `last`. A month in between can be missing. */
+      months: months.map((m) => m.key)
     };
   }
 

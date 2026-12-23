@@ -233,6 +233,19 @@ actor AresiumEngine {
         }
     }
 
+    /// `serviceOnlyKeys`: those of `keys` that name only a payment service and no shop ("klarna bank ab (publ)").
+    func serviceOnlyKeys(_ keys: [String]) throws -> Set<String> {
+        let marks = try call("serviceOnlyKeys", keys, as: [Bool].self)
+        guard marks.count == keys.count else { throw EngineError.invalidAnswer("serviceOnlyKeys: wrong count") }
+        return Set(zip(keys, marks).filter(\.1).map(\.0))
+    }
+
+    /// What a job knows about its merchant keys (each once): whose shop each one is, and which name no shop at all.
+    func shops(_ keys: [String]) throws -> ShopIdentities {
+        ShopIdentities(byKey: Dictionary(uniqueKeysWithValues: zip(keys, try shopIdentities(keys))),
+                       serviceOnly: try serviceOnlyKeys(keys))
+    }
+
     /// The dashboard from stored payments: `buildDashboardSource`, then `buildDashboard`, in one call. The same
     /// read-only `Dashboard` format.
     func dashboard(_ input: DashboardSourceInput) throws -> Dashboard {
@@ -350,6 +363,7 @@ actor AresiumEngine {
           cardLines: input.lines.map((payment) => E.cardMerchant(payment.counterparty) !== null),
         }),
         shopIdentities: (keys) => E.shopIdentities(keys),
+        serviceOnlyKeys: (keys) => E.serviceOnlyKeys(keys),
         shareableLayout: (layout) => E.shareableLayout(layout),
         readReceipt: (capture) => E.readReceipt(capture),
         matchReceipt: (input) => E.matchReceipt(input.receipt, input.payments, input.taken),

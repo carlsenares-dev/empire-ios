@@ -34,8 +34,10 @@ nonisolated struct PaymentRenameInfo: Equatable, Sendable {
     /// about the shop's other payments call it.
     var shownBankName: String { MerchantNameRule.shown(bankDisplayName, ownName: false) }
     var shopIdentity: String = ""
+    /// The merchant key names only a payment service (`ShopIdentities.serviceOnly`): there is no shop to rename.
+    var namesOnlyService = false
     var canRename: Bool { true } // Only produced for a stored bank/PayPal payment.
-    var canRenameShop: Bool { !merchantKey.isEmpty }
+    var canRenameShop: Bool { !merchantKey.isEmpty && !namesOnlyService }
 }
 
 nonisolated enum PaymentNames {
@@ -105,7 +107,9 @@ nonisolated enum PaymentNames {
                 // A receipt/entry keeps its editable Shop. Its identity joins the shop's bank payments.
                 let own = enabled && !merchant.isEmpty ? rules[merchant] : nil
                 row.nameKey = key(ownName: own, merchant: identities.identity(merchant), bankName: receipt.shop ?? row.place)
+                row.namesOnlyService = identities.serviceOnly.contains(merchant) ? true : nil
             } else if let (payment, merchant) = bank[row.id] {
+                row.namesOnlyService = identities.serviceOnly.contains(merchant) ? true : nil
                 row.ledgerSequence = payment.sequence
                 row.fixedCostKey = key(ownName: nil, merchant: merchant, bankName: payment.place)
                 let own = enabled ? shown(payment: payment.ownName, shop: rules[merchant], bankName: payment.place) : nil
@@ -236,11 +240,11 @@ extension PhoneLedger {
         let payment = snapshot.payments[index]
         let merchant = snapshot.paymentKeys[index]
         let identity = snapshot.shops.identity(merchant)
-        let rule = snapshot.shops.rules(snapshot.names)[merchant]
+        let rule = snapshot.shops.names(snapshot.names)[merchant]
         // A key without a shop identity is its own shop (`ShopIdentities.ruleIdentity`), as its rule is.
         let shop = snapshot.shops.ruleIdentity(merchant)
-        let count = merchant.isEmpty ? 0 : zip(snapshot.payments, snapshot.paymentKeys).filter {
-            $0.0.id != id && !$0.1.isEmpty && snapshot.shops.ruleIdentity($0.1) == shop
+        let count = !snapshot.shops.canLearn(merchant) ? 0 : zip(snapshot.payments, snapshot.paymentKeys).filter {
+            $0.0.id != id && snapshot.shops.canLearn($0.1) && snapshot.shops.ruleIdentity($0.1) == shop
         }.count
         let indices = snapshot.payments.indices.filter { counted.ids.contains(snapshot.payments[$0].id) }
         let shopName = PaymentNames.bankNames(payments: indices.map { snapshot.payments[$0] },
@@ -250,11 +254,16 @@ extension PhoneLedger {
         return PaymentRenameInfo(bankName: payment.place, merchantKey: merchant, paymentOwnName: payment.ownName,
                                  shopOwnName: rule, otherPaymentCount: count,
                                  shopBankName: merchant.isEmpty ? nil : shopName, bankText: payment.text,
-                                 shopIdentity: identity)
+                                 shopIdentity: identity, namesOnlyService: snapshot.serviceOnly.contains(id))
     }
 
+    /// A payment's manual correction becomes the rule of its key where none is stored. The key's last correction counts; one
+    /// that counts in the totals is left out where a rule of the shop already covers the key, one that leaves them never is
+    /// (`ShopIdentities.categories`).
     /// Engine revisions can shorten foreign-card keys. Keep absent shops, and move only obsolete name keys to
     /// their longest current whole-word prefix. An existing current rule wins; lexical old-key order breaks ties.
+    /// A key that names only a payment service gets nothing: no manual correction is replayed into a rule for it, and
+    /// no name or mark of an absent shop ("sumup *fiktiv cafe") moves to its bare "sumup".
     func rebuildMerchantRules(engine: AresiumEngine) async throws {
         assert(!Thread.isMainThread)
         for _ in 0..<3 {
@@ -268,26 +277,23 @@ extension PhoneLedger {
         let all = try allStoredPayments()
         let saved = try learned()
         let keys = try await engine.merchantKeys(all.map { $0.sorting(raw: false) })
-        let corrections = zip(all, keys).filter { payment, key in
-            !key.isEmpty && saved[key] == nil && payment.categorySource == .manual
+        let current = Set(keys.filter { !$0.isEmpty })
+        let teachable = current.subtracting(try await engine.serviceOnlyKeys(current.sorted()))
+        let catalog = try await engine.catalog(), transfers = catalog.transferIDs
+        var corrections: [String: String] = [:]
+        for (payment, key) in zip(all, keys) where payment.categorySource == .manual && saved[key] == nil && teachable.contains(key) {
+            corrections[key] = payment.category
         }
-        let covered: [String: String]
-        if corrections.isEmpty || saved.isEmpty {
-            covered = saved
-        } else {
-            let distinct = Array(Set(keys).union(saved.keys)).sorted()
-            let identities = try await engine.shopIdentities(distinct)
-            covered = ShopIdentities(byKey: Dictionary(uniqueKeysWithValues: zip(distinct, identities))).rules(saved)
+        if !saved.isEmpty, corrections.values.contains(where: { !transfers.contains($0) }) {
+            let offered = Set(PhoneCategoryList(catalog: catalog, chosen: try chosen()).sortingIDs)
+            let covered = try await engine.shops(Array(Set(keys).union(saved.keys)).sorted())
+                .categories(learned: saved, offered: offered, transfers: transfers)
+            corrections = corrections.filter { covered[$0.key] == nil || transfers.contains($0.value) }
         }
         guard observer.value == revision else { return false }
         do {
-            var replayed: [String: String] = [:]
-            for (payment, key) in corrections where covered[key] == nil {
-                replayed[key] = payment.category
-            }
-            try updateRules(replayed)
-            let current = Set(keys.filter { !$0.isEmpty })
-            let candidates = current.sorted { $0.count == $1.count ? $0 < $1 : $0.count > $1.count }
+            try updateRules(corrections)
+            let candidates = teachable.sorted { $0.count == $1.count ? $0 < $1 : $0.count > $1.count }
             let stored = try fetch(FetchDescriptor<StoredPaymentName>(sortBy: [SortDescriptor(\.merchant)]))
             var occupied = Set(stored.map(\.merchant))
             for rule in stored where !current.contains(rule.merchant) {
@@ -298,7 +304,7 @@ extension PhoneLedger {
                 }
                 modelContext.delete(rule)
             }
-            try moveFixedCostMarks(current: current)
+            try moveFixedCostMarks(current: current, to: teachable)
             try saveChanges()
         } catch {
             modelContext.rollback()
@@ -319,10 +325,11 @@ extension PhoneLedger {
             let snapshot = try await shopSnapshot(engine: engine)
             guard let index = snapshot.payments.firstIndex(where: { $0.id == id }) else { throw LedgerError.notFound }
             let merchant = snapshot.paymentKeys[index]
-            guard !merchant.isEmpty else { throw LedgerError.notFound }
+            guard snapshot.shops.canLearn(merchant) else { throw LedgerError.notFound }
             let identity = snapshot.shops.ruleIdentity(merchant)
             let rules = try fetch(FetchDescriptor<StoredPaymentName>())
-            for rule in rules where rule.merchant != merchant && snapshot.shops.ruleIdentity(rule.merchant) == identity {
+            for rule in rules where rule.merchant != merchant && snapshot.shops.canLearn(rule.merchant)
+                && snapshot.shops.ruleIdentity(rule.merchant) == identity {
                 modelContext.delete(rule)
             }
             let stored = rules.first { $0.merchant == merchant }

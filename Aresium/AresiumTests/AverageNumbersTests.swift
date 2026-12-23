@@ -41,7 +41,7 @@ struct BaselineTests {
 
     @Test func leftOutAndIneligibleMonthsNeverCount() throws {
         // The engine counted July, September and October: June began after day 7, August is left out, November runs.
-        let side = MonthlyAverage(cents: 1, count: 3, first: "2025-07", last: "2025-10")
+        let side = MonthlyAverage(cents: 1, count: 3, first: "2025-07", last: "2025-10", without: ["2025-08"])
         let months = [NumbersTest.month("2025-06"), NumbersTest.month("2025-07"),
                       NumbersTest.month("2025-08", leftOut: true), NumbersTest.month("2025-09"),
                       NumbersTest.month("2025-10"), NumbersTest.month("2025-11", partial: true)]
@@ -50,6 +50,46 @@ struct BaselineTests {
         #expect(side.over(months) { totals[$0] ?? 0 }?.cents == 3_000)
         // The months it counted are no longer all there: no baseline rather than a different one.
         #expect(side.over(months.filter { $0.key != "2025-09" }) { totals[$0] ?? 0 } == nil)
+    }
+
+    /// The engine leaves out the month of the first payment when that came after day 7, also where an import covers
+    /// months before it: February is then missing between months that count.
+    @Test func aMonthMissingInTheMiddleHidesNoComparison() async throws {
+        let phone = try await PhoneTest.backend(chosen: ["other"])
+        phone.today = { "2025-05-04" }
+        _ = try await phone.importFiles([ImportFile(name: "paypal.csv", data: Data("""
+        Datum,Name,Typ,Währung,Brutto,Netto,Transaktionscode,Auswirkung auf Guthaben
+        08.01.2025,,Bankgutschrift auf PayPal-Konto,EUR,"12,00","12,00",FICTIONAL-FUND,Credit
+        10.02.2025,Fiktiv Buchladen,Allgemeine Zahlung,EUR,"-30,00","-30,00",FICTIONAL-PAY-1,Debit
+        02.04.2025,Fiktiv Buchladen,Allgemeine Zahlung,EUR,"-60,00","-60,00",FICTIONAL-PAY-2,Debit
+
+        """.utf8))])
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        let bar = try #require(store.dashboard).barMonths
+        #expect(bar.map(\.key) == ["2025-01", "2025-02", "2025-03", "2025-04"])
+        let side = try #require(store.monthlyAverage(side: .expenses))
+        #expect(side.months == ["2025-01", "2025-03", "2025-04"] && side.count == 3 && side.cents == 2_000)
+        #expect(side.eligible(in: bar)?.map(\.key) == side.months)
+
+        let april = AverageComparison(amount: 60, month: "2025-04", average: side, months: bar, language: .english)
+        #expect(april?.words == "€40 over the average of €20")
+        #expect(AverageComparison(amount: 30, month: "2025-02", average: side, months: bar) == nil, "not counted")
+        let rows = store.differenceRows(side: .expenses, language: .english).rows
+        #expect(rows.map(\.month) == ["2025-04", "2025-03", "2025-02", "2025-01"])
+        #expect(rows.map(\.difference) == ["+€40", "−€20", nil, "−€20"])
+        // An average the app makes itself keeps the same months.
+        let shop = try AverageData.key(store, payment: #require(store.dashboard?.transactions.first).id)
+        #expect(store.nameAverage(shop, side: .expenses) == side)
+    }
+
+    @Test func anAverageOfItsOwnNamesItsMonths() {
+        let average = MonthlyAverage.of(months: ["2025-06", "2025-08"]) { _ in 10 }
+        #expect(average?.months == ["2025-06", "2025-08"] && average?.count == 2)
+        let bar = ["2025-06", "2025-07", "2025-08"].map { NumbersTest.month($0) }
+        #expect(average?.eligible(in: bar)?.map(\.key) == ["2025-06", "2025-08"])
+        #expect(average?.eligible(in: bar.dropLast()) == nil, "one is not there any more")
+        #expect(average?.eligible(in: [bar[0], bar[1], NumbersTest.month("2025-08", partial: true)]) == nil)
     }
 
     @Test func fewerThanTwoEligibleMonthsGiveNoBaseline() {
@@ -200,7 +240,7 @@ struct AverageComparisonTests {
         #expect(compare(10, "2025-10") == nil, "the running month")
         let leftOut = [NumbersTest.month("2025-06"), NumbersTest.month("2025-07"), NumbersTest.month("2025-08", leftOut: true),
                        NumbersTest.month("2025-09"), NumbersTest.month("2025-10")]
-        let around = MonthlyAverage(cents: 36_900, count: 4, first: "2025-06", last: "2025-10")
+        let around = MonthlyAverage(cents: 36_900, count: 4, first: "2025-06", last: "2025-10", without: ["2025-08"])
         #expect(compare(10, "2025-08", average: around, months: leftOut) == nil, "a left-out month")
         #expect(compare(10, "2025-09", average: around, months: leftOut) != nil)
     }
@@ -266,7 +306,7 @@ struct DifferenceRowsTests {
         let months = [NumbersTest.month("2025-06"), NumbersTest.month("2025-07"), NumbersTest.month("2025-08", leftOut: true),
                       NumbersTest.month("2025-09"), NumbersTest.month("2025-10"), NumbersTest.month("2025-11", partial: true)]
         let amounts = ["2025-06": 900.0, "2025-07": 150, "2025-08": 100, "2025-09": 60, "2025-10": 100, "2025-11": 0]
-        let late = MonthlyAverage(cents: 10_000, count: 3, first: "2025-07", last: "2025-10")
+        let late = MonthlyAverage(cents: 10_000, count: 3, first: "2025-07", last: "2025-10", without: ["2025-08"])
         let list = DifferenceRows(months: months, amount: { amounts[$0] ?? 0 }, average: late,
                                   eligibleFrom: months.filter { !$0.isLeftOut }, language: .english)
         let quiet = list.rows.filter { ["2025-06", "2025-08", "2025-11"].contains($0.month) }

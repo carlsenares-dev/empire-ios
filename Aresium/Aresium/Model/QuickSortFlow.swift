@@ -60,7 +60,9 @@ final class QuickSortFlow: Identifiable {
             return total
         }
     }
-    var sortedNames: Int { outcomes.filter { if case .sorted = $0 { true } else { false } }.count }
+    var sortedNames: Int {
+        Set(zip(groups, outcomes).filter { if case .sorted = $0.1 { true } else { false } }.map(\.0.nameID)).count
+    }
     var skipped: Int { outcomes.filter { $0 == .skipped }.count }
     /// How far through the cards, 0 to 1.
     var fraction: Double { groups.isEmpty ? 1 : Double(position) / Double(groups.count) }
@@ -210,7 +212,9 @@ final class QuickSortCard: CategoryWindow, Identifiable {
         do { try await work() } catch { saveError = error.ledgerFailureMessage }
     }
 
-    /// A tile: every payment of the card into it, by hand, and the name learned for new imports.
+    /// A tile: every payment of the card into it, by hand, and their names learned for new imports (not from a payment that
+    /// names only a payment service). A follow-up takes the name's newcomers along; Savings and Own transfers have none
+    /// (`CategoryChoice.question`).
     func sort(_ name: String) async {
         guard !isSaving, !newCategory.isMaking else { return }
         select(name)

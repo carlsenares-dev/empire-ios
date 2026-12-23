@@ -70,7 +70,7 @@ extension PhoneLedger {
         var transfers = Set<String>()
         for (id, result) in zip(snapshot.ids, results) {
             guard let payment = byID[id] else { continue }
-            let applies = sortSource(for: payment, result: result, fresh: false, linked: linked) != nil
+            let applies = sortSource(for: payment, result: result, linked: linked) != nil
             let category = applies ? result.categoryId : payment.category
             if payment.category != category { changedCategories.updateValue(category, forKey: id) }
             if let category, transferCategoryIDs.contains(category) { transfers.insert(id) }
@@ -155,7 +155,7 @@ extension PhoneLedger {
             PhoneDashboard.addBankDetails(to: &dashboard, payments: payments, accounts: accounts)
             PaymentNames.apply(to: &dashboard, payments: payments, paymentKeys: snapshot.paymentKeys,
                                bankLineIdentities: snapshot.bankLineIdentities, receipts: snapshot.receipts,
-                               receiptKeys: snapshot.receiptKeys, rules: snapshot.shops.rules(snapshot.names),
+                               receiptKeys: snapshot.receiptKeys, rules: snapshot.shops.names(snapshot.names),
                                identities: snapshot.shops, enabled: preferences.ownNames)
         }
         dashboard.homeCurrency = home

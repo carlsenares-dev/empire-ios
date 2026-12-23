@@ -59,12 +59,14 @@ struct ShopIdentityTests {
                     throw new Error("Expected one complete identity universe");
                 }
                 return keys.map(key => key === "receipt key" ? "receipt shop" : "payment shop");
-            }
+            },
+            serviceOnlyKeys: keys => keys.map(key => key === "receipt key")
         };
         """)
         let snapshot = try await phone.ledger.shopSnapshot(engine: engine)
         #expect(snapshot.paymentKeys == ["payment key"] && snapshot.receiptKeys == ["receipt key"])
         #expect(snapshot.bankLineIdentities == ["payment shop"])
+        #expect(snapshot.shops.serviceOnly == ["receipt key"] && snapshot.serviceOnly == ["probe-receipt"])
         #expect(snapshot.shops.byKey == ["payment key": "payment shop", "receipt key": "receipt shop"],
                 "probe keys cannot enter the set of keys used for learning or name rules")
     }
@@ -82,6 +84,10 @@ struct ShopIdentityTests {
         let bad = try AresiumEngine(script: "globalThis.AresiumEngine = { shopIdentities: () => [] };")
         await #expect(throws: EngineError.invalidAnswer("shopIdentities: wrong count")) {
             _ = try await bad.shopIdentities(["fictional shop"])
+        }
+        let short = try AresiumEngine(script: "globalThis.AresiumEngine = { serviceOnlyKeys: () => [] };")
+        await #expect(throws: EngineError.invalidAnswer("serviceOnlyKeys: wrong count")) {
+            _ = try await short.serviceOnlyKeys(["fictional shop"])
         }
         let wrongType = try AresiumEngine(script: "globalThis.AresiumEngine = { shopIdentities: () => [7] };")
         await #expect(throws: EngineError.self) { _ = try await wrongType.shopIdentities(["fictional shop"]) }

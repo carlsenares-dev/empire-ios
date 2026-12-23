@@ -179,6 +179,8 @@ nonisolated struct Transaction: Codable, Identifiable {
     var ledgerSequence: Int? = nil
     /// The original merchant key (or exact bank line), independent of display names and shop grouping.
     var fixedCostKey: String? = nil
+    /// Its original merchant key names only a payment service, no shop: a choice for it is for this payment alone.
+    var namesOnlyService: Bool? = nil
     var accountName: String? = nil
     var paypalTopUp: Bool? = nil
     var uncountedCurrency: CurrencyMark? = nil
@@ -212,6 +214,8 @@ nonisolated struct CurrencyMark: Codable, Equatable, Sendable {
 nonisolated struct CashView: Codable, Equatable {
     /// By `YYYY-MM`: only months with a movement.
     let months: [String: CashMonth]
+    /// What the withdrawals of every month still hold, added up by the engine in whole cents.
+    let unaccounted: Double
     /// By date, oldest first (on one day, money in first).
     var movements: [CashMovement]
 }
