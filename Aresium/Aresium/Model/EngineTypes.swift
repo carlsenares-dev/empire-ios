@@ -190,9 +190,34 @@ nonisolated struct BankFile: Codable, Equatable, Sendable {
     var needsLayout: LayoutGuess?
     /// Only with `ReaderOptions`. A file that still needs a layout has it on the guess and on each reading instead.
     var currencyCheck: CurrencyCheck? = nil
+    /// Every table the payments were read from; nil without any (CAMT, MT940), and from an engine that doesn't say.
+    var tables: [FileTable]? = nil
 
     /// The export a payment came from, as the sorting rules name it: PayPal's own export, or a bank's.
     var source: String { format == "paypal" ? "paypal" : "bank" }
+
+    /// The tables as far as they are known: those the engine names, else the one its layout is for.
+    var sourceTables: [FileTable]? { tables ?? layout.map { [FileTable($0)] } }
+}
+
+/// A table of a bank's file, by what it is recognised with.
+nonisolated struct FileTable: Codable, Equatable, Sendable {
+    /// Its headings as they are written, with blank ones at the end; empty: it has none.
+    let header: [String]
+    let separator: String
+    /// How many columns it has; only without headings.
+    var columns: Int? = nil
+
+    init(header: [String], separator: String, columns: Int? = nil) {
+        self.header = header
+        self.separator = separator
+        self.columns = columns
+    }
+
+    init(_ layout: CsvLayout) {
+        self.init(header: layout.header, separator: layout.separator,
+                  columns: layout.header.isEmpty ? layout.columnCount : nil)
+    }
 }
 
 nonisolated struct CsvLayout: Codable, Equatable, Sendable {

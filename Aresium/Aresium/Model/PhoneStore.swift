@@ -2544,6 +2544,14 @@ nonisolated enum LedgerSchemaV11: VersionedSchema {
 
         /// The breaks of other currencies than the euro, as `[CurrencyBreak]`; nil: none.
         var balanceBreaksData: Data? = nil
+        /// The tables it was read from, as `[FileTable]`; nil: none, or not known.
+        var tablesData: Data? = nil
+        /// What its result said about payments that differ (`AddedPayments`); nil: not kept.
+        var keptOtherCurrency: Int? = nil
+        var sameDayOtherCurrency: Int? = nil
+        var changedAmount: Int? = nil
+        /// How many of its new payments are on days the account had already imported; nil: not counted.
+        var newOnImportedDays: Int? = nil
 
         var decodedBalanceBreaks: [CurrencyBreak]? {
             balanceBreaksData.flatMap { try? JSONDecoder().decode([CurrencyBreak].self, from: $0) }
@@ -2565,13 +2573,21 @@ nonisolated enum LedgerSchemaV11: VersionedSchema {
             balanceBreakLastDay = record.balanceBreakLastDay
             skippedBookedCount = record.skippedBookedCount
             balanceBreaksData = record.balanceBreaks.flatMap { try? JSONEncoder().encode($0) }
+            tablesData = record.tables.flatMap { try? JSONEncoder().encode($0) }
+            keptOtherCurrency = record.keptOtherCurrency
+            sameDayOtherCurrency = record.sameDayOtherCurrency
+            changedAmount = record.changedAmount
+            newOnImportedDays = record.newOnImportedDays
         }
 
         var value: LedgerImport {
             LedgerImport(id: id, account: account, fileName: fileName, importedAt: importedAt, earlier: earlier,
                          newCount: newCount, alreadyCount: alreadyCount, markedCount: markedCount, isLeftOut: isLeftOut,
                          balanceBreakFirstDay: balanceBreakFirstDay, balanceBreakLastDay: balanceBreakLastDay,
-                         skippedBookedCount: skippedBookedCount, balanceBreaks: decodedBalanceBreaks)
+                         skippedBookedCount: skippedBookedCount, balanceBreaks: decodedBalanceBreaks,
+                         tables: tablesData.flatMap { try? JSONDecoder().decode([FileTable].self, from: $0) },
+                         keptOtherCurrency: keptOtherCurrency, sameDayOtherCurrency: sameDayOtherCurrency,
+                         changedAmount: changedAmount, newOnImportedDays: newOnImportedDays)
         }
     }
 

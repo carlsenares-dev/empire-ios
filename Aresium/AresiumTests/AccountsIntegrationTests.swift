@@ -384,7 +384,7 @@ struct AccountsIntegrationTests {
     func statementBreakBackupRestoresCompatibleSchemas(schema: Int, includesMarker: Bool) async throws {
         let phone = try await PhoneCountingTests.backend()
         _ = try await phone.importFiles([camt(entry("2025-10-02", amount: "unreadable", ref: "FICT-SKIPPED"))])
-        let exported = try await phone.export()
+        let exported = try await phone.export().beforeHomeCurrency(schema: schema)
         var record = try #require(exported.imports.first)
         if !includesMarker {
             record.balanceBreakFirstDay = nil

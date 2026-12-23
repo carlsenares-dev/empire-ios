@@ -41,8 +41,7 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     var already = 0
     var marked = 0
     var skippedBookedCount = 0
-    /// Payments this file and the store have in different currencies or amounts (`AddedPayments` says which). They are
-    /// not stored, so an attempt that is replayed has none.
+    /// Payments this file and the store have in different currencies or amounts (`AddedPayments` says which).
     var keptOtherCurrency = 0
     var sameDayOtherCurrency = 0
     var changedAmount = 0
@@ -92,16 +91,12 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
         already = counts.already
         marked = counts.marked
         skippedBookedCount = counts.skippedBookedCount
-        recordCurrencies(counts)
-        newIDs = counts.newIDs
-        account = counts.accountName
-        accountID = id
-    }
-
-    mutating func recordCurrencies(_ counts: AddedPayments) {
         keptOtherCurrency = counts.keptOtherCurrency
         sameDayOtherCurrency = counts.sameDayOtherCurrency
         changedAmount = counts.changedAmount
+        newIDs = counts.newIDs
+        account = counts.accountName
+        accountID = id
     }
 
     var displayMessage: String { displayMessage(language: .current) }
@@ -508,7 +503,6 @@ final class PhoneBackend {
                 if let (record, added) = try await ledger.recordedImport(attempt.id) {
                     result.record(added, account: record.account)
                     result.replayedAttempt = true
-                    if let counts = attempt.saved.counts { result.recordCurrencies(counts) }
                     // Only while the store still adds up in what was taken unasked.
                     if let question = attempt.saved.homeQuestion, try await ledger.homeCurrency() == question.preset {
                         result.homeQuestion = question
@@ -599,7 +593,6 @@ final class PhoneBackend {
             result.record(added, account: account.id)
         }
         if added.firstHome != nil, choice.home == nil, case .ask = home { result.homeQuestion = home }
-        attempt.saved.counts = added
         attempt.saved.homeQuestion = result.homeQuestion
         // A file read with a layout the person confirmed may offer to send its format.
         if read.format == "csv", read.bank == nil, let used, !isBanksOwn {

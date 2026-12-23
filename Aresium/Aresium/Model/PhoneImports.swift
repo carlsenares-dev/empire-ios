@@ -17,6 +17,19 @@ nonisolated struct LedgerImport: Codable, Equatable, Identifiable, Sendable {
     /// Schema 13: the days in which the balances of other currencies than the euro cannot be trusted; nil: none. The two
     /// days above are the euro's.
     var balanceBreaks: [CurrencyBreak]?
+    /// Schema 13: the tables it was read from, also when all its payments were already there. A ZIP can have several; nil:
+    /// it has none (CAMT, MT940), or they are not known.
+    var tables: [FileTable]?
+    /// Schema 13: what its result said beside the counts above (`AddedPayments`), to say it again when the same attempt
+    /// is replayed; nil: not kept.
+    var keptOtherCurrency: Int?
+    var sameDayOtherCurrency: Int?
+    var changedAmount: Int?
+    /// Schema 13: how many of its new payments are on days the account had already imported; nil: not counted.
+    var newOnImportedDays: Int?
+
+    /// Those of the last four that are kept.
+    var resultCounts: [Int] { [keptOtherCurrency, sameDayOtherCurrency, changedAmount, newOnImportedDays].compactMap(\.self) }
 }
 
 /// The days in which a statement's balances in one currency cannot be trusted.
@@ -316,7 +329,9 @@ extension PhoneLedger {
             let record = LedgerImport(id: attemptID, account: accountID, fileName: fileName, importedAt: date,
                                       earlier: false, newCount: added.added, alreadyCount: added.already, markedCount: added.marked,
                                       balanceBreakFirstDay: euroBreak?.first, balanceBreakLastDay: euroBreak?.last,
-                                      skippedBookedCount: file.skippedBookedCount, balanceBreaks: otherBreaks)
+                                      skippedBookedCount: file.skippedBookedCount, balanceBreaks: otherBreaks,
+                                      tables: file.sourceTables, keptOtherCurrency: added.keptOtherCurrency,
+                                      sameDayOtherCurrency: added.sameDayOtherCurrency, changedAmount: added.changedAmount)
             modelContext.insert(StoredImport(record))
             if !rows.isEmpty {
                 modelContext.insert(StoredFollowUp(importID: attemptID, paymentIDs: added.newIDs, at: date))
@@ -445,7 +460,10 @@ extension PhoneLedger {
         let name = try account(record.account)?.name ?? record.account
         return (record.value, AddedPayments(newIDs: newIDs, already: record.alreadyCount, accountName: name,
                                            added: record.newCount, marked: record.markedCount,
-                                           skippedBookedCount: record.skippedBookedCount ?? 0))
+                                           skippedBookedCount: record.skippedBookedCount ?? 0,
+                                           keptOtherCurrency: record.keptOtherCurrency ?? 0,
+                                           sameDayOtherCurrency: record.sameDayOtherCurrency ?? 0,
+                                           changedAmount: record.changedAmount ?? 0))
     }
 
     func sortedImportPaymentIDs() throws -> Set<String> {
