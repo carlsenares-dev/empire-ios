@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Aresium
 
-@MainActor
+@MainActor @Suite(.ownHomeCurrency)
 struct HomeCurrencyImportConsentOutsideTests {
     @Test func cancellingTheFirstCopyLeavesTheSecondCopyAndFollowingFileUnanswered() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries"])

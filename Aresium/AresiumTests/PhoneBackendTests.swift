@@ -52,6 +52,25 @@ struct PhoneBackendTests {
         #expect(third.first?.layoutGuess == nil && third.first?.added == 0 && third.first?.already == 4)
     }
 
+    /// "Debit Amount" and "Credit Amount" are money out and money in, also in a file with only money out: as guessed, the
+    /// purchases count as spending.
+    @Test(arguments: [("12.00,|,100.00|3.50,", ["-12.00", "100.00", "-3.50"], 15.5, 100.0),
+                      ("12.00,|7.00,|3.50,", ["-12.00", "-7.00", "-3.50"], 22.5, 0)])
+    func debitAndCreditAmountsAreMoneyOutAndIn(cells: String, amounts: [String], out: Double, in income: Double) async throws {
+        let phone = try await PhoneTest.backend(chosen: ["other"])
+        let days = ["2025-10-03,Fiktiv Markt", "2025-10-04,Fiktiv Werke", "2025-10-05,Fiktiv Cafe"]
+        let lines = ["Date,Description,Debit Amount,Credit Amount"]
+            + zip(days, cells.split(separator: "|")).map { "\($0),\($1)" }
+        let file = ImportFile(name: "debit-credit.csv", data: Data((lines.joined(separator: "\n") + "\n").utf8))
+        let guess = try #require(try await phone.importFiles([file]).first?.layoutGuess)
+        try await phone.saveLayout(#require(LayoutDraft(guess: guess).layout))
+        #expect(try await phone.importConfirmed([file]).first?.added == 3)
+        let payments = try await phone.ledger.payments().sorted { $0.bookingDate < $1.bookingDate }
+        #expect(payments.map(\.amount) == amounts)
+        let total = try await phone.dashboard().total
+        #expect(abs(total.expense - out) < 0.001 && abs(total.income - income) < 0.001)
+    }
+
     @Test func importStoreAsksForTheLayoutThenImports() async throws {
         let phone = try await PhoneTest.backend(chosen: ["groceries"])
         let dashboard = DashboardStore(phone: phone)

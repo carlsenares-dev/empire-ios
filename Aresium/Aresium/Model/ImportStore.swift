@@ -65,8 +65,6 @@ struct LayoutRequest: Identifiable {
     /// The engine's readings, best first; empty: the column check at once.
     var readings: [FileReading] = []
     var attempt: ImportAttempt? = nil
-    /// What the store adds up in; nil: nothing has decided it.
-    var storeHome: HomeCurrency? = .euro
 }
 
 /// A file that waits for Retry, with why: its own result, or what stopped the whole import.
@@ -125,8 +123,12 @@ final class ImportStore {
     private var failed: [FailedFile] = []
     /// The file the others wait for: it asks something, and may decide what a new store adds up in.
     private var waitsFor: ImportAttempt.ID?
-    /// Files read before another home currency was chosen ask with what they would have proposed until then.
-    private var asksAgain = false
+    /// What the store adds up in, as last heard; nil: nothing has decided it, or nothing was heard yet.
+    private var decidedHome: HomeCurrency?
+    /// The person chose it: no result offers to change it any more.
+    private var homeIsChosen = false
+    /// The result's line about what the store adds up in still has Change.
+    var canChangeHome: Bool { banner?.home != nil && !homeIsChosen }
     private var batchScheduled = false
     @ObservationIgnored private var batchTask: Task<Void, Never>?
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
@@ -169,7 +171,7 @@ final class ImportStore {
         self.dashboard = dashboard
         self.background = background
         self.outbox = outbox
-        dashboard.onHomeChanged = { [weak self] in self?.homeChanged(to: $0) }
+        dashboard.onHomeSettled = { [weak self] in self?.homeSettled(as: $0, chosen: $1) }
     }
 
     private var phone: PhoneBackend? { dashboard.phone }
@@ -185,7 +187,7 @@ final class ImportStore {
               results: [PhoneImportResult] = [], pdfNames: [String] = []) {
         bannerTask?.cancel()
         let banner = ImportBanner(notice: message, success: success, noticeFiles: files, pdfNames: pdfNames,
-                                  share: share, home: HomeOffer(results), results: results)
+                                  share: share, home: homeOffer(for: results), results: results)
         self.banner = banner
         // With the send card the result waits for an answer; once answered it goes after the same pause. (Only the id
         // is captured: the banner holds the card, so capturing it would keep both alive.)
@@ -193,6 +195,14 @@ final class ImportStore {
         share?.onAnswered = { [weak self] in self?.dismissLater(id) }
         guard success, share == nil, pdfNames.isEmpty else { return }
         dismissLater(id)
+    }
+
+    /// The offer a new result makes: the one still open in the result before it, else its own files'. It names what the
+    /// store adds up in now. None once the person chose that, in a result or in Settings.
+    private func homeOffer(for results: [PhoneImportResult]) -> HomeOffer? {
+        guard !homeIsChosen, var offer = banner?.home ?? HomeOffer(results) else { return nil }
+        if let decidedHome { offer.chosen = decidedHome }
+        return offer
     }
 
     private func dismissLater(_ id: UUID) {
@@ -208,7 +218,7 @@ final class ImportStore {
 
     /// Another currency for the new store to add up in, chosen in the result. Nothing is imported again.
     func changeHome(to home: HomeCurrency) async {
-        guard let shown = banner, let offer = shown.home, home != offer.chosen else { return }
+        guard canChangeHome, let shown = banner, let offer = shown.home, home != offer.chosen else { return }
         var changed = offer
         changed.problem = nil
         do {
@@ -220,16 +230,16 @@ final class ImportStore {
         if banner?.id == shown.id { banner?.home = changed }
     }
 
-    /// The person chose another currency to add up in, here or in Settings. The files that wait for an answer are read
-    /// again, as it may propose another currency for their payments and settles what a new store adds up in.
-    private func homeChanged(to home: HomeCurrency) {
+    /// The store adds up in this now: the person chose it here or in Settings, or a restore, a file, a cash entry or a
+    /// receipt decided it. Only the results' offer hears of it: a file that waits compares for itself.
+    private func homeSettled(as home: HomeCurrency?, chosen: Bool) {
+        decidedHome = home
+        guard let home else { return }
         banner?.home?.chosen = home
-        banner?.home?.problem = nil
-        asksAgain = isImporting
-        waitsFor = nil
-        pending.insert(contentsOf: layoutQueue.map(Self.attempt), at: 0)
-        layoutQueue.removeAll()
-        schedulePendingImport()
+        if chosen {
+            homeIsChosen = true
+            banner?.home?.problem = nil
+        }
     }
 
     /// The person closes the result: a send card not answered yet counts as "Not now" (never asked again for that
@@ -279,6 +289,8 @@ final class ImportStore {
         addedSoFar = 0
         asksForCategories = false
         offersQuickSort = false
+        decidedHome = nil
+        homeIsChosen = false
         discard()
     }
 
@@ -341,7 +353,6 @@ final class ImportStore {
         attempted = pending
         pending.removeAll()
         isImporting = true
-        asksAgain = false
         let id = UUID()
         uploadID = id
         let generation = generation
@@ -404,23 +415,22 @@ final class ImportStore {
     /// answer. The files after one that has to be answered first go back to the queue's front.
     private func putAway(_ results: [PhoneImportResult]) {
         let files = Dictionary(attempted.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var again: [ImportAttempt] = []
         for result in results {
             guard let id = result.attemptID, var attempt = files[id] else { continue }
             if result.failed, !result.deleted { failed.append(FailedFile(attempt: attempt, result: result)) }
             guard result.asks else { continue }
             attempt.choice = attempt.choice.adding(to: ImportChoice(account: result.askedAccount))
-            guard !asksAgain else { again.append(attempt); continue }
+            (attempt.basis, attempt.changed) = (result.basis, result.changed)
             if let guess = result.layoutGuess {
                 layoutQueue.append(.layout(LayoutRequest(file: attempt.file, guess: guess, readings: result.readings,
-                                                         attempt: attempt, storeHome: result.storeHome)))
+                                                         attempt: attempt)))
             } else if let question = result.currencyQuestion {
                 layoutQueue.append(.currency(CurrencyRequest(attempt: attempt, question: question)))
             }
             if result.holdsLaterFiles { waitsFor = id }
         }
         let taken = Set(results.compactMap(\.attemptID))
-        pending.insert(contentsOf: again + attempted.filter { !taken.contains($0.id) }, at: 0)
+        pending.insert(contentsOf: attempted.filter { !taken.contains($0.id) }, at: 0)
         attempted.removeAll()
     }
 
@@ -429,7 +439,20 @@ final class ImportStore {
     func confirmed(_ question: ImportQuestion, choice: ImportChoice) {
         guard var attempt = answered(question) else { return }
         attempt.choice = choice.adding(to: attempt.choice)
-        // The confirmed bank file still belongs to the result that listed these PDFs.
+        attempt.changed = false
+        readNext(attempt)
+    }
+
+    /// The store adds up in something else than this question was read with: its file is read again, before the files that
+    /// wait, and asks afresh, or not at all.
+    func readAgain(_ question: ImportQuestion) {
+        guard var attempt = answered(question) else { return }
+        attempt.startOver()
+        readNext(attempt)
+    }
+
+    private func readNext(_ attempt: ImportAttempt) {
+        // The bank file still belongs to the result that listed these PDFs.
         pendingPDFs.append(contentsOf: (banner?.pdfNames ?? []).filter { !pendingPDFs.contains($0) })
         pending.insert(attempt, at: 0)
         schedulePendingImport()

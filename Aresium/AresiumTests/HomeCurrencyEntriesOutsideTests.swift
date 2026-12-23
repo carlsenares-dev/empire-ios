@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Aresium
 
-@MainActor
+@MainActor @Suite(.ownHomeCurrency)
 struct HomeCurrencyEntriesOutsideTests {
     @Test func aReceiptKeepsItsBankLinkAndAFormerCostSurvivesRenamingAndRestore() async throws {
         let pounds = try #require(HomeCurrency("GBP"))

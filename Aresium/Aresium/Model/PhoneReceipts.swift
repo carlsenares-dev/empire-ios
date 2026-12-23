@@ -31,7 +31,7 @@ nonisolated struct ReceiptDraft: Equatable, Sendable {
 
     func receipt(id: String = UUID().uuidString, created: Date = .now) -> LedgerReceipt {
         LedgerReceipt(id: id, date: date, time: time, shop: shop.flatMap { $0.isEmpty ? nil : $0 },
-                      total: storedTotal?.text ?? ReceiptAmount.stored(total),
+                      total: storedTotal?.text ?? ReceiptAmount.stored(total, currency: currency),
                       currency: storedTotal?.currency ?? currency.uppercased(),
                       euroAmount: cost.text, method: method,
                       category: category, categorySource: category == nil ? .none : categorySource, rows: rows,
@@ -74,6 +74,12 @@ nonisolated struct ReceiptQuestion: Identifiable, Equatable, Sendable {
     var ledgerRevision: LedgerRevision? = nil
     var admissionRevision: UInt64? = nil
     var id: String { receipt.id }
+
+    /// The line under an offered payment: what differs from the receipt, in the receipt's currency.
+    func difference(_ option: ReceiptOption, home: HomeCurrency = .current, language: AppLanguage = .current) -> String? {
+        ReceiptWording.difference(option.candidate, sameAmount: options.filter { $0.candidate?.why == .severalSame }.count,
+                                  receiptCurrency: receipt.currency, home: home, language: language)
+    }
 }
 
 nonisolated enum ReceiptRefusal: Equatable, Sendable {
@@ -447,7 +453,8 @@ extension PhoneLedger {
         try receipt(receiptID).map { Self.needsSameKey($0, transfers: transferCategoryIDs) } ?? false
     }
 
-    /// A receipt's category that was preset from a learned choice leaving the totals: it holds for that merchant key only.
+    /// A receipt's category that was preset from a learned choice leaving the totals: it holds for that merchant key only,
+    /// and only while the key has the rule (`sharesKey`).
     nonisolated static func needsSameKey(_ receipt: LedgerReceipt, transfers: Set<String>) -> Bool {
         receipt.categorySource == .learned && receipt.category.map(transfers.contains) == true
     }
@@ -456,7 +463,9 @@ extension PhoneLedger {
         guard let paymentID, let payment = try allStoredPayment(paymentID),
               let receipt = try receipt(receiptID) else { return false }
         let keys = try await engine.merchantKeys([receipt.sorting, payment.sorting(raw: false)])
-        return keys.count == 2 && !keys[0].isEmpty && keys[0] == keys[1]
+        guard keys.count == 2, !keys[0].isEmpty, keys[0] == keys[1] else { return false }
+        // The preset may come from the shop's name before the person corrected it, or from a rule that has gone since.
+        return try learned()[keys[0]] == receipt.category
     }
 }
 
@@ -491,7 +500,7 @@ nonisolated enum ReceiptWording {
     }
 
     /// What differs between a receipt and a payment it is asked about. `sameAmount`: how many payments have the
-    /// receipt's exact amount. An amount is written in the receipt's currency; at home in euros always in euros.
+    /// receipt's exact amount. An amount is written in the receipt's currency (the engine compares only payments in it).
     static func difference(_ candidate: ReceiptCandidate?, sameAmount: Int, receiptCurrency: String? = nil,
                            home: HomeCurrency = .current, language: AppLanguage = .current) -> String? {
         guard let candidate else { return nil }
@@ -501,7 +510,7 @@ nonisolated enum ReceiptWording {
         case .otherCurrency:
             return language.string("Paid in another currency")
         case .amountDiffers:
-            let code = home == .euro ? home.code : CountedCurrency.code(receiptCurrency ?? home.code)
+            let code = CountedCurrency.code(receiptCurrency ?? home.code)
             guard let difference = candidate.difference,
                   abs(difference) >= (HomeCurrency(code) ?? .euro).smallestShown else { return nil }
             let money = home.counts(code) ? Money.precise(abs(difference), currency: home, rounding: .halfEven, language: language)

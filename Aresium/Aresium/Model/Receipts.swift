@@ -142,7 +142,15 @@ nonisolated enum ReceiptState: String, Equatable, Sendable {
 nonisolated enum ReceiptAmount {
     static let euro = "EUR"
 
-    static func stored(_ value: Double) -> String { String(format: "%.2f", (value * 100).rounded() / 100) }
+    /// An amount as the store keeps it: with two decimals, and the third where there is one and its currency has it.
+    static func stored(_ value: Double, currency: String = euro) -> String {
+        if HomeCurrency.digits(of: CountedCurrency.code(currency)).decimals == 3, hasThirdDecimal(value) {
+            return String(format: "%.3f", (value * 1_000).rounded() / 1_000)
+        }
+        return String(format: "%.2f", (value * 100).rounded() / 100)
+    }
+
+    static func hasThirdDecimal(_ value: Double) -> Bool { (value * 1_000).rounded().remainder(dividingBy: 10) != 0 }
 
     /// The amount typed, above zero; nil for anything else.
     static func typed(_ text: String, currency: HomeCurrency = .current) -> Double? {
@@ -151,15 +159,19 @@ nonisolated enum ReceiptAmount {
     }
 
     /// What a typed amount says. Letters and signs are passed over ("£12" is 12). A total in a currency that isn't the
-    /// home currency is read as `.euro`: with cents, whatever its own decimals.
+    /// home currency is read as `.euro`: with cents, whatever its own decimals, unless it has three.
     static func read(_ text: String, currency: HomeCurrency = .current) -> TypedAmount {
         guard !text.allSatisfy(\.isWhitespace) else { return .empty }
         let kept = text.filter { $0.isNumber || $0 == "," || $0 == "." }
         guard !kept.isEmpty else { return .noNumber }
-        // The last separator with one or two digits after it is the decimal one; the others group thousands.
+        // The last separator with one or two digits after it is the decimal one; the others group thousands. In a currency
+        // with three decimals it is that with three digits too, unless the same one stands before it ("1.234.567").
         let separators = kept.indices.filter { kept[$0] == "," || kept[$0] == "." }
         var normal = kept, decimals = 0
-        if let last = separators.last, kept.distance(from: last, to: kept.endIndex) - 1 <= 2 {
+        let after = separators.last.map { kept.distance(from: $0, to: kept.endIndex) - 1 } ?? 0
+        guard after <= 3 else { return .noNumber }
+        let isThousandths = currency.decimals == 3 && !separators.dropLast().contains { kept[$0] == kept[separators.last!] }
+        if let last = separators.last, after <= (isThousandths ? 3 : 2) {
             let whole = kept[..<last].filter(\.isNumber), cents = kept[kept.index(after: last)...]
             normal = whole + "." + String(cents)
             decimals = cents.count
@@ -168,7 +180,9 @@ nonisolated enum ReceiptAmount {
         }
         guard let value = Double(normal), value.isFinite else { return .noNumber }
         if decimals > currency.decimals { return .noDecimals }
-        return value > 0 ? .value((value * 100).rounded() / 100) : .noNumber
+        let parts = currency.decimals == 3 ? 1_000.0 : 100
+        let rounded = (value * parts).rounded() / parts
+        return value > 0 && rounded.isFinite ? .value(rounded) : .noNumber
     }
 
     /// An amount as the field holds it: the currency's decimals, no grouping, no symbol.
@@ -178,12 +192,14 @@ nonisolated enum ReceiptAmount {
 
     /// A saved amount as its field shows it. One with decimals in a currency that has none keeps them in sight.
     static func shown(_ value: Double, currency: HomeCurrency, language: AppLanguage = .current) -> String {
-        field(value, currency: value == value.rounded() ? currency : .euro, language: language)
+        field(value, currency: currency.decimals > 0 || value == value.rounded() ? currency : .euro, language: language)
     }
 
     /// What a field holds, to tell whether it was changed: the amount, however it is written, else the text. Read with two
-    /// decimals whatever the currency, so that a change of the currency alone changes no amount.
-    static func meaning(_ text: String) -> String { typed(text, currency: .euro).map { String($0) } ?? text }
+    /// decimals also in a currency without any, so that a change between those alone changes no amount.
+    static func meaning(_ text: String, currency: HomeCurrency = .euro) -> String {
+        typed(text, currency: currency.decimals == 3 ? currency : .euro).map { String($0) } ?? text
+    }
 
     /// The empty field's hint: "0.00", or "0" without decimals.
     static func placeholder(currency: HomeCurrency = .current, language: AppLanguage = .current) -> String {

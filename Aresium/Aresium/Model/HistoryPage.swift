@@ -80,7 +80,7 @@ nonisolated struct YearFigures: Equatable {
     }
 
     /// The period's average month on the side, by the engine's rule (`MonthlyAverage`). A year: the months the side's
-    /// average counts (finished, not left out, from its first month on, `eligible(in:)`) that are among the year's
+    /// average counts (its `months`, by `eligible(in:)`) that are among the year's
     /// months, each with the side's total (one without money as 0). Every year: the engine's average itself. nil
     /// without the engine's average, when its months are not all there any more, and below two such months.
     func average(_ base: MonthlyAverage?, in dashboard: Dashboard) -> MonthlyAverage? {

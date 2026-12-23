@@ -70,7 +70,7 @@ extension PhoneLedger {
         var transfers = Set<String>()
         for (id, result) in zip(snapshot.ids, results) {
             guard let payment = byID[id] else { continue }
-            let applies = sortSource(for: payment, result: result, fresh: false, linked: linked) != nil
+            let applies = sortSource(for: payment, result: result, linked: linked) != nil
             let category = applies ? result.categoryId : payment.category
             if payment.category != category { changedCategories.updateValue(category, forKey: id) }
             if let category, transferCategoryIDs.contains(category) { transfers.insert(id) }

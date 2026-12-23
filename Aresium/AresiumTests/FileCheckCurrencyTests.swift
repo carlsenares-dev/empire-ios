@@ -381,6 +381,24 @@ struct FileCheckCurrencyTests {
         #expect(try await s.phone.ledger.payments().map(\.currency).sorted() == ["EUR", "EUR", "GBP"])
     }
 
+    /// A column that names another currency isn't offered, and the one shown is the one the payments were read with.
+    @Test func thePickerLeavesOutColumnsOfAnotherCurrency() async throws {
+        for heading in ["Original currency", "Balance currency", "Saldo Währung", "Fee currency", "Balance currency (EUR)"] {
+            let file = Q.table(["2025-10-01;Fictional Shop;One;-12.00;EUR;GBP;SEK", "2025-10-02;Fictional Shop;Two;-12.50;EUR;EUR;SEK"],
+                               header: "Date;Name;Text;Amount;Currency;Transaction currency;\(heading)")
+            let s = try await window(file, decided: .euro)
+            while s.model.step != .columns { s.model.no(); await s.model.settled() }
+            let columns = try #require(s.model.columns)
+            #expect(columns.asksCurrencyColumn && !columns.choices(for: .currency).contains { $0.name == heading }, "\(heading)")
+            #expect(columns.choices(for: .currency).contains { $0.name == "Transaction currency" })
+            #expect(columns.choices(for: .text).contains { $0.name == heading }, "only the currency's menu")
+            // Chosen all the same: the payments keep the engine's column, and the menu says so.
+            columns.choose(.currency, column: 6)
+            await columns.settled()
+            #expect(columns.preview.map(\.currency) == ["EUR", "EUR"] && columns.chosen(.currency)?.name == "Currency", "\(heading)")
+        }
+    }
+
     /// A column of codes under a name that needn't be the payment's currency.
     @Test func aColumnThatMayNotBeTheCurrencyCanBeNone() async throws {
         let file = Q.table(["2025-10-01;Fictional Shop;One;-12.00;USD", "2025-10-02;Fictional Shop;Two;-12.50;CHF"],
@@ -397,6 +415,36 @@ struct FileCheckCurrencyTests {
         await columns.settled()
         #expect(columns.chosen(.currency) == nil && shown(columns.currency) == ["Amounts in EUR · Change"])
         #expect(columns.canImport)
+    }
+
+    /// Whole amounts could be anything: the engine finds no layout until the date and the amount are picked. Then the codes
+    /// are asked about like in any other file.
+    @Test func codesUnderAnUnknownHeadingAreAskedAboutOnceTheFileReads() async throws {
+        func file(_ heading: String) -> ImportFile {
+            Q.table(["2025-10-01;Fictional Shop;One;-12;GBP", "2025-10-02;Fictional Shop;Two;-23;USD",
+                     "2025-10-03;Fictional Shop;Three;-34;GBP"], header: "Date;Name;Text;Amount;\(heading)")
+        }
+        let s = try await window(file("Units"), decided: .euro)
+        let units = try #require(s.model.columns)
+        #expect(units.draft.guess.layout == nil && !units.asksCurrencyColumn)
+        units.choose(.date, column: 0)
+        units.choose(.amount, column: 3)
+        await units.settled()
+        #expect(units.asksCurrencyColumn && units.allowsNoCurrency && units.chosen(.currency) == nil)
+        units.choose(.currency, column: 4)
+        await units.settled()
+        #expect(units.preview.map(\.currency) == ["GBP", "USD", "GBP"] && units.currency.isEmpty)
+        #expect(await units.confirm())
+        await s.imports.importAndWait()
+        #expect(try await s.phone.ledger.payments().map(\.currency).sorted() == ["EUR", "GBP", "GBP", "USD"])
+
+        // A heading the engine knows needs no question: it finds the amount beside it by itself.
+        let control = try await window(file("Currency"), decided: .euro)
+        while control.model.step != .columns { control.model.no(); await control.model.settled() }
+        let known = try #require(control.model.columns)
+        known.choose(.text, column: nil)
+        await known.settled()
+        #expect(!known.asksCurrencyColumn && known.preview.map(\.currency) == ["GBP", "USD", "GBP"])
     }
 
     /// The engine takes these for something else, also when they are picked, so the question would have no answer.
@@ -435,6 +483,41 @@ struct FileCheckCurrencyTests {
         #expect(await columns.confirm() == false)
         await s.imports.importAndWait()
         #expect(try await s.phone.ledger.importRecords().count == 1 && s.imports.layoutQueue.isEmpty)
+    }
+
+    /// Two files with the same columns wait together. The first one's answer saves another currency column for them; the
+    /// second is still saved as its window showed it.
+    @Test(arguments: [nil, "SEK"]) func aFileIsSavedTheWayItWasShown(_ change: String?) async throws {
+        let s = try await window(Self.two, layouts: [Q.english(["Currency", "Transaction currency"])], decided: .euro)
+        s.imports.debugImport([Q.table(["2025-10-03;Fictional Shop;Three;-3.00;;", "2025-10-04;Fictional Shop;Four;-4.00;GBP;",
+                                        "2025-10-05;Fictional Shop;Five;-5.00;USD;"],
+                                       header: "Date;Name;Text;Amount;Currency;Transaction currency", name: "second.csv")])
+        await s.imports.importAndWait()
+        try #require(s.imports.layoutQueue.count == 2)
+        let second = FileCheckModel(asked: s.imports.layoutQueue[1], phone: s.phone, imports: s.imports)
+        #expect(second.step == .currency && second.payments.map(\.currency) == ["EUR", "GBP", "USD"])
+
+        while s.model.step != .columns { s.model.no(); await s.model.settled() }
+        let columns = try #require(s.model.columns)
+        columns.choose(.currency, column: 5)
+        await columns.settled()
+        #expect(await columns.confirm())
+        await s.imports.importAndWait()
+        #expect(try await s.phone.ledger.layouts().first?.columns.currency == 5)
+
+        if let change {
+            second.changeRows(to: change)
+            await second.settled()
+        }
+        let shown = [change ?? "EUR", "GBP", "USD"]
+        #expect(second.payments.map(\.currency) == shown)
+        #expect(await second.yes())
+        await s.imports.importAndWait()
+        #expect(s.imports.layoutQueue.isEmpty)
+        let stored = try await s.phone.ledger.payments().filter { $0.bookingDate >= "2025-10-03" && $0.externalId != "own" }
+            .sorted { $0.bookingDate < $1.bookingDate }
+        #expect(stored.map(\.currency) == shown && stored.map(\.bookingDate) == ["2025-10-03", "2025-10-04", "2025-10-05"])
+        #expect(try await s.phone.ledger.layouts().first?.columns.currency == 5, "the newer layout stays for the next files")
     }
 
     /// Two banks' files without a header row and with the same separator: neither is ever read by the other's layout.

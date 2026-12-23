@@ -6,7 +6,7 @@ import Synchronization
 nonisolated struct HomeCurrency: Hashable, Sendable {
     /// ISO 4217, in capitals.
     let code: String
-    /// The digits after the decimal separator: 0 or 2.
+    /// The digits after the decimal separator: 0 or 2 (3 only in `digits(of:)`).
     let decimals: Int
 
     /// nil unless the engine can count in it (its `HOME_CURRENCIES`); spaces around the code and its case don't matter.
@@ -22,6 +22,15 @@ nonisolated struct HomeCurrency: Hashable, Sendable {
     }
 
     static let euro = HomeCurrency(code: "EUR", decimals: 2)
+
+    /// How amounts in this currency are typed: by its own decimals, or like euros where they aren't known. The currencies
+    /// with three decimals are never a home currency; this is only for typing.
+    static func digits(of code: String) -> HomeCurrency {
+        thousandths.contains(code) ? HomeCurrency(code: code, decimals: 3) : HomeCurrency(code) ?? .euro
+    }
+
+    /// The engine's codes with three decimals, also where the platform writes fewer (IQD).
+    private static let thousandths: Set<String> = ["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]
 
     /// Every home currency, by code.
     static let all = table.map { HomeCurrency(code: $0.key, decimals: $0.value) }.sorted { $0.code < $1.code }

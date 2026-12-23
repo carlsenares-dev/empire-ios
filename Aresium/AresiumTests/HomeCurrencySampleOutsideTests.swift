@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Aresium
 
-@MainActor
+@MainActor @Suite(.ownHomeCurrency)
 struct HomeCurrencySampleOutsideTests {
     @Test func aYenSampleLaunchSuppliesTheFirstCashCurrencyWithoutChangingAnOrdinaryStore() async throws {
         let day = try #require(ReceiptDay.date("2025-10-27"))

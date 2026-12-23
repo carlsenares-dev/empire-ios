@@ -120,6 +120,8 @@ final class ReceiptPageModel: Identifiable {
     private(set) var receipt: LedgerReceipt?
     /// The Cash page's data, for a cash receipt's or entry's Paid from (or what a received entry still holds).
     private(set) var cash: CashPage?
+    /// Cash was spent in the receipt's currency.
+    private var isSpentFrom = false
     /// What the store counts in.
     private(set) var home: HomeCurrency = .current
     /// The bank payment it is joined to.
@@ -162,6 +164,10 @@ final class ReceiptPageModel: Identifiable {
                 let available = CashCategories.choices(list, for: stored.receipt?.kind == .manual ? stored.receipt?.direction : nil)
                 let view = stored.receipt?.method == .cash ? try await phone.cash().map(CashPage.init) : nil
                 let counted = try await phone.ledger.countedHome()
+                let spends = stored.receipt?.direction == .in ? try await phone.receipts().contains {
+                    $0.method == .cash && $0.direction == .out
+                        && CountedCurrency.code($0.currency) == CountedCurrency.code(stored.receipt?.currency ?? "")
+                } : false
                 let published = observer.publish(at: token) {
                     receipt = stored.receipt
                     payment = stored.booking
@@ -169,6 +175,7 @@ final class ReceiptPageModel: Identifiable {
                     choices = available
                     cash = view
                     home = counted
+                    isSpentFrom = spends
                     if receipt == nil { problem = LedgerError.receiptNotFound.localizedDescription }
                 }
                 if published { return }
@@ -190,6 +197,10 @@ final class ReceiptPageModel: Identifiable {
 
     /// This receipt's movement on the Cash page (nil for a card receipt or one in another currency).
     var movement: CashMovement? { cash?.movement(id) }
+
+    /// What cash received still holds can be said: its movement says it, or none of its currency was spent. Without a
+    /// movement the app doesn't know what the spending took from it.
+    var knowsWhatIsLeft: Bool { movement?.left != nil || !isSpentFrom }
 
     /// Paid from's choice in words: Automatic, or the source chosen.
     var paidFromChoice: String {

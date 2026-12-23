@@ -4,7 +4,8 @@ import Testing
 
 /// A payment that names only a payment service ("Klarna Bank AB (publ)", "SumUp") can be from any shop paid through it.
 /// What the person chooses for it is for this payment alone: it teaches nothing, asks nothing and moves no other
-/// payment. Every rule is held against the same steps for an ordinary shop. Uses the engine in the app.
+/// payment. A rule such a payment service has from before sorts on until the person gives one of its payments another
+/// category. Every rule is held against the same steps for an ordinary shop. Uses the engine in the app.
 @MainActor
 @Suite(.serialized)
 struct ServiceKeyGuardTests {
@@ -54,11 +55,11 @@ struct ServiceKeyGuardTests {
     }
 
     /// The phone's next start with another engine: rules are rebuilt and everything is sorted again.
-    private func updated(_ phone: PhoneBackend, _ defaults: UserDefaults) async throws -> PhoneBackend {
-        let next = PhoneBackend(ledger: phone.ledger, engine: phone.engine, defaults: defaults, engineVersion: { "next" })
+    private func updated(_ phone: PhoneBackend, _ defaults: UserDefaults, to version: String = "next") async throws -> PhoneBackend {
+        let next = PhoneBackend(ledger: phone.ledger, engine: phone.engine, defaults: defaults, engineVersion: { version })
         next.today = { "2025-10-30" }
         try await next.load()
-        #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == "next")
+        #expect(defaults.string(forKey: PhoneBackend.learnedVersionKey) == version)
         return next
     }
 
@@ -113,22 +114,6 @@ struct ServiceKeyGuardTests {
         #expect(try await phone.switchCategory(id: id(1_100, phone), to: "Hobbies").followUp == nil)
         try await expect(1_100, "hobbies", .manual, phone)
         #expect(try await phone.ledger.learned() == [Self.cafeKey: "hobbies"])
-    }
-
-    /// A rule from before still sorts, and one payment's change neither asks about it nor changes it.
-    @Test func aRuleFromBeforeStaysAsItIs() async throws {
-        let defaults = PhoneTest.defaults()
-        let old = try await phone(defaults: defaults, version: "old")
-        try await old.ledger.remember([Self.klarnaKey: "groceries", Self.cafeKey: "groceries"])
-        let phone = try await updated(old, defaults)
-        for cents in [1_000, 2_000, 3_000, 1_100] { try await expect(cents, "groceries", .learned, phone) }
-
-        #expect(try await phone.switchCategory(id: id(1_000, phone), to: "Hobbies").followUp == nil)
-        try await expect(1_000, "hobbies", .single, phone)
-        try await expect(2_000, "groceries", .learned, phone)
-        _ = try await phone.importFiles([PhoneTest.vrBank([("20.10.2025", Self.klarna, "Ihr Einkauf bei Fiktiv Mode", -4_000)])])
-        try await expect(4_000, "groceries", .learned, phone)
-        #expect(try await phone.ledger.learned() == [Self.klarnaKey: "groceries", Self.cafeKey: "groceries"])
     }
 
     @Test(arguments: [CategoryFollowUpAnswer.all, .newPayments])
@@ -193,6 +178,245 @@ struct ServiceKeyGuardTests {
         _ = try await question.apply()
         #expect(try await payment(3_000, phone).extraCategories.isEmpty)
         #expect(try await payment(3_100, phone).extraCategories == ["household"])
+    }
+
+    // MARK: a rule from before
+
+    private static let siblingKey = "klarna"
+
+    /// `rows` sorted by the rules an older version left.
+    private func phone(_ rows: [Row] = ServiceKeyGuardTests.rows, rules: [String: String],
+                       defaults: UserDefaults = PhoneTest.defaults()) async throws -> PhoneBackend {
+        let old = try await phone(rows, defaults: defaults, version: "old")
+        try await old.ledger.remember(rules)
+        return try await updated(old, defaults)
+    }
+
+    private func add(_ rows: [Row], to phone: PhoneBackend, name: String) async throws {
+        _ = try await phone.importFiles([PhoneTest.vrBank(rows, name: name)])
+    }
+
+    /// The month's spending and its categories, to the cent.
+    private func october(_ phone: PhoneBackend) async throws -> [String: Int] {
+        let month = try #require(try await phone.dashboard().byMonth["2025-10"])
+        return month.categories.reduce(into: ["all": Int((month.expense * 100).rounded())]) {
+            $0[$1.name] = Int(($1.total * 100).rounded())
+        }
+    }
+
+    /// A rule sorts until the person gives one of its payments another category. Then it is gone, nothing takes its place,
+    /// new payments wait, and those it sorted stay through an import, an update and in the month's totals.
+    @Test(arguments: ["groceries", CategoryCatalog.savings])
+    func aChangeByHandEndsTheRuleFromBefore(rule: String) async throws {
+        let defaults = PhoneTest.defaults()
+        let phone = try await phone(rules: [Self.klarnaKey: rule, Self.cafeKey: rule], defaults: defaults)
+        try await add([("07.10.2025", Self.klarna, "Ihr Einkauf bei Fiktiv Mode", -4_000)], to: phone, name: "before.csv")
+        for cents in [1_000, 2_000, 3_000, 4_000, 1_100] { try await expect(cents, rule, .learned, phone) }
+
+        #expect(try await phone.switchCategory(id: id(1_000, phone), to: "Hobbies").followUp == nil)
+        try await expect(1_000, "hobbies", .single, phone)
+        #expect(try await phone.ledger.learned() == [Self.cafeKey: rule])
+        let totals = try await october(phone)
+        #expect(totals["all"] == (rule == "groceries" ? 16_300 : 1_000))
+
+        func holds(_ phone: PhoneBackend, _ step: Comment) async throws {
+            for cents in [2_000, 3_000, 4_000] { try await expect(cents, rule, .learned, phone) }
+            #expect(try await october(phone) == totals, step)
+            #expect(try await phone.ledger.learned() == [Self.cafeKey: rule], step)
+        }
+        try await holds(phone, "the change")
+        try await add([("03.09.2025", Self.klarna, "Ihr Einkauf bei Fiktiv Mode", -5_000), ("04.09.2025", Self.cafe, "Einkauf", -5_100)],
+                      to: phone, name: "after.csv")
+        try await expect(5_000, nil, .none, phone)
+        try await expect(5_100, rule, .learned, phone)
+        try await holds(phone, "the next import")
+        let later = try await updated(phone, defaults, to: "later")
+        try await expect(5_000, nil, .none, later)
+        try await holds(later, "the rebuild")
+    }
+
+    /// An import's sort was saved, then its receipts failed, so its work runs again, after the rule has ended.
+    @Test func anImportTriedAgainKeepsWhatTheEndedRuleSorted() async throws {
+        let phone = try await phone([("01.10.2025", "SumUp", "Karte", -1_000), ("02.10.2025", "SumUp", "Karte", -2_000)],
+                                    rules: ["sumup": "groceries"])
+        var waiting = receipt(category: nil)
+        waiting.total = 40
+        guard case .waiting = try await phone.saveReceipt(waiting) else { Issue.record("the receipt doesn't wait"); return }
+        struct JoinFailed: Error {}
+        phone.beforeReceiptJoin = { _, _ in throw JoinFailed() }
+        try await add([("06.10.2025", "SumUp", "Karte", -4_000), ("07.10.2025", "SumUp", "Karte", -5_000)],
+                      to: phone, name: "next.csv")
+        phone.beforeReceiptJoin = nil
+        #expect(try await phone.ledger.pendingImportWork().count == 1)
+        for cents in [4_000, 5_000] { try await expect(cents, "groceries", .learned, phone) }
+
+        _ = try await phone.switchCategory(id: id(1_000, phone), to: "Hobbies")
+        #expect(try await phone.ledger.learned().isEmpty)
+        // The receipt counts on its own while it waits.
+        #expect(try await october(phone)["all"] == 16_000)
+        try await phone.load()
+        #expect(try await phone.ledger.pendingImportWork().isEmpty)
+        #expect(try await phone.receipts().first?.paymentID == id(4_000, phone), "the work ran again")
+        for cents in [2_000, 4_000, 5_000] { try await expect(cents, "groceries", .learned, phone) }
+        let totals = try await october(phone)
+        #expect(totals["all"] == 12_000 && totals["Groceries"] == 11_000 && totals["Hobbies"] == 1_000)
+    }
+
+    /// The same second run for an ordinary shop: its rule changed in between, and what the first sort gave stays. A payment
+    /// the first sort left without a category is sorted now.
+    @Test func anImportTriedAgainSortsOnlyWhatHasNoCategory() async throws {
+        let phone = try await phone(rules: [Self.cafeKey: "groceries"])
+        var waiting = receipt(Self.cafe, category: nil)
+        waiting.total = 40
+        guard case .waiting = try await phone.saveReceipt(waiting) else { Issue.record("the receipt doesn't wait"); return }
+        struct JoinFailed: Error {}
+        phone.beforeReceiptJoin = { _, _ in throw JoinFailed() }
+        try await add([("06.10.2025", Self.cafe, "Einkauf vier", -4_000), ("07.10.2025", Self.cafe, "Einkauf", -5_000),
+                       ("08.10.2025", "Quarzo Inc", "Einkauf", -6_000)], to: phone, name: "next.csv")
+        phone.beforeReceiptJoin = nil
+        #expect(try await phone.ledger.pendingImportWork().count == 1)
+        for cents in [4_000, 5_000] { try await expect(cents, "groceries", .learned, phone) }
+        try await expect(6_000, nil, .none, phone)
+
+        let question = try #require(try await phone.switchCategory(id: id(1_100, phone), to: "Hobbies").followUp)
+        try await question.apply(.newPayments)
+        try await phone.ledger.remember(["quarzo inc": "household"])
+        #expect(try await phone.ledger.learned() == [Self.cafeKey: "hobbies", "quarzo inc": "household"])
+        try await expect(6_000, nil, .none, phone)
+        try await phone.load()
+        #expect(try await phone.ledger.pendingImportWork().isEmpty)
+        #expect(try await phone.receipts().first?.paymentID == id(4_000, phone), "the work ran again")
+        for cents in [2_100, 3_100, 4_000, 5_000] { try await expect(cents, "groceries", .learned, phone) }
+        try await expect(6_000, "household", .learned, phone)
+    }
+
+    /// The rule of the service's other spelling stays, and as it counts, the engine still takes it for the shop.
+    @Test func aSiblingSpellingKeepsItsRule() async throws {
+        let phone = try await phone([("01.10.2025", "Klarna", "Rechnung", -1_000), ("02.10.2025", "Klarna AB", "Rechnung", -2_000)],
+                                    rules: [Self.siblingKey: "groceries", "klarna ab": "groceries"])
+        _ = try await phone.switchCategory(id: id(2_000, phone), to: "Hobbies")
+        #expect(try await phone.ledger.learned() == [Self.siblingKey: "groceries"])
+        try await add([("20.10.2025", "Klarna AB", "Rechnung", -3_000)], to: phone, name: "next.csv")
+        try await expect(3_000, "groceries", .learned, phone)
+        _ = try await phone.switchCategory(id: id(3_000, phone), to: "Hobbies")
+        #expect(try await phone.ledger.learned() == [Self.siblingKey: "groceries"], "not this payment's key")
+        _ = try await phone.switchCategory(id: id(1_000, phone), to: "Hobbies")
+        #expect(try await phone.ledger.learned().isEmpty)
+    }
+
+    /// The same category again, the rule's own category, an extra and an ordinary shop's question end nothing; the rule of
+    /// an ordinary shop stays while the question about its other payments has no answer.
+    @Test func onlyAnotherCategoryEndsTheRule() async throws {
+        let phone = try await phone(rules: [Self.klarnaKey: "groceries"])
+        let rules = [Self.klarnaKey: "groceries"]
+        _ = try await phone.switchCategory(id: id(1_000, phone), to: "Groceries")
+        #expect(try await phone.ledger.learned() == rules)
+        _ = try await phone.saveTags(id: id(2_000, phone), categories: ["Groceries", "Household"], dropCurrent: false)
+        #expect(try await payment(2_000, phone).extraCategories == ["household"])
+        #expect(try await phone.ledger.learned() == rules)
+        // One that has another category already: the same one again, then the rule's.
+        try await phone.ledger.setCategory(id(3_000, phone), category: "hobbies", source: .single)
+        _ = try await phone.switchCategory(id: id(3_000, phone), to: "Hobbies")
+        #expect(try await phone.ledger.learned() == rules)
+        _ = try await phone.switchCategory(id: id(3_000, phone), to: "Groceries")
+        #expect(try await phone.ledger.learned() == rules)
+        try await phone.switchCategory(id: id(1_100, phone), to: "Hobbies").followUp?.apply()
+        #expect(try await phone.ledger.learned() == [Self.klarnaKey: "groceries", Self.cafeKey: "hobbies"])
+        #expect(try await phone.switchCategory(id: id(1_100, phone), to: "Household").followUp?.count == 2)
+        #expect(try await phone.ledger.learned() == [Self.klarnaKey: "groceries", Self.cafeKey: "hobbies"])
+    }
+
+    /// Add makes another category the payment's own: that is a change like any other.
+    @Test(arguments: [true, false])
+    func addingWithTheCategoryDroppedEndsTheRule(batch: Bool) async throws {
+        let phone = try await phone(rules: [Self.klarnaKey: "groceries"])
+        if batch {
+            _ = try await store(phone).addCategory(ids: [id(1_000, phone)], name: "Hobbies", removingCurrent: "Groceries")
+        } else {
+            _ = try await phone.saveTags(id: id(1_000, phone), categories: ["Hobbies"], dropCurrent: true)
+        }
+        try await expect(1_000, "hobbies", .single, phone)
+        try await expect(2_000, "groceries", .learned, phone)
+        #expect(try await phone.ledger.learned().isEmpty)
+    }
+
+    /// Of two chosen payments one has the new category already; the other's change ends the rule, once. The shop beside
+    /// them learns as always, and Undo brings everything back.
+    @Test func aMixedBatchEndsTheRuleAndUndoBringsItBack() async throws {
+        let phone = try await phone(rules: [Self.klarnaKey: "groceries", "sumup": "groceries"])
+        try await phone.ledger.setCategory(id(1_000, phone), category: "hobbies", source: .single)
+        let store = try await store(phone), before = try await snapshot(phone)
+        let ids: Set = [try await id(1_000, phone), try await id(2_000, phone), try await id(1_100, phone)]
+        let result = try await store.switchCategory(ids: ids, to: "Hobbies")
+        #expect(try await phone.ledger.learned() == ["sumup": "groceries"], "before the question is answered")
+        let question = try #require(result.followUp)
+        #expect(question.count == 2 && question.shop == Self.cafe)
+        _ = try await question.apply(.all)
+        #expect(try await phone.ledger.learned() == ["sumup": "groceries", Self.cafeKey: "hobbies"])
+        try await expect(3_000, "groceries", .learned, phone)
+        #expect(try await result.undo.perform() == .undone)
+        #expect(try await snapshot(phone) == before)
+    }
+
+    @Test func aQuickSortCardEndsTheRuleAndUndoBringsItBack() async throws {
+        let phone = try await phone(rules: [Self.klarnaKey: "groceries"])
+        try await phone.ledger.setCategory(id(1_000, phone), category: nil, source: .none)
+        let store = try await store(phone), before = try await snapshot(phone)
+        let flow = QuickSortFlow(store: store, groups: store.quickSortGroups.filter(\.isAlone))
+        await flow.card?.sort("Hobbies")
+        try await expect(1_000, "hobbies", .single, phone)
+        #expect(try await phone.ledger.learned().isEmpty)
+        await flow.undo()
+        #expect(try await snapshot(phone) == before)
+    }
+
+    /// A receipt's own category is no change by hand of the bank payment it is joined to.
+    @Test func aReceiptsCategoryEndsNoRule() async throws {
+        let phone = try await phone([("06.10.2025", "SumUp", "Karte", -3_000)], rules: ["sumup": "groceries"])
+        guard case .joined = try await phone.saveReceipt(receipt(category: "hobbies")) else { Issue.record("not joined"); return }
+        try await phone.setReceiptCategory(#require(try await phone.receipts().first).id, to: "household")
+        #expect(try await phone.ledger.learned()["sumup"] == "groceries")
+    }
+
+    @Test func aBackupKeepsTheEndAndAnOlderOneBringsTheRuleBack() async throws {
+        let source = try await phone(rules: [Self.klarnaKey: "groceries"])
+        let older = try await source.export()
+        _ = try await source.switchCategory(id: id(1_000, source), to: "Hobbies")
+        let backups: [(LedgerExport, [String: String])] = [(try await source.export(), [:]), (older, [Self.klarnaKey: "groceries"])]
+        for (export, rules) in backups {
+            let phone = try await PhoneCountingTests.backend()
+            try await phone.restore(export.encoded())
+            #expect(phone.restoreRefreshProblem == nil)
+            #expect(try await phone.ledger.learned() == rules)
+            try await expect(1_000, rules.isEmpty ? "hobbies" : "groceries", rules.isEmpty ? .single : .learned, phone)
+            for cents in [2_000, 3_000] { try await expect(cents, "groceries", .learned, phone) }
+        }
+    }
+
+    /// Known limit: the rule also hid that an older payment came from the person's own account. Without it, the next sort
+    /// recognises that, and the payment leaves the totals as an own transfer.
+    @Test func withoutTheRuleAnOwnTransferIsRecognised() async throws {
+        let phone = try await PhoneCountingTests.backend(chosen: ["groceries", "hobbies"])
+        let iban = "DE84000000000000000009"
+        func row(_ id: String, _ account: String, _ who: String, _ amount: String, from other: String? = nil) -> LedgerPayment {
+            LedgerPayment(id: id, account: account, source: "bank", externalId: id, bookingDate: "2025-10-0\(id)", amount: amount,
+                          currency: "EUR", text: "Umbuchung", counterparty: who, counterpartyIban: other,
+                          category: "groceries", categorySource: .learned, extraCategories: [], sequence: 0)
+        }
+        let export = LedgerExport(schema: 10, exported: "2025-10-30",
+            accounts: [LedgerAccount(id: "a", name: "Eins", iban: iban), LedgerAccount(id: "b", name: "Zwei", iban: "DE68000000000000000006")],
+            payments: [row("1", "a", Self.cafe, "-9.00"), row("2", "b", Self.klarna, "20.00", from: iban),
+                       row("3", "b", Self.klarna, "-30.00")],
+            categories: [ChosenCategory(id: "groceries", order: 0), ChosenCategory(id: "hobbies", order: 1)],
+            learned: [LearnedRule(merchant: Self.klarnaKey, category: "groceries")], layouts: [])
+        try await phone.restore(export.encoded())
+        let transfer = -2_000
+        _ = try await phone.sort()
+        try await expect(transfer, "groceries", .learned, phone)
+        _ = try await phone.switchCategory(id: id(3_000, phone), to: "Hobbies")
+        try await expect(transfer, "groceries", .learned, phone)
+        _ = try await phone.sort()
+        try await expect(transfer, CategoryCatalog.ownTransfers, .structural, phone)
     }
 
     // MARK: Quick Sort
@@ -405,10 +629,11 @@ struct ServiceKeyGuardTests {
     @Test(arguments: [LedgerExport.currentSchema, 12])
     func aBackupBringsSourcesAndRulesBackAsTheyWere(schema: Int) async throws {
         let source = try await phone()
-        try await source.ledger.remember([Self.klarnaKey: "household"])
         try await source.ledger.setCategory(id(3_000, source), category: "groceries", source: .manual)
         try await source.switchCategory(id: id(1_000, source), to: "Hobbies").followUp?.apply()
         try await source.switchCategory(id: id(1_100, source), to: "Hobbies").followUp?.apply()
+        // After the change by hand, which would have ended it.
+        try await source.ledger.remember([Self.klarnaKey: "household"])
         let rules = [Self.klarnaKey: "household", Self.cafeKey: "hobbies"]
         #expect(try await source.ledger.learned() == rules)
         var export = try await source.export()

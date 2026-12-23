@@ -212,6 +212,72 @@ struct ReceiptCurrencyTests {
         #expect(check.totalText == "12.50" && check.canSave && check.draft()?.total == 12.5)
     }
 
+    /// Dinars have three decimals: they are typed, saved and shown again with them. What a slip says stays as it was read.
+    @Test func aTotalWithThreeDecimals() async throws {
+        let phone = try await phone()
+        let check = ReceiptCheckModel(reading: reading(.stated, currency: "KWD", total: 12.34), phone: phone, home: .euro,
+                                      language: .english)
+        #expect(check.totalText == "12.340" && check.total == 12.34)
+        check.totalText = "12.345"
+        #expect(check.total == 12.345)
+        #expect(check.draft()?.receipt().total == "12.345")
+        try await phone.ledger.addReceipt(stored("12.345", "KWD"))
+        let editing = try await edit(in: phone, home: .euro)
+        #expect(editing.totalText == "12.345" && !editing.hasChanges)
+        editing.totalText = "12345"
+        #expect(editing.hasChanges && editing.total == 12_345)
+    }
+
+    /// Only the currency is changed: the amount stays, whether it was saved, read or typed.
+    @Test func aTotalStaysTheSameAmountInAnotherCurrency() async throws {
+        for home in [HomeCurrency.euro, T.pounds] {
+            let phone = try await phone(home)
+            try await phone.ledger.addReceipt(stored("12.34", "KWD", method: .card))
+            let saved = try await edit(in: phone, home: home)
+            #expect(saved.totalText == "12.340")
+            saved.currency = "EUR"
+            #expect(saved.totalText == "12.34" && saved.total == 12.34 && saved.draft()?.receipt().total == "12.34")
+            saved.currency = "KWD"
+            #expect(saved.totalText == "12.340" && saved.total == 12.34 && !saved.hasChanges)
+
+            // The other way, and typed in German.
+            let typed = ReceiptCheckModel(reading: reading(.stated, currency: "KWD", total: 5), phone: phone, home: home, language: .german)
+            typed.currency = "EUR"
+            typed.totalText = "1.234"
+            typed.currency = "KWD"
+            #expect(typed.totalText == "1234,000" && typed.total == 1_234)
+            typed.totalText = "0,5"
+            typed.currency = "GBP"
+            #expect(typed.totalText == "0,50" && typed.total == 0.5)
+        }
+    }
+
+    /// Euros have no place for the third decimal: the digits stay in sight, and nothing is saved until they are typed again.
+    @Test func aThirdDecimalIsRefusedInACurrencyWithoutIt() async throws {
+        let phone = try await phone()
+        try await phone.ledger.addReceipt(stored("12.345", "KWD", method: .card))
+        let saved = try await edit(in: phone, home: .euro)
+        let typed = ReceiptCheckModel(reading: reading(.stated, currency: "KWD", total: 5), phone: phone, home: .euro, language: .english)
+        typed.method = .card
+        typed.totalText = "12.345"
+        for check in [saved, typed] {
+            for code in ["EUR", "GBP"] {
+                check.currency = code
+                #expect(check.totalText == "12.345" && check.total == nil && !check.canSave && check.draft() == nil)
+                #expect(check.missing == "Type the total with two decimals.")
+            }
+            check.currency = "KWD"
+            #expect(check.totalText == "12.345" && check.total == 12.345 && check.canSave)
+            check.currency = "EUR"
+            check.totalText = "12.35"
+            #expect(check.total == 12.35 && check.canSave)
+        }
+        let yen = ReceiptCheckModel(reading: reading(.stated, currency: "KWD", total: 5), phone: phone, home: Self.yen, language: .english)
+        yen.totalText = "12.345"
+        yen.currency = "JPY"
+        #expect(yen.totalText == "12.345" && yen.total == nil && yen.missing == "JPY has no decimals.")
+    }
+
     @Test func aTotalWithoutDecimals() async throws {
         let phone = try await phone()
         let check = ReceiptCheckModel(reading: .nothing(in: Self.yen), phone: phone, home: Self.yen, language: .english)
@@ -510,14 +576,32 @@ struct ReceiptCurrencyTests {
 
     @Test func aDifferenceIsWrittenInTheReceiptsCurrency() {
         let more = ReceiptCandidate(id: "bank", why: .amountDiffers, days: 1, difference: 20)
-        func line(_ currency: String?, _ home: HomeCurrency) -> String? {
-            ReceiptWording.difference(more, sameAmount: 0, receiptCurrency: currency, home: home, language: .english)
+        func line(_ currency: String?, _ home: HomeCurrency, _ language: AppLanguage = .english) -> String? {
+            ReceiptWording.difference(more, sameAmount: 0, receiptCurrency: currency, home: home, language: language)
         }
         #expect(line("EUR", .euro) == "€20.00 more: cash back or a tip?" && line(nil, .euro) == line("EUR", .euro))
-        #expect(line("CHF", .euro) == line("EUR", .euro), "as before")
+        #expect(line("CHF", .euro) == "CHF\(Self.gap)20.00 more: cash back or a tip?")
+        #expect(line("CHF", .euro, .german)?.hasPrefix("20,00\(Self.gap)CHF mehr") == true)
+        #expect(line("EUR", .euro, .german)?.hasPrefix("20,00\(Self.gap)€ mehr") == true)
         #expect(line("GBP", T.pounds) == "£20.00 more: cash back or a tip?")
         #expect(line("EUR", T.pounds) == "EUR\(Self.gap)20.00 more: cash back or a tip?")
         #expect(line("JPY", Self.yen) == "¥20 more: cash back or a tip?")
+    }
+
+    /// The question after saving and "Join with a payment…" take the line from the same place.
+    @Test func anOfferedPaymentIsComparedInTheReceiptsCurrency() throws {
+        let payment = LedgerPayment(id: "bank", account: "fictional", source: "bank", externalId: "bank", bookingDate: "2025-10-21",
+                                    amount: "-43.00", currency: "USD", text: "Fictional Kiosk", categorySource: .none,
+                                    extraCategories: [], sequence: 0)
+        func line(_ receipt: LedgerReceipt, _ why: ReceiptCandidate.Why, _ difference: Double?) -> String? {
+            let option = ReceiptOption(payment: payment, candidate: .init(id: payment.id, why: why, days: 1, difference: difference))
+            return ReceiptQuestion(receipt: receipt, options: [option, option]).difference(option, home: T.pounds, language: .english)
+        }
+        let dollars = stored("40.00", "USD", method: .card), pounds = stored("40.00", "GBP", method: .card)
+        #expect(line(dollars, .amountDiffers, 3) == "USD\(Self.gap)3.00 more: cash back or a tip?")
+        #expect(line(dollars, .amountDiffers, -0.5) == "USD\(Self.gap)0.50 less than the receipt")
+        #expect(line(pounds, .amountDiffers, 3) == "£3.00 more: cash back or a tip?")
+        #expect(line(dollars, .severalSame, 0) == "One of 2 payments with this amount")
     }
 
     // MARK: a shop's category

@@ -76,6 +76,14 @@ struct CurrencyChoiceTests {
         #expect(CurrencyChoiceWording.value(Self.francs, language: .english) == "Swiss Franc · CHF")
     }
 
+    /// A longer name was cut in Settings' row: its code says more than half a name.
+    @Test func aNameTooLongForTheRowIsItsCode() throws {
+        let shekel = try #require(HomeCurrency("ILS")), dirham = try #require(HomeCurrency("AED"))
+        #expect(CurrencyChoiceWording.value(shekel, language: .english) == "Israeli New Shekel · ₪")
+        #expect(CurrencyChoiceWording.value(shekel, language: .german) == "ILS · ₪")
+        #expect(CurrencyChoiceWording.value(dirham, language: .english) == "AED")
+    }
+
     // MARK: the question
 
     @Test func theQuestionNamesTheNewCurrencyAndTheOneLeft() async throws {
@@ -304,6 +312,13 @@ struct CurrencyChoiceTests {
         ImportStore(dashboard: s.store, background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
     }
 
+    /// The window of a file that waits comes on screen after the change; its file is read again.
+    private func windowAppears(_ imports: ImportStore, _ s: Setup) async throws {
+        let window = FileCheckModel(asked: try #require(imports.layoutQueue.first), phone: s.phone, imports: imports)
+        #expect(await window.appeared() == false)
+        await imports.pendingImportsFinished()
+    }
+
     /// Only the open payments of a waiting file, whose proposal is the store's home currency.
     @Test func aFileThatWaitsProposesTheNewCurrency() async throws {
         try await inPounds {
@@ -315,7 +330,7 @@ struct CurrencyChoiceTests {
             #expect(imports.currencyRequest?.question.openCode == "EUR")
             s.model.pick("USD")
             await s.model.confirmAsked()?.value
-            await imports.pendingImportsFinished()
+            try await windowAppears(imports, s)
             #expect(imports.layoutQueue.count == 1 && imports.waitingCount == 0)
             #expect(imports.currencyRequest?.question.openCode == "USD" && imports.currencyRequest?.question.counted == T.dollars)
             #expect(try await s.phone.ledger.payments().count == Self.rows.count, "nothing is stored without an answer")
@@ -335,7 +350,7 @@ struct CurrencyChoiceTests {
             #expect(imports.currencyRequest?.question.home == .decided(T.pounds) && imports.waitingCount == 1)
             s.model.pick("CHF")
             await s.model.confirmAsked()?.value
-            await imports.pendingImportsFinished()
+            try await windowAppears(imports, s)
             let question = try #require(imports.currencyRequest?.question)
             #expect(question.home == nil && question.openCode == "CHF" && question.counted == Self.francs)
             // The other file no longer waits.
@@ -363,25 +378,84 @@ struct CurrencyChoiceTests {
             gate.release()
             await reading.value
             await imports.pendingImportsFinished()
+            #expect(imports.currencyRequest?.question.openCode == "EUR", "as it was read")
+            try await windowAppears(imports, s)
             #expect(imports.layoutQueue.count == 1 && imports.currencyRequest?.question.openCode == "USD")
             #expect(s.store.dashboard?.homeCurrency == T.dollars && s.store.dashboard?.total.expense == 43)
             #expect(HomeCurrency.current == T.dollars && s.store.error == nil)
         }
     }
 
-    /// An import's result that offers "Add up in" names what the app adds up in, also after a choice in Settings.
+    /// An import's result that offers "Add up in" names what the app adds up in, also after a choice in Settings of a currency
+    /// that isn't in its list. Then there is nothing left to change there.
     @Test func theResultsOfferFollowsTheChoice() async throws {
         try await inPounds {
             let s = try await setup([])
             let imports = imports(s)
-            imports.debugImport([Q.bank([("1,00", "BHD")])])
+            imports.debugImport([Self.tie])
             await imports.importAndWait()
-            #expect(imports.banner?.home?.chosen == T.pounds)
+            #expect(imports.banner?.home?.chosen == T.pounds && imports.canChangeHome)
             s.model.pick("CHF")
             await s.model.confirmAsked()?.value
-            #expect(imports.banner?.home?.chosen == Self.francs)
-            await imports.changeHome(to: .euro)
-            #expect(imports.banner?.home?.chosen == .euro && s.model.home == .euro)
+            #expect(imports.banner?.home?.chosen == Self.francs && imports.banner?.home?.among.contains(Self.francs) == false)
+            #expect(!imports.canChangeHome)
+            await imports.changeHome(to: T.dollars)
+            #expect(imports.banner?.home?.chosen == Self.francs && s.model.home == Self.francs)
+        }
+    }
+
+    private static let tie = Q.camt([("A", "GBP"), ("B", "USD")])
+
+    /// Nobody answered the first file's offer yet: the results after it carry it on, until the person closes it.
+    @Test func anOfferStaysThroughTheResultsAfterIt() async throws {
+        try await inPounds {
+            let s = try await setup([]), imports = imports(s)
+            try await s.phone.saveLayout(Q.german)
+            imports.debugImport([Self.tie, Q.open, ImportFile(name: "damaged.zip", data: Data([0x50, 0x4B, 0x03, 0x04, 1, 2, 3]))])
+            await imports.importAndWait()
+            let offer = try #require(imports.banner?.home)
+            #expect(offer.chosen == T.pounds && imports.canRetry)
+            try await imports.confirmCurrency("GBP")
+            #expect(imports.banner?.results.contains { $0.added == 2 } == true && imports.banner?.home == offer, "a second file")
+            await imports.importPendingFiles()
+            #expect(imports.canRetry && imports.banner?.home == offer, "Retry")
+            imports.showReceiptResult("Fictional line")
+            #expect(imports.banner?.message == "Fictional line" && imports.banner?.home == offer, "a receipt's line")
+            await imports.changeHome(to: T.dollars)
+            #expect(imports.banner?.home?.chosen == T.dollars && !imports.canChangeHome)
+            imports.showReceiptResult("Fictional line")
+            #expect(imports.banner?.home == nil, "answered")
+        }
+    }
+
+    @Test func aClosedOfferIsGone() async throws {
+        try await inPounds {
+            let s = try await setup([]), imports = imports(s)
+            imports.debugImport([Self.tie])
+            await imports.importAndWait()
+            #expect(imports.banner?.home != nil)
+            imports.close()
+            imports.showReceiptResult("Fictional line")
+            #expect(imports.banner?.home == nil)
+        }
+    }
+
+    /// Chosen in Settings after the file was stored and before its result: there is nothing left to offer.
+    @Test func aChoiceDuringTheImportLeavesNoOffer() async throws {
+        try await inPounds {
+            let s = try await setup([]), imports = imports(s), gate = TestSuspension()
+            s.phone.beforeSort = { try? await gate.sleep() }
+            imports.debugImport([Self.tie])
+            let reading = Task { await imports.importPendingFiles() }
+            await gate.entered()
+            s.phone.beforeSort = nil
+            s.model.pick("USD")
+            await s.model.confirmAsked()?.value
+            gate.release()
+            await reading.value
+            await imports.pendingImportsFinished()
+            #expect(imports.banner?.results.first?.added == 2 && imports.banner?.home == nil)
+            #expect(try await s.phone.ledger.homeCurrency() == T.dollars)
         }
     }
 

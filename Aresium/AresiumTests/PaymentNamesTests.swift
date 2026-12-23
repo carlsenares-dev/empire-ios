@@ -105,7 +105,7 @@ struct PaymentNamesTests {
         dashboard.transactions.append(Transaction(id: "receipt:typed-shop", date: receipt.date, day: 4, month: "2025-10", amount: -2,
                                                    categoryName: "Groceries", tags: [], place: receipt.shop!, city: "",
                                                    categoriesIn: ["Groceries"], incomeBuckets: [], receiptId: receipt.id))
-        dashboard.cash = CashView(months: [:], movements: [CashMovement(id: payments[0].id, date: payments[0].bookingDate,
+        dashboard.cash = CashView(months: [:], unaccounted: 0, movements: [CashMovement(id: payments[0].id, date: payments[0].bookingDate,
                                   amount: 10, kind: .withdrawal, place: payments[0].place, category: "Cash withdrawals",
                                   paidFrom: nil, coveredBy: [], left: 10)])
         let source = dashboard, bank = payments

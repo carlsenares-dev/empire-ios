@@ -412,6 +412,19 @@ struct ExactChoiceTests {
         #expect(try await learned(phone) == [Key.inc: given.category], "a preset teaches nothing")
     }
 
+    /// The preset's rule must still be there, under the name the receipt has now: the person may have corrected the shop's
+    /// name after the preset, or changed the rule while the receipt waited.
+    @Test(arguments: [[Key.inc: Key.savings], [Key.uab: Key.transfers], [Key.uab: "household"], [:]])
+    func aLearnedPresetWithoutItsRuleLeavesThePayment(rules: [String: String]) async throws {
+        let phone = try await phone([("06.10.2025", "Quarzo, UAB", "Karte", -3_000)])
+        try await phone.ledger.remember(rules)
+        guard case let .joined(_, gaveCategory) = try await phone.saveReceipt(receipt("Quarzo, UAB", category: Key.savings, source: .learned))
+        else { Issue.record("not joined"); return }
+        #expect(!gaveCategory)
+        try await expect(3_000, nil, .none, phone)
+        #expect(try await learned(phone) == rules)
+    }
+
     @Test func aReceiptInASelectionAsksAboutItsExactName() async throws {
         let phone = try await phone([Self.rows[0], Self.rows[3]])
         _ = try await phone.saveReceipt(receipt(total: 17, method: .cash))
@@ -480,16 +493,20 @@ struct ExactChoiceTests {
         for (cents, category) in zip([1_000, 2_000], corrections) { try await expect(cents, category, .manual, phone) }
     }
 
-    /// Removing a category can put payments under Savings by hand; the next rebuild teaches each its own name.
-    @Test func paymentsLeftByARemovedCategoryTeachTheirExactNames() async throws {
+    /// Removing a category can move its payments to Savings. What the person had sorted by hand teaches its exact name at the
+    /// next rebuild; what a rule had sorted keeps the new category and teaches nothing.
+    @Test(arguments: [CategorySource.manual, .learned, .starter])
+    func paymentsLeftByARemovedCategoryTeachOnlyWhatWasSortedByHand(source: CategorySource) async throws {
         let old = try await phone(rules: [Key.uab: "hobbies"])
-        for cents in [1_000, 1_100] { try await set(cents, "hobbies", .learned, old) }
+        for cents in [1_000, 1_100] { try await set(cents, "hobbies", source, old) }
         try await old.unchoose("hobbies", moveTo: Key.savings)
-        for cents in [1_000, 1_100] { try await expect(cents, Key.savings, .manual, old) }
+        let byHand = source == .manual
+        for cents in [1_000, 1_100] { try await expect(cents, Key.savings, byHand ? .manual : .single, old) }
         #expect(try await learned(old) == [Key.uab: "hobbies"])
         let phone = try await updated(old)
-        #expect(try await learned(phone) == [Key.inc: Key.savings, Key.uab: "hobbies"])
-        for cents in [2_000, 3_000] { try await expect(cents, Key.savings, .learned, phone) }
+        #expect(try await learned(phone) == (byHand ? [Key.inc: Key.savings, Key.uab: "hobbies"] : [Key.uab: "hobbies"]))
+        for cents in [1_000, 1_100] { try await expect(cents, Key.savings, byHand ? .manual : .single, phone) }
+        for cents in [2_000, 3_000] { try await expect(cents, byHand ? Key.savings : nil, byHand ? .learned : .none, phone) }
         for cents in [2_100, 1_200] { try await expect(cents, nil, .none, phone) }
     }
 

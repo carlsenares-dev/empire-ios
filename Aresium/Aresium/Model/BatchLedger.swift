@@ -177,7 +177,7 @@ extension PhoneLedger {
             corrections += switchingReceipts.filter { $0.kind == .receipt && $0.category != target }.map(\.sorting)
             let taught = Set(try await engine.learn(corrections, categoryID: target).keys)
             let shops = try await shopSnapshot(engine: engine, including: Array(taught))
-            choice = shops.choice(of: target, madeFor: taught, besides: ids)
+            choice = shops.choice(of: target, madeFor: taught, besides: ids, changing: Set(switchingPayments.map(\.id)))
             snapshot = shops
         } else {
             switch action {
@@ -223,6 +223,7 @@ extension PhoneLedger {
                 }
             }
             if teaches, let choice { try updateRules(choice.chosenRules) }
+            if let choice { try endRules(choice.ended) }
             switch action {
             case .switchCategory: break
             case .addCategory, .editCategories:

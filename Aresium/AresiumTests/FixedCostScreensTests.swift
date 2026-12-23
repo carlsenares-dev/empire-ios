@@ -68,7 +68,7 @@ struct FixedCostScreensTests {
     }
 
     @Test func overviewLineOnlyOnOverviewWithAnAverageAndAFixedPartOnlyWhileOneRuns() async throws {
-        let average = MonthlyAverage(cents: 152_900, count: 12, first: "2024-10", last: "2025-10")
+        let average = MonthlyAverage(cents: 152_900, count: 12, first: "2024-10", last: "2025-10", without: ["2025-01"])
         let expenses = try await list(.expenses)
         let line = try #require(AverageLine(average: average, fixedCosts: expenses, side: .expenses, scope: .overview,
                                             language: .english))

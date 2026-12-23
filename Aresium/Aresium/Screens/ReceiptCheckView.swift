@@ -145,7 +145,7 @@ struct ReceiptCheckView: View {
                         .accessibilityLabel(Text("Total"))
                         .focused($typing, equals: .total)
                         .fieldBox { typing = .total }
-                        .frame(maxWidth: 150)
+                        .frame(maxWidth: amountWidth)
                     currencyMenu
                 }
             }
@@ -159,6 +159,9 @@ struct ReceiptCheckView: View {
             }
         }
     }
+
+    /// An amount's box beside its currency; in the largest text sizes it takes the room there is.
+    private var amountWidth: CGFloat { typeSize.isAccessibilitySize ? .infinity : 150 }
 
     /// The total's currency, beside it: any receipt's can be changed (an undecided "kr" must be chosen).
     private var currencyMenu: some View {
@@ -188,7 +191,7 @@ struct ReceiptCheckView: View {
                         .accessibilityLabel(Text(verbatim: label))
                         .focused($typing, equals: .home)
                         .fieldBox { typing = .home }
-                        .frame(maxWidth: 150)
+                        .frame(maxWidth: amountWidth)
                     Text(verbatim: model.homeAmountCurrency).font(Font.system(.footnote, weight: .medium).monospacedDigit()).foregroundStyle(AresiumColor.muted)
                 }
             }
@@ -329,8 +332,7 @@ struct ReceiptQuestionView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 0) {
                                 FileCheckPaymentRow(payment: PreviewPayment(option.payment), palette: palette, busy: tapped)
-                                if let difference = ReceiptWording.difference(option.candidate, sameAmount: sameAmount,
-                                                                              receiptCurrency: question.receipt.currency) {
+                                if let difference = question.difference(option) {
                                     Text(verbatim: difference).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .padding(.leading, 64).padding(.trailing, 14).padding(.bottom, 10).padding(.top, -4)
@@ -395,9 +397,6 @@ struct ReceiptQuestionView: View {
     private var feedback: String? {
         problem ?? question.refusal.map { ReceiptWording.refused($0, hasOptions: true) }
     }
-
-    /// How many of the payments have the receipt's exact amount.
-    private var sameAmount: Int { question.options.filter { $0.candidate?.why == .severalSame }.count }
 
     private func choose(_ paymentID: String?) async {
         guard answering == nil else { return }

@@ -24,7 +24,7 @@ nonisolated struct CashEntryDraft: Equatable, Sendable {
     func receipt(id: String = UUID().uuidString, created: Date = .now) -> LedgerReceipt {
         let what = what?.trimmingCharacters(in: .whitespacesAndNewlines)
         return LedgerReceipt(id: id, date: date, time: nil, shop: what.flatMap { $0.isEmpty ? nil : $0 },
-                             total: storedTotal ?? ReceiptAmount.stored(amount), currency: currency, euroAmount: storedCost?.text,
+                             total: storedTotal ?? ReceiptAmount.stored(amount, currency: currency), currency: currency, euroAmount: storedCost?.text,
                              method: .cash, category: category, categorySource: category == nil ? .none : .manual,
                              rows: [], from: "text", paymentID: nil, created: created, direction: direction,
                              kind: .manual, paidFrom: direction == .out ? paidFrom : nil,
@@ -296,7 +296,7 @@ final class CashEntryModel: Identifiable {
         self.phone = phone
         self.language = language
         direction = entry.direction
-        amountText = ReceiptAmount.shown(entry.totalValue, currency: HomeCurrency(CountedCurrency.code(entry.currency)) ?? .euro,
+        amountText = ReceiptAmount.shown(entry.totalValue, currency: .digits(of: CountedCurrency.code(entry.currency)),
                                          language: language)
         date = ReceiptDay.date(entry.date) ?? .now
         what = entry.shop ?? ""
@@ -310,15 +310,15 @@ final class CashEntryModel: Identifiable {
 
     /// The amount's currency, shown beside it: a saved entry's own, else the home currency.
     var currency: String { editing.map { CountedCurrency.code($0.currency) } ?? home.code }
-    /// The digits the amount is typed with: its currency's, or two for one that can't be a home currency.
-    var digits: HomeCurrency { HomeCurrency(currency) ?? .euro }
+    /// The digits the amount is typed with: its currency's.
+    var digits: HomeCurrency { .digits(of: currency) }
 
     var amount: Double? {
         if let editing, keepsAmount { return editing.totalValue }
         return ReceiptAmount.typed(amountText, currency: digits)
     }
     /// The person left a saved entry's amount as it was.
-    private var keepsAmount: Bool { editing != nil && ReceiptAmount.meaning(amountText) == start?.amount }
+    private var keepsAmount: Bool { editing != nil && ReceiptAmount.meaning(amountText, currency: digits) == start?.amount }
     var day: String { ReceiptDay.day(date) }
 
     /// What Save still waits for, in one line; nil when it can save.
@@ -389,7 +389,7 @@ final class CashEntryModel: Identifiable {
     }
 
     private var values: Values {
-        Values(direction: direction, amount: ReceiptAmount.meaning(amountText), day: day,
+        Values(direction: direction, amount: ReceiptAmount.meaning(amountText, currency: digits), day: day,
                what: what, category: category, paidFrom: paidFrom)
     }
 

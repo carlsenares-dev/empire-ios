@@ -1,7 +1,7 @@
 Aresium engine (aresium-engine.js)
 Copyright 2026 Ares Empire
 License: GNU Affero General Public License v3.0 only (AGPL-3.0-only)
-https://github.com/carlsenares-dev/aresium/commit/734d572a3b0a6efbde9ec15a47aa01232408ebe0
+https://github.com/carlsenares-dev/aresium/commit/8dc0197dcc314b816a19b2445656c86caa4c1432
 
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007

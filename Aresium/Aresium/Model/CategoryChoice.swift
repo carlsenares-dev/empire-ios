@@ -12,6 +12,9 @@ nonisolated struct CategoryChoice: Sendable {
     let chosen: Set<String>
     /// Every key it covers, `chosen` among them: taught by All and by "These and new ones".
     let keys: [String]
+    /// The payment services ("klarna") whose rule from before ends with it: the person gives one of their payments another
+    /// category by hand. Nothing is taught in its place, and no other payment changes.
+    var ended: Set<String> = []
     /// The other payments All moves, and those of them that are not sorted yet ("These and new ones").
     var moving: Set<String> = []
     var unsorted: Set<String> = []
@@ -44,12 +47,14 @@ nonisolated struct CategoryChoice: Sendable {
 
 nonisolated extension ShopSnapshot {
     /// The choice of `category` made for payments and receipts with the keys `chosen`; `selected` are the rows the person
-    /// changes with it. `spreads` false: it stays on those keys (a receipt whose payment names only a payment service).
+    /// changes with it, `changing` the bank payments among them that take it as their category. `spreads` false: it stays
+    /// on those keys (a receipt whose payment names only a payment service).
     func choice(of category: String, madeFor chosen: Set<String>, besides selected: Set<String> = [],
-                spreads: Bool = true) -> CategoryChoice {
+                changing: Set<String> = [], spreads: Bool = true) -> CategoryChoice {
         let own = chosen.filter(shops.canLearn)
         let keys = spreads ? shops.keys(coveredBy: category, chosenFor: own, learned: learned, transfers: transfers) : own.sorted()
         var choice = CategoryChoice(target: category, leavesTotals: transfers.contains(category), chosen: own, keys: keys)
+        choice.ended = endedRules(by: category, changing: changing)
         guard !keys.isEmpty else { return choice }
         choice.shops = Set(own.map(shops.ruleIdentity))
         choice.conflicts = keys.contains { key in learned[key].map { $0 != category } ?? false }
@@ -77,5 +82,16 @@ nonisolated extension ShopSnapshot {
                receipt.category != category { choice.conflicts = true }
         }
         return choice
+    }
+
+    /// A key that names only a payment service can't be taught any more, so a rule it has from before could never be
+    /// changed. It ends when a payment with exactly that key gets a category other than its own and the rule's.
+    private func endedRules(by category: String, changing: Set<String>) -> Set<String> {
+        guard !changing.isEmpty else { return [] }
+        return Set(zip(payments, paymentKeys).compactMap { payment, key in
+            guard changing.contains(payment.id), shops.serviceOnly.contains(key), payment.category != category,
+                  let rule = learned[key], rule != category else { return nil }
+            return key
+        })
     }
 }

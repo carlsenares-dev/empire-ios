@@ -214,6 +214,8 @@ nonisolated struct CurrencyMark: Codable, Equatable, Sendable {
 nonisolated struct CashView: Codable, Equatable {
     /// By `YYYY-MM`: only months with a movement.
     let months: [String: CashMonth]
+    /// What the withdrawals of every month still hold, added up by the engine in whole cents.
+    let unaccounted: Double
     /// By date, oldest first (on one day, money in first).
     var movements: [CashMovement]
 }

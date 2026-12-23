@@ -16,7 +16,7 @@ struct FileCheckSheet: View {
         NavigationStack {
             Group {
                 if model.step == .columns, let columns = model.columns {
-                    ColumnCheckPage(model: columns, palette: palette,
+                    ColumnCheckPage(model: columns, palette: palette, homeChange: model.homeChange,
                                     back: model.canGoBack ? { step { model.back() } } : nil) { dismiss() }
                         .transition(.opacity)
                 } else {
@@ -39,6 +39,7 @@ struct FileCheckSheet: View {
         .tint(AresiumColor.ink)
         .presentationBackground(AresiumColor.ground)
         .interactiveDismissDisabled()
+        .task { if await !model.appeared() { dismiss() } }
         #if DEBUG
         .task {
             // Screenshots: `-sampleReading 2` shows the second reading, `-sampleReading columns` the column check.
@@ -55,6 +56,7 @@ struct FileCheckSheet: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if let change = model.homeChange { FileCheckHomeChange(text: change) }
                     FileCheckFileRow(name: model.file.name, palette: palette)
                         .padding(.top, 16)
                     Text(verbatim: opening)
@@ -203,6 +205,17 @@ struct FileCheckSheet: View {
 }
 
 // MARK: - pieces (the column check uses them too)
+
+/// On top of a file that asks again, as the store adds up in something else since the person answered.
+struct FileCheckHomeChange: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
+            .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 16).padding(.horizontal, 4)
+    }
+}
 
 /// The file: a document symbol in steel and its name.
 struct FileCheckFileRow: View {

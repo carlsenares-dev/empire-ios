@@ -2,6 +2,20 @@ import Foundation
 import Testing
 @testable import Aresium
 
+nonisolated extension MonthlyAverage {
+    /// An average over every month from `first` to `last`, `without` those the engine left out between them.
+    init(cents: Int, count: Int, first: String, last: String, without: Set<String> = []) {
+        var months: [String] = [], key = first
+        while key <= last {
+            if !without.contains(key) { months.append(key) }
+            let year = Int(key.prefix(4)) ?? 0, month = Int(key.suffix(2)) ?? 0
+            key = month == 12 ? String(format: "%04d-01", year + 1) : String(format: "%04d-%02d", year, month + 1)
+        }
+        precondition(months.count == count, "\(first) to \(last) are \(months.count) months, not \(count)")
+        self.init(cents: cents, count: count, first: first, last: last, months: months)
+    }
+}
+
 /// A made-up store for the number types: payments restored with their categories, so each test sets exactly what
 /// counts where. Phone mode, "today" 2025-10-30 unless a test moves it (October is then the running month).
 @MainActor

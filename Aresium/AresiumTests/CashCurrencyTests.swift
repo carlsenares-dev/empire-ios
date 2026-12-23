@@ -197,6 +197,37 @@ struct CashCurrencyTests {
         #expect(window.missing == nil && window.hasChanges)
     }
 
+    /// Dinars have three decimals: they are typed, saved and shown again with them.
+    @Test func threeDecimalsAreKept() async throws {
+        let phone = try await phone(.euro)
+        try await phone.ledger.addReceipt(stored("1.250", "KWD"))
+        let window = try await edit("entry", in: phone)
+        #expect(window.amountText == "1.250" && !window.hasChanges)
+        window.amountText = "12.345"
+        #expect(window.hasChanges && window.canSave)
+        #expect(try #require(await window.save()).total == "12.345")
+        let again = try await edit("entry", in: phone)
+        #expect(again.amountText == "12.345" && !again.hasChanges && again.amount == 12.345)
+        again.amountText = "12345"
+        #expect(again.hasChanges && again.amount == 12_345)
+    }
+
+    /// An entry's currency can't be chosen in its window. When the home currency changed meanwhile, an entry in dinars stays
+    /// one, and a new one, typed before the store was read, stays the amount that was typed.
+    @Test func anotherHomeCurrencyChangesNoAmount() async throws {
+        let phone = try await phone(.euro)
+        try await phone.ledger.addReceipt(stored("12.34", "KWD"))
+        let new = CashEntryModel(phone: phone, home: .euro, today: try #require(ReceiptDay.date("2025-10-20")), language: .english)
+        new.amountText = "12.34"
+        _ = try await phone.ledger.setHomeCurrency(T.pounds)
+        await new.load()
+        #expect(new.currency == "GBP" && new.amount == 12.34)
+        let window = try await edit("entry", in: phone)
+        #expect(window.currency == "KWD" && window.amountText == "12.340" && window.amount == 12.34 && !window.hasChanges)
+        window.what = "Fictional friend"
+        #expect(try #require(await window.save()).total == "12.34")
+    }
+
     // MARK: Paid from
 
     @Test func onlyWhatCountsAtHomeIsPaidFromASource() async throws {

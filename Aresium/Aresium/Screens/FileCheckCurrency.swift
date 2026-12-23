@@ -41,6 +41,8 @@ struct CurrencyLine: View {
     let code: String
     let currencies: [String]
     let suggested: [String]
+    /// Without it the line only says what is.
+    var canChange = true
     /// The import's result writes smaller than the file check.
     var font = Font.system(.subheadline, weight: .semibold)
     let pick: (String) -> Void
@@ -50,12 +52,14 @@ struct CurrencyLine: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
                 words
-                Text(verbatim: "·").font(font).foregroundStyle(AresiumColor.muted).accessibilityHidden(true)
-                change
+                if canChange {
+                    Text(verbatim: "·").font(font).foregroundStyle(AresiumColor.muted).accessibilityHidden(true)
+                    change
+                }
             }
             VStack(alignment: .leading, spacing: 0) {
                 words.fixedSize(horizontal: false, vertical: true)
-                change
+                if canChange { change }
             }
         }
         .sheet(isPresented: $picks) { CurrencyListSheet(currencies: currencies, suggested: suggested, selected: code, pick: pick) }

@@ -254,7 +254,7 @@ struct HistoryPageTests {
         #expect(all.average(nil, in: dashboard) == nil)
         #expect(all.average(MonthlyAverage(cents: 100, count: 1, first: "2025-02", last: "2025-02"), in: dashboard) == nil,
                 "one month is not an average")
-        let gone = MonthlyAverage(cents: 1, count: 5, first: "2024-08", last: "2025-02")
+        let gone = MonthlyAverage(cents: 1, count: 5, first: "2024-10", last: "2025-02")
         #expect(all.average(gone, in: dashboard) == nil, "its months are not all there any more")
         // A year keeps its own average over its own finished months.
         let year = try #require(YearFigures(dashboard, year: 2025, side: .expenses).average(base, in: dashboard))

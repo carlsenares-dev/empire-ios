@@ -66,9 +66,14 @@ final class CurrencyChoiceModel {
 }
 
 nonisolated enum CurrencyChoiceWording {
-    /// Settings' row: "Euro · €"; the code where the currency has no sign of its own.
+    /// The longest name that fits beside "Currency" in Settings.
+    static let longestName = 20
+
+    /// Settings' row: "Euro · €"; the code where the currency has no sign of its own, and for a name too long for the row.
     static func value(_ home: HomeCurrency, language: AppLanguage = .current) -> String {
-        "\(home.name(language: language)) · \(home.symbol(language: language))"
+        let name = home.name(language: language), symbol = home.symbol(language: language)
+        if name.count <= longestName { return "\(name) · \(symbol)" }
+        return symbol == home.code ? home.code : "\(home.code) · \(symbol)"
     }
 
     static func title(_ question: CurrencyChoiceModel.Question, language: AppLanguage = .current) -> String {
