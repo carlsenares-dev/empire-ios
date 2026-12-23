@@ -19,7 +19,7 @@
         "Oder sichere sie in „Dateien“ und tippe in Aresium auf „Datei auswählen“."
       ],
       "en": [
-        "In your bank's app, tap Share.",
+        "In your bank’s app, tap Share.",
         "Pick Aresium in the row of apps.",
         "Or save it to Files and tap “Choose file” in Aresium."
       ]
@@ -56,7 +56,7 @@
       ],
       "en": [
         "Does the website show no export on the iPhone?",
-        "In Safari's page menu, choose “Request Desktop Website”.",
+        "In Safari’s page menu, choose “Request Desktop Website”.",
         "Or do the export on a computer."
       ]
     },
@@ -100,7 +100,7 @@
           "Speichere die Datei."
         ],
         "en": [
-          "Log in to your Sparkasse's online banking.",
+          "Log in to your Sparkasse’s online banking.",
           "Next to your current account, click “Umsätze” (transactions).",
           "Set the period (with “Filtern”, filter).",
           "Click “Exportieren & Drucken” (export & print); older pages: “Export”.",
@@ -165,8 +165,8 @@
           "Klicke auf „Exportieren“; ab 90 Tagen brauchst du eine TAN."
         ],
         "en": [
-          "Log in to your bank's online banking (VR-NetKey, PIN).",
-          "Open your current account's transactions (page “Umsatzanzeige”).",
+          "Log in to your bank’s online banking (VR-NetKey, PIN).",
+          "Open your current account’s transactions (page “Umsatzanzeige”).",
           "Click “Export” at the top (next to “Drucken”, print).",
           "Under “Format”, pick “CSV”.",
           "Under “Zeitraum” (period), pick “eigener Zeitraum” (own period), enter dates.",
@@ -249,7 +249,7 @@
           "Bestätige mit „Exportieren“ und speichere die Datei."
         ],
         "en": [
-          "Log in to your Sparda-Bank's online banking (Sparda-NetKey, PIN).",
+          "Log in to your Sparda-Bank’s online banking (Sparda-NetKey, PIN).",
           "In the account overview, click your current account (“Umsatzanzeige”, transactions).",
           "Set the period with the “Lupe” (magnifier); over 90 days needs a TAN.",
           "Click “Export” or “Exportieren” (next to “Drucken”, print).",
@@ -1039,7 +1039,7 @@
         ],
         "en": [
           "This is for a Barclays credit card from Germany, now easybank. For Barclays in another country, use “Another bank”.",
-          "Log in at banking.easybank.de and open your credit card's transactions.",
+          "Log in at banking.easybank.de and open your credit card’s transactions.",
           "Download them as an Excel file.",
           "For more than 30 days the bank may ask for a TAN.",
           "Turn the Excel file into a CSV with Numbers."
@@ -1098,7 +1098,7 @@
           "Choose the period and all transactions.",
           "Pick CSV as the format.",
           "Download the file and open it to check its columns.",
-          "Is “Transaction ID” missing? That short download doesn't work: take the full report."
+          "Is “Transaction ID” missing? That short download doesn’t work: take the full report."
         ]
       },
       "app": {
@@ -1152,8 +1152,8 @@
           "Speichere die Datei und importiere sie in Aresium."
         ],
         "en": [
-          "Log in on your bank's website.",
-          "Open your account's transactions or statements.",
+          "Log in on your bank’s website.",
+          "Open your account’s transactions or statements.",
           "Choose the period.",
           "Look for “Export”, “Download” or three dots.",
           "Pick CSV. If your bank offers CAMT or MT940, those work too.",
@@ -1168,7 +1168,7 @@
           "Findest du nichts: Viele Bank-Apps exportieren keine Datei, nimm die Website."
         ],
         "en": [
-          "Open your account in your bank's app.",
+          "Open your account in your bank’s app.",
           "Look for an export, Share or three dots.",
           "If there is nothing: many bank apps export no file, use the website."
         ]
@@ -1194,7 +1194,7 @@
           ]
         },
         "de": "Aresium liest alle drei; nimm das erste, das deine Bank anbietet. Kommt „CAMT“ als ZIP, nimm „CSV“.",
-        "en": "Take “CSV” if you can; CAMT and MT940 work too, but OFX, QFX, QIF and PDF don't.",
+        "en": "Take “CSV” if you can; CAMT and MT940 work too, but OFX, QFX, QIF and PDF don’t.",
         "offered": []
       },
       "limits": {
