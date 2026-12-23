@@ -190,14 +190,12 @@ nonisolated struct BankFile: Codable, Equatable, Sendable {
     var needsLayout: LayoutGuess?
     /// Only with `ReaderOptions`. A file that still needs a layout has it on the guess and on each reading instead.
     var currencyCheck: CurrencyCheck? = nil
-    /// Every table the payments were read from; nil without any (CAMT, MT940), and from an engine that doesn't say.
+    /// Every table the payments were read from, as the engine names them; nil without any (CAMT, MT940), and from an engine
+    /// that doesn't say. `layout` is no substitute: it has a saved layout's spelling and, for a ZIP, one file's table only.
     var tables: [FileTable]? = nil
 
     /// The export a payment came from, as the sorting rules name it: PayPal's own export, or a bank's.
     var source: String { format == "paypal" ? "paypal" : "bank" }
-
-    /// The tables as far as they are known: those the engine names, else the one its layout is for.
-    var sourceTables: [FileTable]? { tables ?? layout.map { [FileTable($0)] } }
 }
 
 /// A table of a bank's file, by what it is recognised with (`PhoneLedger.tableKey`).

@@ -136,7 +136,8 @@ nonisolated struct ImportDeletionPlan: Identifiable, Sendable {
 
 extension PhoneLedger {
     /// What `add` would do with this file in this account as the store is now. Changes nothing. `attemptID`: the import it
-    /// would become. Throws `importDisagrees` where `add` does.
+    /// would become. Throws `importDisagrees` where `add` does. For an attempt that is already stored, or whose import was
+    /// deleted, `add` doesn't get this far: ask `recordedImport` first.
     func plan(_ file: BankFile, account: LedgerAccount, attemptID: UUID) throws -> ImportPlan {
         try plan(file, attemptID: attemptID, among: storedPayments(of: account.id), in: account.id)
     }
@@ -209,7 +210,7 @@ extension PhoneLedger {
                                       earlier: false, newCount: added.added, alreadyCount: added.already, markedCount: added.marked,
                                       balanceBreakFirstDay: euroBreak?.first, balanceBreakLastDay: euroBreak?.last,
                                       skippedBookedCount: file.skippedBookedCount, balanceBreaks: otherBreaks,
-                                      tables: file.sourceTables, keptOtherCurrency: added.keptOtherCurrency,
+                                      tables: file.tables, keptOtherCurrency: added.keptOtherCurrency,
                                       sameDayOtherCurrency: added.sameDayOtherCurrency, changedAmount: added.changedAmount)
             modelContext.insert(StoredImport(record))
             if !file.transactions.isEmpty {

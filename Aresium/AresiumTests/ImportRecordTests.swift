@@ -165,15 +165,9 @@ struct ImportRecordTests {
             try JSONDecoder().decode(BankFile.self, from: Data(#"{"format":"csv","transactions":[]\#(more)}"#.utf8))
         }
         let named = #"[{"header":["Date","Name ","Betrag (€)"],"separator":","},{"header":[],"separator":";","columns":7}]"#
-        #expect(try read(#","tables":\#(named)"#).sourceTables == Self.tables)
-        #expect(try read(#","tables":[]"#).sourceTables == [])
-        #expect(try read("").sourceTables == nil && read(#","tables":null"#).sourceTables == nil)
-        // Until it does, the file's own layout says it.
-        var file = try read("")
-        file.layout = Q.german
-        #expect(file.sourceTables == [FileTable(header: Q.german.header, separator: ";")])
-        file.tables = Self.tables
-        #expect(file.sourceTables == Self.tables)
+        #expect(try read(#","tables":\#(named)"#).tables == Self.tables)
+        #expect(try read(#","tables":[]"#).tables == [])
+        #expect(try read("").tables == nil && read(#","tables":null"#).tables == nil)
     }
 
     /// A table without headings with this many columns: the amount is the last one.
@@ -188,7 +182,9 @@ struct ImportRecordTests {
         return ImportFile(name: "bare-\(width).csv", data: Data((rows.joined(separator: "\n") + "\n").utf8))
     }
 
-    @Test func aFilesOwnTableIsKeptAlsoWhenNothingIsNew() async throws {
+    /// The engine in the app names no tables yet. A record then says nothing about them: a layout has the spelling it was
+    /// saved with, and a ZIP's is its first file's.
+    @Test func withoutTheEnginesWordTheTablesAreNotKnown() async throws {
         let phone = try await PhoneCountingTests.backend()
         for layout in [Q.german, Self.bare(5)] { try await phone.saveLayout(layout) }
         for file in [Q.open, Q.open, Self.bareFile(5), Q.camt([("A", "EUR")])] {
@@ -198,8 +194,7 @@ struct ImportRecordTests {
         let records = try await phone.ledger.importRecords().sorted { $0.importedAt < $1.importedAt }
         try #require(records.count == 4)
         #expect(records[1].newCount == 0 && records[1].alreadyCount == 2)
-        #expect(records.map(\.tables) == [[FileTable(Q.german)], [FileTable(Q.german)],
-                                          [FileTable(header: [], separator: ";", columns: 5)], nil])
+        #expect(records.allSatisfy { $0.tables == nil })
     }
 
     // MARK: tables without headings
