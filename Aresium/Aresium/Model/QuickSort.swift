@@ -282,9 +282,11 @@ nonisolated enum QuickSortWording {
             : language.string("Sort all \(count) payments.")
     }
 
-    /// The months of a group's payments, as the other month ranges write them (`DayWording.months`).
+    /// The day of a payment on its own (all a bare "PayPal" can be looked up by), else the months of a group's payments,
+    /// as the other month ranges write them (`DayWording.months`).
     static func range(first: String, last: String, language: AppLanguage = .current) -> String {
-        guard ReceiptDay.date(first) != nil, ReceiptDay.date(last) != nil else { return first }
+        guard let day = ReceiptDay.date(first), ReceiptDay.date(last) != nil else { return first }
+        if first == last { return DayWording.short(day, language: language) }
         return DayWording.months(String(first.prefix(7)), String(last.prefix(7)), language: language)
     }
 

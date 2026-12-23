@@ -87,7 +87,7 @@ struct CurrencyList: View {
                         FormNote(text: String(localized: "No currency found.")).padding(.top, 14)
                             .accessibilityIdentifier("noCurrencyFound")
                     } else {
-                        rows(found).padding(.top, 8)
+                        VStack(alignment: .leading, spacing: 0) { rows(found) }.padding(.top, 8)
                     }
                 }
             }

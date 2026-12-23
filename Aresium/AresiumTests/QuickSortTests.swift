@@ -471,6 +471,9 @@ struct QuickSortTests {
         #expect(QuickSortWording.range(first: "2025-01-04", last: "2025-10-20") == "Jan\u{2009}–\u{2009}Oct\u{a0}2025")
         #expect(QuickSortWording.range(first: "2025-01-04", last: "2025-10-20", language: .german) == "Jan.–Okt.\u{a0}2025")
         #expect(QuickSortWording.range(first: "2025-10-04", last: "2025-10-20") == "Oct\u{a0}2025")
+        // A single payment's day, not only its month.
+        #expect(QuickSortWording.range(first: "2025-10-04", last: "2025-10-04") == "4\u{a0}Oct\u{a0}2025")
+        #expect(QuickSortWording.range(first: "2025-10-04", last: "2025-10-04", language: .german) == "4.\u{a0}Okt.\u{a0}2025")
         #expect(QuickSortWording.range(first: "2024-11-04", last: "2025-10-20") == "Nov\u{a0}2024\u{2009}–\u{2009}Oct\u{a0}2025")
         #expect(QuickSortWording.range(first: "2024-11-04", last: "2025-10-20", language: .german)
                 == "Nov.\u{a0}2024\u{2009}–\u{2009}Okt.\u{a0}2025")
