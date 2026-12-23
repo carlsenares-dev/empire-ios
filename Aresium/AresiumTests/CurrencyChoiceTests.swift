@@ -76,6 +76,14 @@ struct CurrencyChoiceTests {
         #expect(CurrencyChoiceWording.value(Self.francs, language: .english) == "Swiss Franc · CHF")
     }
 
+    /// A longer name was cut in Settings' row: its code says more than half a name.
+    @Test func aNameTooLongForTheRowIsItsCode() throws {
+        let shekel = try #require(HomeCurrency("ILS")), dirham = try #require(HomeCurrency("AED"))
+        #expect(CurrencyChoiceWording.value(shekel, language: .english) == "Israeli New Shekel · ₪")
+        #expect(CurrencyChoiceWording.value(shekel, language: .german) == "ILS · ₪")
+        #expect(CurrencyChoiceWording.value(dirham, language: .english) == "AED")
+    }
+
     // MARK: the question
 
     @Test func theQuestionNamesTheNewCurrencyAndTheOneLeft() async throws {

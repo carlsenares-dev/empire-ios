@@ -353,7 +353,6 @@ struct ReceiptJoinList: View {
                         Text("No bank payment fits yet. The receipt waits for the bank statement.")
                             .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).padding(.top, 22).padding(.horizontal, 4)
                     } else if !options.isEmpty {
-                        let same = options.filter { $0.candidate?.why == .severalSame }.count
                         SettingsSection(String(localized: "Bank payments")) {
                             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
                                 if index > 0 { TileRowDivider() }
@@ -366,7 +365,7 @@ struct ReceiptJoinList: View {
                                     VStack(alignment: .leading, spacing: 0) {
                                         FileCheckPaymentRow(payment: PreviewPayment(option.payment), palette: palette,
                                                             busy: tapped)
-                                        if let difference = ReceiptWording.difference(option.candidate, sameAmount: same) {
+                                        if let difference = list.difference(option) {
                                             Text(verbatim: difference).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                                                 .padding(.leading, 64).padding(.trailing, 14).padding(.bottom, 10)
                                                 .padding(.top, -4)

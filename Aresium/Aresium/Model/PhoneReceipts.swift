@@ -74,6 +74,12 @@ nonisolated struct ReceiptQuestion: Identifiable, Equatable, Sendable {
     var ledgerRevision: LedgerRevision? = nil
     var admissionRevision: UInt64? = nil
     var id: String { receipt.id }
+
+    /// The line under an offered payment: what differs from the receipt, in the receipt's currency.
+    func difference(_ option: ReceiptOption, home: HomeCurrency = .current, language: AppLanguage = .current) -> String? {
+        ReceiptWording.difference(option.candidate, sameAmount: options.filter { $0.candidate?.why == .severalSame }.count,
+                                  receiptCurrency: receipt.currency, home: home, language: language)
+    }
 }
 
 nonisolated enum ReceiptRefusal: Equatable, Sendable {
@@ -452,7 +458,7 @@ nonisolated enum ReceiptWording {
     }
 
     /// What differs between a receipt and a payment it is asked about. `sameAmount`: how many payments have the
-    /// receipt's exact amount. An amount is written in the receipt's currency; at home in euros always in euros.
+    /// receipt's exact amount. An amount is written in the receipt's currency (the engine compares only payments in it).
     static func difference(_ candidate: ReceiptCandidate?, sameAmount: Int, receiptCurrency: String? = nil,
                            home: HomeCurrency = .current, language: AppLanguage = .current) -> String? {
         guard let candidate else { return nil }
@@ -462,7 +468,7 @@ nonisolated enum ReceiptWording {
         case .otherCurrency:
             return language.string("Paid in another currency")
         case .amountDiffers:
-            let code = home == .euro ? home.code : CountedCurrency.code(receiptCurrency ?? home.code)
+            let code = CountedCurrency.code(receiptCurrency ?? home.code)
             guard let difference = candidate.difference,
                   abs(difference) >= (HomeCurrency(code) ?? .euro).smallestShown else { return nil }
             let money = home.counts(code) ? Money.precise(abs(difference), currency: home, rounding: .halfEven, language: language)

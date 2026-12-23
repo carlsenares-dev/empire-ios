@@ -576,14 +576,32 @@ struct ReceiptCurrencyTests {
 
     @Test func aDifferenceIsWrittenInTheReceiptsCurrency() {
         let more = ReceiptCandidate(id: "bank", why: .amountDiffers, days: 1, difference: 20)
-        func line(_ currency: String?, _ home: HomeCurrency) -> String? {
-            ReceiptWording.difference(more, sameAmount: 0, receiptCurrency: currency, home: home, language: .english)
+        func line(_ currency: String?, _ home: HomeCurrency, _ language: AppLanguage = .english) -> String? {
+            ReceiptWording.difference(more, sameAmount: 0, receiptCurrency: currency, home: home, language: language)
         }
         #expect(line("EUR", .euro) == "€20.00 more: cash back or a tip?" && line(nil, .euro) == line("EUR", .euro))
-        #expect(line("CHF", .euro) == line("EUR", .euro), "as before")
+        #expect(line("CHF", .euro) == "CHF\(Self.gap)20.00 more: cash back or a tip?")
+        #expect(line("CHF", .euro, .german)?.hasPrefix("20,00\(Self.gap)CHF mehr") == true)
+        #expect(line("EUR", .euro, .german)?.hasPrefix("20,00\(Self.gap)€ mehr") == true)
         #expect(line("GBP", T.pounds) == "£20.00 more: cash back or a tip?")
         #expect(line("EUR", T.pounds) == "EUR\(Self.gap)20.00 more: cash back or a tip?")
         #expect(line("JPY", Self.yen) == "¥20 more: cash back or a tip?")
+    }
+
+    /// The question after saving and "Join with a payment…" take the line from the same place.
+    @Test func anOfferedPaymentIsComparedInTheReceiptsCurrency() throws {
+        let payment = LedgerPayment(id: "bank", account: "fictional", source: "bank", externalId: "bank", bookingDate: "2025-10-21",
+                                    amount: "-43.00", currency: "USD", text: "Fictional Kiosk", categorySource: .none,
+                                    extraCategories: [], sequence: 0)
+        func line(_ receipt: LedgerReceipt, _ why: ReceiptCandidate.Why, _ difference: Double?) -> String? {
+            let option = ReceiptOption(payment: payment, candidate: .init(id: payment.id, why: why, days: 1, difference: difference))
+            return ReceiptQuestion(receipt: receipt, options: [option, option]).difference(option, home: T.pounds, language: .english)
+        }
+        let dollars = stored("40.00", "USD", method: .card), pounds = stored("40.00", "GBP", method: .card)
+        #expect(line(dollars, .amountDiffers, 3) == "USD\(Self.gap)3.00 more: cash back or a tip?")
+        #expect(line(dollars, .amountDiffers, -0.5) == "USD\(Self.gap)0.50 less than the receipt")
+        #expect(line(pounds, .amountDiffers, 3) == "£3.00 more: cash back or a tip?")
+        #expect(line(dollars, .severalSame, 0) == "One of 2 payments with this amount")
     }
 
     // MARK: a shop's category
