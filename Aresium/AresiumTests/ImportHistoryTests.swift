@@ -484,7 +484,7 @@ struct ImportHistoryTests {
                                                   account: account, fileName: "fictional.csv")
         #expect(repeated.already == 2 && repeated.added == 0 && repeated.marked == 0)
         let exported = try await phone.export()
-        #expect(exported.schema == 12)
+        #expect(exported.schema == 13)
         let restored = try await PhoneCountingTests.backend()
         try await restored.restore(exported.encoded())
         #expect(try await restored.export() == exported)
@@ -597,7 +597,7 @@ struct ImportHistoryTests {
             payments: [expense, income, withdrawal, remainingExpense, remainingIncome],
             categories: [ChosenCategory(id: "groceries", order: 0)], learned: [LearnedRule(merchant: "fictional", category: "groceries")],
             layouts: [], receipts: [receipt, cashIn, paidFromBank, paidFromCash], fixedCostMarks: [fixed],
-            imports: [record(removed, count: 3), record(kept, count: 2)])
+            imports: [record(removed, count: 3), record(kept, count: 2)], homeCurrency: "EUR")
         let catalog = try #require(phone.catalog)
         try await phone.ledger.restore(export, catalog: catalog)
         let plan = try await phone.deletionPlan(removed)
@@ -631,7 +631,7 @@ struct ImportHistoryTests {
         receipt.declined = [first.id, second.id]   // what one answer stores (`answer(_:with: nil)` declines every option)
         let export = LedgerExport(exported: day, accounts: [account], payments: [first, second], categories: [],
                                   learned: [], layouts: [], receipts: [receipt], fixedCostMarks: [],
-                                  imports: [record(removed, count: 2)])
+                                  imports: [record(removed, count: 2)], homeCurrency: "EUR")
         try await phone.ledger.restore(export, catalog: try #require(phone.catalog))
         let plan = try await phone.deletionPlan(removed)
         #expect(plan.declinedPayments == 2)
@@ -650,7 +650,7 @@ struct ImportHistoryTests {
         second.declined = [declined.id]
         let export = LedgerExport(exported: day, accounts: [account], payments: [declined], categories: [],
                                   learned: [], layouts: [], receipts: [first, second], fixedCostMarks: [],
-                                  imports: [record(removed, count: 1)])
+                                  imports: [record(removed, count: 1)], homeCurrency: "EUR")
         try await phone.ledger.restore(export, catalog: try #require(phone.catalog))
         let plan = try await phone.deletionPlan(removed)
         #expect(plan.declinedPayments == 1)
@@ -678,7 +678,7 @@ struct ImportHistoryTests {
         let export = LedgerExport(exported: day, accounts: [account, other], payments: [first, second, inward, repayment],
                                  categories: [], learned: [], layouts: [],
                                  imports: [record(removed, count: 1), record(kept, count: 2),
-                                           record(incomingImport, account: other.id, count: 1)])
+                                           record(incomingImport, account: other.id, count: 1)], homeCurrency: "EUR")
         try await phone.ledger.restore(export, catalog: #require(phone.catalog))
         let plan = try await phone.deletionPlan(removed)
         #expect(plan.resorted == 1 && plan.paybacks == 0)
@@ -783,7 +783,7 @@ struct ImportHistoryTests {
                                payments: [payment("one"), payment("two", account: other.id, sequence: 2)], categories: [], learned: [], layouts: [])
         try await phone.restore(old.encoded())
         let restored = try await phone.export()
-        #expect(restored.schema == 12 && restored.imports.count == 2 && restored.imports.allSatisfy(\.earlier))
+        #expect(restored.schema == 13 && restored.imports.count == 2 && restored.imports.allSatisfy(\.earlier))
         #expect(restored.payments.allSatisfy { $0.keyImports == [$0.key: $0.importIDs ?? []] })
         let decoded = try LedgerExport.decode(restored.encoded())
         #expect(decoded.imports == restored.imports)
@@ -917,6 +917,8 @@ extension ImportHistoryTests {
         object["imports"] = imports
         #expect(throws: LedgerError.self) { try LedgerExport.decode(JSONSerialization.data(withJSONObject: object)) }
         object["schema"] = 11
+        object.removeValue(forKey: "homeCurrency")
+        object["payments"] = try #require(object["payments"] as? [[String: Any]]).map { $0.filter { $0.key != "homeAtImport" } }
         let legacy = try LedgerExport.decode(JSONSerialization.data(withJSONObject: object))
         #expect(legacy.imports.first?.isLeftOut == false)
     }
@@ -1126,7 +1128,7 @@ extension ImportHistoryTests {
         let receipt = cash(.out, source: kept.id).receipt(id: "spent-cash")
         let fixed = FixedCostMark(key: "bank:withdrawal", side: .expenses, cadence: .monthly, anchor: kept.id)
         let backup = LedgerExport(exported: day, accounts: [account], payments: [kept, copy], categories: [], learned: [],
-                                  layouts: [], receipts: [receipt], fixedCostMarks: [fixed], imports: [leftOut, record(included, count: 1)])
+                                  layouts: [], receipts: [receipt], fixedCostMarks: [fixed], imports: [leftOut, record(included, count: 1)], homeCurrency: "EUR")
         try await phone.ledger.restore(backup, catalog: #require(phone.catalog))
         let plan = try await phone.mergePlan(copy.id, keeping: kept.id)
         #expect(plan.reactivation?.paidFromReceipts.map(\.id) == [receipt.id])

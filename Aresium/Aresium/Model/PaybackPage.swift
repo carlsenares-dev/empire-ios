@@ -4,7 +4,7 @@ import os
 
 /// The words of paying back, in the app's language (pure, so tests pin them in both).
 nonisolated enum PaybackWording {
-    /// The page's quiet action: the first link, or another one while the payment still has euros free.
+    /// The page's quiet action: the first link, or another one while something of the payment is still free.
     static func action(direction: PaybackDirection, linked: Bool, language: AppLanguage = .current) -> String {
         switch (direction, linked) {
         case (.moneyIn, false): language.string("Pays back an expense…")
@@ -28,15 +28,21 @@ nonisolated enum PaybackWording {
                                           : language.string("Counts in full as income: money paid back isn’t taken off.")
         }
         let left = abs(counted)
-        let euros = Money.precise(left, language: language)
+        let amount = Money.precise(left, language: language)
         switch direction {
         case .moneyOut:
-            return left > 0 ? language.string("Your share, \(euros), counts as spent.")
+            return left > 0 ? language.string("Your share, \(amount), counts as spent.")
                             : language.string("Paid back in full: none of it counts as spent.")
         case .moneyIn:
-            return left > 0 ? language.string("The rest, \(euros), counts as income.")
+            return left > 0 ? language.string("The rest, \(amount), counts as income.")
                             : language.string("None of it counts as income.")
         }
+    }
+
+    /// A link's own amount, with the code when it is in another currency than the home one.
+    static func linkedAmount(_ link: PaybackDetailLink, home: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        home.counts(link.currency) ? Money.precise(link.linkedAmount, currency: home, language: language)
+            : ForeignMoney.amount(link.linkedAmount, code: link.currency, language: language)
     }
 
     /// What fits between a suggestion and the payment: "half" / "die Hälfte", "in full" / "ganz", …
@@ -66,9 +72,9 @@ nonisolated enum PaybackWording {
     }
 
     static func spokenLink(_ link: PaybackDetailLink, direction: PaybackDirection, now: Date = .now,
-                           language: AppLanguage = .current) -> String {
-        let euros = Money.precise(link.linkedAmount, language: language)
-        let what = direction == .moneyOut ? language.string("\(euros) paid back") : language.string("pays back \(euros)")
+                           home: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        let amount = linkedAmount(link, home: home, language: language)
+        let what = direction == .moneyOut ? language.string("\(amount) paid back") : language.string("pays back \(amount)")
         return [link.place, day(link.date, now: now, language: language), what].joined(separator: ", ")
     }
 
@@ -151,7 +157,7 @@ nonisolated enum PaybackWording {
         return suggestion.fit.map { day + ", " + fit($0, language: language) } ?? day
     }
 
-    /// The amount step: always about the expense's euros.
+    /// The amount step: always about what of the expense came back.
     static func amountQuestion(language: AppLanguage = .current) -> String {
         language.string("How much of it was paid back?")
     }
@@ -206,8 +212,8 @@ nonisolated enum PaybackWording {
     static func summedLine(original: Double, counted: Double, language: AppLanguage = .current) -> String? {
         let difference = (Paybacks.cents(abs(original)) ?? 0) - (Paybacks.cents(abs(counted)) ?? 0)
         guard difference > 0 else { return nil }
-        let euros = Money.precise(Double(difference) / 100, language: language)
-        return original < 0 ? language.string("\(euros) back") : language.string("\(euros) not income")
+        let amount = Money.precise(Double(difference) / 100, language: language)
+        return original < 0 ? language.string("\(amount) back") : language.string("\(amount) not income")
     }
 
     /// The pen beside a link card, and the long press's entries.
@@ -215,7 +221,7 @@ nonisolated enum PaybackWording {
 }
 
 /// What the payment's page shows of paying back (pure): the links with their heading and what still counts, and the
-/// quiet action while the payment has euros free. Nothing at all where it cannot take part (`state` nil, no links).
+/// quiet action while something of the payment is free. Nothing at all where it cannot take part (`state` nil, no links).
 struct PaybackSectionContent: Equatable {
     let direction: PaybackDirection
     let heading: String?
@@ -223,12 +229,13 @@ struct PaybackSectionContent: Equatable {
     let summary: String?
     let action: String?
 
-    init(detail: TransactionDetail, state: PaybackState?, language: AppLanguage = .current) {
+    init(detail: TransactionDetail, state: PaybackState?, home: HomeCurrency = .current, language: AppLanguage = .current) {
         let direction: PaybackDirection = detail.amount < 0 ? .moneyOut : .moneyIn
         self.direction = direction
         links = (direction == .moneyOut ? detail.paidBackBy : detail.paysBack) ?? []
         heading = links.isEmpty ? nil : PaybackWording.heading(direction: direction, language: language)
-        summary = links.isEmpty ? nil
+        // A link in another currency took nothing off.
+        summary = !links.contains { home.counts($0.currency) } ? nil
             : PaybackWording.summary(direction: direction, counted: detail.countedAmount,
                                      subtracted: detail.counted != nil, language: language)
         if let state, state.direction == direction, Paybacks.cents(state.rest) ?? 0 > 0 {
@@ -252,15 +259,21 @@ nonisolated struct PaybackEnds: Equatable, Sendable {
     }
 }
 
-/// What was typed as the link's euros, checked against the most it can take.
+/// What was typed as the link's amount, checked against the most it can take.
 nonisolated enum PaybackAmountCheck: Equatable {
     case empty
     case ok(Double)
     /// More than either payment has free.
     case tooMuch
+    /// Decimals in a home currency that has none.
+    case noDecimals
 
-    init(_ text: String, maximum: Double) {
-        guard let typed = ReceiptAmount.typed(text), let cents = Paybacks.cents(typed), cents > 0 else {
+    init(_ text: String, maximum: Double, home: HomeCurrency = .current) {
+        if ReceiptAmount.read(text, currency: home) == .noDecimals {
+            self = .noDecimals
+            return
+        }
+        guard let typed = ReceiptAmount.typed(text, currency: home), let cents = Paybacks.cents(typed), cents > 0 else {
             self = .empty
             return
         }
@@ -272,7 +285,7 @@ nonisolated enum PaybackAmountCheck: Equatable {
 
 nonisolated struct PaybackPick: Equatable {
     let other: Transaction
-    /// What the expense can still get back, and what the payment in can still give (each with the link's own euros while
+    /// What the expense can still get back, and what the payment in can still give (each with the link's own amount while
     /// it is changed).
     let expenseFree: Double
     let incomeFree: Double
@@ -285,16 +298,18 @@ nonisolated struct PaybackPick: Equatable {
             && lhs.suggested == rhs.suggested
     }
 
-    /// From a suggestion (`rest`: this payment's euros free).
-    init(_ suggestion: PaybackSuggestion, rest: Double) {
+    /// From a suggestion (`rest`: what of this payment is free). In a home currency without decimals a whole amount is
+    /// offered, never more than fits.
+    init(_ suggestion: PaybackSuggestion, rest: Double, home: HomeCurrency = .current) {
         other = suggestion.transaction
         let otherIsExpense = suggestion.state.direction == .moneyOut
         expenseFree = otherIsExpense ? suggestion.state.rest : rest
         incomeFree = otherIsExpense ? rest : suggestion.state.rest
-        suggested = min(suggestion.amount, expenseFree, incomeFree)
+        let fits = min(suggestion.amount, expenseFree, incomeFree)
+        suggested = home.decimals == 0 ? fits.rounded(.down) : fits
     }
 
-    /// A link being changed: each end has its own rest plus the link's euros free. `direction`: this payment's side.
+    /// A link being changed: each end has its own rest plus the link's amount free. `direction`: this payment's side.
     init(other: Transaction, direction: PaybackDirection, linked: Double, rest: Double, otherRest: Double) {
         self.other = other
         let own = Paybacks.cents(linked) ?? 0
@@ -343,7 +358,7 @@ struct PaybackPlanSummary: Equatable {
     struct Row: Equatable, Identifiable {
         let id: String
         let name: String
-        /// The euros this expense gets back in this linking (0 when the money ran out before it).
+        /// What this expense gets back in this linking (0 when the money ran out before it).
         let amount: Double
         let line: String
         let spoken: String
@@ -420,7 +435,7 @@ final class PaybackLinks {
         window = PaybackWindow(store: dashboardStore, detail: detail, state: state, editing: nil, done: finished)
     }
 
-    /// The window at the euros of a link, with Remove.
+    /// The window at the amount of a link, with Remove.
     func edit(_ link: PaybackDetailLink, detail: TransactionDetail) {
         let direction: PaybackDirection = detail.amount < 0 ? .moneyOut : .moneyIn
         let state = state ?? PaybackState(direction: direction, rest: detail.paybackRest)
@@ -481,7 +496,7 @@ final class PaybackWindow: Identifiable {
     private(set) var resultsQuery = ""
     /// The other side's payments ticked, in the order they were ticked.
     private(set) var ticked: [PaybackSuggestion] = []
-    /// The other payment and its euros: the amount step (one payment on each side, or a link being changed).
+    /// The other payment and its amount: the amount step (one payment on each side, or a link being changed).
     private(set) var pick: PaybackPick?
     /// The amount step is pushed over the choice (Next); a link being changed starts there.
     var showsAmount = false
@@ -492,7 +507,7 @@ final class PaybackWindow: Identifiable {
     @ObservationIgnored let store: DashboardStore
     /// This side's one payment (its page, or a selection of one): the link's own end in the amount step.
     @ObservationIgnored private let ownID: String?
-    /// Euros still free on that one payment.
+    /// What is still free on that one payment.
     @ObservationIgnored private let ownRest: Double?
     @ObservationIgnored private let done: @MainActor (String, BatchUndo) -> Void
 
@@ -565,12 +580,15 @@ final class PaybackWindow: Identifiable {
         return editing.map { Paybacks.cents($0.linkedAmount) != Paybacks.cents(amount) } ?? true
     }
 
-    /// The amount step's line under the most it can take: what the typed euros leave open and as income.
+    /// The amount step's line under the most it can take: what the typed amount leaves open and as income.
     var afterAmount: String? {
         guard let pick, let amount = check.amount else { return nil }
         let left = pick.left(after: amount)
         return PaybackWording.afterAmount(open: left.open, income: left.income, subtracted: store.subtractPaybacks)
     }
+
+    /// What was typed can't be an amount of the home currency: "JPY has no decimals."
+    var refusedTyping: String? { check == .noDecimals ? HomeWords.noDecimals(in: HomeCurrency.current.code) : nil }
 
     /// The suggestions (new links: this payment's group read first when the window comes from its page), or the link's
     /// other payment and how much both ends have free (a change).
@@ -581,7 +599,7 @@ final class PaybackWindow: Identifiable {
             let pick = PaybackPick(other: other, direction: direction, linked: editing.linkedAmount, rest: ownRest,
                                    otherRest: otherRest)
             self.pick = pick
-            if amountText.isEmpty { amountText = ReceiptAmount.field(pick.suggested) }
+            if amountText.isEmpty { amountText = ReceiptAmount.shown(pick.suggested, currency: .current) }
             return
         }
         guard suggestions == nil else { return }
@@ -615,7 +633,7 @@ final class PaybackWindow: Identifiable {
         problem = nil
     }
 
-    /// Next (one payment on each side): the amount step, the suggestion's euros filled in.
+    /// Next (one payment on each side): the amount step, the suggestion's amount filled in.
     func next() {
         guard canNext, let ownRest, let suggestion = ticked.first else { return }
         let pick = PaybackPick(suggestion, rest: ownRest)
@@ -625,7 +643,7 @@ final class PaybackWindow: Identifiable {
         showsAmount = true
     }
 
-    /// Link with several on either side: the euros poured as the summary showed, planned again under the save revision
+    /// Link with several on either side: the amounts poured as the summary showed, planned again under the save revision
     /// (a change meanwhile refuses), one save and one undo. False when it did not go through (the window says why).
     @discardableResult
     func link() async -> Bool {
@@ -646,7 +664,7 @@ final class PaybackWindow: Identifiable {
         }
     }
 
-    /// Link (or Save while a link is changed) in the amount step: the typed euros. False when it did not go through.
+    /// Link (or Save while a link is changed) in the amount step: the typed amount. False when it did not go through.
     @discardableResult
     func confirm() async -> Bool {
         guard canConfirm, let pick, let amount = check.amount, let ownID else { return false }

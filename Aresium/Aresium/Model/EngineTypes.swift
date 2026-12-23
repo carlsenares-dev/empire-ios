@@ -60,6 +60,81 @@ nonisolated struct CategoryCatalog: Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - what a file says about its currencies (aresium/src/engine/readers/currency.ts)
+
+/// The readers' currency options. An option that is nil is left out.
+nonisolated struct ReaderOptions: Encodable, Equatable, Sendable {
+    /// The code for payments whose currency the file leaves open, when nothing else gives one.
+    var defaultCurrency: String?
+    /// The person's choice for this file's open payments; it never changes a payment whose currency the file states.
+    var assumedCurrency: String?
+}
+
+/// A part of an answer that only adds to it. One the app cannot read, from a newer engine say, counts as missing instead
+/// of failing the whole file: the overload below is the one the compiler uses for such optional properties.
+nonisolated protocol ReadLeniently: Decodable {}
+
+nonisolated extension KeyedDecodingContainer {
+    func decodeIfPresent<Value: ReadLeniently>(_ type: Value.Type, forKey key: Key) throws -> Value? {
+        try? decode(type, forKey: key)
+    }
+}
+
+/// Whether the file states a payment's currency, or the reader proposed it.
+nonisolated enum CurrencyEvidence: String, Codable, Equatable, Sendable, ReadLeniently { case stated, proposed }
+
+/// What a file says about its currencies as a whole.
+nonisolated struct CurrencyCheck: Codable, Equatable, Sendable, ReadLeniently {
+    /// Where the proposed code came from. `unknown` stands for a word a newer engine might add.
+    enum Source: String, Codable, Equatable, Sendable {
+        case choice, file, layout, `default`, unknown
+
+        init(from decoder: Decoder) throws {
+            self = Source(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
+    }
+
+    /// How many payments with a stated currency vote for each code.
+    let votes: [String: Int]
+    /// The code with the most votes; nil when none votes or two codes tie.
+    let fileCurrency: String?
+    /// The code the payments got whose currency the file leaves open.
+    let proposed: String
+    let proposedFrom: Source
+    let proposedRows: Int
+}
+
+extension CurrencyCheck {
+    nonisolated init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        votes = (try? container.decode([String: Int].self, forKey: .votes)) ?? [:]
+        fileCurrency = try? container.decode(String.self, forKey: .fileCurrency)
+        proposed = try container.decode(String.self, forKey: .proposed)
+        proposedFrom = (try? container.decode(Source.self, forKey: .proposedFrom)) ?? .unknown
+        proposedRows = (try? container.decode(Int.self, forKey: .proposedRows)) ?? 0
+    }
+}
+
+/// What in a file made the readers refuse it (`RefusalDetails`). `booking`, `member` and `row` are for the app, never
+/// for the person: only a column's name may be shown.
+nonisolated struct RefusalDetails: Decodable, Equatable, Sendable, ReadLeniently {
+    /// `unknown` stands for a reason a newer engine might add.
+    enum Reason: String, Decodable, Equatable, Sendable {
+        case mixedHeader, conflictingUnit, componentCurrency, componentAmount, accountCurrency, duplicateBooking, unknown
+
+        init(from decoder: Decoder) throws {
+            self = Reason(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
+    }
+
+    let reason: Reason
+    var column: String?
+    var row: Int?
+    var component: String?
+    var booking: String?
+    var member: String?
+}
+
 nonisolated struct BankTxn: Codable, Equatable, Sendable {
     let externalId: String
     let bookingDate: String
@@ -73,6 +148,8 @@ nonisolated struct BankTxn: Codable, Equatable, Sendable {
     var counterpartyIban: String?
     var raw: JSONValue?
     var balanceChecked: Bool? = nil
+    /// Only with `ReaderOptions`.
+    var currencyEvidence: CurrencyEvidence? = nil
 
     /// The booking day, `YYYY-MM-DD`.
     var day: String { String(bookingDate.prefix(10)) }
@@ -93,6 +170,8 @@ nonisolated struct StatementProblem: Codable, Equatable, Sendable {
     let reason: String
     let firstDay: String?
     let lastDay: String?
+    /// The currencies of the balances it breaks; only with `ReaderOptions`.
+    var currencies: [String]? = nil
 }
 
 /// What `readBankFile` returns. An unknown CSV comes back without payments and with `needsLayout`: the person confirms
@@ -109,6 +188,8 @@ nonisolated struct BankFile: Codable, Equatable, Sendable {
     var layout: CsvLayout?
     var encoding: String?
     var needsLayout: LayoutGuess?
+    /// Only with `ReaderOptions`. A file that still needs a layout has it on the guess and on each reading instead.
+    var currencyCheck: CurrencyCheck? = nil
 
     /// The export a payment came from, as the sorting rules name it: PayPal's own export, or a bank's.
     var source: String { format == "paypal" ? "paypal" : "bank" }
@@ -158,6 +239,15 @@ nonisolated struct CsvLayout: Codable, Equatable, Sendable {
     var labelledText: LabelledText?
     var currency: String?
     var idStyle: String?
+    // The engine's own notes about a confirmed reading. The app keeps and hands them back as they came.
+    /// The number format the payments' ids are made with, when the amounts are read in another one.
+    var idNumberFormat: String? = nil
+    /// How `1,200` is read, once the person confirmed it.
+    var commaGrouping: String? = nil
+    /// The currency column of a single amount column, by the amount column's index.
+    var currencyByAmount: [String: Int]? = nil
+    /// The person picked the currency column among several.
+    var currencyColumnConfirmed: Bool? = nil
 }
 
 /// What the layout guesser saw in one column (`ColumnInfo`).
@@ -181,6 +271,8 @@ nonisolated struct LayoutGuess: Codable, Equatable, Sendable {
     let headerRow: Int
     let columns: [ColumnInfo]
     let preview: [BankTxn]
+    /// Of the whole file, not only the preview; only with `ReaderOptions`.
+    var currencyCheck: CurrencyCheck? = nil
 }
 
 /// What a reading changes in the guessed layout (`ReadingReason`). `other` stands for a reason a newer engine might add,
@@ -202,6 +294,10 @@ nonisolated enum ReadingReason: String, Codable, Equatable, Sendable, CaseIterab
     case counterparty
     /// The booking date and the value date the other way round.
     case valueDate
+    /// Another column says the payment's currency.
+    case currency
+    /// The same amounts in another number format (1,200 is 1200 or 1.2).
+    case numberFormat
     case other
 
     init(from decoder: Decoder) throws {
@@ -215,6 +311,8 @@ nonisolated struct FileReading: Codable, Equatable, Sendable {
     let reason: ReadingReason?
     let layout: CsvLayout
     let preview: [BankTxn]
+    /// Of the whole file, not only the preview; only with `ReaderOptions`.
+    var currencyCheck: CurrencyCheck? = nil
 }
 
 /// `shareableLayout`'s answer: the layout as it may be sent (without `name` and `profile`), or why it may not
@@ -259,6 +357,8 @@ nonisolated struct SortingPayment: Codable, Equatable, Sendable {
     var externalId: String? = nil
     var id: String? = nil
     var paysBack: [PaymentLink]? = nil
+    /// The home currency when the payment was imported: with GBP or USD the engine also knows shops from there.
+    var homeAtImport: String? = nil
 }
 
 /// One name job: the full payment/receipt inputs and the bank lines checked on their own.
@@ -324,6 +424,8 @@ nonisolated struct DashboardSourceInput: Codable, Equatable, Sendable {
     var receipts: [SourceReceipt]? = nil
     var subtractPaybacks: Bool? = nil
     var phoneLedger: EnginePhoneLedger? = nil
+    /// The currency the dashboard counts in, one of `homeCurrencies()`; euros when left out.
+    var homeCurrency: String? = nil
 }
 
 nonisolated struct EngineImportSpan: Codable, Equatable, Sendable {
@@ -382,6 +484,20 @@ nonisolated struct ReceiptReading: Codable, Equatable, Sendable {
         var total: Bool
         var method: Bool
     }
+    /// Where a receipt's currency came from; `unknown` stands for a word a newer engine might add.
+    enum CurrencySource: String, Codable, Equatable, Sendable, ReadLeniently {
+        /// Written as a code or word, as a sign, or concluded from other print on the receipt.
+        case stated, symbol, inferred
+        /// The receipt names none, so it is the assumed one.
+        case assumed
+        /// The receipt names several, or a sign several currencies share.
+        case ambiguous
+        case unknown
+
+        init(from decoder: Decoder) throws {
+            self = CurrencySource(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
+    }
     var shop: String?
     /// The shop list's category id for the shop ("groceries"), when the list knows it.
     var categoryId: String?
@@ -389,7 +505,8 @@ nonisolated struct ReceiptReading: Codable, Equatable, Sendable {
     var date: String?
     var time: String?
     var total: Double?
-    /// ISO 4217; "EUR" when the receipt names none; nil only for an undecided "kr".
+    /// ISO 4217; the assumed one when the receipt names none (without one "EUR"); nil while it is open, as for an
+    /// undecided "kr".
     var currency: String?
     var method: ReceiptMethod?
     var language: String?
@@ -398,10 +515,14 @@ nonisolated struct ReceiptReading: Codable, Equatable, Sendable {
     /// The receipt's lines, top to bottom (look-alike letters made Latin): kept instead of a photo.
     var rows: [String]
     var sure: Sure
+    /// Only with an assumed currency. `sure.total` is about the amount, not its currency.
+    var currencySource: CurrencySource? = nil
 
-    /// Nothing read: the check window's empty fields (in euros, as the engine assumes when a receipt names none).
-    static let nothing = ReceiptReading(currency: "EUR", from: "text", rows: [],
-                                        sure: Sure(shop: false, date: false, total: false, method: false))
+    /// Nothing read: the check window's empty fields, in the currency the engine would have assumed.
+    static func nothing(in home: HomeCurrency) -> ReceiptReading {
+        ReceiptReading(currency: home.code, from: "text", rows: [],
+                       sure: Sure(shop: false, date: false, total: false, method: false))
+    }
 }
 
 /// `matchReceipt`'s receipt: its day, total, currency and shop.
@@ -449,7 +570,7 @@ nonisolated struct ReceiptMatch: Codable, Equatable, Sendable {
 }
 
 /// A stored receipt for `buildDashboardSource` (`SourceReceipt`): a cash receipt in another currency comes with its
-/// euro amount as its total, in EUR.
+/// home amount as its total, in the home currency.
 nonisolated struct SourceReceipt: Codable, Equatable, Sendable {
     let id: String
     let date: String

@@ -25,6 +25,12 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
     /// is no lock. False in an earlier build's snapshot, which may be left from before a lock was turned on: the
     /// widgets show none of its amounts (`WidgetSnapshotStore.shown`).
     let gated: Bool
+    /// The code of the currency the amounts are in; nil for euros, also in every file saved before there were others.
+    let currency: String?
+
+    /// The widgets write the amounts in this one, never in `HomeCurrency.current`: they run beside the app. A code that
+    /// is none can't be read (`init(from:)`), so nothing else is ever taken for euros.
+    var homeCurrency: HomeCurrency { currency.flatMap { HomeCurrency($0) } ?? .euro }
 
     init?(dashboard: Dashboard) {
         guard let month = dashboard.barMonths.last, let data = dashboard.byMonth[month.key],
@@ -39,6 +45,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
         result = Totals.result(income: data.income, expense: data.expense)
         phone = true
         gated = true
+        currency = dashboard.homeCurrency == .euro ? nil : dashboard.homeCurrency.code
         newestTransactionDate = dashboard.transactions.map(\.date).max()
         categories = dashboard.categories.filter { $0.kind == .spend }.map { category in
             SpendCategory(name: category.name, icon: category.icon, color: category.color,
@@ -48,7 +55,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case monthKey, monthLabel, daysInMonth, dayExpenseRunning, expense, newestTransactionDate, categories,
-             phone, income, result, gated
+             phone, income, result, gated, currency
     }
 
     init(from decoder: Decoder) throws {
@@ -64,6 +71,11 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
         income = try container.decodeIfPresent(Double.self, forKey: .income)
         result = try container.decodeIfPresent(Double.self, forKey: .result)
         gated = try container.decodeIfPresent(Bool.self, forKey: .gated) ?? false
+        currency = try container.decodeIfPresent(String.self, forKey: .currency)
+        guard currency.map({ HomeCurrency($0) != nil }) ?? true else {
+            throw DecodingError.dataCorruptedError(forKey: .currency, in: container,
+                                                   debugDescription: "amounts in a currency this version doesn't know")
+        }
     }
 
     /// Reserve an available named default before filling missing slots. Never default to Rent.

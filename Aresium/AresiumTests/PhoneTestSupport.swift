@@ -114,10 +114,20 @@ final class PhoneWork {
 }
 
 extension LedgerExport {
-    /// Gives a fixture the fields available before import history, preserving earlier features for their own tests.
-    func beforeImportHistory(schema: Int) -> LedgerExport {
+    /// Gives a fixture the fields available before the home currency was kept.
+    func beforeHomeCurrency(schema: Int) -> LedgerExport {
         var old = self
         old.schema = schema
+        old.homeCurrency = nil
+        for index in old.payments.indices { old.payments[index].homeAtImport = nil }
+        for index in old.receipts.indices { old.receipts[index].homeAmountCurrency = nil }
+        for index in old.imports.indices { old.imports[index].balanceBreaks = nil }
+        return old
+    }
+
+    /// Gives a fixture the fields available before import history, preserving earlier features for their own tests.
+    func beforeImportHistory(schema: Int) -> LedgerExport {
+        var old = beforeHomeCurrency(schema: schema)
         old.imports = []
         old.deletionGaps = []
         for index in old.payments.indices {
@@ -139,4 +149,26 @@ extension PhoneLedger {
 
 extension PhoneBackend {
     func payment(_ id: String) async throws -> LedgerPayment? { try await ledger.allStoredPayment(id) }
+}
+
+// A store in euros, as the tests from before the home currency have it.
+
+extension PhoneDashboard {
+    nonisolated static func input(payments: [LedgerPayment], list: PhoneCategoryList, today: String,
+                                  receipts: [LedgerReceipt] = [], subtractPaybacks: Bool = true,
+                                  phoneLedger: EnginePhoneLedger? = nil) -> DashboardSourceInput {
+        input(payments: payments, list: list, today: today, home: .euro, receipts: receipts,
+              subtractPaybacks: subtractPaybacks, phoneLedger: phoneLedger)
+    }
+
+    nonisolated static func source(_ receipt: LedgerReceipt, named: [String: String]) -> SourceReceipt {
+        source(receipt, named: named, home: .euro)
+    }
+}
+
+extension PhoneLedger {
+    func enginePhoneLedger(counted: CountedPayments, stored: [LedgerPayment], accounts: [LedgerAccount],
+                           admission: PaymentAdmission) throws -> EnginePhoneLedger {
+        try enginePhoneLedger(counted: counted, stored: stored, accounts: accounts, admission: admission, home: .euro)
+    }
 }

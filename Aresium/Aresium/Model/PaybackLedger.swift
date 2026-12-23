@@ -90,9 +90,9 @@ extension PhoneLedger {
             }
         }
         return links.compactMap { otherID, amount in
-            guard let other = rows[otherID], let euros = Double(amount) else { return nil }
-            return PaybackDetailLink(payment: otherID, place: other.place, date: other.bookingDate,
-                                     amount: other.amountValue, linkedAmount: euros, dormant: true)
+            guard let other = rows[otherID], let linked = Double(amount) else { return nil }
+            return PaybackDetailLink(payment: otherID, place: other.place, date: other.bookingDate, amount: other.amountValue,
+                                     linkedAmount: linked, currency: payment.countedCurrency, dormant: true)
         }
     }
 

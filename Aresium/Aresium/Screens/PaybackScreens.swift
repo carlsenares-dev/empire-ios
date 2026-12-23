@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The payment's page's section (after its rows and receipt, before the bank's own row): each link as a card that opens
-/// the other payment, with the pen that changes its euros or removes it (also on the card's long press); one line on what
-/// still counts; and, while the payment has euros free, the quiet action that makes a link. Nothing where the payment
+/// the other payment, with the pen that changes its amount or removes it (also on the card's long press); one line on what
+/// still counts; and, while something of the payment is free, the quiet action that makes a link. Nothing where the payment
 /// cannot take part. The tour's paid back step rings all of it (`.payback`).
 struct PaybackSection: View {
     let detail: TransactionDetail
@@ -13,7 +13,7 @@ struct PaybackSection: View {
 
     var body: some View {
         let content = PaybackSectionContent(detail: detail, state: links.state)
-        let waits = !links.isLoaded && content.action == nil && detail.currency == "EUR"
+        let waits = !links.isLoaded && content.action == nil && HomeCurrency.current.counts(detail.currency)
             && (Paybacks.cents(detail.paybackRest) ?? 0) > 0
         if !content.isEmpty || waits {
             // Rows of the payment's actions card; the links and their summary above the action.
@@ -52,7 +52,7 @@ struct PaybackSection: View {
     }
 
     /// A link: the card opens the other payment; the pen beside it (as beside the name and the category) opens its
-    /// euros with Remove link; the card's long press has both.
+    /// amount with Remove link; the card's long press has both.
     private func linkRow(_ link: PaybackDetailLink, direction: PaybackDirection) -> some View {
         HStack(alignment: .center, spacing: 4) {
             if link.dormant == true {
@@ -86,7 +86,7 @@ struct PaybackSection: View {
 }
 
 /// A link on a payment's page, in the "All from" card's look: the other payment's name, its day and own amount, the
-/// linked euros and the chevron of a row that opens a page.
+/// linked amount and the chevron of a row that opens a page.
 struct PaybackLinkCard: View {
     let link: PaybackDetailLink
     let palette: Palette
@@ -100,7 +100,7 @@ struct PaybackLinkCard: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: Money.precise(link.linkedAmount)).font(Font.system(.subheadline, weight: .semibold).monospacedDigit()).fixedSize()
+            Text(verbatim: PaybackWording.linkedAmount(link)).font(Font.system(.subheadline, weight: .semibold).monospacedDigit()).fixedSize()
             if link.dormant != true {
                 Image(systemName: "chevron.right").scaledFont(11, weight: .medium).foregroundStyle(AresiumColor.muted)
             }
@@ -213,7 +213,7 @@ private struct PaybackChoice: View {
         }
     }
 
-    /// Next to the euros (one payment on each side), else Link: muted until it can, as the change window's Save.
+    /// Next to the amount (one payment on each side), else Link: muted until it can, as the change window's Save.
     @ViewBuilder private var confirm: some View {
         if window.confirmsByAmount {
             Button { window.next() } label: {
@@ -428,8 +428,8 @@ private struct PaybackPlanPanel: View {
     }
 }
 
-/// The euros: the two payments (the one that came in over the expense it pays back), the question, the field with the
-/// suggestion's euros (or the link's), the most it can take, then Link (Save while a link is changed) in the bar.
+/// The amount: the two payments (the one that came in over the expense it pays back), the question, the field with the
+/// suggestion's amount (or the link's), the most it can take, then Link (Save while a link is changed) in the bar.
 private struct PaybackAmountStep: View {
     @Bindable var window: PaybackWindow
     let store: DashboardStore
@@ -453,7 +453,12 @@ private struct PaybackAmountStep: View {
                         .foregroundStyle(window.check == .tooMuch ? AnyShapeStyle(FormButtonStyle.dangerInk) : AnyShapeStyle(AresiumColor.muted))
                         .padding(.top, 8)
                         .accessibilityIdentifier("paybackMaximum")
-                    if let after = window.afterAmount {
+                    if let refused = window.refusedTyping {
+                        Text(verbatim: refused).font(Font.system(.footnote, weight: .medium)).foregroundStyle(FormButtonStyle.dangerInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 4)
+                            .accessibilityIdentifier("paybackRefusedTyping")
+                    } else if let after = window.afterAmount {
                         Text(verbatim: after).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 4)
@@ -534,14 +539,14 @@ private struct PaybackAmountStep: View {
     private var field: some View {
         let shape = RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous)
         return HStack(spacing: 8) {
-            TextField(text: $window.amountText, prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(AresiumColor.muted)) {
+            TextField(text: $window.amountText, prompt: Text(verbatim: ReceiptAmount.placeholder()).foregroundStyle(AresiumColor.muted)) {
                 Text("Amount")
             }
             .keyboardType(.decimalPad)
             .font(Font.system(.title3, weight: .semibold).monospacedDigit()).foregroundStyle(AresiumColor.ink)
             .focused($typing)
             .accessibilityIdentifier("paybackAmount")
-            Text(verbatim: "€").font(Font.system(.body, weight: .medium).monospacedDigit()).foregroundStyle(AresiumColor.muted)
+            Text(verbatim: HomeCurrency.current.symbol()).font(Font.system(.body, weight: .medium).monospacedDigit()).foregroundStyle(AresiumColor.muted)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 14).frame(minHeight: 48)

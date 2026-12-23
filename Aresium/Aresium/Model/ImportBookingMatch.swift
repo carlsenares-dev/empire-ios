@@ -2,18 +2,36 @@ import Foundation
 
 /// The existing bank fallback's day cut and decimal rounding, within one account.
 nonisolated struct BankBookingGroup: Hashable {
+    enum Rounding {
+        /// To hundredths in every currency. A backup accepts marks made this way.
+        case hundredths
+        /// For new matches: where the currency has three decimals, the thousandths have to agree as well. Never instead
+        /// of the hundredths: 1.2346 and 1.235 meet in thousandths only, and a backup would refuse their mark.
+        case ownDecimals
+    }
+
     let day: String
     let cents: Decimal
+    /// nil unless rounded to `ownDecimals` in a currency that has three.
+    let thousandths: Decimal?
+    /// As it is counted (`CountedCurrency`).
     let currency: String
 
-    init?(day: String, amount: String, currency: String) {
+    private static let threeDecimals: Set<String> = ["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]
+
+    init?(day: String, amount: String, currency: String, rounding: Rounding) {
         guard let value = Decimal(string: amount, locale: Locale(identifier: "en_US_POSIX")) else { return nil }
-        var scaled = value * 100
-        var rounded = Decimal()
-        NSDecimalRound(&rounded, &scaled, 0, .plain)
+        let code = CountedCurrency.code(currency)
         self.day = String(day.prefix(10))
-        self.cents = rounded
-        self.currency = currency
+        self.cents = Self.rounded(value * 100)
+        self.thousandths = rounding == .ownDecimals && Self.threeDecimals.contains(code) ? Self.rounded(value * 1000) : nil
+        self.currency = code
+    }
+
+    private static func rounded(_ value: Decimal) -> Decimal {
+        var value = value, rounded = Decimal()
+        NSDecimalRound(&rounded, &value, 0, .plain)
+        return rounded
     }
 }
 

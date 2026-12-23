@@ -174,12 +174,13 @@ final class ReceiptCaptureModel {
     /// window with empty fields to type in (never a dead end).
     private func check(_ capture: ReceiptCapture, phone: PhoneBackend?) async -> Reading.Phase {
         guard let phone, !phone.isEnded else { return .failed(String(localized: "The receipt could not be read.")) }
-        var reading = ReceiptReading.nothing
+        let home = (try? await phone.ledger.countedHome()) ?? .current
+        var reading = ReceiptReading.nothing(in: home)
         if !capture.observations.isEmpty || !capture.codes.isEmpty {
             do { reading = try await phone.readReceipt(capture) }
             catch { reading.rows = capture.observations.map(\.text) }
         }
-        let check = ReceiptCheckModel(reading: reading, phone: phone)
+        let check = ReceiptCheckModel(reading: reading, phone: phone, home: home)
         await check.load()
         return .checking(check)
     }

@@ -70,6 +70,8 @@ nonisolated struct AccountsPage {
     let names: [String: String]
     /// The accounts that have a typed balance (`Dashboard.typedBalanceAccounts`).
     let typedBalances: Set<String>
+    /// The accounts missing from `accounts` as their payments are in another currency (`Dashboard.otherCurrencyAccounts`).
+    let otherCurrency: Set<String>
     let dashboardMonths: [String: Month]
     /// The two categories' names as the person's categories show them (the engine's catalog).
     private let savings: String
@@ -78,13 +80,15 @@ nonisolated struct AccountsPage {
 
     /// nil: the accounts are unavailable (no projection, an engine failure such as `reconciliationMismatch`, or no month);
     /// the page then shows that state and never a part of the card.
-    init?(_ accounts: AccountsProjection?, names: [String: String], typedBalances: Set<String> = [], months: [Month],
-          savings: String, ownTransfers: String, language: AppLanguage = .current) {
+    init?(_ accounts: AccountsProjection?, names: [String: String], typedBalances: Set<String> = [],
+          otherCurrency: Set<String> = [], months: [Month], savings: String, ownTransfers: String,
+          language: AppLanguage = .current) {
         guard let accounts, accounts.error == nil, !accounts.months.isEmpty else { return nil }
         self.accounts = accounts
         keys = accounts.months.keys.sorted()
         self.names = names
         self.typedBalances = typedBalances
+        self.otherCurrency = otherCurrency
         dashboardMonths = Dictionary(months.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         self.savings = savings
         self.ownTransfers = ownTransfers
@@ -313,6 +317,16 @@ nonisolated struct AccountsPage {
         language.string("What you paid in and out shows under \(savings) each month. Bank files don’t say what it is worth today.")
     }
 
+    /// "Without Bank: another currency", "Without Bank, PayPal and 2 more: another currency": the accounts the total and
+    /// its graph leave out, by name; nil without any.
+    var withoutLine: String? {
+        let left = otherCurrency.map { names[$0] ?? language.string("Account") }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        guard !left.isEmpty else { return nil }
+        let named = left.count > 2 ? left.prefix(2) + [language.string("\(left.count - 2) more")] : left
+        return language.string("Without \(named.formatted(.list(type: .and).locale(language.locale))): another currency")
+    }
+
     // MARK: - Numbers' Accounts row
 
     struct NumbersRow: Equatable {
@@ -403,34 +417,38 @@ nonisolated struct AccountsPage {
 
     // MARK: - amounts
 
-    /// A balance in whole euros, with cents under €1 (`Money.totalOrCents`), the minus before the amount below 0: an
-    /// amount below 0 is never shown as 0 (cents under €1 show as cents), so it always keeps its minus ("−€0.25").
-    static func balance(_ cents: Int, language: AppLanguage = .current) -> String {
-        let amount = Money.totalOrCents(Double(cents.magnitude) / 100, language: language)
-        return cents < 0 ? "−" + amount : amount
+    /// A balance in whole units, with cents under one (`Money.totalOrCents`), the minus before the amount below 0: an
+    /// amount below 0 is never shown as 0 where the currency has cents, so it always keeps its minus ("−€0.25").
+    static func balance(_ cents: Int, currency: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        let amount = Money.totalOrCents(Double(cents.magnitude) / 100, currency: currency, language: language)
+        return cents < 0 && !Cents.readsZero(cents, currency: currency) ? "−" + amount : amount
     }
 
-    static func signed(_ cents: Int, language: AppLanguage = .current) -> String {
-        Money.signedTotal(Double(cents) / 100, language: language)
+    static func signed(_ cents: Int, currency: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        Money.signedTotal(Double(cents) / 100, currency: currency, language: language)
     }
 
-    static func preciseBalance(_ cents: Int, language: AppLanguage = .current) -> String {
-        let amount = Money.precise(Double(abs(cents)) / 100, language: language)
-        return cents < 0 ? "−" + amount : amount
+    static func preciseBalance(_ cents: Int, currency: HomeCurrency = .current,
+                               language: AppLanguage = .current) -> String {
+        let amount = preciseAmount(cents, currency: currency, language: language)
+        return cents < 0 && !Cents.readsZero(cents, currency: currency) ? "−" + amount : amount
     }
 
-    static func preciseSigned(_ cents: Int, language: AppLanguage = .current) -> String {
-        let amount = Money.precise(Double(abs(cents)) / 100, language: language)
-        return cents == 0 ? amount : (cents < 0 ? "−" : "+") + amount
+    static func preciseSigned(_ cents: Int, currency: HomeCurrency = .current,
+                              language: AppLanguage = .current) -> String {
+        let amount = preciseAmount(cents, currency: currency, language: language)
+        return Cents.readsZero(cents, currency: currency) ? amount : (cents < 0 ? "−" : "+") + amount
     }
 
-    static func preciseAmount(_ cents: Int, language: AppLanguage = .current) -> String {
-        Money.precise(Double(abs(cents)) / 100, language: language)
+    static func preciseAmount(_ cents: Int, currency: HomeCurrency = .current,
+                              language: AppLanguage = .current) -> String {
+        Money.precise(Double(abs(cents)) / 100, currency: currency, language: language)
     }
 
-    static func spokenPrecise(_ cents: Int, language: AppLanguage = .current) -> String {
-        let amount = preciseAmount(cents, language: language)
-        guard cents != 0 else { return amount }
+    static func spokenPrecise(_ cents: Int, currency: HomeCurrency = .current,
+                              language: AppLanguage = .current) -> String {
+        let amount = preciseAmount(cents, currency: currency, language: language)
+        guard !Cents.readsZero(cents, currency: currency) else { return amount }
         return cents > 0 ? language.string("plus \(amount)") : language.string("minus \(amount)")
     }
 }
@@ -445,7 +463,8 @@ extension DashboardStore {
         let ownTransfers = catalog?.category(CategoryCatalog.ownTransfers)?.name(in: language)
             ?? language.string("Own transfers")
         return AccountsPage(dashboard.accounts, names: dashboard.accountNames,
-                            typedBalances: dashboard.typedBalanceAccounts, months: dashboard.months, savings: savings,
+                            typedBalances: dashboard.typedBalanceAccounts,
+                            otherCurrency: dashboard.otherCurrencyAccounts, months: dashboard.months, savings: savings,
                             ownTransfers: ownTransfers, language: language)
     }
 }

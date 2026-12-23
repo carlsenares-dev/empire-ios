@@ -36,13 +36,13 @@ struct CashEntryView: View {
                         FieldRow(label: String(localized: "Amount")) {
                             HStack(spacing: 8) {
                                 TextField("", text: $model.amountText,
-                                          prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(AresiumColor.muted))
+                                          prompt: Text(verbatim: ReceiptAmount.placeholder(currency: model.digits)).foregroundStyle(AresiumColor.muted))
                                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing).lookNumberFont(15)
                                     .accessibilityLabel(Text("Amount"))
                                     .focused($typing, equals: .amount)
                                     .fieldBox { typing = .amount }
                                     .frame(maxWidth: 150)
-                                Text(verbatim: ReceiptAmount.euro).lookNumberFont(13, weight: .medium)
+                                Text(verbatim: model.currency).lookNumberFont(13, weight: .medium)
                                     .foregroundStyle(AresiumColor.muted)
                             }
                         }
@@ -68,7 +68,7 @@ struct CashEntryView: View {
                                         newCategory: model.newCategory) { await model.createCategory() }
                     }
                     .padding(.top, 20)
-                    if model.direction == .out {
+                    if model.offersPaidFrom {
                         VStack(spacing: 0) {
                             Button { choosingSource = true } label: {
                                 SettingsRow(title: String(localized: "Paid from"), value: model.paidFromName)

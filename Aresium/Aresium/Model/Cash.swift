@@ -4,7 +4,7 @@ import Observation
 /// What the Add cash window saves.
 nonisolated struct CashEntryDraft: Equatable, Sendable {
     var direction: ReceiptDirection
-    /// In euros (entries have no other currency: the engine counts cash in euros only).
+    /// In `currency`.
     var amount: Double
     /// `YYYY-MM-DD`.
     var date: String
@@ -14,14 +14,21 @@ nonisolated struct CashEntryDraft: Equatable, Sendable {
     var category: String?
     /// Spent: the withdrawal or received entry it was paid from; nil: automatic.
     var paidFrom: String?
+    /// ISO 4217: the home currency for a new entry; a saved one keeps its own, as stored.
+    var currency: String = HomeCurrency.current.code
+    /// A saved entry's amount, and what it cost at home, where the person left the amount as it was: they go back exactly
+    /// as stored, whatever a window makes of them.
+    var storedTotal: String? = nil
+    var storedCost: ReceiptDraft.StoredAmount? = nil
 
     func receipt(id: String = UUID().uuidString, created: Date = .now) -> LedgerReceipt {
         let what = what?.trimmingCharacters(in: .whitespacesAndNewlines)
         return LedgerReceipt(id: id, date: date, time: nil, shop: what.flatMap { $0.isEmpty ? nil : $0 },
-                             total: ReceiptAmount.stored(amount), currency: ReceiptAmount.euro, euroAmount: nil,
+                             total: storedTotal ?? ReceiptAmount.stored(amount, currency: currency), currency: currency, euroAmount: storedCost?.text,
                              method: .cash, category: category, categorySource: category == nil ? .none : .manual,
                              rows: [], from: "text", paymentID: nil, created: created, direction: direction,
-                             kind: .manual, paidFrom: direction == .out ? paidFrom : nil)
+                             kind: .manual, paidFrom: direction == .out ? paidFrom : nil,
+                             homeAmountCurrency: storedCost?.currency)
     }
 }
 
@@ -162,8 +169,8 @@ nonisolated enum CashWording {
                                   : language.string("From \(named) and \(sources.count - 1) more")
     }
 
-    static func left(_ amount: Double, language: AppLanguage = .current) -> String {
-        language.string("\(ReceiptAmount.shown(amount, currency: ReceiptAmount.euro, language: language)) left")
+    static func left(_ amount: Double, currency: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        language.string("\(Money.precise(amount, currency: currency, rounding: .halfEven, language: language)) left")
     }
 
     /// Paid from's choice: "Automatic", or the source by kind and day.
@@ -201,33 +208,41 @@ enum CashCategories {
 
 /// The Cash row's and the months' lines (pure, so tests pin both languages).
 nonisolated enum CashRowWording {
-    static func line(unaccounted: Double, language: AppLanguage = .current) -> String {
-        guard unaccounted >= 0.005 else { return language.string("Withdrawals, cash received and spent") }
-        return language.string("\(Money.precise(unaccounted, language: language)) without receipts")
+    static func line(unaccounted: Double, currency: HomeCurrency = .current,
+                     language: AppLanguage = .current) -> String {
+        guard unaccounted >= currency.smallestShown else { return language.string("Withdrawals, cash received and spent") }
+        return language.string("\(Money.precise(unaccounted, currency: currency, language: language)) without receipts")
     }
 
     /// "Withdrawn €100.00, received €50.00, spent €30.00, €120.00 without receipts": one list, its first word
     /// capitalised.
-    static func monthLine(_ month: CashMonth, language: AppLanguage = .current) -> String {
+    static func monthLine(_ month: CashMonth, currency: HomeCurrency = .current,
+                          language: AppLanguage = .current) -> String {
         var parts: [String] = []
-        if month.withdrawn > 0 { parts.append(language.string("Withdrawn \(Money.precise(month.withdrawn, language: language))")) }
+        if month.withdrawn > 0 {
+            let amount = Money.precise(month.withdrawn, currency: currency, language: language)
+            parts.append(language.string("Withdrawn \(amount)"))
+        }
         if month.received > 0 {
-            let amount = Money.precise(month.received, language: language)
+            let amount = Money.precise(month.received, currency: currency, language: language)
             parts.append(parts.isEmpty ? language.string("Received \(amount)") : language.string("received \(amount)"))
         }
         if month.spent > 0 {
-            let amount = Money.precise(month.spent, language: language)
+            let amount = Money.precise(month.spent, currency: currency, language: language)
             parts.append(parts.isEmpty ? language.string("Spent \(amount)") : language.string("spent \(amount)"))
         }
-        if month.unaccounted >= 0.005 { parts.append(line(unaccounted: month.unaccounted, language: language)) }
+        if month.unaccounted >= currency.smallestShown {
+            parts.append(line(unaccounted: month.unaccounted, currency: currency, language: language))
+        }
         return parts.joined(separator: ", ")
     }
 }
 
 // MARK: - the Add cash window
 
-/// Add cash (and Edit on an entry's page): spent or received, the amount in euros, the day, what (or from whom), the
-/// category (spending categories for spent, income ones for received, and Not sorted) and, for spent, Paid from.
+/// Add cash (and Edit on an entry's page): spent or received, the amount (in the home currency; a saved entry's in its
+/// own), the day, what (or from whom), the category (spending categories for spent, income ones for received, and Not
+/// sorted) and, for spent, Paid from.
 /// Saved as a receipt of kind manual (`PhoneBackend.addCashEntry` / `updateCashEntry`).
 @MainActor @Observable
 final class CashEntryModel: Identifiable {
@@ -235,6 +250,8 @@ final class CashEntryModel: Identifiable {
     /// Editing a saved entry (nil: a new one).
     let editing: LedgerReceipt?
     @ObservationIgnored let phone: PhoneBackend
+    /// What the store counts in: the one shown, until `load` reads the store's own.
+    private(set) var home: HomeCurrency
     var direction: ReceiptDirection {
         didSet {
             guard direction != oldValue else { return }
@@ -260,8 +277,10 @@ final class CashEntryModel: Identifiable {
     /// The values as the window opened, to tell what the person changed.
     @ObservationIgnored private var start: Values?
 
-    init(direction: ReceiptDirection = .out, phone: PhoneBackend, today: Date = .now, language: AppLanguage = .current) {
+    init(direction: ReceiptDirection = .out, phone: PhoneBackend, home: HomeCurrency = .current, today: Date = .now,
+         language: AppLanguage = .current) {
         editing = nil
+        self.home = home
         self.phone = phone
         self.language = language
         self.direction = direction
@@ -270,12 +289,15 @@ final class CashEntryModel: Identifiable {
     }
 
     /// The window for a saved entry, filled from it.
-    init(editing entry: LedgerReceipt, phone: PhoneBackend, language: AppLanguage = .current) {
+    init(editing entry: LedgerReceipt, phone: PhoneBackend, home: HomeCurrency = .current,
+         language: AppLanguage = .current) {
         editing = entry
+        self.home = home
         self.phone = phone
         self.language = language
         direction = entry.direction
-        amountText = ReceiptAmount.field(entry.totalValue, language: language)
+        amountText = ReceiptAmount.shown(entry.totalValue, currency: .digits(of: CountedCurrency.code(entry.currency)),
+                                         language: language)
         date = ReceiptDay.date(entry.date) ?? .now
         what = entry.shop ?? ""
         category = entry.category
@@ -286,15 +308,34 @@ final class CashEntryModel: Identifiable {
     /// The categories offered: spending ones for spent, income ones for received, then Not sorted.
     var choices: [ReceiptCheckModel.Choice] { direction == .out ? spendChoices : incomeChoices }
 
-    var amount: Double? { ReceiptAmount.typed(amountText) }
+    /// The amount's currency, shown beside it: a saved entry's own, else the home currency.
+    var currency: String { editing.map { CountedCurrency.code($0.currency) } ?? home.code }
+    /// The digits the amount is typed with: its currency's.
+    var digits: HomeCurrency { .digits(of: currency) }
+
+    var amount: Double? {
+        if let editing, keepsAmount { return editing.totalValue }
+        return ReceiptAmount.typed(amountText, currency: digits)
+    }
+    /// The person left a saved entry's amount as it was.
+    private var keepsAmount: Bool { editing != nil && ReceiptAmount.meaning(amountText, currency: digits) == start?.amount }
     var day: String { ReceiptDay.day(date) }
 
     /// What Save still waits for, in one line; nil when it can save.
-    var missing: String? { amount == nil ? language.string("Type the amount.") : nil }
+    var missing: String? {
+        guard amount == nil else { return nil }
+        return ReceiptAmount.read(amountText, currency: digits) == .noDecimals
+            ? HomeWords.noDecimals(in: currency, language: language) : language.string("Type the amount.")
+    }
     /// The line over Save: `missing` once something is typed; nothing while the amount is still empty, where the
     /// greyed Save and the sheet's own words already ask for it.
     var hint: String? { amountText.trimmingCharacters(in: .whitespaces).isEmpty ? nil : missing }
     var canSave: Bool { missing == nil && !isSaving }
+
+    /// Spent, and counted: the withdrawals and the cash received are in the home currency, so an entry in another one is
+    /// offered none and keeps the source it has.
+    var offersPaidFrom: Bool { direction == .out && countsAtHome }
+    private var countsAtHome: Bool { editing.map { $0.homeAmount(in: home) != nil } ?? true }
 
     /// Paid from's current choice in words: the source, or Automatic (also for a source after the day chosen, which
     /// `draft` leaves out).
@@ -304,6 +345,7 @@ final class CashEntryModel: Identifiable {
 
     /// The person's categories, split by how they count; one's own may be either, so they are in both.
     func load() async {
+        if let home = try? await phone.ledger.countedHome() { self.home = home }
         guard await loadChoices() else { return }
         if !self.choices.contains(where: { $0.id == category }) {
             // A saved category no longer offered is dropped by the window, not by the person.
@@ -347,7 +389,7 @@ final class CashEntryModel: Identifiable {
     }
 
     private var values: Values {
-        Values(direction: direction, amount: ReceiptAmount.typed(amountText).map { String($0) } ?? amountText, day: day,
+        Values(direction: direction, amount: ReceiptAmount.meaning(amountText, currency: digits), day: day,
                what: what, category: category, paidFrom: paidFrom)
     }
 
@@ -355,6 +397,10 @@ final class CashEntryModel: Identifiable {
 
     /// Paid from's sources on or before the day chosen (the entry itself left out).
     func loadSources() async {
+        guard countsAtHome else {
+            sources = []
+            return
+        }
         sources = (try? await phone.cashSources(onOrBefore: day, besides: editing?.id)) ?? []
     }
 
@@ -363,8 +409,13 @@ final class CashEntryModel: Identifiable {
     func draft() -> CashEntryDraft? {
         guard let amount else { return nil }
         let source = direction == .out ? paidFrom : nil
-        return CashEntryDraft(direction: direction, amount: amount, date: day, what: what, category: category,
-                              paidFrom: source)
+        var draft = CashEntryDraft(direction: direction, amount: amount, date: day, what: what, category: category,
+                                   paidFrom: source, currency: editing?.currency ?? home.code)
+        if let editing, keepsAmount {
+            draft.storedTotal = editing.total
+            draft.storedCost = .init(text: editing.euroAmount, currency: editing.homeAmountCurrency)
+        }
+        return draft
     }
 
     /// Keeps the entry; nil when it could not be saved (`problem`).
@@ -390,6 +441,7 @@ extension CashMonth {
     /// withdrawal's), so the figure is less than the withdrawn amount. Only when the figure is the withdrawn amount and
     /// nothing came in or went out would the three restate it.
     var showsBreakdown: Bool {
-        abs(received) >= 0.005 || abs(spent) >= 0.005 || abs(unaccounted - withdrawn) >= 0.005
+        let shown = HomeCurrency.current.smallestShown
+        return abs(received) >= shown || abs(spent) >= shown || abs(unaccounted - withdrawn) >= shown
     }
 }

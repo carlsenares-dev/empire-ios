@@ -159,7 +159,7 @@ final class TourModel {
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "tour")
 
     init(layout: DashboardLayout, newLook: Bool = false, graphMoves: Bool = GraphMotionSetting.moves(),
-         guided: Bool = true, makeWorld: @escaping () async throws -> TourWorld = { try await TourWorld.make() }) {
+         guided: Bool = true, makeWorld: @escaping () async throws -> TourWorld = TourModel.inShownCurrency) {
         self.layout = layout
         self.newLook = newLook
         self.graphMoves = graphMoves
@@ -168,8 +168,11 @@ final class TourModel {
         self.makeWorld = makeWorld
     }
 
+    /// The made-up world in the currency the app shows, so starting it changes no symbol.
+    static let inShownCurrency: () async throws -> TourWorld = { try await TourWorld.make(currency: .current) }
+
     /// Look around with sample data: the tabs over the made-up world, without cards; its screens in the standard layout.
-    static func lookAround(makeWorld: @escaping () async throws -> TourWorld = { try await TourWorld.make() }) -> TourModel {
+    static func lookAround(makeWorld: @escaping () async throws -> TourWorld = TourModel.inShownCurrency) -> TourModel {
         TourModel(layout: .standard, graphMoves: GraphMotionSetting.movesByDefault, guided: false, makeWorld: makeWorld)
     }
 
@@ -628,7 +631,9 @@ final class TourWorld {
     isolated deinit { Self.liveRoots.remove(root) }
 
     /// Makes and fills the store in a new folder inside `parent` (the app's temporary folder; tests give their own).
+    /// Its file is in `currency`, which decides what it adds up in.
     static func make(in parent: URL = FileManager.default.temporaryDirectory, now: Date = .now,
+                     currency: HomeCurrency = .euro,
                      makeEngine: () async throws -> AresiumEngine = { try await AresiumEngine.bundledForPhone() }) async throws -> TourWorld {
         let root = parent.appending(path: folderPrefix + UUID().uuidString, directoryHint: .isDirectory)
         liveRoots.insert(root)
@@ -641,7 +646,7 @@ final class TourWorld {
             try await phone.load()
             for id in TourData.chosen { try await ledger.choose(id) }
             try await phone.addCustom(named: TourData.customName(), side: .spend)
-            _ = try await phone.importFiles([TourData.bankFile(now: now)])
+            _ = try await phone.importFiles([TourData.bankFile(now: now, currency: currency)])
             try await ledger.renameMadeUpAccounts(to: TourData.accountName)
             try await phone.refresh()
             let trip = try await TourData.linkSamplePayback(in: phone)
@@ -650,8 +655,9 @@ final class TourWorld {
             // The tour's own folder and open gate: never the App Group's, whatever the lock.
             let widget = WidgetSnapshotPublisher(store: WidgetSnapshotStore(directory: widgetFolder),
                                                  gate: WidgetGate(allowsAmounts: true), reloadTimelines: {})
+            // Beside the person's own store: this one must not change what their amounts are written in.
             let dashboard = DashboardStore(phone: phone, widgetPublisher: widget,
-                                           sums: PaymentSums())
+                                           sums: PaymentSums(), showsCurrency: false)
             await dashboard.reload()
             if let error = dashboard.error { throw TourError.dashboard(error) }
             let first = try await phone.categories().name(of: TourData.firstCategory)

@@ -11,7 +11,7 @@ nonisolated struct LedgerReceipt: Codable, Equatable, Sendable, Identifiable {
     var total: String
     /// ISO 4217 ("EUR").
     var currency: String
-    /// A cash receipt in another currency: what it cost in euros (decimal string).
+    /// A cash receipt in another currency: what it cost in `homeAmountCurrency` (decimal string).
     var euroAmount: String?
     var method: ReceiptMethod
     var category: String?
@@ -34,16 +34,19 @@ nonisolated struct LedgerReceipt: Codable, Equatable, Sendable, Identifiable {
     /// The shop's name as the engine read it, when it was read: a later change of the shop teaches Aresium the name for
     /// it (`ShopNames`), also after saving.
     var shopAsRead: String?
+    /// Schema 13: the currency of `euroAmount` (ISO 4217); nil: euros.
+    var homeAmountCurrency: String?
 
     private enum CodingKeys: String, CodingKey {
         case id, date, time, shop, total, currency, euroAmount, method, category, categorySource, rows, from, paymentID,
-             declined, created, direction, kind, paidFrom, shopAsRead
+             declined, created, direction, kind, paidFrom, shopAsRead, homeAmountCurrency
     }
 
     init(id: String, date: String, time: String?, shop: String?, total: String, currency: String, euroAmount: String?,
          method: ReceiptMethod, category: String?, categorySource: CategorySource, rows: [String], from: String,
          paymentID: String?, declined: [String] = [], created: Date, direction: ReceiptDirection = .out,
-         kind: ReceiptKind = .receipt, paidFrom: String? = nil, shopAsRead: String? = nil) {
+         kind: ReceiptKind = .receipt, paidFrom: String? = nil, shopAsRead: String? = nil,
+         homeAmountCurrency: String? = nil) {
         self.id = id
         self.date = date
         self.time = time
@@ -63,6 +66,7 @@ nonisolated struct LedgerReceipt: Codable, Equatable, Sendable, Identifiable {
         self.kind = kind
         self.paidFrom = paidFrom
         self.shopAsRead = shopAsRead
+        self.homeAmountCurrency = homeAmountCurrency
     }
 
     init(from decoder: Decoder) throws {
@@ -86,13 +90,16 @@ nonisolated struct LedgerReceipt: Codable, Equatable, Sendable, Identifiable {
         kind = try container.decodeIfPresent(ReceiptKind.self, forKey: .kind) ?? .receipt
         paidFrom = try container.decodeIfPresent(String.self, forKey: .paidFrom)
         shopAsRead = try container.decodeIfPresent(String.self, forKey: .shopAsRead)
+        homeAmountCurrency = try container.decodeIfPresent(String.self, forKey: .homeAmountCurrency)
     }
 
     /// Only schema 3 can say these (a file of schema 2 or 1 never does).
     var usesSchema3: Bool { direction != .out || kind != .receipt || paidFrom != nil || shopAsRead != nil }
 
     var totalValue: Double { Double(total) ?? 0 }
-    var isEuro: Bool { currency.uppercased() == ReceiptAmount.euro }
+    func isIn(_ home: HomeCurrency) -> Bool { home.counts(currency) }
+    /// The currency `euroAmount` was typed in.
+    var costCurrency: String { CountedCurrency.code(homeAmountCurrency ?? HomeCurrency.euro.code) }
 
     /// Where it stands: joined to its bank payment, waiting for it (card), or paid in cash.
     var state: ReceiptState {
@@ -100,11 +107,13 @@ nonisolated struct LedgerReceipt: Codable, Equatable, Sendable, Identifiable {
         return paymentID == nil ? .waiting : .joined
     }
 
-    /// The amount the dashboard counts it with, in euros: the total, or for a cash receipt in another currency the euro
-    /// amount typed for it; nil for a card receipt in another currency (it counts once joined, as its bank payment).
-    var euros: Double? {
-        if isEuro { return totalValue }
-        return method == .cash ? euroAmount.flatMap(Double.init) : nil
+    /// The amount the dashboard counts it with, in the home currency: the total, or for a cash receipt in another
+    /// currency the amount typed for it, while that is in the home currency; nil for any other (a card receipt counts
+    /// once joined, as its bank payment).
+    func homeAmount(in home: HomeCurrency) -> Double? {
+        if isIn(home) { return totalValue }
+        guard method == .cash, home.code == costCurrency else { return nil }
+        return euroAmount.flatMap(Double.init)
     }
 }
 
@@ -133,29 +142,82 @@ nonisolated enum ReceiptState: String, Equatable, Sendable {
 nonisolated enum ReceiptAmount {
     static let euro = "EUR"
 
-    static func stored(_ value: Double) -> String { String(format: "%.2f", (value * 100).rounded() / 100) }
+    /// An amount as the store keeps it: with two decimals, and the third where there is one and its currency has it.
+    static func stored(_ value: Double, currency: String = euro) -> String {
+        if HomeCurrency.digits(of: CountedCurrency.code(currency)).decimals == 3, hasThirdDecimal(value) {
+            return String(format: "%.3f", (value * 1_000).rounded() / 1_000)
+        }
+        return String(format: "%.2f", (value * 100).rounded() / 100)
+    }
 
-    static func typed(_ text: String) -> Double? {
+    static func hasThirdDecimal(_ value: Double) -> Bool { (value * 1_000).rounded().remainder(dividingBy: 10) != 0 }
+
+    /// The amount typed, above zero; nil for anything else.
+    static func typed(_ text: String, currency: HomeCurrency = .current) -> Double? {
+        guard case let .value(value) = read(text, currency: currency) else { return nil }
+        return value
+    }
+
+    /// What a typed amount says. Letters and signs are passed over ("£12" is 12). A total in a currency that isn't the
+    /// home currency is read as `.euro`: with cents, whatever its own decimals, unless it has three.
+    static func read(_ text: String, currency: HomeCurrency = .current) -> TypedAmount {
+        guard !text.allSatisfy(\.isWhitespace) else { return .empty }
         let kept = text.filter { $0.isNumber || $0 == "," || $0 == "." }
-        guard !kept.isEmpty else { return nil }
-        // The last separator with one or two digits after it is the decimal one; the others group thousands.
+        guard !kept.isEmpty else { return .noNumber }
+        // The last separator with one or two digits after it is the decimal one; the others group thousands. In a currency
+        // with three decimals it is that with three digits too, unless the same one stands before it ("1.234.567").
         let separators = kept.indices.filter { kept[$0] == "," || kept[$0] == "." }
-        var normal = kept
-        if let last = separators.last, kept.distance(from: last, to: kept.endIndex) - 1 <= 2 {
+        var normal = kept, decimals = 0
+        let after = separators.last.map { kept.distance(from: $0, to: kept.endIndex) - 1 } ?? 0
+        guard after <= 3 else { return .noNumber }
+        let isThousandths = currency.decimals == 3 && !separators.dropLast().contains { kept[$0] == kept[separators.last!] }
+        if let last = separators.last, after <= (isThousandths ? 3 : 2) {
             let whole = kept[..<last].filter(\.isNumber), cents = kept[kept.index(after: last)...]
             normal = whole + "." + String(cents)
+            decimals = cents.count
         } else {
             normal = kept.filter(\.isNumber)
         }
-        guard let value = Double(normal), value > 0, value.isFinite else { return nil }
-        return (value * 100).rounded() / 100
+        guard let value = Double(normal), value.isFinite else { return .noNumber }
+        if decimals > currency.decimals { return .noDecimals }
+        let parts = currency.decimals == 3 ? 1_000.0 : 100
+        let rounded = (value * parts).rounded() / parts
+        return value > 0 && rounded.isFinite ? .value(rounded) : .noNumber
     }
 
-    static func field(_ value: Double, language: AppLanguage = .current) -> String {
-        value.formatted(.number.precision(.fractionLength(2)).grouping(.never).locale(language.locale))
+    /// An amount as the field holds it: the currency's decimals, no grouping, no symbol.
+    static func field(_ value: Double, currency: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        value.formatted(.number.precision(.fractionLength(currency.decimals)).grouping(.never).locale(language.locale))
     }
 
-    static func shown(_ value: Double, currency: String, language: AppLanguage = .current) -> String {
+    /// A saved amount as its field shows it. One with decimals in a currency that has none keeps them in sight.
+    static func shown(_ value: Double, currency: HomeCurrency, language: AppLanguage = .current) -> String {
+        field(value, currency: currency.decimals > 0 || value == value.rounded() ? currency : .euro, language: language)
+    }
+
+    /// What a field holds, to tell whether it was changed: the amount, however it is written, else the text. Read with two
+    /// decimals also in a currency without any, so that a change between those alone changes no amount.
+    static func meaning(_ text: String, currency: HomeCurrency = .euro) -> String {
+        typed(text, currency: currency.decimals == 3 ? currency : .euro).map { String($0) } ?? text
+    }
+
+    /// The empty field's hint: "0.00", or "0" without decimals.
+    static func placeholder(currency: HomeCurrency = .current, language: AppLanguage = .current) -> String {
+        field(0, currency: currency, language: language)
+    }
+
+    /// An amount in the currency printed on it, as the platform writes it ("CHF 25.00", "$25.00").
+    static func foreignAsPrinted(_ value: Double, currency: String, language: AppLanguage = .current) -> String {
         value.formatted(.currency(code: currency.isEmpty ? euro : currency).locale(language.locale))
     }
+}
+
+/// What a typed amount says (`ReceiptAmount.read`).
+nonisolated enum TypedAmount: Equatable {
+    case value(Double)
+    case empty
+    /// No amount above zero can be read.
+    case noNumber
+    /// An amount with decimals, in a currency that has none.
+    case noDecimals
 }

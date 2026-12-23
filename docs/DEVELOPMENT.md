@@ -33,7 +33,7 @@ String sync runs Xcode's extraction and edits the catalogs. Review removals and 
 
 ## Test data and UI checks
 
-Use fictional examples that you can explain and reproduce. Never attach a real statement, receipt, export or screen capture to an issue. In Aresium the Debug argument `-sampleData` opens the read-only widget gallery fixture. For editable data, use `-samplePhone` to import the tour and test files into a temporary ledger. Use `-samplePhoneEmpty` to start empty.
+Use fictional examples that you can explain and reproduce. Never attach a real statement, receipt, export or screen capture to an issue. In Aresium the Debug argument `-sampleData` opens the read-only widget gallery fixture. For editable data, use `-samplePhone` to import the tour and test files into a temporary ledger. Use `-samplePhoneEmpty` to start empty. With either, `-homeCurrency GBP` puts the made-up data in another home currency, and `-sampleFormerHome` (with `-samplePhone`) adds entries, balances and an account from a former one.
 
 With AXe available, run the tap-through on its own simulator in each language.
 

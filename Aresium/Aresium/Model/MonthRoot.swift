@@ -244,7 +244,7 @@ extension MonthRoot {
     /// euros, with cents where whole euros would say €0.
     static func paybackLine(_ note: PaybackNote, language: AppLanguage = .current) -> String {
         let cents = Cents.of(note.linked)
-        let euros = Cents.unsigned(cents, withCents: Cents.euros(cents) == 0, language: language)
+        let euros = Cents.unsigned(cents, withCents: Cents.whole(cents) == 0, language: language)
         return note.subtracted ? language.string("excluding \(euros) paid back")
             : language.string("including \(euros) paid back")
     }

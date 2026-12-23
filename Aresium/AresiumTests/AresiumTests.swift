@@ -164,7 +164,7 @@ struct AresiumTests {
         let detail = try JSONDecoder().decode(TransactionDetail.self, from: JSONSerialization.data(withJSONObject: json))
         let page = PaymentPage(detail, language: .english)
         #expect(page.account == nil && page.categoryReason == nil && detail.signedAmount == ForeignMoney.payment(-42.5, currency: "USD"))
-        #expect(page.rows.first { $0.label == "Balance after" }?.value == "€0.00")
+        #expect(page.rows.first { $0.label == "Balance after" }?.value == "USD\u{a0}0.00")
         #expect(detail.originalRows?.first { $0.label == "empty" }?.value == "—")
     }
 
@@ -531,7 +531,7 @@ struct AresiumTests {
         let (dashboard, imports, work) = try await phoneImports()
         let phone = try #require(dashboard.phone)
         let archive = try PhoneTest.fixture("zip-unknown-fiktivbank.zip")
-        imports.debugImport([bank(), archive])
+        imports.debugImport([bank(), archive], choice: ImportChoice(rows: "EUR"))
         await imports.importAndWait()
         #expect(imports.waitingCount == 1)
         #expect(imports.banner?.results.map(\.name) == ["bank.csv", archive.name])

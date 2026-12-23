@@ -3,11 +3,13 @@ import JavaScriptCore
 
 /// Why the engine could not answer.
 nonisolated enum EngineError: LocalizedError, Equatable {
-    /// The bundle is not in the app (a build without `Engine/aresium-engine.js`).
+    /// The bundle is not in the app (a build without `Engine/aresium-engine.js`), or it is another version than the app
+    /// was built for.
     case missingBundle
     /// A bank file the readers refused, with the engine's code (`empty`, `noTable`, `headerMismatch`, `camt`, `mt940`,
-    /// `zip`, `unknown`); `ImportWording` words it for the person.
-    case bankFile(code: String, message: String)
+    /// `zip`, `amountLimit`, `unknown`, …) and, for some, what in the file it refused; `ImportWording` words it for the
+    /// person.
+    case bankFile(code: String, message: String, details: RefusalDetails? = nil)
     /// Any other JavaScript exception, with its message.
     case javascript(String)
     /// The engine answered something the app cannot read.
@@ -18,13 +20,16 @@ nonisolated enum EngineError: LocalizedError, Equatable {
     func description(language: AppLanguage) -> String {
         switch self {
         case .missingBundle: language.string("Aresium’s engine is missing from the app.")
-        case let .bankFile(code, _): ImportWording.bankFileProblem(code, language: language)
+        case let .bankFile(code, _, details): ImportWording.bankFileProblem(code, details: details, language: language)
         case .javascript, .invalidAnswer: language.string("Aresium’s engine could not do this.")
         }
     }
 }
 
 actor AresiumEngine {
+    /// The engine version these types and calls belong to: moved together with `Engine/engine-version.txt`.
+    static let expectedVersion = "0.2.0"
+
     private let context: JSContext
     private var cachedCatalog: CategoryCatalog?
 
@@ -33,10 +38,10 @@ actor AresiumEngine {
         bundle.url(forResource: "aresium-engine", withExtension: "js")
     }
 
-    /// The engine from the app's own bundle.
+    /// The engine from the app's own bundle, in the version the app expects.
     static func bundled(in bundle: Bundle = .main) throws -> AresiumEngine {
         guard let url = bundledScriptURL(in: bundle) else { throw EngineError.missingBundle }
-        return try AresiumEngine(script: String(contentsOf: url, encoding: .utf8))
+        return try AresiumEngine(script: String(contentsOf: url, encoding: .utf8), version: expectedVersion)
     }
 
     /// Phone mode creates the VM away from the UI run loop as well as calling it off main. JavaScriptCore schedules
@@ -50,13 +55,19 @@ actor AresiumEngine {
         return engine
     }
 
-    init(script: String) throws {
+    init(script: String) throws { try self.init(script: script, version: nil) }
+
+    /// `version`: the one the script must say it is; nil takes any.
+    private init(script: String, version: String?) throws {
         guard let context = JSContext() else { throw EngineError.javascript("JavaScriptCore could not start") }
         context.name = "Aresium engine"
         self.context = context
         try Self.evaluate(script, in: context)
         guard context.objectForKeyedSubscript("AresiumEngine")?.isObject == true else {
             throw EngineError.invalidAnswer("The bundle did not define AresiumEngine")
+        }
+        if let version, context.evaluateScript("AresiumEngine.version")?.toString() != version {
+            throw EngineError.missingBundle
         }
         try Self.evaluate(Self.bridge, in: context)
     }
@@ -127,26 +138,35 @@ actor AresiumEngine {
     }
 
     /// `readBankFile`: decodes the bytes (UTF-8, Windows-1252, UTF-16), finds the format and reads it. `layouts` are the
-    /// layouts the person confirmed before.
-    func readBankFile(_ bytes: Data, layouts: [CsvLayout]) throws -> BankFile {
-        let array = try uint8Array(bytes)
-        let value = context.objectForKeyedSubscript("__aresiumReadBankFile")?.call(withArguments: [array, try json(layouts)])
-        return try answer(value, as: BankFile.self)
+    /// layouts the person confirmed before. With `options` the payments and the file say what is known about their
+    /// currency (`currencyEvidence`, `currencyCheck`).
+    func readBankFile(_ bytes: Data, layouts: [CsvLayout], options: ReaderOptions? = nil) throws -> BankFile {
+        try readFile("__aresiumReadBankFile", bytes, layouts, options)
     }
 
-    func read(_ bytes: Data, with layout: CsvLayout) throws -> BankFile {
-        let array = try uint8Array(bytes)
-        let value = context.objectForKeyedSubscript("__aresiumReadWithLayout")?.call(withArguments: [array, try json(layout)])
-        return try answer(value, as: BankFile.self)
+    func read(_ bytes: Data, with layout: CsvLayout, options: ReaderOptions? = nil) throws -> BankFile {
+        try readFile("__aresiumReadWithLayout", bytes, layout, options)
     }
 
     /// `readingsOfUnknownFile`: the ways an unknown CSV can be read, best first (at most 4, each with its first
     /// payments), for "Does this look right?". Empty when the file is not an unknown CSV or nothing reads it (then the
     /// person picks the columns). `layouts` are the layouts the person confirmed before.
-    func readings(_ bytes: Data, layouts: [CsvLayout]) throws -> [FileReading] {
-        let array = try uint8Array(bytes)
-        let value = context.objectForKeyedSubscript("__aresiumReadings")?.call(withArguments: [array, try json(layouts)])
-        return try answer(value, as: [FileReading].self)
+    func readings(_ bytes: Data, layouts: [CsvLayout], options: ReaderOptions? = nil) throws -> [FileReading] {
+        try readFile("__aresiumReadings", bytes, layouts, options)
+    }
+
+    /// The engine reads a file differently as soon as it gets any options, even empty ones, so without a currency it
+    /// gets no such argument at all.
+    private func readFile<Output: Decodable>(_ function: String, _ bytes: Data, _ layouts: some Encodable,
+                                             _ options: ReaderOptions?) throws -> Output {
+        var arguments: [Any] = [try uint8Array(bytes), try json(layouts)]
+        if let options, options != ReaderOptions() { arguments.append(try json(options)) }
+        return try answer(context.objectForKeyedSubscript(function)?.call(withArguments: arguments), as: Output.self)
+    }
+
+    /// `HOME_CURRENCIES`: the currencies a dashboard can count in, each with its decimals (0 or 2).
+    func homeCurrencies() throws -> [String: Int] {
+        try call("homeCurrencies", Empty(), as: [String: Int].self)
     }
 
     /// `shareableLayout`: a confirmed layout as it may be sent to us (the format only), or why it may not.
@@ -216,9 +236,21 @@ actor AresiumEngine {
     /// The dashboard from stored payments: `buildDashboardSource`, then `buildDashboard`, in one call. The same
     /// read-only `Dashboard` format.
     func dashboard(_ input: DashboardSourceInput) throws -> Dashboard {
-        let dashboard = try call("dashboard", input, as: Dashboard.self)
+        let dashboard = try call("dashboard", input, as: DashboardAnswer.self).dashboard
         guard dashboard.version == 2 else { throw DashboardError.unsupportedVersion }
         return dashboard
+    }
+
+    /// The dashboard's JSON with what the engine's source says beside it.
+    private nonisolated struct DashboardAnswer: Decodable {
+        var dashboard: Dashboard
+        private enum CodingKeys: CodingKey { case splitPaypalPurchaseIds }
+
+        init(from decoder: Decoder) throws {
+            dashboard = try Dashboard(from: decoder)
+            dashboard.splitPaypalPurchaseIds = try decoder.container(keyedBy: CodingKeys.self)
+                .decodeIfPresent(Set<String>.self, forKey: .splitPaypalPurchaseIds) ?? []
+        }
     }
 
     /// Detection, ordering and monthly averages are calculated by the bundled engine, after phone naming.
@@ -246,9 +278,10 @@ actor AresiumEngine {
     }
 
     /// `readReceipt`: what Vision read on a receipt (`ReceiptCapture`, the JSON the engine takes) → shop, date, total,
-    /// currency, card or cash, the rows, and which of them it is sure of.
-    func readReceipt(_ capture: ReceiptCapture) throws -> ReceiptReading {
-        try call("readReceipt", capture, as: ReceiptReading.self)
+    /// currency, card or cash, the rows, and which of them it is sure of. With `assumedCurrency` a receipt that names no
+    /// currency is read in it, and the answer says where its currency came from (`currencySource`).
+    func readReceipt(_ capture: ReceiptCapture, assumedCurrency: String? = nil) throws -> ReceiptReading {
+        try call("readReceipt", ReceiptInput(capture: capture, assumedCurrency: assumedCurrency), as: ReceiptReading.self)
     }
 
     /// `matchReceipt`: the bank payment a card receipt belongs to, exactly one (`exact`), or the ones to ask about.
@@ -274,13 +307,19 @@ actor AresiumEngine {
             name: String((e && e.name) || "Error"),
             code: e && typeof e.code === "string" ? e.code : null,
             message: String((e && e.message) || e),
+            details: (e && e.details) || null,
           } });
         }
       };
       const calls = {
         catalog: () => ({ defaults: E.DEFAULT_CATEGORIES, builtIns: E.BUILT_IN_CATEGORIES,
                           looks: E.CATEGORY_LOOK, custom: E.CUSTOM_CATEGORY_LOOK }),
-        dashboard: (input) => E.buildDashboard(E.buildDashboardSource(input)),
+        homeCurrencies: () => E.HOME_CURRENCIES,
+        dashboard: (input) => {
+          const source = E.buildDashboardSource(input), dashboard = E.buildDashboard(source);
+          return source.splitPaypalPurchaseIds === undefined ? dashboard
+            : { ...dashboard, splitPaypalPurchaseIds: source.splitPaypalPurchaseIds };
+        },
         fixedCostAnalysis: (input) => {
           const entries = input.includeFixedCosts ? E.fixedCostEntries(input.dashboard, input.marks) : [];
           const lists = {}, averages = {};
@@ -324,9 +363,14 @@ actor AresiumEngine {
         if (!Object.prototype.hasOwnProperty.call(calls, name)) throw new Error("Unknown engine call: " + name);
         return calls[name](JSON.parse(json));
       });
-      globalThis.__aresiumReadBankFile = (bytes, layouts) => wrap(() => E.readBankFile(bytes, JSON.parse(layouts)));
-      globalThis.__aresiumReadWithLayout = (bytes, layout) => wrap(() => E.readCsv(E.decodeBankFile(bytes), JSON.parse(layout)));
-      globalThis.__aresiumReadings = (bytes, layouts) => wrap(() => E.readingsOfUnknownFile(bytes, JSON.parse(layouts)));
+      // `options` is there only when the app passed some: the readers must not see an argument otherwise.
+      const parsed = (options) => options.map((json) => JSON.parse(json));
+      globalThis.__aresiumReadBankFile = (bytes, layouts, ...options) =>
+        wrap(() => E.readBankFile(bytes, JSON.parse(layouts), ...parsed(options)));
+      globalThis.__aresiumReadWithLayout = (bytes, layout, ...options) =>
+        wrap(() => E.readCsv(E.decodeBankFile(bytes), JSON.parse(layout), ...parsed(options)));
+      globalThis.__aresiumReadings = (bytes, layouts, ...options) =>
+        wrap(() => E.readingsOfUnknownFile(bytes, JSON.parse(layouts), ...parsed(options)));
     })();
     """
 
@@ -353,7 +397,7 @@ actor AresiumEngine {
         catch { throw EngineError.invalidAnswer(String(describing: error)) }
         if let failure = envelope.error {
             if let code = failure.code, failure.name == "BankFileError" {
-                throw EngineError.bankFile(code: code, message: failure.message)
+                throw EngineError.bankFile(code: code, message: failure.message, details: failure.details)
             }
             throw EngineError.javascript(failure.message)
         }
@@ -394,6 +438,21 @@ actor AresiumEngine {
         let name: String
         let code: String?
         let message: String
+        let details: RefusalDetails?
+    }
+
+    /// The capture's own fields, and the assumed currency beside them when there is one.
+    private nonisolated struct ReceiptInput: Encodable {
+        let capture: ReceiptCapture
+        let assumedCurrency: String?
+
+        private enum CodingKeys: String, CodingKey { case assumedCurrency }
+
+        func encode(to encoder: Encoder) throws {
+            try capture.encode(to: encoder)
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeIfPresent(assumedCurrency, forKey: .assumedCurrency)
+        }
     }
 
     private nonisolated struct FixedCostInput: Encodable {

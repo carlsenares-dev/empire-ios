@@ -193,9 +193,11 @@ nonisolated enum PaymentDays {
     static func shownTotal(_ total: Double, payments: Int) -> Double? { payments > 1 ? total : nil }
 
     /// A day's total as its heading writes it: with its sign, a zero without one.
-    static func totalText(_ total: Double, language: AppLanguage = .current) -> String {
-        abs(total) < 0.005 ? String(Money.transaction(0, language: language).dropFirst())
-            : Money.transaction(total, language: language)
+    static func totalText(_ total: Double, currency: HomeCurrency = .current,
+                          language: AppLanguage = .current) -> String {
+        abs(total) < currency.smallestShown
+            ? String(Money.transaction(0, currency: currency, language: language).dropFirst())
+            : Money.transaction(total, currency: currency, language: language)
     }
 }
 

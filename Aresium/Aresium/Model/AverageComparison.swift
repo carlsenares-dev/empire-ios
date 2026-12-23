@@ -49,7 +49,7 @@ nonisolated struct AverageComparison: Equatable {
           language: AppLanguage = .current) {
         guard let average, average.count >= Self.leastMonths,
               average.eligible(in: months)?.contains(where: { $0.key == key }) == true else { return nil }
-        let cents = Cents.of(amount), shown = Cents.euros(cents), level = Cents.euros(average.cents)
+        let cents = Cents.of(amount), shown = Cents.whole(cents), level = Cents.whole(average.cents)
         differenceCents = Cents.clamped(Int128(cents) - Int128(average.cents))
         differenceEuros = shown - level
         self.amount = Money.total(Double(shown), language: language)
@@ -109,11 +109,11 @@ nonisolated struct DifferenceRows: Equatable {
          language: AppLanguage = .current) {
         let enough = average.flatMap { $0.count >= AverageComparison.leastMonths ? $0 : nil }
         let counted = Set(enough.flatMap { $0.eligible(in: bar) }?.map(\.key) ?? [])
-        let mean = enough?.cents ?? 0, level = Cents.euros(mean)
+        let mean = enough?.cents ?? 0, level = Cents.whole(mean)
         self.average = counted.isEmpty ? nil : Money.total(Double(level), language: language)
         let figures = months.sorted { $0.key > $1.key }.map { month in
             let value = amount(month.key), cents = Cents.of(value)
-            return (month: month, value: value, shown: Cents.euros(cents),
+            return (month: month, value: value, shown: Cents.whole(cents),
                     exact: counted.contains(month.key) ? Cents.clamped(Int128(cents) - Int128(mean)) : nil)
         }
         let scale = figures.compactMap { $0.exact.map { abs($0) } }.max() ?? 0

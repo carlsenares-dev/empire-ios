@@ -41,7 +41,7 @@ struct BankFormatTests {
         // Confirmed (the engine's first reading): the file reads, and its format may go out.
         let reading = try #require(first.first?.readings.first)
         try await phone.saveLayout(reading.layout)
-        let second = try await phone.importFiles([file])
+        let second = try await phone.importConfirmed([file])
         let format = try #require(second.first?.bankFormat)
         #expect(format.key == BankFormat.key(of: reading.layout) && format.suggestion == nil)
         #expect(format.layout.name == nil && format.layout.profile == nil)
@@ -59,7 +59,7 @@ struct BankFormatTests {
             """.utf8))
         let first = try await phone.importFiles([file])
         try await phone.saveLayout(try #require(first.first?.readings.first?.layout))
-        let second = try await phone.importFiles([file])
+        let second = try await phone.importConfirmed([file])
         #expect(second.first?.added == 2 && second.first?.bankFormat == nil)
     }
 
@@ -87,6 +87,7 @@ struct BankFormatTests {
         #expect(imports.banner == nil && formats.hasAsked(card.format.key))
         imports.debugImport([ImportFile(name: "again.csv", data: try PhoneTest.fixture("unknown-fiktivbank.csv").data)])
         await imports.importAndWait()
+        try await imports.confirmCurrency()
         #expect(imports.banner != nil && imports.banner?.share == nil)
         #expect(transport.requests.isEmpty)
     }
@@ -360,6 +361,71 @@ struct BankFormatTests {
         let german = SharedFormat(layout: bare, bank: "", appVersion: "1", language: .english, wording: .german)
         #expect(german.columns.map(\.name) == ["Spalte 1", "Spalte 2", "Spalte 3", "Spalte 4", "Spalte 5", "Spalte 6"])
         #expect(german.columns.last?.meaning == nil && german.lines[2].value == "Semikolon")
+    }
+
+    @Test func howAmountsAreReadIsNamedToo() {
+        func lines(_ grouping: String?, _ format: String, ids: String? = nil, _ language: AppLanguage = .english) -> [SharedFormat.Line] {
+            var layout = Self.layout
+            (layout.commaGrouping, layout.numberFormat, layout.idNumberFormat) = (grouping, format, ids)
+            return Array(SharedFormat(layout: layout, bank: "", appVersion: "1", language: .english, wording: language).lines.dropFirst(3))
+        }
+        #expect(lines(nil, "en").isEmpty)
+        #expect(lines("format", "en", ids: "de") == [.init(title: "1,200 is read as", value: "1200"),
+                                                    .init(title: "To recognise payments", value: "1.234,56")])
+        #expect(lines("format", "de") == [.init(title: "1,200 is read as", value: "1.2")])
+        #expect(lines("decimal", "en") == [.init(title: "1,200 is read as", value: "1.2")])
+        #expect(lines("decimal", "de", ids: "en", .german) == [.init(title: "1,200 bedeutet", value: "1,2"),
+                                                              .init(title: "Zum Wiedererkennen", value: "1,234.56")])
+    }
+
+    /// Every field that goes out changes the page when it is taken away or changed. A field added to the layout later
+    /// fails here until it is filled in, and then until the page names it.
+    @Test func everyFieldThatIsSentIsShown() async throws {
+        var layout = CsvLayout(
+            separator: ";", header: ["Datum", "Betrag"] + (3...20).map { "Spalte \($0)" }, columnCount: 21,
+            dateFormat: "DD.MM.YYYY", numberFormat: "en",
+            columns: .init(date: 0, valueDate: 2, amount: 1, debit: 3, credit: 4, sign: 5, counterparty: [6], payer: 7, payee: 8,
+                           text: [9], kind: 10, iban: 11, accountIban: 12, balance: 13, currency: 14, reference: 15,
+                           status: 16, fees: [17], addAmounts: [18]),
+            skipStatus: ["vorgemerkt"], keepStatus: ["gebucht"], invertSign: true,
+            labelledText: .init(labels: ["Buchungstext"], counterparty: ["Auftraggeber"], text: ["Verwendungszweck"]))
+        (layout.name, layout.profile, layout.idStyle, layout.currency) = ("Fiktivbank", "fiktiv", "vrbank", "EUR")
+        (layout.idNumberFormat, layout.commaGrouping) = ("de", "format")
+        (layout.currencyByAmount, layout.currencyColumnConfirmed) = (["1": 14], true)
+        for (name, value) in Array(Mirror(reflecting: layout).children) + Array(Mirror(reflecting: layout.columns).children) {
+            let mirror = Mirror(reflecting: value)
+            #expect(mirror.displayStyle != .optional || !mirror.children.isEmpty, "fill in \(name ?? "")")
+        }
+
+        guard case let .shareable(sent) = try await PhoneTest.backend().engine.shareableLayout(layout) else {
+            Issue.record("the layout can't be sent")
+            return
+        }
+        func page(_ fields: [String: Any]) throws -> SharedFormat {
+            SharedFormat(layout: try JSONDecoder().decode(CsvLayout.self, from: JSONSerialization.data(withJSONObject: fields)),
+                         bank: "", appVersion: "1", language: .english, wording: .english)
+        }
+        let fields = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(sent)) as? [String: Any])
+        let shown = try page(fields)
+        // A field the layout can't be without gets another value instead.
+        let others: [String: Any] = ["separator": ",", "header": ["Datum", "Wert"], "dateFormat": "YYYY-MM-DD", "numberFormat": "de"]
+        for key in fields.keys where key != "version" && key != "columns" {      // the version is the same for every format
+            var changed = fields
+            changed[key] = others[key]
+            #expect(try page(changed) != shown, "\(key) is sent, but the page doesn’t show it")
+        }
+        let columns = try #require(fields["columns"] as? [String: Any])
+        for key in columns.keys {
+            var changed = columns
+            changed[key] = key == "date" ? 19 : nil
+            #expect(try page(fields.merging(["columns": changed]) { $1 }) != shown, "\(key) is sent, but the page doesn’t show it")
+        }
+        for key in ["labels", "counterparty", "text"] {
+            var labels = try #require(fields["labelledText"] as? [String: Any])
+            labels[key] = [String]()
+            #expect(try page(fields.merging(["labelledText": labels]) { $1 }) != shown, "\(key) is sent, but the page doesn’t show it")
+        }
+        #expect(fields.keys.contains("commaGrouping") && fields.keys.contains("idNumberFormat") && columns.count == 19)
     }
 
     @Test func theCardShowsExactlyWhatItSends() throws {

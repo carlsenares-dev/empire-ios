@@ -1,0 +1,5059 @@
+{
+  "accounts" : [
+    {
+      "currency" : "EUR",
+      "iban" : "DE95000000000000000005",
+      "id" : "iban:DE95000000000000000005",
+      "name" : "Bank ••0005"
+    },
+    {
+      "bank" : "VR Bank (Atruvia CSV, since 2022)",
+      "currency" : "EUR",
+      "iban" : "DE79000000000000000002",
+      "id" : "iban:DE79000000000000000002",
+      "name" : "VR Bank ••0002"
+    },
+    {
+      "currency" : "EUR",
+      "iban" : "DE09000000000000000001",
+      "id" : "iban:DE09000000000000000001",
+      "name" : "Erlensteg Bank ••0001"
+    },
+    {
+      "bank" : "PayPal",
+      "currency" : "EUR",
+      "id" : "paypal",
+      "name" : "PayPal",
+      "typedBalance" : {
+        "cents" : 12345,
+        "currency" : "EUR",
+        "day" : "2025-10-20"
+      }
+    }
+  ],
+  "app" : "Aresium",
+  "categories" : [
+    {
+      "id" : "groceries",
+      "order" : 0,
+      "otherSide" : false
+    },
+    {
+      "id" : "drugstore",
+      "order" : 1,
+      "otherSide" : false
+    },
+    {
+      "id" : "eating-out",
+      "order" : 2,
+      "otherSide" : false
+    },
+    {
+      "id" : "coffee-snacks",
+      "order" : 3,
+      "otherSide" : false
+    },
+    {
+      "id" : "rent",
+      "order" : 4,
+      "otherSide" : false
+    },
+    {
+      "id" : "utilities",
+      "order" : 5,
+      "otherSide" : false
+    },
+    {
+      "id" : "internet-phone",
+      "order" : 6,
+      "otherSide" : false
+    },
+    {
+      "id" : "bus-train",
+      "order" : 7,
+      "otherSide" : false
+    },
+    {
+      "id" : "subscriptions",
+      "order" : 8,
+      "otherSide" : false
+    },
+    {
+      "id" : "insurance",
+      "order" : 9,
+      "otherSide" : false
+    },
+    {
+      "id" : "cash",
+      "order" : 10,
+      "otherSide" : false
+    },
+    {
+      "id" : "salary",
+      "order" : 11,
+      "otherSide" : false
+    },
+    {
+      "id" : "selling-things",
+      "order" : 12,
+      "otherSide" : false
+    },
+    {
+      "id" : "clothes",
+      "order" : 13,
+      "otherSide" : false
+    },
+    {
+      "id" : "other",
+      "order" : 14,
+      "otherSide" : false
+    },
+    {
+      "id" : "custom-99fe61f8-f205-4b38-8ec0-fcfbe0ef7b77",
+      "look" : {
+        "color" : "#C78B28",
+        "icon" : "Tag"
+      },
+      "name" : "Pottery",
+      "order" : 15,
+      "otherSide" : false,
+      "side" : "spend"
+    }
+  ],
+  "deletionGaps" : [
+    {
+      "account" : "iban:DE79000000000000000002",
+      "currency" : "EUR",
+      "firstDay" : "2025-07-20",
+      "lastDay" : "2025-07-22"
+    }
+  ],
+  "exported" : "2025-10-30",
+  "fixedCostMarks" : [
+    {
+      "anchor" : "FBB2DAFB-032F-4EB9-B073-D9682FFE87B1",
+      "cadence" : "monthly",
+      "key" : "merchant:farnwelle mobilfunk",
+      "side" : "expenses"
+    }
+  ],
+  "imports" : [
+    {
+      "account" : "iban:DE95000000000000000005",
+      "alreadyCount" : 0,
+      "earlier" : false,
+      "fileName" : "Fiktivbank-Oktober.csv",
+      "id" : "4DEE2ECC-92FF-40DF-9A90-04777CB3E69B",
+      "importedAt" : 783493160,
+      "isLeftOut" : false,
+      "markedCount" : 0,
+      "newCount" : 3
+    },
+    {
+      "account" : "paypal",
+      "alreadyCount" : 0,
+      "earlier" : false,
+      "fileName" : "PayPal-Aktivitaeten.csv",
+      "id" : "C89BBFD0-46E7-4B7D-B336-DDCA31E6D3B7",
+      "importedAt" : 783493100,
+      "isLeftOut" : false,
+      "markedCount" : 0,
+      "newCount" : 5
+    },
+    {
+      "account" : "iban:DE09000000000000000001",
+      "alreadyCount" : 0,
+      "balanceBreakFirstDay" : "2025-10-01",
+      "balanceBreakLastDay" : "2025-10-28",
+      "earlier" : false,
+      "fileName" : "Kontoauszug-2.xml",
+      "id" : "124B6F59-F355-451E-B7BF-AA0B351EA35B",
+      "importedAt" : 783493040,
+      "isLeftOut" : false,
+      "markedCount" : 0,
+      "newCount" : 2
+    },
+    {
+      "account" : "iban:DE09000000000000000001",
+      "alreadyCount" : 0,
+      "earlier" : false,
+      "fileName" : "Kontoauszug-1.xml",
+      "id" : "3F6E20EF-1F11-4BF9-899D-66E47C8B477D",
+      "importedAt" : 783492980,
+      "isLeftOut" : false,
+      "markedCount" : 0,
+      "newCount" : 4
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "alreadyCount" : 6,
+      "earlier" : false,
+      "fileName" : "Umsaetze-September-Oktober.csv",
+      "id" : "9E913405-51DF-4015-AF25-C2A7C9D80F13",
+      "importedAt" : 783492920,
+      "isLeftOut" : false,
+      "markedCount" : 0,
+      "newCount" : 19
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "alreadyCount" : 0,
+      "earlier" : false,
+      "fileName" : "Umsaetze-Mai.csv",
+      "id" : "7B952E67-C137-433F-9AF7-6DCA17B7D978",
+      "importedAt" : 783492860,
+      "isLeftOut" : true,
+      "markedCount" : 0,
+      "newCount" : 2
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "alreadyCount" : 0,
+      "earlier" : false,
+      "fileName" : "Umsaetze-Juni-September.csv",
+      "id" : "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+      "importedAt" : 783492800,
+      "isLeftOut" : false,
+      "markedCount" : 0,
+      "newCount" : 53
+    }
+  ],
+  "layouts" : [
+    {
+      "columns" : {
+        "balance" : 6,
+        "counterparty" : [
+          2
+        ],
+        "credit" : 5,
+        "date" : 0,
+        "debit" : 4,
+        "text" : [
+          3
+        ],
+        "valueDate" : 1
+      },
+      "dateFormat" : "DD.MM.YYYY",
+      "header" : [
+        "Buchungsdatum",
+        "Valuta",
+        "Gegenseite",
+        "Buchungsinformation",
+        "Lastschrift",
+        "Gutschrift",
+        "Kontostand"
+      ],
+      "numberFormat" : "de",
+      "separator" : ";",
+      "version" : 1
+    }
+  ],
+  "learned" : [
+    {
+      "category" : "eating-out",
+      "merchant" : "bistro am lindenknick"
+    },
+    {
+      "category" : "drugstore",
+      "merchant" : "drogerie lindenhain"
+    },
+    {
+      "category" : "custom-99fe61f8-f205-4b38-8ec0-fcfbe0ef7b77",
+      "merchant" : "keramikatelier lehmwinkel"
+    },
+    {
+      "category" : "coffee-snacks",
+      "merchant" : "kiosk am spindelrain"
+    },
+    {
+      "category" : "groceries",
+      "merchant" : "wolkora supermarkt"
+    }
+  ],
+  "nameRules" : [
+    {
+      "merchant" : "baeckerei mohnbogen",
+      "name" : "Mohnbogen"
+    }
+  ],
+  "payments" : [
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-780.00",
+      "balance" : "720.00",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 72000,
+          "suppliers" : [
+            "7B952E67-C137-433F-9AF7-6DCA17B7D978"
+          ]
+        }
+      ],
+      "bankBalance" : "720.00",
+      "bookingDate" : "2025-05-02",
+      "category" : "rent",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Hausverwaltung Dahlienwinkel",
+      "currency" : "EUR",
+      "externalId" : "9456d0d580e86dd37699fd23",
+      "extraCategories" : [
+
+      ],
+      "id" : "99E1C198-8C2A-4EA0-9F74-63FBDBA0B5B7",
+      "importIDs" : [
+        "7B952E67-C137-433F-9AF7-6DCA17B7D978"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f9456d0d580e86dd37699fd23" : [
+          "7B952E67-C137-433F-9AF7-6DCA17B7D978"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "780,00",
+        "Buchungstag" : "02.05.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Hausverwaltung Dahlienwinkel",
+        "Saldo nach Buchung" : "720,00",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "02.05.2025",
+        "Verwendungszweck" : "Miete",
+        "Währung" : "EUR"
+      },
+      "sequence" : 56,
+      "source" : "bank",
+      "text" : "Miete",
+      "valueDate" : "2025-05-02"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-51.20",
+      "balance" : "668.80",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 66880,
+          "suppliers" : [
+            "7B952E67-C137-433F-9AF7-6DCA17B7D978"
+          ]
+        }
+      ],
+      "bankBalance" : "668.80",
+      "bookingDate" : "2025-05-13",
+      "category" : "groceries",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "NIMBO Supermarkt GmbH",
+      "currency" : "EUR",
+      "externalId" : "57149fc9d1b251c70d8087de",
+      "extraCategories" : [
+
+      ],
+      "id" : "3F4FCC1F-4BFC-4D04-9B0F-8BEC6EEF3FA7",
+      "importIDs" : [
+        "7B952E67-C137-433F-9AF7-6DCA17B7D978"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f57149fc9d1b251c70d8087de" : [
+          "7B952E67-C137-433F-9AF7-6DCA17B7D978"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "51,20",
+        "Buchungstag" : "13.05.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "NIMBO Supermarkt GmbH",
+        "Saldo nach Buchung" : "668,80",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "13.05.2025",
+        "Verwendungszweck" : "NIMBO Supermarkt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 57,
+      "source" : "bank",
+      "text" : "NIMBO Supermarkt",
+      "valueDate" : "2025-05-13"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "2650.00",
+      "balance" : "3318.80",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 331880,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "3318.80",
+      "bookingDate" : "2025-06-01",
+      "category" : "salary",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Flintbogen Maschinenbau GmbH",
+      "currency" : "EUR",
+      "externalId" : "ce48a2b88cec94c1c5e325c0",
+      "extraCategories" : [
+
+      ],
+      "id" : "B04B40ED-6EF3-4DD6-A692-63DB1ACAA2D1",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fce48a2b88cec94c1c5e325c0" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "2650,00",
+        "Buchungstag" : "01.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Flintbogen Maschinenbau GmbH",
+        "Saldo nach Buchung" : "3318,80",
+        "Soll/Haben" : "H",
+        "Valutadatum" : "01.06.2025",
+        "Verwendungszweck" : "Gehalt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 1,
+      "source" : "bank",
+      "text" : "Gehalt",
+      "valueDate" : "2025-06-01"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-780.00",
+      "balance" : "2538.80",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 253880,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "2538.80",
+      "bookingDate" : "2025-06-02",
+      "category" : "rent",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Hausverwaltung Dahlienwinkel",
+      "currency" : "EUR",
+      "externalId" : "274bb1d091aaf0ea1121fd0d",
+      "extraCategories" : [
+
+      ],
+      "id" : "703E2274-3DD9-47A6-B170-6C18941EA25A",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f274bb1d091aaf0ea1121fd0d" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "780,00",
+        "Buchungstag" : "02.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Hausverwaltung Dahlienwinkel",
+        "Saldo nach Buchung" : "2538,80",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "02.06.2025",
+        "Verwendungszweck" : "Miete",
+        "Währung" : "EUR"
+      },
+      "sequence" : 2,
+      "source" : "bank",
+      "text" : "Miete",
+      "valueDate" : "2025-06-02"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-45.84",
+      "balance" : "2492.96",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 249296,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "2492.96",
+      "bookingDate" : "2025-06-04",
+      "category" : "groceries",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "NIMBO Supermarkt GmbH",
+      "currency" : "EUR",
+      "externalId" : "e7ffbba7c92d6e9fd8f9c402",
+      "extraCategories" : [
+
+      ],
+      "id" : "DE823790-D6B4-4C7E-B31A-8E15E5BEF1EB",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fe7ffbba7c92d6e9fd8f9c402" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "45,84",
+        "Buchungstag" : "04.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "NIMBO Supermarkt GmbH",
+        "Saldo nach Buchung" : "2492,96",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "04.06.2025",
+        "Verwendungszweck" : "NIMBO Supermarkt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 3,
+      "source" : "bank",
+      "text" : "NIMBO Supermarkt",
+      "valueDate" : "2025-06-04"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-45.00",
+      "balance" : "2447.96",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 244796,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "2447.96",
+      "bookingDate" : "2025-06-05",
+      "category" : "utilities",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Stadtwerke Dornfleth",
+      "currency" : "EUR",
+      "externalId" : "9b46479720a53293f5f6b613",
+      "extraCategories" : [
+
+      ],
+      "id" : "C5C36BC9-D736-4A36-9894-A4917C4228CA",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f9b46479720a53293f5f6b613" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "45,00",
+        "Buchungstag" : "05.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Stadtwerke Dornfleth",
+        "Saldo nach Buchung" : "2447,96",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "05.06.2025",
+        "Verwendungszweck" : "Abschlag Strom",
+        "Währung" : "EUR"
+      },
+      "sequence" : 4,
+      "source" : "bank",
+      "text" : "Abschlag Strom",
+      "valueDate" : "2025-06-05"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-19.99",
+      "balance" : "2427.97",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 242797,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "2427.97",
+      "bookingDate" : "2025-06-06",
+      "category" : "internet-phone",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Farnwelle Mobilfunk GmbH",
+      "currency" : "EUR",
+      "externalId" : "a3544e3cdf662abc52acfc2b",
+      "extraCategories" : [
+
+      ],
+      "id" : "FBB2DAFB-032F-4EB9-B073-D9682FFE87B1",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fa3544e3cdf662abc52acfc2b" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "19,99",
+        "Buchungstag" : "06.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Farnwelle Mobilfunk GmbH",
+        "Saldo nach Buchung" : "2427,97",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "06.06.2025",
+        "Verwendungszweck" : "Mobilfunk",
+        "Währung" : "EUR"
+      },
+      "sequence" : 5,
+      "source" : "bank",
+      "text" : "Mobilfunk",
+      "valueDate" : "2025-06-06"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-10.99",
+      "balance" : "2416.98",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 241698,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "2416.98",
+      "bookingDate" : "2025-06-08",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Nadeltakt Musikabo",
+      "currency" : "EUR",
+      "externalId" : "8c747d15596131fb69af969c",
+      "extraCategories" : [
+
+      ],
+      "id" : "15A333D8-034E-49E7-9FDD-12BAB7025961",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f8c747d15596131fb69af969c" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "10,99",
+        "Buchungstag" : "08.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Nadeltakt Musikabo",
+        "Saldo nach Buchung" : "2416,98",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "08.06.2025",
+        "Verwendungszweck" : "Nadeltakt Musikabo Premium",
+        "Währung" : "EUR"
+      },
+      "sequence" : 6,
+      "source" : "bank",
+      "text" : "Nadeltakt Musikabo Premium",
+      "valueDate" : "2025-06-08"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-4.15",
+      "balance" : "2412.83",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 241283,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "2412.83",
+      "bookingDate" : "2025-06-09",
+      "category" : "coffee-snacks",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Baeckerei Mohnbogen",
+      "currency" : "EUR",
+      "externalId" : "b01d79ed3d43b5c46796d486",
+      "extraCategories" : [
+
+      ],
+      "id" : "77C73AF9-F48D-46DC-AB8B-D0ED28C2DD15",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fb01d79ed3d43b5c46796d486" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "4,15",
+        "Buchungstag" : "09.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Baeckerei Mohnbogen",
+        "Saldo nach Buchung" : "2412,83",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "09.06.2025",
+        "Verwendungszweck" : "Brot",
+        "Währung" : "EUR"
+      },
+      "sequence" : 7,
+      "source" : "bank",
+      "text" : "Brot",
+      "valueDate" : "2025-06-09"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-10.60",
+      "balance" : "2402.23",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 240223,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "2402.23",
+      "bookingDate" : "2025-06-11",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Tintenwinkel Schreibwaren",
+      "currency" : "EUR",
+      "externalId" : "1c3bceb3683ef7e565732b6f",
+      "extraCategories" : [
+
+      ],
+      "id" : "B1C817F5-7292-4D71-8365-D14C7A8345C6",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f1c3bceb3683ef7e565732b6f" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "10,60",
+        "Buchungstag" : "11.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Tintenwinkel Schreibwaren",
+        "Saldo nach Buchung" : "2402,23",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "11.06.2025",
+        "Verwendungszweck" : "Einkauf",
+        "Währung" : "EUR"
+      },
+      "sequence" : 8,
+      "source" : "bank",
+      "text" : "Einkauf",
+      "valueDate" : "2025-06-11"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-13.00",
+      "balance" : "2389.23",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 238923,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "2389.23",
+      "bookingDate" : "2025-06-12",
+      "category" : "custom-99fe61f8-f205-4b38-8ec0-fcfbe0ef7b77",
+      "categorySource" : "manual",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Keramikatelier Lehmwinkel",
+      "currency" : "EUR",
+      "externalId" : "b36f181f37fe40fcac1c0493",
+      "extraCategories" : [
+
+      ],
+      "id" : "E901C4CE-43B7-4B05-85F3-B489AEE2B422",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fb36f181f37fe40fcac1c0493" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "13,00",
+        "Buchungstag" : "12.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Keramikatelier Lehmwinkel",
+        "Saldo nach Buchung" : "2389,23",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "12.06.2025",
+        "Verwendungszweck" : "Eintritt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 9,
+      "source" : "bank",
+      "text" : "Eintritt",
+      "valueDate" : "2025-06-12"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-28.22",
+      "balance" : "2361.01",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 236101,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "2361.01",
+      "bookingDate" : "2025-06-13",
+      "category" : "eating-out",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Bistro am Lindenknick",
+      "currency" : "EUR",
+      "externalId" : "c22fad7a857a464a906394a4",
+      "extraCategories" : [
+
+      ],
+      "id" : "FE151011-C00C-43A4-BD35-A90033011D85",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fc22fad7a857a464a906394a4" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "28,22",
+        "Buchungstag" : "13.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Bistro am Lindenknick",
+        "Saldo nach Buchung" : "2361,01",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "13.06.2025",
+        "Verwendungszweck" : "Bistro am Lindenknick",
+        "Währung" : "EUR"
+      },
+      "sequence" : 10,
+      "source" : "bank",
+      "text" : "Bistro am Lindenknick",
+      "valueDate" : "2025-06-13"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-24.41",
+      "balance" : "2336.60",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 233660,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "2336.60",
+      "bookingDate" : "2025-06-16",
+      "category" : "groceries",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Wolkora Supermarkt",
+      "currency" : "EUR",
+      "externalId" : "ac59bcad717ac9b96c46f61e",
+      "extraCategories" : [
+
+      ],
+      "id" : "EA68D735-446A-4311-AC1D-574F45C0BAAA",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fac59bcad717ac9b96c46f61e" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "24,41",
+        "Buchungstag" : "16.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Wolkora Supermarkt",
+        "Saldo nach Buchung" : "2336,60",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "16.06.2025",
+        "Verwendungszweck" : "Wolkora sagt Danke",
+        "Währung" : "EUR"
+      },
+      "sequence" : 11,
+      "source" : "bank",
+      "text" : "Wolkora sagt Danke",
+      "valueDate" : "2025-06-16"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-100.00",
+      "balance" : "2236.60",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 223660,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "2236.60",
+      "bookingDate" : "2025-06-18",
+      "category" : "cash",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Geldautomat Erlensteg Bank",
+      "currency" : "EUR",
+      "externalId" : "e3cd4711f16661aa2d61f63a",
+      "extraCategories" : [
+
+      ],
+      "id" : "02828F0E-983F-44FC-8C82-1DFC9A7B5ACB",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fe3cd4711f16661aa2d61f63a" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "100,00",
+        "Buchungstag" : "18.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Geldautomat Erlensteg Bank",
+        "Saldo nach Buchung" : "2236,60",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "18.06.2025",
+        "Verwendungszweck" : "Bargeldauszahlung",
+        "Währung" : "EUR"
+      },
+      "sequence" : 12,
+      "source" : "bank",
+      "text" : "Bargeldauszahlung",
+      "valueDate" : "2025-06-18"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-200.00",
+      "balance" : "2036.60",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 203660,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "2036.60",
+      "bookingDate" : "2025-06-20",
+      "category" : "own-transfers",
+      "categorySource" : "structural",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Zweites Konto",
+      "counterpartyIban" : "DE09000000000000000001",
+      "currency" : "EUR",
+      "externalId" : "e85930b4898534299418559a",
+      "extraCategories" : [
+
+      ],
+      "id" : "A9E2A8F5-5250-46CF-8C0C-AB8578277F94",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fe85930b4898534299418559a" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "200,00",
+        "Buchungstag" : "20.06.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "DE09000000000000000001",
+        "Name Zahlungsbeteiligter" : "Zweites Konto",
+        "Saldo nach Buchung" : "2036,60",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "20.06.2025",
+        "Verwendungszweck" : "Umbuchung",
+        "Währung" : "EUR"
+      },
+      "sequence" : 13,
+      "source" : "bank",
+      "text" : "Umbuchung",
+      "valueDate" : "2025-06-20"
+    },
+    {
+      "account" : "iban:DE09000000000000000001",
+      "amount" : "200.00",
+      "balance" : "700.00",
+      "balanceEvidence" : [
+        {
+          "calculated" : true,
+          "cents" : 70000,
+          "suppliers" : [
+            "3F6E20EF-1F11-4BF9-899D-66E47C8B477D"
+          ]
+        }
+      ],
+      "bookingDate" : "2025-06-20",
+      "category" : "own-transfers",
+      "categorySource" : "structural",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Zweites Konto",
+      "counterpartyIban" : "DE79000000000000000002",
+      "currency" : "EUR",
+      "externalId" : "FICTIONAL-SECOND-1-0",
+      "extraCategories" : [
+
+      ],
+      "id" : "F87467A0-D6AD-4D24-963E-D29C961F5902",
+      "importIDs" : [
+        "3F6E20EF-1F11-4BF9-899D-66E47C8B477D"
+      ],
+      "keyImports" : {
+        "iban:DE09000000000000000001\u001fbank\u001fFICTIONAL-SECOND-1-0" : [
+          "3F6E20EF-1F11-4BF9-899D-66E47C8B477D"
+        ]
+      },
+      "raw" : {
+        "AcctSvcrRef" : "FICTIONAL-SECOND-1-0",
+        "Amt" : {
+          "#text" : "200.00",
+          "@_Ccy" : "EUR"
+        },
+        "BookgDt" : {
+          "Dt" : "2025-06-20"
+        },
+        "CdtDbtInd" : "CRDT",
+        "NtryDtls" : {
+          "TxDtls" : {
+            "RltdPties" : {
+              "Dbtr" : {
+                "Nm" : "Zweites Konto"
+              },
+              "DbtrAcct" : {
+                "Id" : {
+                  "IBAN" : "DE79000000000000000002"
+                }
+              }
+            },
+            "RmtInf" : {
+              "Ustrd" : "Umbuchung"
+            }
+          }
+        }
+      },
+      "sequence" : 77,
+      "source" : "bank",
+      "text" : "Umbuchung"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "2650.00",
+      "balance" : "4686.60",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 468660,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "4686.60",
+      "bookingDate" : "2025-07-01",
+      "category" : "salary",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Flintbogen Maschinenbau GmbH",
+      "currency" : "EUR",
+      "externalId" : "dede5eff6eb08726a9d6e64e",
+      "extraCategories" : [
+
+      ],
+      "id" : "B4C56704-82F8-4EC9-BF21-79E251C62536",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fdede5eff6eb08726a9d6e64e" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "2650,00",
+        "Buchungstag" : "01.07.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Flintbogen Maschinenbau GmbH",
+        "Saldo nach Buchung" : "4686,60",
+        "Soll/Haben" : "H",
+        "Valutadatum" : "01.07.2025",
+        "Verwendungszweck" : "Gehalt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 14,
+      "source" : "bank",
+      "text" : "Gehalt",
+      "valueDate" : "2025-07-01"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-780.00",
+      "balance" : "3906.60",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 390660,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "3906.60",
+      "bookingDate" : "2025-07-02",
+      "category" : "rent",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Hausverwaltung Dahlienwinkel",
+      "currency" : "EUR",
+      "externalId" : "05cffd41374d605c53151549",
+      "extraCategories" : [
+
+      ],
+      "id" : "5A822A98-3A04-4B25-A9EC-ADB310FC27C1",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f05cffd41374d605c53151549" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "780,00",
+        "Buchungstag" : "02.07.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Hausverwaltung Dahlienwinkel",
+        "Saldo nach Buchung" : "3906,60",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "02.07.2025",
+        "Verwendungszweck" : "Miete",
+        "Währung" : "EUR"
+      },
+      "sequence" : 15,
+      "source" : "bank",
+      "text" : "Miete",
+      "valueDate" : "2025-07-02"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-51.32",
+      "balance" : "3855.28",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 385528,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "3855.28",
+      "bookingDate" : "2025-07-04",
+      "category" : "groceries",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "NIMBO Supermarkt GmbH",
+      "currency" : "EUR",
+      "externalId" : "2c85e6019d1f57b8816d3a57",
+      "extraCategories" : [
+
+      ],
+      "id" : "9DB5F16F-80EE-468B-BEDB-45BEBBE857FE",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f2c85e6019d1f57b8816d3a57" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "51,32",
+        "Buchungstag" : "04.07.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "NIMBO Supermarkt GmbH",
+        "Saldo nach Buchung" : "3855,28",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "04.07.2025",
+        "Verwendungszweck" : "NIMBO Supermarkt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 16,
+      "source" : "bank",
+      "text" : "NIMBO Supermarkt",
+      "valueDate" : "2025-07-04"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-45.00",
+      "balance" : "3810.28",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 381028,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "3810.28",
+      "bookingDate" : "2025-07-05",
+      "category" : "utilities",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Stadtwerke Dornfleth",
+      "currency" : "EUR",
+      "externalId" : "d9bfc3e1f6a6577cc1f165e3",
+      "extraCategories" : [
+
+      ],
+      "id" : "90EFE46B-81CC-4864-A728-5CE9C2822D44",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fd9bfc3e1f6a6577cc1f165e3" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "45,00",
+        "Buchungstag" : "05.07.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Stadtwerke Dornfleth",
+        "Saldo nach Buchung" : "3810,28",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "05.07.2025",
+        "Verwendungszweck" : "Abschlag Strom",
+        "Währung" : "EUR"
+      },
+      "sequence" : 17,
+      "source" : "bank",
+      "text" : "Abschlag Strom",
+      "valueDate" : "2025-07-05"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-19.99",
+      "balance" : "3790.29",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 379029,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "3790.29",
+      "bookingDate" : "2025-07-06",
+      "category" : "internet-phone",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Farnwelle Mobilfunk GmbH",
+      "currency" : "EUR",
+      "externalId" : "de9bb4aee2115588e5669a31",
+      "extraCategories" : [
+
+      ],
+      "id" : "6E8FF65E-82F7-41A7-834F-42F493E7CB87",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fde9bb4aee2115588e5669a31" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "19,99",
+        "Buchungstag" : "06.07.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Farnwelle Mobilfunk GmbH",
+        "Saldo nach Buchung" : "3790,29",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "06.07.2025",
+        "Verwendungszweck" : "Mobilfunk",
+        "Währung" : "EUR"
+      },
+      "sequence" : 18,
+      "source" : "bank",
+      "text" : "Mobilfunk",
+      "valueDate" : "2025-07-06"
+    },
+    {
+      "account" : "iban:DE09000000000000000001",
+      "amount" : "-50.00",
+      "balance" : "650.00",
+      "balanceEvidence" : [
+        {
+          "calculated" : true,
+          "cents" : 65000,
+          "suppliers" : [
+            "3F6E20EF-1F11-4BF9-899D-66E47C8B477D"
+          ]
+        }
+      ],
+      "bookingDate" : "2025-07-07",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Depotbank Weidensteg",
+      "currency" : "EUR",
+      "externalId" : "FICTIONAL-SECOND-1-1",
+      "extraCategories" : [
+
+      ],
+      "id" : "86B74EEA-4143-4CBC-BC18-C48F6B1A4ACD",
+      "importIDs" : [
+        "3F6E20EF-1F11-4BF9-899D-66E47C8B477D"
+      ],
+      "keyImports" : {
+        "iban:DE09000000000000000001\u001fbank\u001fFICTIONAL-SECOND-1-1" : [
+          "3F6E20EF-1F11-4BF9-899D-66E47C8B477D"
+        ]
+      },
+      "raw" : {
+        "AcctSvcrRef" : "FICTIONAL-SECOND-1-1",
+        "Amt" : {
+          "#text" : "50.00",
+          "@_Ccy" : "EUR"
+        },
+        "BookgDt" : {
+          "Dt" : "2025-07-07"
+        },
+        "CdtDbtInd" : "DBIT",
+        "NtryDtls" : {
+          "TxDtls" : {
+            "RltdPties" : {
+              "Cdtr" : {
+                "Nm" : "Depotbank Weidensteg"
+              }
+            },
+            "RmtInf" : {
+              "Ustrd" : "Fictional booking"
+            }
+          }
+        }
+      },
+      "sequence" : 78,
+      "source" : "bank",
+      "text" : "Fictional booking"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-10.99",
+      "balance" : "3779.30",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 377930,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "3779.30",
+      "bookingDate" : "2025-07-08",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Nadeltakt Musikabo",
+      "currency" : "EUR",
+      "externalId" : "8a43001d377b22160cebde79",
+      "extraCategories" : [
+
+      ],
+      "id" : "024FFCE5-F32A-4E9F-85D6-F57C329D4FAF",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f8a43001d377b22160cebde79" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "10,99",
+        "Buchungstag" : "08.07.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Nadeltakt Musikabo",
+        "Saldo nach Buchung" : "3779,30",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "08.07.2025",
+        "Verwendungszweck" : "Nadeltakt Musikabo Premium",
+        "Währung" : "EUR"
+      },
+      "sequence" : 19,
+      "source" : "bank",
+      "text" : "Nadeltakt Musikabo Premium",
+      "valueDate" : "2025-07-08"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-4.75",
+      "balance" : "3774.55",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 377455,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "3774.55",
+      "bookingDate" : "2025-07-09",
+      "category" : "coffee-snacks",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Baeckerei Mohnbogen",
+      "currency" : "EUR",
+      "externalId" : "fc5a4d07b54b84fe12fdd3c9",
+      "extraCategories" : [
+
+      ],
+      "id" : "71A533D4-FAE5-4E9E-AE6F-6CD6E0F79AB9",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001ffc5a4d07b54b84fe12fdd3c9" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "4,75",
+        "Buchungstag" : "09.07.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Baeckerei Mohnbogen",
+        "Saldo nach Buchung" : "3774,55",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "09.07.2025",
+        "Verwendungszweck" : "Brot",
+        "Währung" : "EUR"
+      },
+      "sequence" : 20,
+      "source" : "bank",
+      "text" : "Brot",
+      "valueDate" : "2025-07-09"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-12.80",
+      "balance" : "3761.75",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 376175,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "3761.75",
+      "bookingDate" : "2025-07-11",
+      "category" : "other",
+      "categorySource" : "single",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Tintenwinkel Schreibwaren",
+      "currency" : "EUR",
+      "externalId" : "fce83ba60ff720b63df17161",
+      "extraCategories" : [
+
+      ],
+      "id" : "7D5FAAE1-D339-4306-BF15-F650EF4F1E4A",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001ffce83ba60ff720b63df17161" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "12,80",
+        "Buchungstag" : "11.07.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Tintenwinkel Schreibwaren",
+        "Saldo nach Buchung" : "3761,75",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "11.07.2025",
+        "Verwendungszweck" : "Einkauf",
+        "Währung" : "EUR"
+      },
+      "sequence" : 21,
+      "source" : "bank",
+      "text" : "Einkauf",
+      "valueDate" : "2025-07-11"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-14.00",
+      "balance" : "3747.75",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 374775,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "3747.75",
+      "bookingDate" : "2025-07-12",
+      "category" : "custom-99fe61f8-f205-4b38-8ec0-fcfbe0ef7b77",
+      "categorySource" : "learned",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Keramikatelier Lehmwinkel",
+      "currency" : "EUR",
+      "externalId" : "f15e4d6cae807c2faa3f1ac5",
+      "extraCategories" : [
+
+      ],
+      "id" : "6E311977-A3EA-4E93-B659-238C118E2374",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001ff15e4d6cae807c2faa3f1ac5" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "14,00",
+        "Buchungstag" : "12.07.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Keramikatelier Lehmwinkel",
+        "Saldo nach Buchung" : "3747,75",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "12.07.2025",
+        "Verwendungszweck" : "Eintritt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 22,
+      "source" : "bank",
+      "text" : "Eintritt",
+      "valueDate" : "2025-07-12"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-31.86",
+      "balance" : "3715.89",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 371589,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "3715.89",
+      "bookingDate" : "2025-07-13",
+      "category" : "eating-out",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Bistro am Lindenknick",
+      "currency" : "EUR",
+      "externalId" : "e1bf736307f9166c7b8a21b6",
+      "extraCategories" : [
+
+      ],
+      "id" : "7481D70E-109D-41D2-A5BE-4F2FEA11180B",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fe1bf736307f9166c7b8a21b6" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "31,86",
+        "Buchungstag" : "13.07.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Bistro am Lindenknick",
+        "Saldo nach Buchung" : "3715,89",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "13.07.2025",
+        "Verwendungszweck" : "Bistro am Lindenknick",
+        "Währung" : "EUR"
+      },
+      "sequence" : 23,
+      "source" : "bank",
+      "text" : "Bistro am Lindenknick",
+      "valueDate" : "2025-07-13"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-27.73",
+      "balance" : "3688.16",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 368816,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "3688.16",
+      "bookingDate" : "2025-07-16",
+      "category" : "groceries",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Wolkora Supermarkt",
+      "currency" : "EUR",
+      "externalId" : "75b9d84a12dbd6bcccd937a6",
+      "extraCategories" : [
+
+      ],
+      "id" : "A7E586FC-A7A0-4B2E-959C-D97F91F8A741",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f75b9d84a12dbd6bcccd937a6" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "27,73",
+        "Buchungstag" : "16.07.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Wolkora Supermarkt",
+        "Saldo nach Buchung" : "3688,16",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "16.07.2025",
+        "Verwendungszweck" : "Wolkora sagt Danke",
+        "Währung" : "EUR"
+      },
+      "sequence" : 24,
+      "source" : "bank",
+      "text" : "Wolkora sagt Danke",
+      "valueDate" : "2025-07-16"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-100.00",
+      "balance" : "3588.16",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 358816,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "3588.16",
+      "bookingDate" : "2025-07-18",
+      "category" : "cash",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Geldautomat Erlensteg Bank",
+      "currency" : "EUR",
+      "externalId" : "34e0da69361791ca5477fef0",
+      "extraCategories" : [
+
+      ],
+      "id" : "F8FBC5B9-5A74-4B63-83BB-5805510E3C62",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f34e0da69361791ca5477fef0" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "100,00",
+        "Buchungstag" : "18.07.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Geldautomat Erlensteg Bank",
+        "Saldo nach Buchung" : "3588,16",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "18.07.2025",
+        "Verwendungszweck" : "Bargeldauszahlung",
+        "Währung" : "EUR"
+      },
+      "sequence" : 25,
+      "source" : "bank",
+      "text" : "Bargeldauszahlung",
+      "valueDate" : "2025-07-18"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "2650.00",
+      "balance" : "6238.16",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 623816,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "6238.16",
+      "bookingDate" : "2025-08-01",
+      "category" : "salary",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Flintbogen Maschinenbau GmbH",
+      "currency" : "EUR",
+      "externalId" : "56b592c6bc8249b042f9eb0b",
+      "extraCategories" : [
+
+      ],
+      "id" : "110843D4-6828-4FBA-8CE1-8D0F42BD5410",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f56b592c6bc8249b042f9eb0b" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "2650,00",
+        "Buchungstag" : "01.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Flintbogen Maschinenbau GmbH",
+        "Saldo nach Buchung" : "6238,16",
+        "Soll/Haben" : "H",
+        "Valutadatum" : "01.08.2025",
+        "Verwendungszweck" : "Gehalt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 26,
+      "source" : "bank",
+      "text" : "Gehalt",
+      "valueDate" : "2025-08-01"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-780.00",
+      "balance" : "5458.16",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 545816,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "5458.16",
+      "bookingDate" : "2025-08-02",
+      "category" : "rent",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Hausverwaltung Dahlienwinkel",
+      "currency" : "EUR",
+      "externalId" : "f23b1d47ebe899c55e499f81",
+      "extraCategories" : [
+
+      ],
+      "id" : "0DEF450C-40C1-4A6B-8D08-0672594D9592",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001ff23b1d47ebe899c55e499f81" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "780,00",
+        "Buchungstag" : "02.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Hausverwaltung Dahlienwinkel",
+        "Saldo nach Buchung" : "5458,16",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "02.08.2025",
+        "Verwendungszweck" : "Miete",
+        "Währung" : "EUR"
+      },
+      "sequence" : 27,
+      "source" : "bank",
+      "text" : "Miete",
+      "valueDate" : "2025-08-02"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-56.80",
+      "balance" : "5401.36",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 540136,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "5401.36",
+      "bookingDate" : "2025-08-04",
+      "category" : "groceries",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "NIMBO Supermarkt GmbH",
+      "currency" : "EUR",
+      "externalId" : "aa62bbe4d0a7f53a98d93c02",
+      "extraCategories" : [
+
+      ],
+      "id" : "BA81AE37-F506-4B30-A29F-E41A6F8F8238",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001faa62bbe4d0a7f53a98d93c02" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "56,80",
+        "Buchungstag" : "04.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "NIMBO Supermarkt GmbH",
+        "Saldo nach Buchung" : "5401,36",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "04.08.2025",
+        "Verwendungszweck" : "NIMBO Supermarkt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 28,
+      "source" : "bank",
+      "text" : "NIMBO Supermarkt",
+      "valueDate" : "2025-08-04"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-45.00",
+      "balance" : "5356.36",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 535636,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "5356.36",
+      "bookingDate" : "2025-08-05",
+      "category" : "utilities",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Stadtwerke Dornfleth",
+      "currency" : "EUR",
+      "externalId" : "88810e4770b412d998eaf525",
+      "extraCategories" : [
+
+      ],
+      "id" : "C2CB47C1-E4C9-4195-B694-2E82F064687D",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f88810e4770b412d998eaf525" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "45,00",
+        "Buchungstag" : "05.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Stadtwerke Dornfleth",
+        "Saldo nach Buchung" : "5356,36",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "05.08.2025",
+        "Verwendungszweck" : "Abschlag Strom",
+        "Währung" : "EUR"
+      },
+      "sequence" : 29,
+      "source" : "bank",
+      "text" : "Abschlag Strom",
+      "valueDate" : "2025-08-05"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-19.99",
+      "balance" : "5336.37",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 533637,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "5336.37",
+      "bookingDate" : "2025-08-06",
+      "category" : "internet-phone",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Farnwelle Mobilfunk GmbH",
+      "currency" : "EUR",
+      "externalId" : "e39966342e4b63c21210a1d9",
+      "extraCategories" : [
+
+      ],
+      "id" : "5484BACF-FAA5-45AF-9250-10BC37706782",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fe39966342e4b63c21210a1d9" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "19,99",
+        "Buchungstag" : "06.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Farnwelle Mobilfunk GmbH",
+        "Saldo nach Buchung" : "5336,37",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "06.08.2025",
+        "Verwendungszweck" : "Mobilfunk",
+        "Währung" : "EUR"
+      },
+      "sequence" : 30,
+      "source" : "bank",
+      "text" : "Mobilfunk",
+      "valueDate" : "2025-08-06"
+    },
+    {
+      "account" : "iban:DE09000000000000000001",
+      "amount" : "-23.45",
+      "balance" : "626.55",
+      "balanceEvidence" : [
+        {
+          "calculated" : true,
+          "cents" : 62655,
+          "suppliers" : [
+            "3F6E20EF-1F11-4BF9-899D-66E47C8B477D"
+          ]
+        }
+      ],
+      "bookingDate" : "2025-08-07",
+      "category" : "insurance",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Morgensteg Versicherung AG",
+      "currency" : "EUR",
+      "externalId" : "FICTIONAL-SECOND-1-2",
+      "extraCategories" : [
+
+      ],
+      "id" : "9ADF73E9-0B5B-4135-A9B8-59C5B1FD6A92",
+      "importIDs" : [
+        "3F6E20EF-1F11-4BF9-899D-66E47C8B477D"
+      ],
+      "keyImports" : {
+        "iban:DE09000000000000000001\u001fbank\u001fFICTIONAL-SECOND-1-2" : [
+          "3F6E20EF-1F11-4BF9-899D-66E47C8B477D"
+        ]
+      },
+      "raw" : {
+        "AcctSvcrRef" : "FICTIONAL-SECOND-1-2",
+        "Amt" : {
+          "#text" : "23.45",
+          "@_Ccy" : "EUR"
+        },
+        "BookgDt" : {
+          "Dt" : "2025-08-07"
+        },
+        "CdtDbtInd" : "DBIT",
+        "NtryDtls" : {
+          "TxDtls" : {
+            "RltdPties" : {
+              "Cdtr" : {
+                "Nm" : "Morgensteg Versicherung AG"
+              }
+            },
+            "RmtInf" : {
+              "Ustrd" : "Fictional booking"
+            }
+          }
+        }
+      },
+      "sequence" : 79,
+      "source" : "bank",
+      "text" : "Fictional booking"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-10.99",
+      "balance" : "5325.38",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 532538,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "5325.38",
+      "bookingDate" : "2025-08-08",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Nadeltakt Musikabo",
+      "currency" : "EUR",
+      "externalId" : "fdc1f293f24a80c2b4837f7b",
+      "extraCategories" : [
+
+      ],
+      "id" : "EA09BDB4-5EF4-4656-9ADC-292BF8E497FF",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001ffdc1f293f24a80c2b4837f7b" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "10,99",
+        "Buchungstag" : "08.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Nadeltakt Musikabo",
+        "Saldo nach Buchung" : "5325,38",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "08.08.2025",
+        "Verwendungszweck" : "Nadeltakt Musikabo Premium",
+        "Währung" : "EUR"
+      },
+      "sequence" : 31,
+      "source" : "bank",
+      "text" : "Nadeltakt Musikabo Premium",
+      "valueDate" : "2025-08-08"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-5.35",
+      "balance" : "5320.03",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 532003,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "5320.03",
+      "bookingDate" : "2025-08-09",
+      "category" : "coffee-snacks",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Baeckerei Mohnbogen",
+      "currency" : "EUR",
+      "externalId" : "900ad2f3d45567ace2b812c9",
+      "extraCategories" : [
+
+      ],
+      "id" : "A6C82605-69FD-4F83-AFDA-924D3E9888FB",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f900ad2f3d45567ace2b812c9" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "5,35",
+        "Buchungstag" : "09.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Baeckerei Mohnbogen",
+        "Saldo nach Buchung" : "5320,03",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "09.08.2025",
+        "Verwendungszweck" : "Brot",
+        "Währung" : "EUR"
+      },
+      "sequence" : 32,
+      "source" : "bank",
+      "text" : "Brot",
+      "valueDate" : "2025-08-09"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-15.00",
+      "balance" : "5305.03",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 530503,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "5305.03",
+      "bookingDate" : "2025-08-11",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Tintenwinkel Schreibwaren",
+      "currency" : "EUR",
+      "externalId" : "efe0a780193bb73a7237cc2e",
+      "extraCategories" : [
+
+      ],
+      "id" : "A2C39A65-D7A6-4574-B734-FEF42565232D",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fefe0a780193bb73a7237cc2e" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "15,00",
+        "Buchungstag" : "11.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Tintenwinkel Schreibwaren",
+        "Saldo nach Buchung" : "5305,03",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "11.08.2025",
+        "Verwendungszweck" : "Einkauf",
+        "Währung" : "EUR"
+      },
+      "sequence" : 33,
+      "source" : "bank",
+      "text" : "Einkauf",
+      "valueDate" : "2025-08-11"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-15.00",
+      "balance" : "5290.03",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 529003,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "5290.03",
+      "bookingDate" : "2025-08-12",
+      "category" : "custom-99fe61f8-f205-4b38-8ec0-fcfbe0ef7b77",
+      "categorySource" : "learned",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Keramikatelier Lehmwinkel",
+      "currency" : "EUR",
+      "externalId" : "f0a424ca289b9f0c03aa1fee",
+      "extraCategories" : [
+
+      ],
+      "id" : "28D2FBE0-BEBC-451B-A58C-893DCBAFFC3D",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001ff0a424ca289b9f0c03aa1fee" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "15,00",
+        "Buchungstag" : "12.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Keramikatelier Lehmwinkel",
+        "Saldo nach Buchung" : "5290,03",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "12.08.2025",
+        "Verwendungszweck" : "Eintritt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 34,
+      "source" : "bank",
+      "text" : "Eintritt",
+      "valueDate" : "2025-08-12"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-35.50",
+      "balance" : "5254.53",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 525453,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "5254.53",
+      "bookingDate" : "2025-08-13",
+      "category" : "eating-out",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Bistro am Lindenknick",
+      "currency" : "EUR",
+      "externalId" : "a2fbb5bf073b3be407bbfaf0",
+      "extraCategories" : [
+        "custom-99fe61f8-f205-4b38-8ec0-fcfbe0ef7b77"
+      ],
+      "id" : "90A6C60B-A070-4355-86DA-52C92DBA374C",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fa2fbb5bf073b3be407bbfaf0" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "ownName" : "Geburtstag im Bistro",
+      "raw" : {
+        "Betrag" : "35,50",
+        "Buchungstag" : "13.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Bistro am Lindenknick",
+        "Saldo nach Buchung" : "5254,53",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "13.08.2025",
+        "Verwendungszweck" : "Bistro am Lindenknick",
+        "Währung" : "EUR"
+      },
+      "sequence" : 35,
+      "source" : "bank",
+      "text" : "Bistro am Lindenknick",
+      "valueDate" : "2025-08-13"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-79.90",
+      "balance" : "5174.63",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 517463,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "5174.63",
+      "bookingDate" : "2025-08-14",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Fadenweide Mode SE",
+      "currency" : "EUR",
+      "externalId" : "975268d02e5e874298b487bf",
+      "extraCategories" : [
+
+      ],
+      "id" : "4A62FE02-F11D-4A6E-9FBE-31EE3321324C",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f975268d02e5e874298b487bf" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "79,90",
+        "Buchungstag" : "14.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Fadenweide Mode SE",
+        "Saldo nach Buchung" : "5174,63",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "14.08.2025",
+        "Verwendungszweck" : "Bestellung",
+        "Währung" : "EUR"
+      },
+      "sequence" : 36,
+      "source" : "bank",
+      "text" : "Bestellung",
+      "valueDate" : "2025-08-14"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-31.05",
+      "balance" : "5143.58",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 514358,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "5143.58",
+      "bookingDate" : "2025-08-16",
+      "category" : "groceries",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Wolkora Supermarkt",
+      "currency" : "EUR",
+      "externalId" : "1d66ea6a63e69f2c4ca3b0ba",
+      "extraCategories" : [
+
+      ],
+      "id" : "6584C11F-148B-4C9F-8489-61D510F02188",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f1d66ea6a63e69f2c4ca3b0ba" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "31,05",
+        "Buchungstag" : "16.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Wolkora Supermarkt",
+        "Saldo nach Buchung" : "5143,58",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "16.08.2025",
+        "Verwendungszweck" : "Wolkora sagt Danke",
+        "Währung" : "EUR"
+      },
+      "sequence" : 37,
+      "source" : "bank",
+      "text" : "Wolkora sagt Danke",
+      "valueDate" : "2025-08-16"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-100.00",
+      "balance" : "5043.58",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 504358,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "5043.58",
+      "bookingDate" : "2025-08-18",
+      "category" : "cash",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Geldautomat Erlensteg Bank",
+      "currency" : "EUR",
+      "externalId" : "b773b4d06a16eaca4252bb74",
+      "extraCategories" : [
+
+      ],
+      "id" : "F8A34534-D97A-4D2F-9975-D1D548AF1D93",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fb773b4d06a16eaca4252bb74" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "100,00",
+        "Buchungstag" : "18.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Geldautomat Erlensteg Bank",
+        "Saldo nach Buchung" : "5043,58",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "18.08.2025",
+        "Verwendungszweck" : "Bargeldauszahlung",
+        "Währung" : "EUR"
+      },
+      "sequence" : 38,
+      "source" : "bank",
+      "text" : "Bargeldauszahlung",
+      "valueDate" : "2025-08-18"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-80.50",
+      "bookingDate" : "2025-08-21",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Museum am Spindelrain AG",
+      "currency" : "CHF",
+      "externalId" : "739a591cbe70799311bf2f8b",
+      "extraCategories" : [
+
+      ],
+      "id" : "9FD6A8BD-EA4E-4383-9CFC-253698E612EF",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f739a591cbe70799311bf2f8b" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "80,50",
+        "Buchungstag" : "21.08.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Museum am Spindelrain AG",
+        "Saldo nach Buchung" : "",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "21.08.2025",
+        "Verwendungszweck" : "Eintritt",
+        "Währung" : "CHF"
+      },
+      "sequence" : 39,
+      "source" : "bank",
+      "text" : "Eintritt",
+      "valueDate" : "2025-08-21"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "2650.00",
+      "balance" : "7693.58",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 769358,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "7693.58",
+      "bookingDate" : "2025-09-01",
+      "category" : "salary",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Flintbogen Maschinenbau GmbH",
+      "currency" : "EUR",
+      "externalId" : "7d715e3361716f994871e719",
+      "extraCategories" : [
+
+      ],
+      "id" : "E3E38C34-8E44-4DF9-9505-886185ED4E20",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f7d715e3361716f994871e719" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "2650,00",
+        "Buchungstag" : "01.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Flintbogen Maschinenbau GmbH",
+        "Saldo nach Buchung" : "7693,58",
+        "Soll/Haben" : "H",
+        "Valutadatum" : "01.09.2025",
+        "Verwendungszweck" : "Gehalt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 40,
+      "source" : "bank",
+      "text" : "Gehalt",
+      "valueDate" : "2025-09-01"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-780.00",
+      "balance" : "6913.58",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 691358,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "6913.58",
+      "bookingDate" : "2025-09-02",
+      "category" : "rent",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Hausverwaltung Dahlienwinkel",
+      "currency" : "EUR",
+      "externalId" : "b806a90f1773a6569a26c975",
+      "extraCategories" : [
+
+      ],
+      "id" : "18D72420-AC86-44B3-8E0C-69FA63B2BBEE",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fb806a90f1773a6569a26c975" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "780,00",
+        "Buchungstag" : "02.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Hausverwaltung Dahlienwinkel",
+        "Saldo nach Buchung" : "6913,58",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "02.09.2025",
+        "Verwendungszweck" : "Miete",
+        "Währung" : "EUR"
+      },
+      "sequence" : 41,
+      "source" : "bank",
+      "text" : "Miete",
+      "valueDate" : "2025-09-02"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-47.21",
+      "balance" : "6866.37",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 686637,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "6866.37",
+      "bookingDate" : "2025-09-04",
+      "category" : "groceries",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "NIMBO Supermarkt GmbH",
+      "currency" : "EUR",
+      "externalId" : "9634e0699acb6e2ef0102809",
+      "extraCategories" : [
+
+      ],
+      "id" : "DF2B74BF-039B-4752-9EAF-9749D76B00AE",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f9634e0699acb6e2ef0102809" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "47,21",
+        "Buchungstag" : "04.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "NIMBO Supermarkt GmbH",
+        "Saldo nach Buchung" : "6866,37",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "04.09.2025",
+        "Verwendungszweck" : "NIMBO Supermarkt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 42,
+      "source" : "bank",
+      "text" : "NIMBO Supermarkt",
+      "valueDate" : "2025-09-04"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-45.00",
+      "balance" : "6821.37",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 682137,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "6821.37",
+      "bookingDate" : "2025-09-05",
+      "category" : "utilities",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Stadtwerke Dornfleth",
+      "currency" : "EUR",
+      "externalId" : "438d8b6344d9d20af2b2a9d1",
+      "extraCategories" : [
+
+      ],
+      "id" : "F2FDB885-5965-436D-96BD-1EDC5BF37C64",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f438d8b6344d9d20af2b2a9d1" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "45,00",
+        "Buchungstag" : "05.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Stadtwerke Dornfleth",
+        "Saldo nach Buchung" : "6821,37",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "05.09.2025",
+        "Verwendungszweck" : "Abschlag Strom",
+        "Währung" : "EUR"
+      },
+      "sequence" : 43,
+      "source" : "bank",
+      "text" : "Abschlag Strom",
+      "valueDate" : "2025-09-05"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-19.99",
+      "balance" : "6801.38",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 680138,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "6801.38",
+      "bookingDate" : "2025-09-06",
+      "category" : "internet-phone",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Farnwelle Mobilfunk GmbH",
+      "currency" : "EUR",
+      "externalId" : "2e84e486adc0b65b999ae2d7",
+      "extraCategories" : [
+
+      ],
+      "id" : "7B44189B-70DA-444E-A18D-88D434805AE2",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f2e84e486adc0b65b999ae2d7" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "19,99",
+        "Buchungstag" : "06.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Farnwelle Mobilfunk GmbH",
+        "Saldo nach Buchung" : "6801,38",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "06.09.2025",
+        "Verwendungszweck" : "Mobilfunk",
+        "Währung" : "EUR"
+      },
+      "sequence" : 44,
+      "source" : "bank",
+      "text" : "Mobilfunk",
+      "valueDate" : "2025-09-06"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-10.99",
+      "balance" : "6790.39",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 679039,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "6790.39",
+      "bookingDate" : "2025-09-08",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Nadeltakt Musikabo",
+      "currency" : "EUR",
+      "externalId" : "96e7ab65f703e67cef22ff9a",
+      "extraCategories" : [
+
+      ],
+      "id" : "9BCFFDF1-4AC4-4091-B4DE-0890EB261D9F",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f96e7ab65f703e67cef22ff9a" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "10,99",
+        "Buchungstag" : "08.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Nadeltakt Musikabo",
+        "Saldo nach Buchung" : "6790,39",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "08.09.2025",
+        "Verwendungszweck" : "Nadeltakt Musikabo Premium",
+        "Währung" : "EUR"
+      },
+      "sequence" : 45,
+      "source" : "bank",
+      "text" : "Nadeltakt Musikabo Premium",
+      "valueDate" : "2025-09-08"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-4.30",
+      "balance" : "6786.09",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 678609,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "6786.09",
+      "bookingDate" : "2025-09-09",
+      "category" : "coffee-snacks",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Baeckerei Mohnbogen",
+      "currency" : "EUR",
+      "externalId" : "86ddf0f8d8db4500c5210883",
+      "extraCategories" : [
+
+      ],
+      "id" : "7B0AF809-3FDC-445F-9E2D-743503C1D2C0",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f86ddf0f8d8db4500c5210883" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "4,30",
+        "Buchungstag" : "09.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Baeckerei Mohnbogen",
+        "Saldo nach Buchung" : "6786,09",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "09.09.2025",
+        "Verwendungszweck" : "Brot",
+        "Währung" : "EUR"
+      },
+      "sequence" : 46,
+      "source" : "bank",
+      "text" : "Brot",
+      "valueDate" : "2025-09-09"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-11.15",
+      "balance" : "6774.94",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 677494,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        }
+      ],
+      "bankBalance" : "6774.94",
+      "bookingDate" : "2025-09-11",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Tintenwinkel Schreibwaren",
+      "currency" : "EUR",
+      "externalId" : "a9d6ffcf5a88190fb0da9146",
+      "extraCategories" : [
+
+      ],
+      "id" : "AE103F4B-36C6-4D68-87C4-A91A47CF3977",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fa9d6ffcf5a88190fb0da9146" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "11,15",
+        "Buchungstag" : "11.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Tintenwinkel Schreibwaren",
+        "Saldo nach Buchung" : "6774,94",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "11.09.2025",
+        "Verwendungszweck" : "Einkauf",
+        "Währung" : "EUR"
+      },
+      "sequence" : 47,
+      "source" : "bank",
+      "text" : "Einkauf",
+      "valueDate" : "2025-09-11"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-13.25",
+      "balance" : "6761.69",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 676169,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        },
+        {
+          "calculated" : false,
+          "cents" : 676169,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "6761.69",
+      "bookingDate" : "2025-09-12",
+      "category" : "custom-99fe61f8-f205-4b38-8ec0-fcfbe0ef7b77",
+      "categorySource" : "learned",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Keramikatelier Lehmwinkel",
+      "currency" : "EUR",
+      "externalId" : "092726b14bfd13d0b9b8368a",
+      "extraCategories" : [
+
+      ],
+      "id" : "42E8E8EB-FD91-47F9-95EF-27AB8B795E0A",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f092726b14bfd13d0b9b8368a" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "13,25",
+        "Buchungstag" : "12.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Keramikatelier Lehmwinkel",
+        "Saldo nach Buchung" : "6761,69",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "12.09.2025",
+        "Verwendungszweck" : "Eintritt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 48,
+      "source" : "bank",
+      "text" : "Eintritt",
+      "valueDate" : "2025-09-12"
+    },
+    {
+      "account" : "paypal",
+      "amount" : "-14.90",
+      "bookingDate" : "2025-09-12",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Wrenstile Books",
+      "currency" : "EUR",
+      "externalId" : "FICT-BOOK",
+      "extraCategories" : [
+
+      ],
+      "id" : "4788BB84-9AD3-4351-9CD1-7DB49BA86FC1",
+      "importIDs" : [
+        "C89BBFD0-46E7-4B7D-B336-DDCA31E6D3B7"
+      ],
+      "keyImports" : {
+        "paypal\u001fpaypal\u001fFICT-BOOK" : [
+          "C89BBFD0-46E7-4B7D-B336-DDCA31E6D3B7"
+        ]
+      },
+      "raw" : {
+        "Auswirkung auf Guthaben" : "Soll",
+        "Brutto" : "-14,90",
+        "Datum" : "12.09.2025",
+        "Name" : "Wrenstile Books",
+        "Netto" : "-14,90",
+        "Status" : "Abgeschlossen",
+        "Transaktionscode" : "FICT-BOOK",
+        "Typ" : "Website-Zahlung",
+        "Währung" : "EUR",
+        "Zugehöriger Transaktionscode" : ""
+      },
+      "sequence" : 87,
+      "source" : "paypal",
+      "text" : "Wrenstile Books"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-29.13",
+      "balance" : "6732.56",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 673256,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        },
+        {
+          "calculated" : false,
+          "cents" : 673256,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "6732.56",
+      "bookingDate" : "2025-09-13",
+      "category" : "eating-out",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Bistro am Lindenknick",
+      "currency" : "EUR",
+      "externalId" : "32b43712c3bbb013b918c2a7",
+      "extraCategories" : [
+
+      ],
+      "id" : "75862CA5-08E3-49C5-924D-0EAFA21EDB64",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f32b43712c3bbb013b918c2a7" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "29,13",
+        "Buchungstag" : "13.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Bistro am Lindenknick",
+        "Saldo nach Buchung" : "6732,56",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "13.09.2025",
+        "Verwendungszweck" : "Bistro am Lindenknick",
+        "Währung" : "EUR"
+      },
+      "sequence" : 49,
+      "source" : "bank",
+      "text" : "Bistro am Lindenknick",
+      "valueDate" : "2025-09-13"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-25.00",
+      "bookingDate" : "2025-09-15",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Fictional Diner",
+      "currency" : "USD",
+      "externalId" : "415dadcdc17b98adb4d1ac2e",
+      "extraCategories" : [
+
+      ],
+      "id" : "B4FE5E28-0D11-467A-B0DA-3ABCCCC1C737",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f415dadcdc17b98adb4d1ac2e" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "25,00",
+        "Buchungstag" : "15.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Fictional Diner",
+        "Saldo nach Buchung" : "",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "15.09.2025",
+        "Verwendungszweck" : "Card payment",
+        "Währung" : "USD"
+      },
+      "sequence" : 50,
+      "source" : "bank",
+      "text" : "Card payment",
+      "valueDate" : "2025-09-15"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-25.24",
+      "balance" : "6707.32",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 670732,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        },
+        {
+          "calculated" : false,
+          "cents" : 670732,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "6707.32",
+      "bookingDate" : "2025-09-16",
+      "category" : "groceries",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Wolkora Supermarkt",
+      "currency" : "EUR",
+      "externalId" : "a9d51cab4584510163e87e66",
+      "extraCategories" : [
+
+      ],
+      "id" : "3ABD1DDA-A101-4922-9384-2DDBAA6D4C69",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fa9d51cab4584510163e87e66" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "25,24",
+        "Buchungstag" : "16.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Wolkora Supermarkt",
+        "Saldo nach Buchung" : "6707,32",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "16.09.2025",
+        "Verwendungszweck" : "Wolkora sagt Danke",
+        "Währung" : "EUR"
+      },
+      "sequence" : 51,
+      "source" : "bank",
+      "text" : "Wolkora sagt Danke",
+      "valueDate" : "2025-09-16"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-100.00",
+      "balance" : "6607.32",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 660732,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        },
+        {
+          "calculated" : false,
+          "cents" : 660732,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "6607.32",
+      "bookingDate" : "2025-09-18",
+      "category" : "cash",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Geldautomat Erlensteg Bank",
+      "currency" : "EUR",
+      "externalId" : "9aeeacde32bf0fec6c1cda4b",
+      "extraCategories" : [
+
+      ],
+      "id" : "54384130-616D-4CE6-9E18-A8C39522BB0F",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f9aeeacde32bf0fec6c1cda4b" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "100,00",
+        "Buchungstag" : "18.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Geldautomat Erlensteg Bank",
+        "Saldo nach Buchung" : "6607,32",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "18.09.2025",
+        "Verwendungszweck" : "Bargeldauszahlung",
+        "Währung" : "EUR"
+      },
+      "sequence" : 52,
+      "source" : "bank",
+      "text" : "Bargeldauszahlung",
+      "valueDate" : "2025-09-18"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-128.00",
+      "balance" : "6479.32",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 647932,
+          "suppliers" : [
+            "9D18A695-165E-44AD-8A56-4D8BDE9366FE"
+          ]
+        },
+        {
+          "calculated" : false,
+          "cents" : 647932,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "6479.32",
+      "bookingDate" : "2025-09-26",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Atelier Glasfarn",
+      "currency" : "EUR",
+      "externalId" : "48bb98694c86b8472156fcd2",
+      "extraCategories" : [
+
+      ],
+      "id" : "132C843B-7A81-407C-BE2B-F63E6D1E0CEC",
+      "importIDs" : [
+        "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f48bb98694c86b8472156fcd2" : [
+          "9D18A695-165E-44AD-8A56-4D8BDE9366FE",
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "128,00",
+        "Buchungstag" : "26.09.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Atelier Glasfarn",
+        "Saldo nach Buchung" : "6479,32",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "26.09.2025",
+        "Verwendungszweck" : "Material",
+        "Währung" : "EUR"
+      },
+      "sequence" : 53,
+      "source" : "bank",
+      "text" : "Material",
+      "valueDate" : "2025-09-26"
+    },
+    {
+      "account" : "iban:DE09000000000000000001",
+      "amount" : "0.17",
+      "balance" : "626.72",
+      "balanceEvidence" : [
+        {
+          "calculated" : true,
+          "cents" : 62672,
+          "suppliers" : [
+            "3F6E20EF-1F11-4BF9-899D-66E47C8B477D"
+          ]
+        }
+      ],
+      "bookingDate" : "2025-09-30",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Erlensteg Bank",
+      "currency" : "EUR",
+      "externalId" : "FICTIONAL-SECOND-1-3",
+      "extraCategories" : [
+
+      ],
+      "id" : "DBBF2BA4-7ED6-4556-AD17-8D9AA4AB9B35",
+      "importIDs" : [
+        "3F6E20EF-1F11-4BF9-899D-66E47C8B477D"
+      ],
+      "keyImports" : {
+        "iban:DE09000000000000000001\u001fbank\u001fFICTIONAL-SECOND-1-3" : [
+          "3F6E20EF-1F11-4BF9-899D-66E47C8B477D"
+        ]
+      },
+      "raw" : {
+        "AcctSvcrRef" : "FICTIONAL-SECOND-1-3",
+        "Amt" : {
+          "#text" : "0.17",
+          "@_Ccy" : "EUR"
+        },
+        "BookgDt" : {
+          "Dt" : "2025-09-30"
+        },
+        "CdtDbtInd" : "CRDT",
+        "NtryDtls" : {
+          "TxDtls" : {
+            "RltdPties" : {
+              "Dbtr" : {
+                "Nm" : "Erlensteg Bank"
+              }
+            },
+            "RmtInf" : {
+              "Ustrd" : "Fictional booking"
+            }
+          }
+        }
+      },
+      "sequence" : 80,
+      "source" : "bank",
+      "text" : "Fictional booking"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "2650.00",
+      "balance" : "9129.32",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 912932,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "9129.32",
+      "bookingDate" : "2025-10-01",
+      "category" : "salary",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Flintbogen Maschinenbau GmbH",
+      "currency" : "EUR",
+      "externalId" : "4eef9ba29ff441447e255945",
+      "extraCategories" : [
+
+      ],
+      "id" : "6B847073-AFA6-4FCD-A19A-62EA10DC160C",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f4eef9ba29ff441447e255945" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "2650,00",
+        "Buchungstag" : "01.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Flintbogen Maschinenbau GmbH",
+        "Saldo nach Buchung" : "9129,32",
+        "Soll/Haben" : "H",
+        "Valutadatum" : "01.10.2025",
+        "Verwendungszweck" : "Gehalt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 58,
+      "source" : "bank",
+      "text" : "Gehalt",
+      "valueDate" : "2025-10-01"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-780.00",
+      "balance" : "8349.32",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 834932,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8349.32",
+      "bookingDate" : "2025-10-02",
+      "category" : "rent",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Hausverwaltung Dahlienwinkel",
+      "currency" : "EUR",
+      "externalId" : "cf2ef4ce2f3c45723a9de292",
+      "extraCategories" : [
+
+      ],
+      "id" : "1611038C-FE00-4033-87D5-479396E310BB",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fcf2ef4ce2f3c45723a9de292" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "780,00",
+        "Buchungstag" : "02.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Hausverwaltung Dahlienwinkel",
+        "Saldo nach Buchung" : "8349,32",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "02.10.2025",
+        "Verwendungszweck" : "Miete",
+        "Währung" : "EUR"
+      },
+      "sequence" : 59,
+      "source" : "bank",
+      "text" : "Miete",
+      "valueDate" : "2025-10-02"
+    },
+    {
+      "account" : "iban:DE95000000000000000005",
+      "amount" : "200.00",
+      "balance" : "200.00",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 20000,
+          "suppliers" : [
+            "4DEE2ECC-92FF-40DF-9A90-04777CB3E69B"
+          ]
+        }
+      ],
+      "bankBalance" : "200.00",
+      "bookingDate" : "2025-10-02",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Fiktiv Werke GmbH",
+      "currency" : "EUR",
+      "externalId" : "d768ff1ea347602a6d157599",
+      "extraCategories" : [
+
+      ],
+      "id" : "E942B009-1381-4629-B1C5-E31571C32327",
+      "importIDs" : [
+        "4DEE2ECC-92FF-40DF-9A90-04777CB3E69B"
+      ],
+      "keyImports" : {
+        "iban:DE95000000000000000005\u001fbank\u001fd768ff1ea347602a6d157599" : [
+          "4DEE2ECC-92FF-40DF-9A90-04777CB3E69B"
+        ]
+      },
+      "raw" : {
+        "Buchungsdatum" : "02.10.2025",
+        "Buchungsinformation" : "Erstattung",
+        "Gegenseite" : "Fiktiv Werke GmbH",
+        "Gutschrift" : "200,00",
+        "Kontostand" : "200,00",
+        "Lastschrift" : "",
+        "Valuta" : "02.10.2025"
+      },
+      "sequence" : 90,
+      "source" : "bank",
+      "text" : "Erstattung",
+      "valueDate" : "2025-10-02"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "64.00",
+      "balance" : "8413.32",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 841332,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8413.32",
+      "bookingDate" : "2025-10-03",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Timo Bruchweide",
+      "currency" : "EUR",
+      "externalId" : "747bd394f97f8ed3fbb25caa",
+      "extraCategories" : [
+
+      ],
+      "id" : "811273CD-D371-477D-A17C-E8B7BA249549",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f747bd394f97f8ed3fbb25caa" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "paysBack" : [
+        {
+          "amount" : "64.00",
+          "payment" : "132C843B-7A81-407C-BE2B-F63E6D1E0CEC"
+        }
+      ],
+      "raw" : {
+        "Betrag" : "64,00",
+        "Buchungstag" : "03.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Timo Bruchweide",
+        "Saldo nach Buchung" : "8413,32",
+        "Soll/Haben" : "H",
+        "Valutadatum" : "03.10.2025",
+        "Verwendungszweck" : "Anteil Atelier",
+        "Währung" : "EUR"
+      },
+      "sequence" : 60,
+      "source" : "bank",
+      "text" : "Anteil Atelier",
+      "valueDate" : "2025-10-03"
+    },
+    {
+      "account" : "paypal",
+      "amount" : "-10.00",
+      "bookingDate" : "2025-10-03",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Fictional US Shop",
+      "currency" : "USD",
+      "externalId" : "FICT-USD",
+      "extraCategories" : [
+
+      ],
+      "id" : "CFA5209D-F864-4C9E-AA91-467F14171A4A",
+      "importIDs" : [
+        "C89BBFD0-46E7-4B7D-B336-DDCA31E6D3B7"
+      ],
+      "keyImports" : {
+        "paypal\u001fpaypal\u001fFICT-USD" : [
+          "C89BBFD0-46E7-4B7D-B336-DDCA31E6D3B7"
+        ]
+      },
+      "raw" : {
+        "Auswirkung auf Guthaben" : "Soll",
+        "Brutto" : "-10,00",
+        "Datum" : "03.10.2025",
+        "Name" : "Fictional US Shop",
+        "Netto" : "-10,00",
+        "Status" : "Abgeschlossen",
+        "Transaktionscode" : "FICT-USD",
+        "Typ" : "Website-Zahlung",
+        "Währung" : "USD",
+        "Zugehöriger Transaktionscode" : ""
+      },
+      "sequence" : 83,
+      "source" : "paypal",
+      "text" : "Fictional US Shop"
+    },
+    {
+      "account" : "paypal",
+      "amount" : "10.00",
+      "bookingDate" : "2025-10-03",
+      "category" : "own-transfers",
+      "categorySource" : "structural",
+      "checkAgainst" : [
+
+      ],
+      "currency" : "USD",
+      "externalId" : "FICT-CONV-1",
+      "extraCategories" : [
+
+      ],
+      "id" : "1615B990-1BB1-4034-8749-F81509008CA7",
+      "importIDs" : [
+        "C89BBFD0-46E7-4B7D-B336-DDCA31E6D3B7"
+      ],
+      "keyImports" : {
+        "paypal\u001fpaypal\u001fFICT-CONV-1" : [
+          "C89BBFD0-46E7-4B7D-B336-DDCA31E6D3B7"
+        ]
+      },
+      "raw" : {
+        "Auswirkung auf Guthaben" : "Haben",
+        "Brutto" : "10,00",
+        "Datum" : "03.10.2025",
+        "Name" : "",
+        "Netto" : "10,00",
+        "Status" : "Abgeschlossen",
+        "Transaktionscode" : "FICT-CONV-1",
+        "Typ" : "Allgemeine Währungsumrechnung",
+        "Währung" : "USD",
+        "Zugehöriger Transaktionscode" : "FICT-USD"
+      },
+      "sequence" : 84,
+      "source" : "paypal",
+      "text" : "Allgemeine Währungsumrechnung"
+    },
+    {
+      "account" : "paypal",
+      "amount" : "-9.20",
+      "bookingDate" : "2025-10-03",
+      "category" : "own-transfers",
+      "categorySource" : "structural",
+      "checkAgainst" : [
+
+      ],
+      "currency" : "EUR",
+      "externalId" : "FICT-CONV-2",
+      "extraCategories" : [
+
+      ],
+      "id" : "53C0DD83-F16A-4CEE-AE5F-A7D8BAFBD00D",
+      "importIDs" : [
+        "C89BBFD0-46E7-4B7D-B336-DDCA31E6D3B7"
+      ],
+      "keyImports" : {
+        "paypal\u001fpaypal\u001fFICT-CONV-2" : [
+          "C89BBFD0-46E7-4B7D-B336-DDCA31E6D3B7"
+        ]
+      },
+      "raw" : {
+        "Auswirkung auf Guthaben" : "Soll",
+        "Brutto" : "-9,20",
+        "Datum" : "03.10.2025",
+        "Name" : "",
+        "Netto" : "-9,20",
+        "Status" : "Abgeschlossen",
+        "Transaktionscode" : "FICT-CONV-2",
+        "Typ" : "Allgemeine Währungsumrechnung",
+        "Währung" : "EUR",
+        "Zugehöriger Transaktionscode" : "FICT-USD"
+      },
+      "sequence" : 85,
+      "source" : "paypal",
+      "text" : "Allgemeine Währungsumrechnung"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-52.69",
+      "balance" : "8360.63",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 836063,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8360.63",
+      "bookingDate" : "2025-10-04",
+      "category" : "groceries",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "NIMBO Supermarkt GmbH",
+      "currency" : "EUR",
+      "externalId" : "e227a828801d389ccc8bdede",
+      "extraCategories" : [
+
+      ],
+      "id" : "07CC4BD8-EA64-465D-BD8B-D79DB0167F31",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fe227a828801d389ccc8bdede" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "52,69",
+        "Buchungstag" : "04.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "NIMBO Supermarkt GmbH",
+        "Saldo nach Buchung" : "8360,63",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "04.10.2025",
+        "Verwendungszweck" : "NIMBO Supermarkt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 61,
+      "source" : "bank",
+      "text" : "NIMBO Supermarkt",
+      "valueDate" : "2025-10-04"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-45.00",
+      "balance" : "8315.63",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 831563,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8315.63",
+      "bookingDate" : "2025-10-05",
+      "category" : "utilities",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Stadtwerke Dornfleth",
+      "currency" : "EUR",
+      "externalId" : "a3b591f5b19a4574b76fb5c6",
+      "extraCategories" : [
+
+      ],
+      "id" : "90368F9E-0627-4979-9104-579F2A62B4C4",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fa3b591f5b19a4574b76fb5c6" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "45,00",
+        "Buchungstag" : "05.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Stadtwerke Dornfleth",
+        "Saldo nach Buchung" : "8315,63",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "05.10.2025",
+        "Verwendungszweck" : "Abschlag Strom",
+        "Währung" : "EUR"
+      },
+      "sequence" : 62,
+      "source" : "bank",
+      "text" : "Abschlag Strom",
+      "valueDate" : "2025-10-05"
+    },
+    {
+      "account" : "iban:DE95000000000000000005",
+      "amount" : "-5.00",
+      "balance" : "195.00",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 19500,
+          "suppliers" : [
+            "4DEE2ECC-92FF-40DF-9A90-04777CB3E69B"
+          ]
+        }
+      ],
+      "bankBalance" : "195.00",
+      "bookingDate" : "2025-10-05",
+      "category" : "coffee-snacks",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Märchenbäckerei",
+      "currency" : "EUR",
+      "externalId" : "d98a4bf8e74ed100462af97b",
+      "extraCategories" : [
+
+      ],
+      "id" : "F76FE6D1-132F-4BCD-8738-3DCE170CD061",
+      "importIDs" : [
+        "4DEE2ECC-92FF-40DF-9A90-04777CB3E69B"
+      ],
+      "keyImports" : {
+        "iban:DE95000000000000000005\u001fbank\u001fd98a4bf8e74ed100462af97b" : [
+          "4DEE2ECC-92FF-40DF-9A90-04777CB3E69B"
+        ]
+      },
+      "raw" : {
+        "Buchungsdatum" : "05.10.2025",
+        "Buchungsinformation" : "Brötchen und Kuchen",
+        "Gegenseite" : "Märchenbäckerei",
+        "Gutschrift" : "",
+        "Kontostand" : "195,00",
+        "Lastschrift" : "5,00",
+        "Valuta" : "05.10.2025"
+      },
+      "sequence" : 89,
+      "source" : "bank",
+      "text" : "Brötchen und Kuchen",
+      "valueDate" : "2025-10-05"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-19.99",
+      "balance" : "8295.64",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 829564,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8295.64",
+      "bookingDate" : "2025-10-06",
+      "category" : "internet-phone",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Farnwelle Mobilfunk GmbH",
+      "currency" : "EUR",
+      "externalId" : "87820cfea3f7ff6801cd596e",
+      "extraCategories" : [
+
+      ],
+      "id" : "4B7A7311-EB0D-413E-8F19-557C2D397BC7",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f87820cfea3f7ff6801cd596e" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "19,99",
+        "Buchungstag" : "06.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Farnwelle Mobilfunk GmbH",
+        "Saldo nach Buchung" : "8295,64",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "06.10.2025",
+        "Verwendungszweck" : "Mobilfunk",
+        "Währung" : "EUR"
+      },
+      "sequence" : 63,
+      "source" : "bank",
+      "text" : "Mobilfunk",
+      "valueDate" : "2025-10-06"
+    },
+    {
+      "account" : "iban:DE09000000000000000001",
+      "amount" : "-23.45",
+      "bookingDate" : "2025-10-07",
+      "category" : "insurance",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Morgensteg Versicherung AG",
+      "currency" : "EUR",
+      "externalId" : "FICTIONAL-SECOND-2-0",
+      "extraCategories" : [
+
+      ],
+      "id" : "95CC4947-831E-4906-9200-5FAB965B0A67",
+      "importIDs" : [
+        "124B6F59-F355-451E-B7BF-AA0B351EA35B"
+      ],
+      "keyImports" : {
+        "iban:DE09000000000000000001\u001fbank\u001fFICTIONAL-SECOND-2-0" : [
+          "124B6F59-F355-451E-B7BF-AA0B351EA35B"
+        ]
+      },
+      "raw" : {
+        "AcctSvcrRef" : "FICTIONAL-SECOND-2-0",
+        "Amt" : {
+          "#text" : "23.45",
+          "@_Ccy" : "EUR"
+        },
+        "BookgDt" : {
+          "Dt" : "2025-10-07"
+        },
+        "CdtDbtInd" : "DBIT",
+        "NtryDtls" : {
+          "TxDtls" : {
+            "RltdPties" : {
+              "Cdtr" : {
+                "Nm" : "Morgensteg Versicherung AG"
+              }
+            },
+            "RmtInf" : {
+              "Ustrd" : "Fictional booking"
+            }
+          }
+        }
+      },
+      "sequence" : 81,
+      "source" : "bank",
+      "text" : "Fictional booking"
+    },
+    {
+      "account" : "iban:DE95000000000000000005",
+      "amount" : "-12.34",
+      "balance" : "182.66",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 18266,
+          "suppliers" : [
+            "4DEE2ECC-92FF-40DF-9A90-04777CB3E69B"
+          ]
+        }
+      ],
+      "bankBalance" : "182.66",
+      "bookingDate" : "2025-10-07",
+      "category" : "groceries",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Fiktiv Markt",
+      "currency" : "EUR",
+      "externalId" : "f991f0c8400e4789849ffe25",
+      "extraCategories" : [
+
+      ],
+      "id" : "A9311AFC-BF26-477A-997E-6D176A330656",
+      "importIDs" : [
+        "4DEE2ECC-92FF-40DF-9A90-04777CB3E69B"
+      ],
+      "keyImports" : {
+        "iban:DE95000000000000000005\u001fbank\u001ff991f0c8400e4789849ffe25" : [
+          "4DEE2ECC-92FF-40DF-9A90-04777CB3E69B"
+        ]
+      },
+      "raw" : {
+        "Buchungsdatum" : "07.10.2025",
+        "Buchungsinformation" : "Einkauf Lebensmittel",
+        "Gegenseite" : "Fiktiv Markt",
+        "Gutschrift" : "",
+        "Kontostand" : "182,66",
+        "Lastschrift" : "12,34",
+        "Valuta" : "07.10.2025"
+      },
+      "sequence" : 88,
+      "source" : "bank",
+      "text" : "Einkauf Lebensmittel",
+      "valueDate" : "2025-10-07"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-10.99",
+      "balance" : "8284.65",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 828465,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8284.65",
+      "bookingDate" : "2025-10-08",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Nadeltakt Musikabo",
+      "currency" : "EUR",
+      "externalId" : "510f25bbba045330cb733eaa",
+      "extraCategories" : [
+
+      ],
+      "id" : "B23D6F7C-829B-4480-B690-74B68FA3C516",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f510f25bbba045330cb733eaa" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "10,99",
+        "Buchungstag" : "08.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Nadeltakt Musikabo",
+        "Saldo nach Buchung" : "8284,65",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "08.10.2025",
+        "Verwendungszweck" : "Nadeltakt Musikabo Premium",
+        "Währung" : "EUR"
+      },
+      "sequence" : 64,
+      "source" : "bank",
+      "text" : "Nadeltakt Musikabo Premium",
+      "valueDate" : "2025-10-08"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-4.90",
+      "balance" : "8279.75",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 827975,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8279.75",
+      "bookingDate" : "2025-10-09",
+      "category" : "coffee-snacks",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Baeckerei Mohnbogen",
+      "currency" : "EUR",
+      "externalId" : "f58df4fa1b9867de0a6d34d1",
+      "extraCategories" : [
+
+      ],
+      "id" : "FF016D72-127E-49DD-9AE0-F11751A88E05",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001ff58df4fa1b9867de0a6d34d1" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "4,90",
+        "Buchungstag" : "09.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Baeckerei Mohnbogen",
+        "Saldo nach Buchung" : "8279,75",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "09.10.2025",
+        "Verwendungszweck" : "Brot",
+        "Währung" : "EUR"
+      },
+      "sequence" : 65,
+      "source" : "bank",
+      "text" : "Brot",
+      "valueDate" : "2025-10-09"
+    },
+    {
+      "account" : "paypal",
+      "amount" : "-17.25",
+      "bookingDate" : "2025-10-09",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Fictional Map Shop",
+      "currency" : "USD",
+      "externalId" : "FICT-USD-2",
+      "extraCategories" : [
+
+      ],
+      "id" : "DE816B1C-3989-42B8-9B6F-65B086A5AD80",
+      "importIDs" : [
+        "C89BBFD0-46E7-4B7D-B336-DDCA31E6D3B7"
+      ],
+      "keyImports" : {
+        "paypal\u001fpaypal\u001fFICT-USD-2" : [
+          "C89BBFD0-46E7-4B7D-B336-DDCA31E6D3B7"
+        ]
+      },
+      "raw" : {
+        "Auswirkung auf Guthaben" : "Soll",
+        "Brutto" : "-17,25",
+        "Datum" : "09.10.2025",
+        "Name" : "Fictional Map Shop",
+        "Netto" : "-17,25",
+        "Status" : "Abgeschlossen",
+        "Transaktionscode" : "FICT-USD-2",
+        "Typ" : "Website-Zahlung",
+        "Währung" : "USD",
+        "Zugehöriger Transaktionscode" : ""
+      },
+      "sequence" : 86,
+      "source" : "paypal",
+      "text" : "Fictional Map Shop"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-13.35",
+      "balance" : "8266.40",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 826640,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8266.40",
+      "bookingDate" : "2025-10-11",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Tintenwinkel Schreibwaren",
+      "currency" : "EUR",
+      "externalId" : "f59a9c9665de41e7bcdc9f7c",
+      "extraCategories" : [
+
+      ],
+      "id" : "A385FFDF-8850-4923-90F5-87D63F3227A9",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001ff59a9c9665de41e7bcdc9f7c" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "13,35",
+        "Buchungstag" : "11.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Tintenwinkel Schreibwaren",
+        "Saldo nach Buchung" : "8266,40",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "11.10.2025",
+        "Verwendungszweck" : "Einkauf",
+        "Währung" : "EUR"
+      },
+      "sequence" : 66,
+      "source" : "bank",
+      "text" : "Einkauf",
+      "valueDate" : "2025-10-11"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-14.25",
+      "balance" : "8252.15",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 825215,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8252.15",
+      "bookingDate" : "2025-10-12",
+      "category" : "custom-99fe61f8-f205-4b38-8ec0-fcfbe0ef7b77",
+      "categorySource" : "learned",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Keramikatelier Lehmwinkel",
+      "currency" : "EUR",
+      "externalId" : "3c12a7c249520515ae89947a",
+      "extraCategories" : [
+
+      ],
+      "id" : "4E80FA9D-EB44-4AED-B561-7010BCD09C41",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f3c12a7c249520515ae89947a" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "14,25",
+        "Buchungstag" : "12.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Keramikatelier Lehmwinkel",
+        "Saldo nach Buchung" : "8252,15",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "12.10.2025",
+        "Verwendungszweck" : "Eintritt",
+        "Währung" : "EUR"
+      },
+      "sequence" : 67,
+      "source" : "bank",
+      "text" : "Eintritt",
+      "valueDate" : "2025-10-12"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-32.77",
+      "balance" : "8219.38",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 821938,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8219.38",
+      "bookingDate" : "2025-10-13",
+      "category" : "eating-out",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Bistro am Lindenknick",
+      "currency" : "EUR",
+      "externalId" : "d4432e66b35dfa815b7ded57",
+      "extraCategories" : [
+
+      ],
+      "id" : "01D9A4A0-50EF-4CE4-9A1B-C18F63320348",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fd4432e66b35dfa815b7ded57" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "32,77",
+        "Buchungstag" : "13.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Bistro am Lindenknick",
+        "Saldo nach Buchung" : "8219,38",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "13.10.2025",
+        "Verwendungszweck" : "Bistro am Lindenknick",
+        "Währung" : "EUR"
+      },
+      "sequence" : 68,
+      "source" : "bank",
+      "text" : "Bistro am Lindenknick",
+      "valueDate" : "2025-10-13"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-18.35",
+      "balance" : "8201.03",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 820103,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8201.03",
+      "bookingDate" : "2025-10-14",
+      "category" : "drugstore",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Drogerie Lindenhain",
+      "currency" : "EUR",
+      "externalId" : "7b2b32d54c50096d9a640e39",
+      "extraCategories" : [
+
+      ],
+      "id" : "84BF5427-E029-43A6-A170-614D3B7B8F9D",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f7b2b32d54c50096d9a640e39" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "18,35",
+        "Buchungstag" : "14.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Drogerie Lindenhain",
+        "Saldo nach Buchung" : "8201,03",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "14.10.2025",
+        "Verwendungszweck" : "Drogerie Lindenhain Dornfleth",
+        "Währung" : "EUR"
+      },
+      "sequence" : 69,
+      "source" : "bank",
+      "text" : "Drogerie Lindenhain Dornfleth",
+      "valueDate" : "2025-10-14"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-150.00",
+      "balance" : "8051.03",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 805103,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8051.03",
+      "bookingDate" : "2025-10-15",
+      "category" : "own-transfers",
+      "categorySource" : "structural",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Zweites Konto",
+      "counterpartyIban" : "DE09000000000000000001",
+      "currency" : "EUR",
+      "externalId" : "e73a9fa97b29fcff71c75fd1",
+      "extraCategories" : [
+
+      ],
+      "id" : "922CFFCC-320A-42B7-BD45-1462B6BBF3F5",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001fe73a9fa97b29fcff71c75fd1" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "150,00",
+        "Buchungstag" : "15.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "DE09000000000000000001",
+        "Name Zahlungsbeteiligter" : "Zweites Konto",
+        "Saldo nach Buchung" : "8051,03",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "15.10.2025",
+        "Verwendungszweck" : "Umbuchung",
+        "Währung" : "EUR"
+      },
+      "sequence" : 70,
+      "source" : "bank",
+      "text" : "Umbuchung",
+      "valueDate" : "2025-10-15"
+    },
+    {
+      "account" : "iban:DE09000000000000000001",
+      "amount" : "150.00",
+      "bookingDate" : "2025-10-15",
+      "category" : "own-transfers",
+      "categorySource" : "structural",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Zweites Konto",
+      "counterpartyIban" : "DE79000000000000000002",
+      "currency" : "EUR",
+      "externalId" : "FICTIONAL-SECOND-2-1",
+      "extraCategories" : [
+
+      ],
+      "id" : "E39E6FF6-280C-4A50-9CEA-AED360B384EC",
+      "importIDs" : [
+        "124B6F59-F355-451E-B7BF-AA0B351EA35B"
+      ],
+      "keyImports" : {
+        "iban:DE09000000000000000001\u001fbank\u001fFICTIONAL-SECOND-2-1" : [
+          "124B6F59-F355-451E-B7BF-AA0B351EA35B"
+        ]
+      },
+      "raw" : {
+        "AcctSvcrRef" : "FICTIONAL-SECOND-2-1",
+        "Amt" : {
+          "#text" : "150.00",
+          "@_Ccy" : "EUR"
+        },
+        "BookgDt" : {
+          "Dt" : "2025-10-15"
+        },
+        "CdtDbtInd" : "CRDT",
+        "NtryDtls" : {
+          "TxDtls" : {
+            "RltdPties" : {
+              "Dbtr" : {
+                "Nm" : "Zweites Konto"
+              },
+              "DbtrAcct" : {
+                "Id" : {
+                  "IBAN" : "DE79000000000000000002"
+                }
+              }
+            },
+            "RmtInf" : {
+              "Ustrd" : "Umbuchung"
+            }
+          }
+        }
+      },
+      "sequence" : 82,
+      "source" : "bank",
+      "text" : "Umbuchung"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-28.56",
+      "balance" : "8022.47",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 802247,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8022.47",
+      "bookingDate" : "2025-10-16",
+      "category" : "groceries",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Wolkora Supermarkt",
+      "currency" : "EUR",
+      "externalId" : "09b8d818344fc813a890ec39",
+      "extraCategories" : [
+
+      ],
+      "id" : "A74EE0FA-13F3-4461-83CA-627CF7FAC457",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f09b8d818344fc813a890ec39" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "28,56",
+        "Buchungstag" : "16.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Wolkora Supermarkt",
+        "Saldo nach Buchung" : "8022,47",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "16.10.2025",
+        "Verwendungszweck" : "Wolkora sagt Danke",
+        "Währung" : "EUR"
+      },
+      "sequence" : 71,
+      "source" : "bank",
+      "text" : "Wolkora sagt Danke",
+      "valueDate" : "2025-10-16"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-40.00",
+      "bookingDate" : "2025-10-16",
+      "category" : "eating-out",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Kantine am Kellenrain",
+      "currency" : "CHF",
+      "externalId" : "8207be52efadfac1421cae57",
+      "extraCategories" : [
+
+      ],
+      "id" : "3653F4C4-7134-450C-9671-C08816CE46AE",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f8207be52efadfac1421cae57" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "40,00",
+        "Buchungstag" : "16.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Kantine am Kellenrain",
+        "Saldo nach Buchung" : "",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "16.10.2025",
+        "Verwendungszweck" : "Mittagessen",
+        "Währung" : "CHF"
+      },
+      "sequence" : 72,
+      "source" : "bank",
+      "text" : "Mittagessen",
+      "valueDate" : "2025-10-16"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "19.50",
+      "balance" : "8041.97",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 804197,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "8041.97",
+      "bookingDate" : "2025-10-17",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Fadenweide Mode SE",
+      "currency" : "EUR",
+      "externalId" : "71fc21167abeaac909e4a609",
+      "extraCategories" : [
+
+      ],
+      "id" : "69735D34-3653-40B5-8098-F5E4C20D8158",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f71fc21167abeaac909e4a609" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "paysBack" : [
+        {
+          "amount" : "19.50",
+          "payment" : "4A62FE02-F11D-4A6E-9FBE-31EE3321324C"
+        }
+      ],
+      "raw" : {
+        "Betrag" : "19,50",
+        "Buchungstag" : "17.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Fadenweide Mode SE",
+        "Saldo nach Buchung" : "8041,97",
+        "Soll/Haben" : "H",
+        "Valutadatum" : "17.10.2025",
+        "Verwendungszweck" : "Erstattung",
+        "Währung" : "EUR"
+      },
+      "sequence" : 73,
+      "source" : "bank",
+      "text" : "Erstattung",
+      "valueDate" : "2025-10-17"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-100.00",
+      "balance" : "7941.97",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 794197,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "7941.97",
+      "bookingDate" : "2025-10-18",
+      "category" : "cash",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Geldautomat Erlensteg Bank",
+      "currency" : "EUR",
+      "externalId" : "6a875981f1bc2b82e6610186",
+      "extraCategories" : [
+
+      ],
+      "id" : "BAF2F932-CAE9-461C-AE5C-349749E00D7C",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f6a875981f1bc2b82e6610186" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "100,00",
+        "Buchungstag" : "18.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Geldautomat Erlensteg Bank",
+        "Saldo nach Buchung" : "7941,97",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "18.10.2025",
+        "Verwendungszweck" : "Bargeldauszahlung",
+        "Währung" : "EUR"
+      },
+      "sequence" : 74,
+      "source" : "bank",
+      "text" : "Bargeldauszahlung",
+      "valueDate" : "2025-10-18"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-12.345",
+      "bookingDate" : "2025-10-19",
+      "categorySource" : "none",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Fictional Souk Bahrain",
+      "currency" : "BHD",
+      "externalId" : "1deae3dee2c7223ce1c3db28",
+      "extraCategories" : [
+
+      ],
+      "id" : "EE63E9DB-7DC2-48F4-8947-22A0445D0A8B",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f1deae3dee2c7223ce1c3db28" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "12,345",
+        "Buchungstag" : "19.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Fictional Souk Bahrain",
+        "Saldo nach Buchung" : "",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "19.10.2025",
+        "Verwendungszweck" : "Card payment",
+        "Währung" : "BHD"
+      },
+      "sequence" : 75,
+      "source" : "bank",
+      "text" : "Card payment",
+      "valueDate" : "2025-10-19"
+    },
+    {
+      "account" : "iban:DE79000000000000000002",
+      "amount" : "-44.00",
+      "balance" : "7897.97",
+      "balanceEvidence" : [
+        {
+          "calculated" : false,
+          "cents" : 789797,
+          "suppliers" : [
+            "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+          ]
+        }
+      ],
+      "bankBalance" : "7897.97",
+      "bookingDate" : "2025-10-21",
+      "category" : "eating-out",
+      "categorySource" : "starter",
+      "checkAgainst" : [
+
+      ],
+      "counterparty" : "Bistro am Lindenknick",
+      "currency" : "EUR",
+      "externalId" : "5951975473b795a29ab4b643",
+      "extraCategories" : [
+
+      ],
+      "id" : "54E6D66F-F537-4674-9600-6D010C26156E",
+      "importIDs" : [
+        "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+      ],
+      "keyImports" : {
+        "iban:DE79000000000000000002\u001fbank\u001f5951975473b795a29ab4b643" : [
+          "9E913405-51DF-4015-AF25-C2A7C9D80F13"
+        ]
+      },
+      "raw" : {
+        "Betrag" : "44,00",
+        "Buchungstag" : "21.10.2025",
+        "Buchungstext" : "Kartenzahlung",
+        "IBAN Auftragskonto" : "DE79000000000000000002",
+        "IBAN Zahlungsbeteiligter" : "",
+        "Name Zahlungsbeteiligter" : "Bistro am Lindenknick",
+        "Saldo nach Buchung" : "7897,97",
+        "Soll/Haben" : "S",
+        "Valutadatum" : "21.10.2025",
+        "Verwendungszweck" : "Bistro am Lindenknick",
+        "Währung" : "EUR"
+      },
+      "sequence" : 76,
+      "source" : "bank",
+      "text" : "Bistro am Lindenknick",
+      "valueDate" : "2025-10-21"
+    }
+  ],
+  "receipts" : [
+    {
+      "category" : "coffee-snacks",
+      "categorySource" : "manual",
+      "created" : "2025-10-30T05:59:20Z",
+      "currency" : "EUR",
+      "date" : "2025-09-20",
+      "declined" : [
+
+      ],
+      "direction" : "out",
+      "from" : "text",
+      "id" : "DDA40904-8CFE-4082-8093-4F899A487EE8",
+      "kind" : "manual",
+      "method" : "cash",
+      "rows" : [
+
+      ],
+      "shop" : "Eisdiele",
+      "total" : "7.80"
+    },
+    {
+      "category" : "drugstore",
+      "categorySource" : "manual",
+      "created" : "2025-10-30T05:53:20Z",
+      "currency" : "EUR",
+      "date" : "2025-10-13",
+      "declined" : [
+
+      ],
+      "direction" : "out",
+      "from" : "text",
+      "id" : "C79AEA0F-90D9-47FF-A177-0418F6386C7E",
+      "kind" : "receipt",
+      "method" : "card",
+      "paymentID" : "84BF5427-E029-43A6-A170-614D3B7B8F9D",
+      "rows" : [
+        "Fictional row 1,00"
+      ],
+      "shop" : "Drogerie Lindenhain",
+      "shopAsRead" : "DROGERIE LINDENH.",
+      "time" : "12:15",
+      "total" : "18.35"
+    },
+    {
+      "category" : "coffee-snacks",
+      "categorySource" : "manual",
+      "created" : "2025-10-30T05:56:20Z",
+      "currency" : "CHF",
+      "date" : "2025-10-19",
+      "declined" : [
+
+      ],
+      "direction" : "out",
+      "euroAmount" : "13.35",
+      "from" : "text",
+      "id" : "25E1E5E8-D9E6-4FF8-99FF-C6C4A15E7F29",
+      "kind" : "receipt",
+      "method" : "cash",
+      "rows" : [
+        "Fictional row 1,00"
+      ],
+      "shop" : "Kiosk am Spindelrain",
+      "time" : "12:15",
+      "total" : "12.50"
+    },
+    {
+      "category" : "eating-out",
+      "categorySource" : "manual",
+      "created" : "2025-10-30T05:55:20Z",
+      "currency" : "EUR",
+      "date" : "2025-10-20",
+      "declined" : [
+        "54E6D66F-F537-4674-9600-6D010C26156E"
+      ],
+      "direction" : "out",
+      "from" : "text",
+      "id" : "499CE89C-B001-47CC-98E8-67395F0CD92F",
+      "kind" : "receipt",
+      "method" : "card",
+      "rows" : [
+        "Fictional row 1,00"
+      ],
+      "shop" : "Bistro am Lindenknick",
+      "time" : "12:15",
+      "total" : "40.00"
+    },
+    {
+      "category" : "other",
+      "categorySource" : "manual",
+      "created" : "2025-10-30T05:57:20Z",
+      "currency" : "EUR",
+      "date" : "2025-10-21",
+      "declined" : [
+
+      ],
+      "direction" : "out",
+      "from" : "text",
+      "id" : "FD893876-2607-4FC9-8925-629BC5929B81",
+      "kind" : "manual",
+      "method" : "cash",
+      "paidFrom" : "BAF2F932-CAE9-461C-AE5C-349749E00D7C",
+      "rows" : [
+
+      ],
+      "shop" : "Flohmarkt am Lehmwinkel",
+      "total" : "22.40"
+    },
+    {
+      "category" : "selling-things",
+      "categorySource" : "manual",
+      "created" : "2025-10-30T05:58:20Z",
+      "currency" : "EUR",
+      "date" : "2025-10-22",
+      "declined" : [
+
+      ],
+      "direction" : "in",
+      "from" : "text",
+      "id" : "C3A12B42-EEB6-455E-B6DD-DC9E3055B3BE",
+      "kind" : "manual",
+      "method" : "cash",
+      "rows" : [
+
+      ],
+      "shop" : "Verkauf Fahrradkorb",
+      "total" : "45.00"
+    },
+    {
+      "category" : "groceries",
+      "categorySource" : "manual",
+      "created" : "2025-10-30T05:54:20Z",
+      "currency" : "EUR",
+      "date" : "2025-10-29",
+      "declined" : [
+
+      ],
+      "direction" : "out",
+      "from" : "text",
+      "id" : "CAEE6A9A-23E1-4968-B704-5D8E4C3CCCA9",
+      "kind" : "receipt",
+      "method" : "card",
+      "rows" : [
+        "Fictional row 1,00"
+      ],
+      "shop" : "Wolkora Supermarkt",
+      "time" : "12:15",
+      "total" : "31.07"
+    }
+  ],
+  "schema" : 12,
+  "shopNames" : [
+    {
+      "name" : "Drogerie Lindenhain",
+      "read" : "drogerielindenh"
+    }
+  ]
+}

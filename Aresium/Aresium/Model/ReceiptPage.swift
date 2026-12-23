@@ -42,15 +42,30 @@ nonisolated enum ReceiptPageWording {
         return fact + ", " + shortDate(receipt.date, language: language)
     }
 
-    static func amount(_ receipt: LedgerReceipt, language: AppLanguage = .current) -> String {
+    static func amount(_ receipt: LedgerReceipt, home: HomeCurrency = .current, language: AppLanguage = .current) -> String {
         let sign = receipt.direction == .in ? 1.0 : -1.0
-        if receipt.isEuro { return Money.transaction(sign * receipt.totalValue, language: language) }
-        return (sign < 0 ? "−" : "+") + ReceiptAmount.shown(receipt.totalValue, currency: receipt.currency, language: language)
+        if receipt.isIn(home) { return Money.transaction(sign * receipt.totalValue, currency: home, language: language) }
+        return (sign < 0 ? "−" : "+") + ForeignMoney.amount(receipt.totalValue, code: receipt.currency, language: language)
     }
 
-    static func euros(_ receipt: LedgerReceipt, language: AppLanguage = .current) -> String? {
-        guard !receipt.isEuro, receipt.method == .cash, let euros = receipt.euros else { return nil }
-        return language.string("\(ReceiptAmount.shown(euros, currency: ReceiptAmount.euro, language: language)) in euros")
+    /// What a cash receipt in another currency cost at home: "€14.56 in euros", in another home currency the amount alone,
+    /// in a former one with its code ("GBP 11.20"). nil without such a cost.
+    static func homeAmount(_ receipt: LedgerReceipt, home: HomeCurrency = .current, language: AppLanguage = .current) -> String? {
+        let code = receipt.costCurrency
+        guard receipt.method == .cash, let cost = receipt.euroAmount.flatMap(Double.init),
+              code != CountedCurrency.code(receipt.currency) else { return nil }
+        guard home.counts(code) else { return ForeignMoney.amount(cost, code: code, language: language) }
+        let amount = Money.precise(cost, currency: home, rounding: .halfEven, language: language)
+        return home == .euro ? language.string("\(amount) in euros") : amount
+    }
+
+    /// What cash received still holds: what its movement says, in the home currency. Without one it holds all of it, in its
+    /// own currency.
+    static func left(_ receipt: LedgerReceipt, movement: CashMovement?, home: HomeCurrency = .current,
+                     language: AppLanguage = .current) -> String {
+        if let left = movement?.left { return Money.precise(left, currency: home, language: language) }
+        if receipt.isIn(home) { return Money.precise(receipt.totalValue, currency: home, language: language) }
+        return ForeignMoney.amount(receipt.totalValue, code: CountedCurrency.code(receipt.currency), language: language)
     }
 }
 
@@ -105,6 +120,10 @@ final class ReceiptPageModel: Identifiable {
     private(set) var receipt: LedgerReceipt?
     /// The Cash page's data, for a cash receipt's or entry's Paid from (or what a received entry still holds).
     private(set) var cash: CashPage?
+    /// Cash was spent in the receipt's currency.
+    private var isSpentFrom = false
+    /// What the store counts in.
+    private(set) var home: HomeCurrency = .current
     /// The bank payment it is joined to.
     private(set) var payment: LedgerPayment?
     private(set) var paymentLeftOut = false
@@ -144,12 +163,19 @@ final class ReceiptPageModel: Identifiable {
                 let list = try await phone.categories()
                 let available = CashCategories.choices(list, for: stored.receipt?.kind == .manual ? stored.receipt?.direction : nil)
                 let view = stored.receipt?.method == .cash ? try await phone.cash().map(CashPage.init) : nil
+                let counted = try await phone.ledger.countedHome()
+                let spends = stored.receipt?.direction == .in ? try await phone.receipts().contains {
+                    $0.method == .cash && $0.direction == .out
+                        && CountedCurrency.code($0.currency) == CountedCurrency.code(stored.receipt?.currency ?? "")
+                } : false
                 let published = observer.publish(at: token) {
                     receipt = stored.receipt
                     payment = stored.booking
                     paymentLeftOut = stored.leftOut
                     choices = available
                     cash = view
+                    home = counted
+                    isSpentFrom = spends
                     if receipt == nil { problem = LedgerError.receiptNotFound.localizedDescription }
                 }
                 if published { return }
@@ -162,11 +188,19 @@ final class ReceiptPageModel: Identifiable {
 
     // MARK: cash
 
-    /// Cash going out (a cash receipt, a spent entry): it has Paid from.
-    var hasPaidFrom: Bool { receipt?.method == .cash && receipt?.direction == .out }
+    /// Cash going out (a cash receipt, a spent entry) that counts in the home currency, as its sources do: it has Paid
+    /// from. One in another currency keeps the source it has.
+    var hasPaidFrom: Bool {
+        guard let receipt, receipt.method == .cash, receipt.direction == .out else { return false }
+        return receipt.homeAmount(in: home) != nil
+    }
 
     /// This receipt's movement on the Cash page (nil for a card receipt or one in another currency).
     var movement: CashMovement? { cash?.movement(id) }
+
+    /// What cash received still holds can be said: its movement says it, or none of its currency was spent. Without a
+    /// movement the app doesn't know what the spending took from it.
+    var knowsWhatIsLeft: Bool { movement?.left != nil || !isSpentFrom }
 
     /// Paid from's choice in words: Automatic, or the source chosen.
     var paidFromChoice: String {
@@ -269,7 +303,7 @@ final class ReceiptPageModel: Identifiable {
                 editing = Editing(phase: .entry(entry))
                 return
             }
-            let check = ReceiptCheckModel(editing: stored, phone: phone)
+            let check = ReceiptCheckModel(editing: stored, phone: phone, home: try await phone.ledger.countedHome())
             await check.load()
             editing = Editing(phase: .checking(check))
         } catch {

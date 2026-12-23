@@ -269,8 +269,8 @@ extension PhoneStoreTests {
         let exported = try await source.export()
         for version in LedgerExport.readableSchemas {
             let target = try await PhoneCountingTests.backend(engine: source.engine)
-            var file = version < 11 ? exported.beforeImportHistory(schema: version) : exported
-            file.schema = version
+            let file = version < 11 ? exported.beforeImportHistory(schema: version)
+                : version < 13 ? exported.beforeHomeCurrency(schema: version) : exported
             let work = PhoneWork(target)
             work.intercept[.restoreRefresh] = { throw PhoneWork.Failure() }
             try await target.restore(file.encoded())
@@ -298,7 +298,7 @@ extension PhoneStoreTests {
         #expect(throws: LedgerError.self) { try TypedBalance(day: "2025-02-29", cents: 100).validate() }
         try await source.ledger.setTypedBalance(point, accountID: account, today: "2025-10-04", matching: token)
         let exported = try await source.export()
-        #expect(exported.schema == 12 && exported.accounts.first?.typedBalance == point)
+        #expect(exported.schema == 13 && exported.accounts.first?.typedBalance == point)
         let restored = try await PhoneCountingTests.backend(engine: source.engine)
         try await restored.restore(exported.encoded())
         #expect(try await restored.export().accounts.first?.typedBalance == point)

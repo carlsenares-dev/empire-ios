@@ -1,13 +1,32 @@
 import Foundation
 import SwiftData
 
+/// A stored currency as the engine reads it: without spaces around it and in capitals. A blank one is the euro, whatever
+/// the store adds up in. What is stored stays as it is.
+nonisolated enum CountedCurrency {
+    static func code(_ stored: String) -> String {
+        let code = stored.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return code.isEmpty ? HomeCurrency.euro.code : code
+    }
+}
+
+extension HomeCurrency {
+    /// Whether an amount stored in this currency counts here.
+    nonisolated func counts(_ stored: String) -> Bool { stored == code || CountedCurrency.code(stored) == code }
+}
+
+extension LedgerPayment {
+    /// The currency it is counted and shown in.
+    nonisolated var countedCurrency: String { CountedCurrency.code(currency) }
+}
+
 nonisolated struct TypedBalance: Codable, Equatable, Sendable {
     let day: String
     let cents: Int
     var currency = "EUR"
 
     func validate(today: String? = nil) throws {
-        guard currency == "EUR", LedgerExport.isDay(day), today.map({ day <= $0 }) ?? true,
+        guard LedgerExport.isCurrencyCode(currency), LedgerExport.isDay(day), today.map({ day <= $0 }) ?? true,
               (-9_007_199_254_740_991...9_007_199_254_740_991).contains(cents)
         else { throw LedgerError.invalidExport("typed balance") }
     }
@@ -112,6 +131,16 @@ extension PhoneLedger {
             self.ids = Set(rows.map(\.id))
             self.malformedIDs = malformedIDs
         }
+
+        /// The accounts with payments up to `today`, none of them in this currency.
+        func accounts(without home: HomeCurrency, today: String) -> Set<String> {
+            var with = Set<String>(), all = Set<String>()
+            for row in rows where row.bookingDate <= today {
+                all.insert(row.account)
+                if home.counts(row.currency) { with.insert(row.account) }
+            }
+            return all.subtracting(with)
+        }
     }
 
     func countedPayments() throws -> CountedPayments {
@@ -153,6 +182,7 @@ extension PhoneLedger {
         else { throw LedgerError.notFound }
         guard account.typedBalance != balance || account.hasMalformedTypedBalance else { return false }
         do {
+            if balance != nil { try settleHome(HomeProposal.current) }
             account.typedBalance = balance
             try saveChanges()
             return true
@@ -213,18 +243,20 @@ extension PhoneLedger {
         }
     }
 
+    /// Balances and their gaps reach the engine only in the home currency; those of any other are left out.
     func enginePhoneLedger(counted: CountedPayments, stored: [LedgerPayment], accounts: [LedgerAccount],
-                           admission: PaymentAdmission) throws -> EnginePhoneLedger {
+                           admission: PaymentAdmission, home: HomeCurrency) throws -> EnginePhoneLedger {
         var observations: [EnginePhoneLedger.Observation] = []
-        var breaks = try deletionGaps().filter { $0.currency == "EUR" }.map {
+        var breaks = try deletionGaps().filter { home.counts($0.currency) }.map {
             EnginePhoneLedger.Break(accountId: $0.account, firstDay: $0.firstDay, lastDay: $0.lastDay, reason: .deletedBooking)
         }
         for record in admission.records.values {
-            guard let first = record.balanceBreakFirstDay, let last = record.balanceBreakLastDay else { continue }
-            breaks.append(.init(accountId: record.account, firstDay: first, lastDay: last, reason: .unreliableStatement))
+            breaks += record.balanceBreaks(in: home).map {
+                .init(accountId: record.account, firstDay: $0.firstDay, lastDay: $0.lastDay, reason: .unreliableStatement)
+            }
         }
         var seen = Set<EnginePhoneLedger.Observation>()
-        for payment in stored where payment.currency == "EUR" {
+        for payment in stored where home.counts(payment.currency) {
             let reason: EnginePhoneLedger.Break.Reason?
             if !counted.ids.contains(payment.id) {
                 reason = .leftOutBooking
@@ -251,8 +283,22 @@ extension PhoneLedger {
         return EnginePhoneLedger(importSpans: importSpans(payments: stored, admission: admission),
                                  excludedPaymentIds: stored.filter { !counted.ids.contains($0.id) }.map(\.id),
                                  transferContext: transferContext(payments: stored, accounts: accounts, transactionIDs: counted.ids),
-                                 accounts: accounts.map { .init(id: $0.id, typedBalance: $0.typedBalance) },
+                                 accounts: accounts.map { .init(id: $0.id, typedBalance: $0.typedBalance(in: home)) },
                                  balanceObservations: observations, balanceBreaks: breaks)
     }
 
+}
+
+extension LedgerAccount {
+    /// The typed balance when it is in this currency.
+    nonisolated func typedBalance(in home: HomeCurrency) -> TypedBalance? { typedBalance.flatMap { $0.currency == home.code ? $0 : nil } }
+}
+
+extension LedgerImport {
+    /// The days in which this import's balances in one currency cannot be trusted.
+    nonisolated func balanceBreaks(in home: HomeCurrency) -> [CurrencyBreak] {
+        guard home == .euro else { return (balanceBreaks ?? []).filter { home.counts($0.currency) } }
+        guard let first = balanceBreakFirstDay, let last = balanceBreakLastDay else { return [] }
+        return [CurrencyBreak(currency: home.code, firstDay: first, lastDay: last)]
+    }
 }

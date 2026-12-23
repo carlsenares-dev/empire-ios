@@ -8,13 +8,13 @@ struct ForeignCurrencyTests {
     private static let account = "DE68000000000000000006"                                         // made-up test account
     private static let space = "\u{a0}"                                       // Foundation's space between code and number
 
-    private static func bank(_ rows: [(String, String, String, Int, String)], more: [String] = []) -> ImportFile {
+    private static func bank(_ rows: [(String, String, String, Int, String)]) -> ImportFile {
         var lines = ["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung"]
         for (day, who, text, cents, currency) in rows {
             let amount = String(format: "%d,%02d", abs(cents) / 100, abs(cents) % 100)
             lines.append(line(day, who, text, amount: amount, debit: cents < 0, currency: currency))
         }
-        return ImportFile(name: "fictional-0006.csv", data: Data(((lines + more).joined(separator: "\n") + "\n").utf8))
+        return ImportFile(name: "fictional-0006.csv", data: Data((lines.joined(separator: "\n") + "\n").utf8))
     }
 
     private static func line(_ day: String, _ who: String, _ text: String, amount: String, debit: Bool,
@@ -36,12 +36,17 @@ struct ForeignCurrencyTests {
                                ("08.10.2025", "Fictional Diner", "Card payment", -2_500, "USD"),
                                ("09.10.2025", "Fictional Diner", "Refund", 1000, "USD")]
 
-    private func store(_ rows: [(String, String, String, Int, String)], more: [String] = [],
+    /// `stored`: payments already in the ledger, not read from a file.
+    private func store(_ rows: [(String, String, String, Int, String)], stored: [BankTxn] = [],
                        chosen: [String] = ["groceries", "salary", "rent"],
                        today: String = "2025-10-30") async throws -> DashboardStore {
         let phone = try await PhoneCountingTests.backend(chosen: chosen)
         phone.today = { today }
-        _ = try await phone.importFiles([Self.bank(rows, more: more)])
+        if !stored.isEmpty {
+            _ = try await phone.ledger.add(BankFile(format: "csv", transactions: stored),
+                                           account: LedgerAccount(id: "earlier", name: "Fictional"), fileName: "earlier.csv")
+        }
+        _ = try await phone.importFiles([Self.bank(rows)])
         let store = DashboardStore(phone: phone)
         await store.reload()
         return store
@@ -118,14 +123,21 @@ struct ForeignCurrencyTests {
         #expect(refund.text(language: .english) == "+CHF\(Self.space)20.00" && refund.text(language: .german) == "+20,00\(Self.space)CHF")
     }
 
-    /// The bank reader takes any amount, and the rows of every month are built at once: a huge payment must neither trap
-    /// (that would crash the app on every month's page, not only its own) nor lose a digit, and a currency keeps all its
-    /// decimals (the Chilean UF has four).
+    /// The bank reader refuses such amounts now, but a store from an earlier version can still hold them, and the rows of
+    /// every month are built at once: a huge payment must neither trap (that would crash the app on every month's page,
+    /// not only its own) nor lose a digit, and a currency keeps all its decimals (the Chilean UF has four). The euros
+    /// beside them count as ever.
     @Test func theSumsTakeAnyAmountAndKeepEveryDecimal() async throws {
-        let store = try await store(Self.october, more: [
-            Self.line("03.09.2025", "Fiktiv Treuhand AG", "Anzahlung", amount: "10000000000000000,00", debit: true, currency: "CHF"),
-            Self.line("04.09.2025", "Fiktiv Treuhand AG", "Anzahlung", amount: "10000000000000000,00", debit: true, currency: "CHF"),
-            Self.line("05.09.2025", "Fiktiv Notaria", "Arancel", amount: "1,2344", debit: true, currency: "CLF")])
+        func payment(_ day: Int, _ who: String, _ text: String, _ amount: String, _ currency: String) -> BankTxn {
+            BankTxn(externalId: "earlier-\(day)", bookingDate: "2025-09-0\(day)T00:00:00.000Z", amount: amount,
+                    currency: currency, description: text, counterparty: who)
+        }
+        let store = try await store(Self.october, stored: [
+            payment(3, "Fiktiv Treuhand AG", "Anzahlung", "-10000000000000000.00", "CHF"),
+            payment(4, "Fiktiv Treuhand AG", "Anzahlung", "-10000000000000000.00", "CHF"),
+            payment(5, "Fiktiv Notaria", "Arancel", "-1.2344", "CLF"),
+            payment(6, "Fiktiv Kantine", "Mittagessen", "-5.00", "EUR")])
+        #expect(store.dashboard?.byMonth["2025-09"]?.expense == 5)
         #expect(store.foreignCurrency(month: "2025-10") == nil, "another month's page builds them all")
         let row = try #require(store.foreignCurrency(month: "2025-09"))
         #expect(row.sums == [.init(code: "CHF", amount: Self.decimal("-20000000000000000")),

@@ -7,7 +7,7 @@ nonisolated struct ReceiptDraft: Equatable, Sendable {
     var shop: String?
     var total: Double
     var currency: String
-    /// A cash receipt in another currency: what it cost in euros.
+    /// A cash receipt in another currency: what it cost in `homeAmountCurrency`.
     var euroAmount: Double?
     var method: ReceiptMethod
     var category: String?
@@ -16,15 +16,38 @@ nonisolated struct ReceiptDraft: Equatable, Sendable {
     var from: String
     /// The shop's name as the engine read it (nil: none read): a name the person typed instead is remembered for it.
     var shopAsRead: String? = nil
+    /// The currency `euroAmount` was typed in (ISO 4217); nil: euros.
+    var homeAmountCurrency: String? = nil
+    /// A saved receipt's total and cost where the person left them as they were: they go back exactly as stored,
+    /// whatever a window makes of them.
+    var storedTotal: StoredAmount? = nil
+    var storedCost: StoredAmount? = nil
+
+    /// An amount as the store has it: its text, and its currency (nil: none kept, which is euros).
+    struct StoredAmount: Equatable, Sendable {
+        let text: String?
+        let currency: String?
+    }
 
     func receipt(id: String = UUID().uuidString, created: Date = .now) -> LedgerReceipt {
-        let foreignCash = currency.uppercased() != ReceiptAmount.euro && method == .cash
-        return LedgerReceipt(id: id, date: date, time: time, shop: shop.flatMap { $0.isEmpty ? nil : $0 },
-                             total: ReceiptAmount.stored(total), currency: currency.uppercased(),
-                             euroAmount: foreignCash ? euroAmount.map(ReceiptAmount.stored) : nil, method: method,
-                             category: category, categorySource: category == nil ? .none : categorySource, rows: rows,
-                             from: from, paymentID: nil, created: created,
-                             shopAsRead: shopAsRead.flatMap { $0.isEmpty ? nil : $0 })
+        LedgerReceipt(id: id, date: date, time: time, shop: shop.flatMap { $0.isEmpty ? nil : $0 },
+                      total: storedTotal?.text ?? ReceiptAmount.stored(total, currency: currency),
+                      currency: storedTotal?.currency ?? currency.uppercased(),
+                      euroAmount: cost.text, method: method,
+                      category: category, categorySource: category == nil ? .none : categorySource, rows: rows,
+                      from: from, paymentID: nil, created: created,
+                      shopAsRead: shopAsRead.flatMap { $0.isEmpty ? nil : $0 },
+                      homeAmountCurrency: cost.currency)
+    }
+
+    /// Only cash in another currency has a cost of its own.
+    private var cost: StoredAmount {
+        if let storedCost { return storedCost }
+        let typedIn = CountedCurrency.code(homeAmountCurrency ?? ReceiptAmount.euro)
+        guard let euroAmount, method == .cash, CountedCurrency.code(currency) != typedIn else {
+            return StoredAmount(text: nil, currency: nil)
+        }
+        return StoredAmount(text: ReceiptAmount.stored(euroAmount), currency: typedIn == ReceiptAmount.euro ? nil : typedIn)
     }
 }
 
@@ -51,6 +74,12 @@ nonisolated struct ReceiptQuestion: Identifiable, Equatable, Sendable {
     var ledgerRevision: LedgerRevision? = nil
     var admissionRevision: UInt64? = nil
     var id: String { receipt.id }
+
+    /// The line under an offered payment: what differs from the receipt, in the receipt's currency.
+    func difference(_ option: ReceiptOption, home: HomeCurrency = .current, language: AppLanguage = .current) -> String? {
+        ReceiptWording.difference(option.candidate, sameAmount: options.filter { $0.candidate?.why == .severalSame }.count,
+                                  receiptCurrency: receipt.currency, home: home, language: language)
+    }
 }
 
 nonisolated enum ReceiptRefusal: Equatable, Sendable {
@@ -108,9 +137,12 @@ nonisolated struct ReceiptMatchRound: Equatable, Sendable {
 extension PhoneBackend {
     // MARK: reading
 
-    /// The engine's reading of what Vision saw.
+    /// The engine's reading of what Vision saw. A receipt that names no currency is read in the home currency, and the
+    /// reading always says where its currency came from: an answer without that is no evidence.
     func readReceipt(_ capture: ReceiptCapture) async throws -> ReceiptReading {
-        try await engine.readReceipt(capture)
+        var reading = try await engine.readReceipt(capture, assumedCurrency: ledger.countedHome().code)
+        reading.currencySource = reading.currencySource ?? .unknown
+        return reading
     }
 
     // MARK: keeping
@@ -172,9 +204,9 @@ extension PhoneBackend {
     /// payments), when that category is on the person's list.
     func learnedCategory(forShop shop: String?) async throws -> String? {
         guard let shop = shop?.trimmingCharacters(in: .whitespacesAndNewlines), !shop.isEmpty else { return nil }
-        let list = try await categories()
-        return try await ledger.learnedCategory(for: Self.shopPayment(shop, total: 0, currency: ReceiptAmount.euro,
-                                                                     date: ReceiptDay.day(.now)),
+        let list = try await categories(), home = try await ledger.countedHome()
+        return try await ledger.learnedCategory(for: Self.shopPayment(shop, total: 0, currency: home.code,
+                                                                     date: ReceiptDay.day(.now), home: home),
                                                 engine: engine, catalog: list.catalog)
     }
 
@@ -382,14 +414,16 @@ extension PhoneBackend {
     /// Teaches Aresium the receipt's shop (`learn`, as a Switch does with a payment's merchant).
     private func learnShop(of receipt: LedgerReceipt, category: String?) async throws -> ReceiptLearning? {
         guard let category, receipt.kind == .receipt, let shop = receipt.shop, !shop.isEmpty else { return nil }
-        let payment = Self.shopPayment(shop, total: receipt.totalValue, currency: receipt.currency, date: receipt.date)
+        let payment = Self.shopPayment(shop, total: receipt.totalValue, currency: receipt.currency, date: receipt.date,
+                                       home: try await ledger.countedHome())
         return try await ledger.receiptLearning(payment, category: category, engine: engine)
     }
 
-    /// A shop as the sorting rules see a payment of it: the merchant a receipt teaches and looks up.
-    private static func shopPayment(_ shop: String, total: Double, currency: String, date: String) -> SortingPayment {
+    /// A shop as the sorting rules see a payment of it imported now: the merchant a receipt teaches and looks up.
+    private static func shopPayment(_ shop: String, total: Double, currency: String, date: String,
+                                    home: HomeCurrency) -> SortingPayment {
         SortingPayment(counterparty: shop, description: shop, source: "bank", account: "receipt", amount: -total,
-                       currency: currency, date: date)
+                       currency: currency, date: date, homeAtImport: home.code)
     }
 }
 
@@ -424,8 +458,9 @@ nonisolated enum ReceiptWording {
     }
 
     /// What differs between a receipt and a payment it is asked about. `sameAmount`: how many payments have the
-    /// receipt's exact amount.
-    static func difference(_ candidate: ReceiptCandidate?, sameAmount: Int, language: AppLanguage = .current) -> String? {
+    /// receipt's exact amount. An amount is written in the receipt's currency (the engine compares only payments in it).
+    static func difference(_ candidate: ReceiptCandidate?, sameAmount: Int, receiptCurrency: String? = nil,
+                           home: HomeCurrency = .current, language: AppLanguage = .current) -> String? {
         guard let candidate else { return nil }
         switch candidate.why {
         case .severalSame:
@@ -433,8 +468,11 @@ nonisolated enum ReceiptWording {
         case .otherCurrency:
             return language.string("Paid in another currency")
         case .amountDiffers:
-            guard let difference = candidate.difference, abs(difference) >= 0.005 else { return nil }
-            let money = ReceiptAmount.shown(abs(difference), currency: ReceiptAmount.euro, language: language)
+            let code = CountedCurrency.code(receiptCurrency ?? home.code)
+            guard let difference = candidate.difference,
+                  abs(difference) >= (HomeCurrency(code) ?? .euro).smallestShown else { return nil }
+            let money = home.counts(code) ? Money.precise(abs(difference), currency: home, rounding: .halfEven, language: language)
+                : ForeignMoney.amount(abs(difference), code: code, language: language)
             return difference > 0 ? language.string("\(money) more: cash back or a tip?")
                                   : language.string("\(money) less than the receipt")
         }

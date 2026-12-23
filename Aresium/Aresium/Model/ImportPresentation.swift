@@ -214,7 +214,7 @@ nonisolated enum ImportPresentation {
         let evidence = ImportBookingEvidence(payment)
         let reference = evidence.references.isEmpty ? nil : evidence.references.sorted().joined(separator: ", ")
         let balances = evidence.shownBalances.map {
-            ReceiptAmount.shown(NSDecimalNumber(decimal: $0).doubleValue, currency: payment.currency, language: language)
+            balance(NSDecimalNumber(decimal: $0).doubleValue, currency: payment.currency, language: language)
         }
         let balance = balances.isEmpty ? nil : balances.joined(separator: ", ")
         let values: [(ImportBookingEvidence.Field, String?)] = [
@@ -228,6 +228,23 @@ nonisolated enum ImportPresentation {
             guard value != nil || differences.contains(field) else { return nil }
             return BookingField(id: field, label: label(field, language: language), value: bookingPart(value))
         }
+    }
+
+    /// A booking's balance after it: in the home currency as `Money` writes it, else as printed.
+    private static func balance(_ value: Double, currency: String, language: AppLanguage) -> String {
+        let home = HomeCurrency.current
+        guard home.counts(currency) else {
+            return ReceiptAmount.foreignAsPrinted(value, currency: CountedCurrency.code(currency), language: language)
+        }
+        return Money.precise(value, currency: home, rounding: .halfEven, language: language)
+    }
+
+    /// A receipt's total with its sign, one in another currency as printed.
+    private static func total(_ receipt: LedgerReceipt, language: AppLanguage) -> String {
+        let sign = receipt.direction == .in ? 1.0 : -1.0, home = HomeCurrency.current
+        if receipt.isIn(home) { return Money.transaction(sign * receipt.totalValue, currency: home, language: language) }
+        return (sign < 0 ? "−" : "+")
+            + ReceiptAmount.foreignAsPrinted(receipt.totalValue, currency: receipt.currency, language: language)
     }
 
     private static func label(_ field: ImportBookingEvidence.Field, language: AppLanguage) -> String {
@@ -250,7 +267,7 @@ nonisolated enum ImportPresentation {
     }
 
     static func amount(_ payment: LedgerPayment, language: AppLanguage = .current) -> String {
-        ForeignMoney.payment(payment.amountValue, currency: payment.currency, language: language)
+        ForeignMoney.payment(payment.amountValue, currency: payment.countedCurrency, language: language)
     }
 
     /// The deletion's confirmation in words: the headline (what is deleted, or that only the entry goes), the plan's
@@ -272,7 +289,7 @@ nonisolated enum ImportPresentation {
             let details = [payment.place, amount(payment, language: language), category].joined(separator: ", ")
             lines.append(language.string("The payment you keep comes back into the numbers: \(details)."))
             if let receipt = returning.joinedReceipt {
-                let receiptDetails = [receipt.shop ?? "", ReceiptPageWording.amount(receipt, language: language)]
+                let receiptDetails = [receipt.shop ?? "", total(receipt, language: language)]
                     .filter { !$0.isEmpty }.joined(separator: ", ")
                 lines.append(language.string("Its receipt comes back with it: \(receiptDetails)."))
             }
@@ -297,12 +314,36 @@ nonisolated enum ImportPresentation {
         return lines
     }
 
-    static func deletion(_ plan: ImportDeletionPlan, earlier: Bool, language: AppLanguage = .current) -> Deletion {
+    /// Payments that stay in the numbers, with the names of the imports that keep them there, where the plan has them.
+    private static func staying(_ count: Int, in others: [String], language: AppLanguage) -> String {
+        let quoted = others.prefix(2).map { language.string("“\($0)”") }
+        guard let first = quoted.first else {
+            return count == 1 ? language.string("1 payment will stay in the numbers: another import has it too.")
+                : language.string("\(count) payments will stay in the numbers: another import has them too.")
+        }
+        guard quoted.count > 1 else {
+            return count == 1 ? language.string("1 payment will stay in the numbers: \(first) has it too.")
+                : language.string("\(count) payments will stay in the numbers: \(first) has them too.")
+        }
+        let names = switch others.count - 2 {
+        case 0: language.string("\(first) and \(quoted[1])")
+        case 1: language.string("\(first), \(quoted[1]) and 1 more")
+        case let more: language.string("\(first), \(quoted[1]) and \(more) more")
+        }
+        return count == 1 ? language.string("1 payment will stay in the numbers: \(names) have it too.")
+            : language.string("\(count) payments will stay in the numbers: \(names) have them too.")
+    }
+
+    /// `names`: the whole history's, as its list shows them.
+    static func deletion(_ plan: ImportDeletionPlan, earlier: Bool, names: ImportNames? = nil,
+                         language: AppLanguage = .current) -> Deletion {
         var lines: [String] = []
         let staying = plan.retainedCounted.count
-        if staying == 1 { lines.append(language.string("1 payment will stay in the numbers: another import has it too.")) }
-        else if staying > 1 {
-            lines.append(language.string("\(staying) payments will stay in the numbers: another import has them too."))
+        if staying > 0 {
+            // A left-out import keeps nothing in the numbers.
+            let others = plan.retainedIn.filter { !$0.isLeftOut }
+            let names = names ?? ImportNames(others)
+            lines.append(Self.staying(staying, in: others.map { names.title($0, language: language) }, language: language))
         }
         // Every kept payment that only left-out imports have; those of them that count now are named below.
         let keptOut = plan.retainedLeftOut.count

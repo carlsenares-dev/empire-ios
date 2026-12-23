@@ -114,6 +114,16 @@ final class DashboardStore {
     private let sample: Dashboard?
     let isSample: Bool
     let widgetPublisher: WidgetSnapshotPublisher
+    /// Whether the app's amounts follow this store's currency. Not for a made-up store beside the person's own.
+    @ObservationIgnored private let showsCurrency: Bool
+    /// The home currency changed, and no dashboard counted in it has been shown yet.
+    @ObservationIgnored private(set) var awaitsRebuild = false
+    /// Counts how often another home currency came in place of the shown one: the person's choice, a restore, a first import.
+    private(set) var homeChanges = 0
+    /// What the store adds up in (nil: nothing has decided it), as last read, and whether the person just chose it.
+    @ObservationIgnored var onHomeSettled: ((HomeCurrency?, _ chosen: Bool) -> Void)?
+    /// The widgets' numbers could not be removed: older ones may still be there.
+    @ObservationIgnored private var widgetIsStale = false
     /// Nil until the phone's store opens, and in the bundled sample.
     private(set) var phone: PhoneBackend?
     private var fetchGeneration = 0
@@ -133,8 +143,9 @@ final class DashboardStore {
 
     init(phone: PhoneBackend? = nil, sample: Dashboard? = nil,
          widgetPublisher: WidgetSnapshotPublisher = .temporary(), sums: PaymentSums = PaymentSums(),
-         clock: (() -> Date)? = nil) {
+         clock: (() -> Date)? = nil, showsCurrency: Bool = true) {
         self.phone = phone
+        self.showsCurrency = showsCurrency
         self.sample = sample
         self.widgetPublisher = widgetPublisher
         self.sums = sums
@@ -147,8 +158,9 @@ final class DashboardStore {
         widgetPublisher.gate.onOpen { [weak self] in self?.republishWidget() }
     }
 
-    /// Show a different store and supersede any load still running on the previous one.
-    func use(_ phone: PhoneBackend?) {
+    /// Show a different store and supersede any load still running on the previous one. `home`: what the store adds up
+    /// in; nil while nothing has decided it.
+    func use(_ phone: PhoneBackend?, home: HomeCurrency? = nil) {
         guard phone !== self.phone else { return }
         self.phone?.admissionDidChange = nil
         self.phone = phone
@@ -161,6 +173,12 @@ final class DashboardStore {
         publishedRevision = nil
         lastSuccessfulLoad = nil
         error = nil
+        awaitsRebuild = false
+        showCurrency(home ?? HomeProposal.current)
+    }
+
+    private func showCurrency(_ currency: HomeCurrency) {
+        if showsCurrency { HomeCurrency.show(currency) }
     }
 
     func reload(language: AppLanguage = .current) async {
@@ -170,8 +188,9 @@ final class DashboardStore {
         error = nil
         let fetch = fetchGeneration
         let phone = phone
-        let current = { fetch == self.fetchGeneration }
+        let current = { fetch == self.fetchGeneration && phone === self.phone }
         defer { if current() { isLoading = false } }
+        if widgetIsStale { clearWidget(reporting: false) }
         // Read before building: a category made meanwhile leaves this older, so the next check builds again.
         let chosen = phone?.summary.chosen
         do {
@@ -199,17 +218,22 @@ final class DashboardStore {
                 #endif
                 guard current() else { return }
                 if let token, loaded.ledgerRevision != token { continue }
+                // Numbers in another currency are only for a task that still wants them. No await from here to `publish`.
+                if awaitsRebuild || showsCurrency && loaded.homeCurrency != HomeCurrency.current { try Task.checkCancellation() }
                 let publish = {
                     if let observer, let token { self.publishedRevision = (observer, token) }
                     else { self.publishedRevision = nil }
                     let moved = NameMoves.payments(from: self.dashboard?.nameGroups, to: loaded)
                     PickerTiming.measure("dashboard.publish") {
+                        // In the same turn: no number is ever shown with another currency's symbol.
+                        self.showCurrency(loaded.homeCurrency)
+                        self.awaitsRebuild = false
                         self.dashboard = loaded
                         self.builtQuickSort = QuickSortCache(revision: self.revision, groups: groups)
                         self.builtFixedCosts = FixedCostsCache(revision: self.revision, analysis: fixed)
                         self.builtChosen = chosen
                         self.lastSuccessfulLoad = .now
-                        do { try self.widgetPublisher.publish(loaded) }
+                        do { try self.publishWidget(loaded) }
                         catch { self.error = error.localizedDescription }
                     }
                     if !moved.isEmpty { self.nameMoves = NameMoves(number: self.nameMoves.number + 1, payments: moved) }
@@ -222,6 +246,8 @@ final class DashboardStore {
                 messages?.dashboardBuilt(loaded)
                 return
             }
+            // The store changed under every try. Numbers shown before stay; after a change of the currency there are none.
+            if awaitsRebuild { throw BatchChangeError.changed }
         } catch {
             guard current() else { return }
             self.error = error.localizedDescription
@@ -244,25 +270,81 @@ final class DashboardStore {
         guard let dashboard else { return }
         do {
             if let (observer, token) = publishedRevision {
-                _ = try observer.publish(at: token) { try widgetPublisher.publish(dashboard) }
+                _ = try observer.publish(at: token) { try publishWidget(dashboard) }
             } else if phone == nil {
-                try widgetPublisher.publish(dashboard)
+                try publishWidget(dashboard)
             }
         } catch { self.error = error.localizedDescription }
     }
 
-    private func invalidateAdmission() async {
+    private func publishWidget(_ dashboard: Dashboard) throws {
+        try widgetPublisher.publish(dashboard)
+        widgetIsStale = false
+    }
+
+    private func clearWidget(reporting: Bool = true) {
+        do {
+            try widgetPublisher.clear()
+            widgetIsStale = false
+        } catch {
+            widgetIsStale = true
+            if reporting { self.error = error.localizedDescription }
+        }
+    }
+
+    /// Takes the numbers off the screens, out of the messages and out of the widgets, and supersedes a running load.
+    private func dropShown() {
         fetchGeneration += 1
         isLoading = false
         dashboard = nil
         publishedRevision = nil
         messages?.dashboardBuilt(nil)
-        if let observer = await phone?.ledger.batchObserver() {
-            do {
-                _ = try observer.publish(at: observer.token) { try widgetPublisher.clear() }
-            } catch { self.error = error.localizedDescription }
-        }
+        clearWidget()
+    }
+
+    private func invalidateAdmission() async {
+        dropShown()
         await reload()
+    }
+
+    // MARK: the home currency
+
+    /// What the shown amounts are in; a view that reads it follows a change.
+    var home: HomeCurrency {
+        _ = homeChanges                                         // `current` itself can't be observed
+        return dashboard?.homeCurrency ?? .current
+    }
+
+    /// What the store adds up in from now on. Throws when the choice was not saved; then nothing changed. A dashboard
+    /// that can't be rebuilt leaves none, with its error, and amounts are written and read in the new currency.
+    func changeHome(to currency: HomeCurrency) async throws {
+        guard let phone else { throw BatchChangeError.unavailable }
+        guard try await phone.setHomeCurrency(currency), phone === self.phone else { return }
+        dropShown(for: currency)
+        onHomeSettled?(currency, true)
+        await reload()
+    }
+
+    /// After a restore or an import, which can decide the store's home currency: the results' offer hears of it. When that
+    /// isn't the one shown, no number stays, and amounts are written and read in the saved one. The caller reloads.
+    func homeSettled() async {
+        guard let phone else { return }
+        let decided: HomeCurrency?
+        do { decided = try await phone.ledger.homeCurrency() } catch { return }
+        guard phone === self.phone else { return }
+        onHomeSettled?(decided, false)
+        let home = decided ?? HomeProposal.current
+        guard showsCurrency, home != HomeCurrency.current else { return }
+        dropShown(for: home)
+    }
+
+    private func dropShown(for home: HomeCurrency) {
+        dropShown()
+        // Coming back to the app tries again at once.
+        lastSuccessfulLoad = nil
+        awaitsRebuild = true
+        showCurrency(home)
+        homeChanges += 1
     }
 
     /// Passing nil clears the typed closing. The edit is bound to the displayed ledger revision.
@@ -287,9 +369,9 @@ final class DashboardStore {
         messages?.dashboardBuilt(nil)
         lastSuccessfulLoad = nil
         error = nil
-        if clearWidget {
-            do { try widgetPublisher.clear() } catch { self.error = error.localizedDescription }
-        }
+        awaitsRebuild = false
+        showCurrency(HomeProposal.current)
+        if clearWidget { self.clearWidget() }
     }
 
     /// Tells the widgets whether red mode is on (otherwise they follow the home screen's light or dark).

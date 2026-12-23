@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated struct LedgerExport: Codable, Equatable, Sendable {
-    static let currentSchema = 12
+    static let currentSchema = 13
     /// The versions `decode` reads.
     static let readableSchemas = 1...currentSchema
     static let appName = "Aresium"
@@ -28,11 +28,13 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
     /// Schema 11: the files and earlier imports the payments belong to.
     var imports: [LedgerImport] = []
     var deletionGaps: [DeletionGap] = []
+    /// Schema 13: what the store adds up in (ISO 4217); nil while nothing has decided it. Older files are in euros.
+    var homeCurrency: String?
 
     init(schema: Int = Self.currentSchema, exported: String, accounts: [LedgerAccount], payments: [LedgerPayment], categories: [ChosenCategory],
          learned: [LearnedRule], layouts: [CsvLayout], receipts: [LedgerReceipt] = [],
          shopNames: [ShopNameCorrection] = [], nameRules: [PaymentNameRule] = [], fixedCostMarks: [FixedCostMark] = [],
-         imports: [LedgerImport] = [], deletionGaps: [DeletionGap] = []) {
+         imports: [LedgerImport] = [], deletionGaps: [DeletionGap] = [], homeCurrency: String? = nil) {
         self.schema = schema
         self.exported = exported
         self.accounts = accounts
@@ -46,12 +48,21 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         self.fixedCostMarks = fixedCostMarks
         self.imports = imports
         self.deletionGaps = deletionGaps
+        self.homeCurrency = homeCurrency
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         app = try container.decode(String.self, forKey: .app)
         schema = try container.decode(Int.self, forKey: .schema)
+        if schema < 13 {
+            // An older file never has these fields, not even empty. The older formats' decoders would drop them unseen.
+            let rows = try (container.decodeIfPresent([Schema13Fields].self, forKey: .payments) ?? [])
+                + (container.decodeIfPresent([Schema13Fields].self, forKey: .receipts) ?? [])
+                + (container.decodeIfPresent([Schema13Fields].self, forKey: .imports) ?? [])
+            guard !container.contains(.homeCurrency), !rows.contains(where: \.isThere)
+            else { throw LedgerError.invalidExport("schema 13 fields in schema \(schema)") }
+        }
         exported = try container.decode(String.self, forKey: .exported)
         accounts = try container.decode([LedgerAccount].self, forKey: .accounts)
         payments = try container.decode([LedgerPayment].self, forKey: .payments)
@@ -71,6 +82,18 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             imports = legacy.map(\.value)
         }
         deletionGaps = try container.decodeIfPresent([DeletionGap].self, forKey: .deletionGaps) ?? []
+        homeCurrency = try container.decodeIfPresent(String.self, forKey: .homeCurrency)
+    }
+
+    /// Whether a payment, receipt or import has a field schema 13 added, whatever its value.
+    private struct Schema13Fields: Decodable {
+        let isThere: Bool
+
+        private enum CodingKeys: CodingKey { case homeAtImport, homeAmountCurrency, balanceBreaks }
+
+        init(from decoder: Decoder) throws {
+            isThere = try !decoder.container(keyedBy: CodingKeys.self).allKeys.isEmpty
+        }
     }
 
     private struct LegacyImport: Decodable {
@@ -136,6 +159,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         guard export.schema >= 8 || export.fixedCostMarks.isEmpty else { throw LedgerError.invalidExport("fixed costs before schema 8") }
         try export.validateCategorySources()
         try export.validateImports()
+        try export.validateCurrencies()
         return export
     }
 
@@ -162,10 +186,12 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
 
     /// Checks that the export holds together before anything is written: ids and payment keys unique, every payment on
     /// one of its accounts, dates and amounts readable, categories known (a default or built-in one, or one's own on
-    /// its list), sources known. Links of money paid back may add up to more than their payments (`Paybacks.validateStored`).
+    /// its list), sources known. Links of money paid back may add up to more than
+    /// their payments (`Paybacks.validateStored`).
     func validate(catalog: CategoryCatalog) throws {
         try validateCategorySources()
         try validateImports()
+        try validateCurrencies()
         func fail(_ reason: String) -> LedgerError { .invalidExport(reason) }
         let accountIDs = Set(accounts.map(\.id))
         guard accountIDs.count == accounts.count else { throw fail("duplicate account") }
@@ -185,7 +211,10 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         for category in categories {
             if let name = category.name {
                 guard schema >= 6 || ChosenCategory.isCustom(category.id) else { throw fail("default name before schema 6") }
-                if schema >= 6 {
+                // A name from before its rules is kept as it is; `checkedName` is for typing one.
+                if schema >= 13 {
+                    guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { throw fail("category name") }
+                } else if schema >= 6 {
                     guard (try? list.checkedName(name, excluding: category.id)) == name else { throw fail("category name") }
                 }
             }
@@ -238,7 +267,8 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
                   !mark.anchor.isEmpty, ids.contains(mark.anchor), markIDs.insert(mark.id).inserted
             else { throw fail("fixed cost mark") }
         }
-        try Paybacks.validateStored(payments: payments, transferIDs: catalog.transferIDs, checkingTotals: false)
+        try Paybacks.validateStored(payments: payments, transferIDs: catalog.transferIDs, checkingTotals: false,
+                                    currency: schema < 13 ? HomeCurrency.euro.code : nil)
         var merchants = Set<String>()
         for rule in learned {
             guard !rule.merchant.isEmpty, merchants.insert(rule.merchant).inserted, ruleCategories.contains(rule.category)
@@ -252,8 +282,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             guard Self.isDay(receipt.date) else { throw fail("receipt date") }
             guard Self.isAmount(receipt.total), receipt.totalValue > 0, receipt.euroAmount.map(Self.isAmount) ?? true
             else { throw fail("receipt amount") }
-            guard receipt.currency.count == 3, receipt.currency.allSatisfy({ $0.isASCII && $0.isUppercase })
-            else { throw fail("receipt currency") }
+            guard Self.isCurrencyCode(receipt.currency) else { throw fail("receipt currency") }
             if let category = receipt.category {
                 guard paymentCategories.contains(category) else { throw fail("receipt category \(category)") }
             }
@@ -278,6 +307,42 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
                   corrected.insert(correction.read).inserted
             else { throw fail("shop name") }
         }
+    }
+
+    /// The rules of the fields schema 13 added, and that an older file is in euros.
+    func validateCurrencies() throws {
+        func fail(_ reason: String) -> LedgerError { .invalidExport(reason) }
+        if schema < 13 {
+            guard homeCurrency == nil, payments.allSatisfy({ $0.homeAtImport == nil }),
+                  receipts.allSatisfy({ $0.homeAmountCurrency == nil }), imports.allSatisfy({ $0.balanceBreaks == nil })
+            else { throw fail("schema 13 fields in schema \(schema)") }
+            guard accounts.allSatisfy({ $0.typedBalance.map { $0.currency == HomeCurrency.euro.code } ?? true })
+            else { throw fail("typed balance currency before schema 13") }
+            return
+        }
+        if let homeCurrency {
+            guard Self.isHomeCode(homeCurrency) else { throw fail("home currency") }
+        } else {
+            guard payments.isEmpty, receipts.isEmpty, accounts.allSatisfy({ $0.typedBalance == nil })
+            else { throw fail("amounts without a home currency") }
+        }
+        guard payments.allSatisfy({ $0.homeAtImport.map(Self.isHomeCode) ?? true }) else { throw fail("payment home currency") }
+        guard receipts.allSatisfy({ $0.homeAmountCurrency.map(Self.isCurrencyCode) ?? true })
+        else { throw fail("receipt home amount currency") }
+        for window in imports.flatMap({ $0.balanceBreaks ?? [] }) {
+            // The euro's days are the record's own two: a window of its own would not be counted.
+            guard Self.isCurrencyCode(window.currency), window.currency != HomeCurrency.euro.code,
+                  Self.isDay(window.firstDay), Self.isDay(window.lastDay), window.firstDay <= window.lastDay
+            else { throw fail("currency break") }
+        }
+    }
+
+    /// A home currency's code exactly as it is stored.
+    private static func isHomeCode(_ code: String) -> Bool { HomeCurrency(code)?.code == code }
+
+    /// Three capital letters.
+    static func isCurrencyCode(_ code: String) -> Bool {
+        code.count == 3 && code.allSatisfy { $0.isASCII && $0.isUppercase }
     }
 
     func validateImports() throws {
@@ -346,12 +411,14 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             let candidates = payment.checkAgainst ?? []
             guard !candidates.isEmpty else { continue }
             guard payment.source == "bank", Set(candidates).count == candidates.count,
-                  let group = BankBookingGroup(day: payment.bookingDate, amount: payment.amount, currency: payment.currency)
+                  let group = BankBookingGroup(day: payment.bookingDate, amount: payment.amount, currency: payment.currency,
+                                               rounding: .hundredths)
             else { throw LedgerError.invalidExport("payment check") }
             for id in candidates {
                 guard let candidate = byPayment[id], candidate.id != payment.id, candidate.source == "bank",
                       candidate.account == payment.account,
-                      BankBookingGroup(day: candidate.bookingDate, amount: candidate.amount, currency: candidate.currency) == group
+                      BankBookingGroup(day: candidate.bookingDate, amount: candidate.amount, currency: candidate.currency,
+                                       rounding: .hundredths) == group
                 else { throw LedgerError.invalidExport("payment check candidate") }
             }
         }

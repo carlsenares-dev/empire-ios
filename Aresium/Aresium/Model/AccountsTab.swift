@@ -29,6 +29,8 @@ struct AccountsTab: Equatable {
     let graph: MonthGraph
     /// The projection's accounts, in its order.
     let rows: [Row]
+    /// The accounts missing from all of it, as their payments are in another currency (`AccountsPage.withoutLine`).
+    let without: String?
 }
 
 /// An account's page on one of the projection's months: its balance at the month's end ("Today" for the running month),
@@ -82,7 +84,8 @@ struct BankAccountPage: Equatable {
             ? language.string("\(latest.knownCount) of \(latest.accountCount) known") : nil
         return AccountsTab(total: latest.totalCents.map { Self.balance($0, language: language) }, known: known,
                            day: Self.day(latest.asOf, language: language),
-                           graph: accountGraph(series, chosen: today ?? series.last?.index), rows: rows)
+                           graph: accountGraph(series, chosen: today ?? series.last?.index), rows: rows,
+                           without: withoutLine)
     }
 
     /// The account's page on `month` (nil, or a month the projection does not have: the running month, else the

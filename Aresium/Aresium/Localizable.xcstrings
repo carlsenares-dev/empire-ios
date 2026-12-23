@@ -77,6 +77,16 @@
         }
       }
     },
+    "%@ and %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ und %@"
+          }
+        }
+      }
+    },
     "%@ back" : {
       "localizations" : {
         "de" : {
@@ -113,6 +123,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "davon %@ fix"
+          }
+        }
+      }
+    },
+    "%@ has no decimals." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat keine Nachkommastellen."
           }
         }
       }
@@ -443,6 +463,26 @@
     "%@%@%@" : {
       "shouldTranslate" : false
     },
+    "%@, %@ and %lld more" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %@ und %lld weitere"
+          }
+        }
+      }
+    },
+    "%@, %@ and 1 more" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %@ und 1 weiterer"
+          }
+        }
+      }
+    },
     "%@, current" : {
       "localizations" : {
         "de" : {
@@ -557,6 +597,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: Spalten prüfen"
+          }
+        }
+      }
+    },
+    "%lld already there in another currency" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld schon da, in anderer Währung"
+          }
+        }
+      }
+    },
+    "%lld already there with another amount" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld schon da, mit anderem Betrag"
           }
         }
       }
@@ -841,6 +901,16 @@
         }
       }
     },
+    "%lld have a twin in another currency on the same day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld mit Zwilling in anderer Währung am selben Tag"
+          }
+        }
+      }
+    },
     "%lld in another currency" : {
       "localizations" : {
         "de" : {
@@ -857,6 +927,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld beim Import markiert"
+          }
+        }
+      }
+    },
+    "%lld more" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld weiteres"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld weitere"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more"
+                }
+              }
+            }
           }
         }
       }
@@ -943,6 +1053,16 @@
         }
       }
     },
+    "%lld not in %@, so in no total" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld nicht in %@, daher in keiner Summe"
+          }
+        }
+      }
+    },
     "%lld of %lld" : {
       "localizations" : {
         "de" : {
@@ -987,6 +1107,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld of %2$lld known"
+          }
+        }
+      }
+    },
+    "%lld of %lld payments don’t say their currency" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei %lld von %lld Buchungen steht keine Währung"
           }
         }
       }
@@ -1293,6 +1423,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld Buchungen zählen nicht mehr mit: Nur ausgelassene Importe haben sie noch."
+          }
+        }
+      }
+    },
+    "%lld payments will stay in the numbers: %@ has them too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Buchungen zählen weiter mit: %@ hat sie auch."
+          }
+        }
+      }
+    },
+    "%lld payments will stay in the numbers: %@ have them too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Buchungen zählen weiter mit: %@ haben sie auch."
           }
         }
       }
@@ -1607,6 +1757,26 @@
         }
       }
     },
+    "1 has a twin in another currency on the same day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 mit Zwilling in anderer Währung am selben Tag"
+          }
+        }
+      }
+    },
+    "1 of %lld payments doesn’t say its currency" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei 1 von %lld Buchungen steht keine Währung"
+          }
+        }
+      }
+    },
     "1 payback link will be removed." : {
       "localizations" : {
         "de" : {
@@ -1703,6 +1873,26 @@
         }
       }
     },
+    "1 payment will stay in the numbers: %@ has it too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Buchung zählt weiter mit: %@ hat sie auch."
+          }
+        }
+      }
+    },
+    "1 payment will stay in the numbers: %@ have it too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Buchung zählt weiter mit: %@ haben sie auch."
+          }
+        }
+      }
+    },
     "1 payment will stay in the numbers: another import has it too." : {
       "localizations" : {
         "de" : {
@@ -1743,6 +1933,16 @@
         }
       }
     },
+    "1,200 is read as" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1,200 bedeutet"
+          }
+        }
+      }
+    },
     "A ZIP file" : {
       "localizations" : {
         "de" : {
@@ -1769,6 +1969,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein Code aus 6 Ziffern, nur für Aresium."
+          }
+        }
+      }
+    },
+    "A fee in this file can’t be added to its payment. Nothing was imported." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Gebühr in dieser Datei passt nicht zu ihrer Buchung. Nichts wurde importiert."
           }
         }
       }
@@ -2029,6 +2239,26 @@
         }
       }
     },
+    "Add up in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summen in %@"
+          }
+        }
+      }
+    },
+    "Add up in %@?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In %@ zusammenzählen?"
+          }
+        }
+      }
+    },
     "Add up same names" : {
       "localizations" : {
         "de" : {
@@ -2075,6 +2305,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle %lld"
+          }
+        }
+      }
+    },
+    "All currencies" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Währungen"
           }
         }
       }
@@ -2651,6 +2891,16 @@
         }
       }
     },
+    "Amount in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betrag in %@"
+          }
+        }
+      }
+    },
     "Amount in euros" : {
       "localizations" : {
         "de" : {
@@ -2667,6 +2917,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beträge"
+          }
+        }
+      }
+    },
+    "Amounts in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beträge in %@"
+          }
+        }
+      }
+    },
+    "Amounts read another way" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beträge anders gelesen"
           }
         }
       }
@@ -2691,6 +2961,26 @@
         }
       }
     },
+    "An amount in this file has more than three decimals. Nothing was imported." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Betrag in dieser Datei hat mehr als drei Nachkommastellen. Nichts wurde importiert."
+          }
+        }
+      }
+    },
+    "An amount in this file is too large to count. Nothing was imported." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Betrag in dieser Datei ist zu groß zum Zählen. Nichts wurde importiert."
+          }
+        }
+      }
+    },
     "An export can only be restored while Aresium has no data on this iPhone." : {
       "localizations" : {
         "de" : {
@@ -2707,6 +2997,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Andere Bank"
+          }
+        }
+      }
+    },
+    "Another currency column" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere Währungsspalte"
           }
         }
       }
@@ -2747,6 +3047,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App-Version"
+          }
+        }
+      }
+    },
+    "Aresium adds up payments in this currency and never converts. Others are listed under Foreign currency." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aresium zählt Zahlungen in dieser Währung zusammen und rechnet nie um. Andere stehen unter Fremdwährung."
           }
         }
       }
@@ -2857,6 +3167,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aresium darf die Kamera nicht nutzen. Erlaube es unter Einstellungen → Apps → Aresium."
+          }
+        }
+      }
+    },
+    "Aresium now adds up in %@. Please check this file again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aresium rechnet jetzt in %@. Bitte prüfe diese Datei noch einmal."
           }
         }
       }
@@ -3171,6 +3491,22 @@
         }
       }
     },
+    "Button: add up in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In %@ zusammenzählen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Add up in %@"
+          }
+        }
+      }
+    },
     "By month" : {
       "localizations" : {
         "de" : {
@@ -3395,6 +3731,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verknüpfung ändern"
+          }
+        }
+      }
+    },
+    "Change the currency, %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Währung ändern, %@"
           }
         }
       }
@@ -5960,6 +6306,16 @@
         }
       }
     },
+    "Name or code" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name oder Kürzel"
+          }
+        }
+      }
+    },
     "Needs an iPhone code" : {
       "localizations" : {
         "de" : {
@@ -6086,6 +6442,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine Kategorie für „%@“ gefunden."
+          }
+        }
+      }
+    },
+    "No currency found." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Währung gefunden."
           }
         }
       }
@@ -6422,6 +6788,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht auf dem Beleg gefunden."
+          }
+        }
+      }
+    },
+    "Not in %@, so in no total" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht in %@, daher in keiner Summe"
           }
         }
       }
@@ -8002,6 +8378,16 @@
         }
       }
     },
+    "Save without the cost of %@?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne die Kosten von %@ speichern?"
+          }
+        }
+      }
+    },
     "Saved: cash received." : {
       "localizations" : {
         "de" : {
@@ -8870,6 +9256,16 @@
         }
       }
     },
+    "The currency was not changed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Währung wurde nicht geändert."
+          }
+        }
+      }
+    },
     "The data changed. Review the updated deletion." : {
       "localizations" : {
         "de" : {
@@ -9056,6 +9452,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Beleg ließ sich nicht lesen."
+          }
+        }
+      }
+    },
+    "The receipt doesn’t say its currency." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dem Beleg steht keine Währung."
           }
         }
       }
@@ -9350,6 +9756,16 @@
         }
       }
     },
+    "This file and an earlier import give a payment different currencies. Nothing was imported." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Datei und ein früherer Import nennen für eine Buchung verschiedene Währungen. Nichts wurde importiert."
+          }
+        }
+      }
+    },
     "This file could not be read." : {
       "localizations" : {
         "de" : {
@@ -9360,12 +9776,42 @@
         }
       }
     },
+    "This file doesn’t say the currency of every payment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In dieser Datei steht nicht bei jeder Buchung eine Währung."
+          }
+        }
+      }
+    },
     "This file is not an Aresium export, or it is damaged. Nothing was restored." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diese Datei ist kein Aresium-Export oder beschädigt. Nichts wurde wiederhergestellt."
+          }
+        }
+      }
+    },
+    "This file names two currencies for one account. Nothing was imported." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Datei nennt zwei Währungen für ein Konto. Nichts wurde importiert."
+          }
+        }
+      }
+    },
+    "This file names two currencies for one amount. Nothing was imported." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Datei nennt zwei Währungen für einen Betrag. Nichts wurde importiert."
           }
         }
       }
@@ -9470,6 +9916,16 @@
         }
       }
     },
+    "This slip names two currencies. Check the amount and the currency." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Beleg stehen zwei Währungen. Prüf den Betrag und die Währung."
+          }
+        }
+      }
+    },
     "Three numbers above one list" : {
       "localizations" : {
         "de" : {
@@ -9550,6 +10006,16 @@
         }
       }
     },
+    "To recognise payments" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Wiedererkennen"
+          }
+        }
+      }
+    },
     "Today" : {
       "localizations" : {
         "de" : {
@@ -9596,6 +10062,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Summe"
+          }
+        }
+      }
+    },
+    "Totals then count payments in %@ only. Payments in other currencies, %@ included, stay listed under Foreign currency. Nothing is converted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Summen zählen dann nur Zahlungen in %@. Zahlungen in anderen Währungen, auch in %@, stehen weiter unter Fremdwährung. Nichts wird umgerechnet."
           }
         }
       }
@@ -9690,6 +10166,16 @@
         }
       }
     },
+    "Two files in this archive disagree about the same payment. Import them one by one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwei Dateien in diesem Archiv widersprechen sich bei einer Buchung. Importiere sie einzeln."
+          }
+        }
+      }
+    },
     "Type a name for the category." : {
       "localizations" : {
         "de" : {
@@ -9740,12 +10226,32 @@
         }
       }
     },
+    "Type the total with two decimals." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipp die Summe mit zwei Nachkommastellen ein."
+          }
+        }
+      }
+    },
     "Type the total." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tipp die Summe ein."
+          }
+        }
+      }
+    },
+    "Type what it cost in %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipp ein, was es in %@ gekostet hat."
           }
         }
       }
@@ -10100,6 +10606,16 @@
         }
       }
     },
+    "Which column is the currency?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welche Spalte ist die Währung?"
+          }
+        }
+      }
+    },
     "Which column is the date?" : {
       "localizations" : {
         "de" : {
@@ -10336,6 +10852,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abgehoben %@"
+          }
+        }
+      }
+    },
+    "Without %@: another currency" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne %@: andere Währung"
           }
         }
       }
@@ -10888,6 +11414,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "© OpenStreetMap-Mitwirkende"
+          }
+        }
+      }
+    },
+    "“%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“"
           }
         }
       }

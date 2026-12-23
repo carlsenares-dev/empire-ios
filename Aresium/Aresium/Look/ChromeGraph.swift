@@ -86,27 +86,28 @@ struct ChromeGraph: View {
         let shown = reading ?? graph.chosen
         let inked = reading ?? graph.marked
         let plot = max(width - valuesWidth - 2 * Self.inset, 1)
+        let unit = HomeCurrency.current.code
         // All years' labels, as the months': only those that keep clear of each other.
         let ticks = graph.labels.map {
             ChartAxis.spaced($0, from: graph.axis.first?.index ?? 0, to: graph.axis.last?.index ?? 0, width: plot,
                              label: { _ in 28 })
         } ?? Set(ChartAxis.ticks(graph.axis, width: plot, label: { _ in 24 }, keeping: graph.marked))
         return Chart {
-            RuleMark(y: .value("EUR", 0))
+            RuleMark(y: .value(unit, 0))
                 .foregroundStyle(chrome.graphBase.color)
                 .lineStyle(StrokeStyle(lineWidth: 1))
                 .accessibilityHidden(true)
             ForEach(graph.stretches) { part in
                 let done = part.stretches.done, running = part.stretches.running
                 ForEach(done) { point in
-                    AreaMark(x: .value("Month", point.index), yStart: .value("EUR", 0), yEnd: .value("EUR", point.value),
+                    AreaMark(x: .value("Month", point.index), yStart: .value(unit, 0), yEnd: .value(unit, point.value),
                              series: .value(Self.part, "area \(part.id)"))
                         .foregroundStyle(LinearGradient(colors: [chrome.graphArea.color, chrome.graphArea.color.opacity(0)],
                                                         startPoint: .top, endPoint: .bottom))
                         .accessibilityHidden(true)
                 }
                 ForEach(running) { point in
-                    LineMark(x: .value("Month", point.index), y: .value("EUR", point.value),
+                    LineMark(x: .value("Month", point.index), y: .value(unit, point.value),
                              series: .value(Self.part, "running \(part.id)"))
                         .foregroundStyle(chrome.graphDash.color)
                         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, dash: [3, 4]))
@@ -114,7 +115,7 @@ struct ChromeGraph: View {
                 }
                 if done.count > 1 {
                     ForEach(done) { point in
-                        LineMark(x: .value("Month", point.index), y: .value("EUR", point.value),
+                        LineMark(x: .value("Month", point.index), y: .value(unit, point.value),
                                  series: .value(Self.part, "edge \(part.id)"))
                             .foregroundStyle(chrome.graphUnderEdge.color)
                             .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
@@ -122,14 +123,14 @@ struct ChromeGraph: View {
                             .accessibilityHidden(true)
                     }
                     ForEach(done) { point in
-                        LineMark(x: .value("Month", point.index), y: .value("EUR", point.value),
+                        LineMark(x: .value("Month", point.index), y: .value(unit, point.value),
                                  series: .value(Self.part, "wire \(part.id)"))
                             .foregroundStyle(chrome.wire.style(in: CGSize(width: max(width, 1), height: Self.plotHeight)))
                             .lineStyle(StrokeStyle(lineWidth: 3.4, lineCap: .round, lineJoin: .round))
                             .accessibilityHidden(true)
                     }
                     ForEach(done) { point in
-                        LineMark(x: .value("Month", point.index), y: .value("EUR", point.value),
+                        LineMark(x: .value("Month", point.index), y: .value(unit, point.value),
                                  series: .value(Self.part, "light \(part.id)"))
                             .foregroundStyle(chrome.graphHighlight.color)
                             .lineStyle(StrokeStyle(lineWidth: 0.8, lineCap: .round, lineJoin: .round))
@@ -138,13 +139,13 @@ struct ChromeGraph: View {
                     }
                 } else if let point = done.first, running.isEmpty {
                     // A month alone between gaps: a short stem of wire, so it still shows.
-                    PointMark(x: .value("Month", point.index), y: .value("EUR", point.value))
+                    PointMark(x: .value("Month", point.index), y: .value(unit, point.value))
                         .symbol { Circle().fill(chrome.wire.style(in: CGSize(width: 5, height: 5))).frame(width: 5) }
                         .accessibilityHidden(true)
                 }
             }
             if let shown, let point = points.first(where: { $0.index == shown }) {
-                PointMark(x: .value("Month", point.index), y: .value("EUR", point.value))
+                PointMark(x: .value("Month", point.index), y: .value(unit, point.value))
                     .symbol { GraphDot() }
                     .accessibilityHidden(true)
             }
@@ -158,7 +159,7 @@ struct ChromeGraph: View {
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 1)).foregroundStyle(chrome.graphGrid.color)
                 AxisValueLabel(horizontalSpacing: 6) {
                     if let number = value.as(Double.self) {
-                        // One line in a column as wide as the widest value ("10.000 €" at the largest text).
+                        // One line in a column as wide as the widest value (five figures at the largest text).
                         gridValue(number).foregroundStyle(chrome.graphLabel.color)
                             .lineLimit(1)
                             .frame(width: valuesWidth - 6, alignment: .trailing)

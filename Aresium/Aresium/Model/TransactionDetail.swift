@@ -13,7 +13,7 @@ struct TransactionDetail: Codable {
     var paidBackBy: [PaybackDetailLink]? = nil
     var paysBack: [PaybackDetailLink]? = nil
     var countedAmount: Double { counted ?? amount }
-    /// Euros not linked yet, whichever way paybacks count (Settings).
+    /// What is not linked yet, whichever way paybacks count (Settings).
     var paybackRest: Double {
         let links = amount < 0 ? paidBackBy : paysBack
         let reserved = links.map { Paybacks.total($0.map(\.linkedAmount)) }
@@ -45,7 +45,9 @@ struct TransactionDetail: Codable {
         case description, counterparty, account, iban, source, externalId, raw
     }
 
-    var signedAmount: String { ForeignMoney.payment(amount, currency: currency.isEmpty ? nil : currency) }
+    /// The currency it is counted and shown in.
+    var countedCurrency: String { CountedCurrency.code(currency) }
+    var signedAmount: String { ForeignMoney.payment(amount, currency: countedCurrency) }
 
     // How the page reads (dates, labels, the category's reason): `PaymentPage`.
 
@@ -128,9 +130,11 @@ nonisolated struct PaybackDetailLink: Codable, Equatable, Identifiable, Sendable
     let payment: String
     let place: String
     let date: String
-    /// Its bank amount; the link keeps the positive euros separately.
+    /// Its bank amount; the link keeps its own positive amount separately.
     let amount: Double
     let linkedAmount: Double
+    /// The currency of both payments; the home currency for a link that counts.
+    var currency = HomeCurrency.euro.code
     var dormant: Bool? = nil
     var id: String { payment }
 }
@@ -153,7 +157,7 @@ extension TransactionDetail {
             links.map { $0.compactMap { link in
                 rows[link.payment].map {
                     PaybackDetailLink(payment: $0.id, place: $0.place, date: $0.date, amount: $0.amount,
-                                      linkedAmount: link.amount)
+                                      linkedAmount: link.amount, currency: dashboard.homeCurrency.code)
                 }
             } }
         }

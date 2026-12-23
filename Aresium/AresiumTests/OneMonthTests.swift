@@ -10,7 +10,7 @@ struct OneMonthTests {
         let file = try PhoneTest.fixture("unknown-fiktivbank.csv")
         let first = try await phone.importFiles([file])
         try await phone.saveLayout(try #require(first.first?.readings.first?.layout))
-        let added = try await phone.importFiles([file])
+        let added = try await phone.importConfirmed([file])
         #expect(added.first?.added ?? 0 > 0)
 
         let store = DashboardStore(phone: phone)

@@ -18,11 +18,12 @@ struct SpendingWidgetView: View {
             } else if let snapshot, let note = WidgetMonthNote(snapshot: snapshot, now: date, calendar: calendar) {
                 WidgetMonthNoteView(note: note, palette: palette, compact: false)
             } else if let snapshot {
+                let spent = Money.precise(snapshot.expense, currency: snapshot.homeCurrency)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(snapshot.monthLabel).font(AppFont.text(14))
                         Spacer(minLength: 8)
-                        Text(Money.precise(snapshot.expense)).privacySensitive().font(AppFont.amount(20))
+                        Text(spent).privacySensitive().font(AppFont.amount(20))
                             .minimumScaleFactor(0.7).lineLimit(1)
                     }.foregroundStyle(palette.ink)
                     Chart(Array(snapshot.dayExpenseRunning.enumerated()), id: \.offset) { point in
@@ -45,7 +46,7 @@ struct SpendingWidgetView: View {
                     }
                     .chartYAxis(.hidden)
                     .accessibilityLabel("This month’s spending")
-                    .accessibilityValue(Money.precise(snapshot.expense))
+                    .accessibilityValue(spent)
                     .privacySensitive()
                     HStack {
                         Text(verbatim: "ARESIUM").tracking(2).font(AppFont.text(8))
@@ -84,9 +85,9 @@ struct CategoriesWidgetView: View {
                     let defaults = snapshot.defaultCategoryNames
                     let first = snapshot.category(named: firstCategory) ?? snapshot.category(named: defaults.first)
                     let second = snapshot.category(named: secondCategory) ?? snapshot.category(named: defaults.dropFirst().first)
-                    if let first { row(first) }
+                    if let first { row(first, in: snapshot.homeCurrency) }
                     if first != nil && second != nil { Rectangle().fill(palette.line).frame(height: 1) }
-                    if let second { row(second) }
+                    if let second { row(second, in: snapshot.homeCurrency) }
                     if first == nil && second == nil {
                         Text("No spending categories", tableName: "AresiumShared").font(AppFont.text(12)).foregroundStyle(palette.secondary)
                     }
@@ -96,17 +97,18 @@ struct CategoriesWidgetView: View {
         .widgetURL(AresiumURL.start.url)
     }
 
-    private func row(_ category: WidgetSnapshot.SpendCategory) -> some View {
+    private func row(_ category: WidgetSnapshot.SpendCategory, in currency: HomeCurrency) -> some View {
         Link(destination: AresiumURL.category(category.name).url) {
             HStack(spacing: 8) {
                 // The category's symbol in its colour, its name in the second ink, its amount in ink.
-                Image(systemName: CategorySymbol.name(for: category.icon))
+                Image(systemName: CategorySymbol.name(for: category.icon, currency: currency))
                     .font(.system(size: 17, weight: .medium)).frame(width: 21)
                     .foregroundStyle(palette.categoryMark(category.color))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(CategoryName.shown(category.name)).font(AppFont.text(11)).lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(palette.secondary)
-                    Text(Money.precise(category.total)).privacySensitive().font(AppFont.amount(16)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(Money.precise(category.total, currency: currency)).privacySensitive()
+                        .font(AppFont.amount(16)).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 Spacer(minLength: 0)
             }

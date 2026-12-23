@@ -12,13 +12,14 @@ nonisolated struct DashboardPreferences: Equatable, Sendable {
 /// Keep both the work and the lifetime of large payment arrays on the ledger's worker. Merely awaiting a snapshot
 /// from the main actor still destroys its payments and raw JSON there after the engine returns.
 /// Share one engine result between a payment detail and the dashboard reload following the same change.
-/// Every ledger save invalidates it, including a value changed and changed back. Display preferences and the day
-/// are part of the key; no saved state or network is involved.
+/// Every ledger save invalidates it, including a value changed and changed back. Display preferences, the day and the
+/// home currency are part of the key; no saved state or network is involved.
 nonisolated struct PhoneDashboardCache {
     let revision: UInt64
     let today: String
     let language: AppLanguage
     let preferences: DashboardPreferences
+    let home: HomeCurrency
     let engine: ObjectIdentifier
     let dashboard: Dashboard
 }
@@ -124,8 +125,8 @@ extension PhoneLedger {
 
     func dashboard(engine: AresiumEngine, catalog: CategoryCatalog, language: AppLanguage, today: String,
                    preferences: DashboardPreferences = DashboardPreferences()) async throws -> Dashboard {
-        let observer = batchObserver(), revision = observer.value
-        if let cached = cachedDashboard, cached.revision == revision, cached.today == today,
+        let observer = batchObserver(), revision = observer.value, home = try countedHome()
+        if let cached = cachedDashboard, cached.revision == revision, cached.today == today, cached.home == home,
            cached.language == language, cached.preferences == preferences, cached.engine == ObjectIdentifier(engine) {
             return cached.dashboard
         }
@@ -134,12 +135,12 @@ extension PhoneLedger {
         let admission = PaymentAdmission(try importRecords())
         let counted = countedPayments(in: stored, admission: admission)
         let accounts = try accounts()
-        let context = try enginePhoneLedger(counted: counted, stored: stored, accounts: accounts, admission: admission)
+        let context = try enginePhoneLedger(counted: counted, stored: stored, accounts: accounts, admission: admission, home: home)
         let receipts = try receipts().filter { $0.paymentID.map(counted.ids.contains) ?? true }
         let snapshot = try await shopSnapshot(engine: engine, counted: counted)
         let payments = snapshot.payments
         let input = PickerTiming.measure("dashboard.input") {
-            PhoneDashboard.input(payments: counted.rows, list: list, today: today, receipts: receipts,
+            PhoneDashboard.input(payments: counted.rows, list: list, today: today, home: home, receipts: receipts,
                                  subtractPaybacks: preferences.subtractPaybacks, phoneLedger: context)
         }
         var dashboard = try await engine.dashboard(input)
@@ -157,14 +158,17 @@ extension PhoneLedger {
                                receiptKeys: snapshot.receiptKeys, rules: snapshot.shops.rules(snapshot.names),
                                identities: snapshot.shops, enabled: preferences.ownNames)
         }
+        dashboard.homeCurrency = home
         dashboard.ledgerRevision = counted.token
-        dashboard.typedBalanceAccounts = Set(accounts.filter { $0.typedBalance != nil }.map(\.id))
+        dashboard.typedBalanceAccounts = Set(accounts.filter { $0.typedBalance(in: home) != nil }.map(\.id))
+        // Under the euro the pages stay as they were: such an account is missing there without a word.
+        if home != .euro { dashboard.otherCurrencyAccounts = counted.accounts(without: home, today: today) }
         dashboard.everyImportLeftOut = admission.everyImportLeftOut(stored)
         dashboard.reviewAccounts = Dictionary(grouping: payments.filter { $0.bookingDate <= today }, by: { String($0.bookingDate.prefix(7)) })
             .mapValues { Set($0.map(\.account)) }
         if observer.value == revision {
             cachedDashboard = PhoneDashboardCache(revision: revision, today: today, language: language,
-                                                   preferences: preferences, engine: ObjectIdentifier(engine), dashboard: dashboard)
+                                                   preferences: preferences, home: home, engine: ObjectIdentifier(engine), dashboard: dashboard)
         }
         guard observer.value == revision else { throw BatchChangeError.changed }
         return dashboard

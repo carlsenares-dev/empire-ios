@@ -15,7 +15,7 @@ struct NotCountedHeading: View {
 
 struct NotCountedSection: View {
     let rows: [NotCountedRow]
-    /// The month's payments not in euros; nil without any.
+    /// The month's payments not in the home currency; nil without any.
     let foreign: ForeignCurrencyRow?
     let palette: Palette
     let open: (NotCountedRow) -> Void

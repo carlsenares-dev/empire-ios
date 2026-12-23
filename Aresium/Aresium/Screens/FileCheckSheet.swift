@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The window for a file Aresium does not know: the engine's readings one after the other, then the column check.
-/// Back (beside No, after a No) shows the reading before. Cancel at every step leaves the file out; it cannot be swiped
-/// away by accident.
+/// The window for a file that asks something. One Aresium does not know: the engine's readings one after the other, then
+/// the column check; Back (beside No, after a No) shows the reading before. One that only leaves its currency open: its
+/// first payments, the currency and Import. Cancel at every step leaves the file out; it cannot be swiped away by
+/// accident.
 struct FileCheckSheet: View {
     @State var model: FileCheckModel
     let palette: Palette
@@ -15,11 +16,11 @@ struct FileCheckSheet: View {
         NavigationStack {
             Group {
                 if model.step == .columns, let columns = model.columns {
-                    ColumnCheckPage(model: columns, palette: palette,
+                    ColumnCheckPage(model: columns, palette: palette, homeChange: model.homeChange,
                                     back: model.canGoBack ? { step { model.back() } } : nil) { dismiss() }
                         .transition(.opacity)
                 } else {
-                    readingPage
+                    paymentsPage
                 }
             }
             .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
@@ -31,7 +32,6 @@ struct FileCheckSheet: View {
                         model.cancel()
                         dismiss()
                     }
-                    .disabled(model.isSaving || model.columns?.isSaving == true)
                 }
                 .sharedBackgroundVisibility(.hidden)                // a plain word, as the other sheets' Cancel
             }
@@ -39,6 +39,7 @@ struct FileCheckSheet: View {
         .tint(AresiumColor.ink)
         .presentationBackground(AresiumColor.ground)
         .interactiveDismissDisabled()
+        .task { if await !model.appeared() { dismiss() } }
         #if DEBUG
         .task {
             // Screenshots: `-sampleReading 2` shows the second reading, `-sampleReading columns` the column check.
@@ -49,21 +50,26 @@ struct FileCheckSheet: View {
         #endif
     }
 
-    // MARK: a reading
+    // MARK: a reading, or the file's currency alone
 
-    private var readingPage: some View {
+    private var paymentsPage: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    FileCheckFileRow(name: model.request.file.name, palette: palette)
+                    if let change = model.homeChange { FileCheckHomeChange(text: change) }
+                    FileCheckFileRow(name: model.file.name, palette: palette)
                         .padding(.top, 16)
-                    Text("Aresium doesn’t know this bank yet. This is how your payments would look:")
+                    Text(verbatim: opening)
                         .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 14).padding(.horizontal, 4)
                     payments
                         .id(model.number)
                         .transition(.opacity)
+                    if let problem = model.problem { FormProblem(text: problem).padding(.top, 14) }
+                    FileCheckCurrency(lines: model.currency, isReading: model.isReading, changeRows: model.changeRows,
+                                      changeHome: model.changeHome)
+                        .padding(.top, 8)
                     if typeSize.isAccessibilitySize {
                         question.padding(.horizontal, -18).padding(.top, 24)
                     }
@@ -77,13 +83,20 @@ struct FileCheckSheet: View {
         }
     }
 
+    private var opening: String {
+        model.step == .currency ? ImportWording.namesNoCurrency()
+            : String(localized: "Aresium doesn’t know this bank yet. This is how your payments would look:")
+    }
+
     /// The reading's first payments, and under them what changed from the one before.
     private var payments: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsSection(heading) {
-                ForEach(Array(model.payments.enumerated()), id: \.offset) { index, payment in
-                    if index > 0 { TileRowDivider() }
-                    FileCheckPaymentRow(payment: PreviewPayment(payment), palette: palette)
+            if !model.payments.isEmpty {
+                SettingsSection(heading) {
+                    ForEach(Array(model.payments.enumerated()), id: \.offset) { index, payment in
+                        if index > 0 { TileRowDivider() }
+                        FileCheckPaymentRow(payment: PreviewPayment(payment), palette: palette, home: model.currency.total)
+                    }
                 }
             }
             if let change = model.change {
@@ -109,9 +122,17 @@ struct FileCheckSheet: View {
 
     /// The question and its answers, kept at the bottom: No (with Back before it after a No) and Yes side by side when
     /// they fit, Yes keeping its half; else Yes over the others.
-    private var question: some View {
+    @ViewBuilder private var question: some View {
+        if model.step == .currency {
+            yesButton(Text("Import"))
+                .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 10)
+        } else {
+            readingQuestion
+        }
+    }
+
+    private var readingQuestion: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let problem = model.saveProblem { FormProblem(text: problem) }
             Text("Does this look right?").font(Font.system(.body, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
@@ -119,14 +140,14 @@ struct FileCheckSheet: View {
             ViewThatFits(in: .horizontal) {
                 EqualWidthRow {
                     backAndNo
-                    yesButton
+                    yesButton(Text("Yes, import"))
                 }
                 VStack(spacing: 10) {
-                    yesButton
+                    yesButton(Text("Yes, import"))
                     backAndNo
                 }
                 VStack(spacing: 10) {
-                    yesButton
+                    yesButton(Text("Yes, import"))
                     noButton
                     if model.canGoBack { backButton }
                 }
@@ -152,14 +173,14 @@ struct FileCheckSheet: View {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { change() }
     }
 
-    private var yesButton: some View {
+    private func yesButton(_ words: Text) -> some View {
         Button {
             Task { if await model.yes() { dismiss() } }
         } label: {
-            BusyLabel(text: Text("Yes, import"), busy: model.isSaving)
+            words
         }
-        .buttonStyle(FormButtonStyle(accent: nil, busy: model.isSaving))
-        .allowsHitTesting(!model.isSaving)
+        .buttonStyle(FormButtonStyle(accent: nil))
+        .disabled(!model.canConfirm)
     }
 
     private var noButton: some View {
@@ -169,7 +190,7 @@ struct FileCheckSheet: View {
             Text("No")
         }
         .buttonStyle(LookWordButtonStyle())
-        .disabled(model.isSaving)
+        .disabled(model.isReading)
     }
 
     private var backButton: some View {
@@ -179,11 +200,22 @@ struct FileCheckSheet: View {
             Text("Back")
         }
         .buttonStyle(LookWordButtonStyle())
-        .disabled(model.isSaving)
+        .disabled(model.isReading)
     }
 }
 
 // MARK: - pieces (the column check uses them too)
+
+/// On top of a file that asks again, as the store adds up in something else since the person answered.
+struct FileCheckHomeChange: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
+            .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 16).padding(.horizontal, 4)
+    }
+}
 
 /// The file: a document symbol in steel and its name.
 struct FileCheckFileRow: View {
@@ -210,6 +242,8 @@ struct FileCheckFileRow: View {
 struct FileCheckPaymentRow: View {
     let payment: PreviewPayment
     let palette: Palette
+    /// The currency written without its code.
+    var home = HomeCurrency.current
     var busy = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -231,7 +265,7 @@ struct FileCheckPaymentRow: View {
     }
 
     private var amount: some View {
-        Text(verbatim: ForeignMoney.payment(payment.amount, currency: payment.currency)).font(Font.system(.subheadline, weight: .semibold).monospacedDigit())
+        Text(verbatim: ForeignMoney.payment(payment.amount, currency: payment.currency, home: home)).font(Font.system(.subheadline, weight: .semibold).monospacedDigit())
             .foregroundStyle(AresiumColor.ink).fixedSize()
             .opacity(busy ? 0 : 1)
             .overlay(alignment: .trailing) {

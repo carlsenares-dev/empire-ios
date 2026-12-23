@@ -66,6 +66,11 @@ def month_rows(r):
     return [e for e in r.visible() if (e.get('AXUniqueId') or '').startswith('month-')]
 
 
+def month_title(row):
+    """A past month's row as the line under the number names it: "January 2026"."""
+    return f'{row["AXLabel"].split(", ")[0]} {row["AXUniqueId"].removeprefix("month-")[:4]}'
+
+
 def shown_month(r):
     """The month the Month screen shows: in the result's label ("Result, January 2026") while the list below has no row
     for it, otherwise on the line under the number (heroMonth)."""
@@ -83,7 +88,7 @@ def pick_month(r):
     r.require(len(rows) >= 2, f'The Month screen lists more than one month: {[e.get("AXLabel") for e in rows]}')
     newest, other = rows[0], rows[1]
     r.require(is_shown(newest, first), f'The newest month is shown first: {first!r}, list {newest["AXLabel"]!r}')
-    title = f'{other["AXLabel"].split(", ")[0]} {other["AXUniqueId"].removeprefix("month-")[:4]}'
+    title = month_title(other)
     r.scroll_to(id=other['AXUniqueId'], bottom=760)
     r.tap(id=other['AXUniqueId'])
     r.expect(title, literal=True, contains=True)       # the result's label or the line under it names the month
@@ -239,8 +244,14 @@ def accounts(r):
 
 
 def cash(r):
-    """The month's Cash page: Add received cash keeps the amount and the words typed, offers the categories, and Save puts
-    the entry on the page; the back chevrons return."""
+    """A month's Cash page: Add received cash keeps the amount and the words typed, offers the categories, and Save puts
+    the entry on the page; the back chevrons return. In the month before the newest: a new entry starts on the month's
+    last day up to the real today, which in the newest month lies after the sample's today and isn't listed yet."""
+    newest, past = month_rows(r)[:2]
+    r.scroll_to(id=past['AXUniqueId'], bottom=760)
+    r.tap(id=past['AXUniqueId'])
+    r.expect(month_title(past), literal=True, contains=True)
+    r.scroll_to(id='expensesCard')
     open_expenses(r)
     r.scroll_to(id='cashRow')
     r.tap(id='cashRow')
@@ -267,9 +278,12 @@ def cash(r):
     r.require(cents(entry, r.language) == 3700, f'The Cash page lists the entry with its amount: {entry!r}')
     r.screenshot('cash')
     r.tap(id='chevron.left', type='Button')
-    r.wait_for(id='side-expenses')
+    r.wait_for(id='cashRow')                                      # the month's page, where it was left
     r.tap(id='chevron.left', type='Button')
     r.expect(id='expensesCard')
+    r.scroll_to(id=newest['AXUniqueId'], bottom=760)
+    r.tap(id=newest['AXUniqueId'])
+    r.expect(month_title(past), literal=True, contains=True, present=False)
 
 
 def display(r):

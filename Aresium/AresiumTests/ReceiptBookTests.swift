@@ -353,7 +353,7 @@ struct ReceiptBookTests {
         let all = ReceiptCheckModel(reading: reading(), phone: phone, language: .english)
         #expect(all.fieldsToCheck.isEmpty && all.canSave)
 
-        let nothing = ReceiptCheckModel(reading: .nothing, phone: phone, language: .english)
+        let nothing = ReceiptCheckModel(reading: .nothing(in: .euro), phone: phone, language: .english)
         #expect(nothing.nothingRead && nothing.fieldsToCheck == ReceiptCheckModel.Field.allCases)
         #expect(nothing.shop.isEmpty && nothing.totalText.isEmpty && nothing.method == nil)
         #expect(nothing.missing == "Type the total.")
@@ -381,19 +381,19 @@ struct ReceiptBookTests {
         let phone = try await phone()
         let check = ReceiptCheckModel(reading: reading(shop: "Fictional Café", total: 12.40, currency: "GBP", method: .cash),
                                       phone: phone, language: .english)
-        #expect(check.isForeign && check.needsEuros && !check.canSave)
+        #expect(check.isForeign && check.needsHomeAmount && !check.canSave)
         #expect(check.missing == "Type what it cost in euros.")
-        check.euroText = "14,56"
+        check.homeText = "14,56"
         #expect(check.canSave)
         guard case .cash = try #require(await check.save()) else { Issue.record("not saved as cash"); return }
         let receipt = try #require(try await phone.receipts().first)
-        #expect(receipt.total == "12.40" && receipt.currency == "GBP" && receipt.euroAmount == "14.56" && receipt.euros == 14.56)
+        #expect(receipt.total == "12.40" && receipt.currency == "GBP" && receipt.euroAmount == "14.56" && receipt.homeAmount(in: .euro) == 14.56)
         let row = try #require(try await dashboard(phone).transactions.first { $0.receiptId == receipt.id })
         #expect(row.amount == -14.56)
 
         // Paid by card, it is not asked: the bank payment in euros will say.
         check.method = .card
-        #expect(!check.needsEuros && check.canSave)
+        #expect(!check.needsHomeAmount && check.canSave)
     }
 
     /// A card receipt in another currency waits outside the dashboard until it is joined.

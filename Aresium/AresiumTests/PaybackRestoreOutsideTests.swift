@@ -49,7 +49,7 @@ struct PaybackRestoreOutsideTests {
             payment("spare-purchase", "-30.00", day: "2025-10-13"),
             payment("another-purchase", "-25.00", day: "2025-10-14")
         ]
-        // Numbered as an import does it, so payments of one day have an order.
+        // As the app numbers them: payments of one day have no order of their own without it.
         return rows.enumerated().map { index, row in
             var row = row
             row.sequence = index + 1
@@ -76,10 +76,9 @@ struct PaybackRestoreOutsideTests {
     }
 
     private func exportForSchema(_ schema: Int, from source: PhoneBackend) async throws -> LedgerExport {
-        var exported = try await source.export()
-        if schema < 11 { return exported.beforeImportHistory(schema: schema) }
-        exported.schema = schema
-        return exported
+        let exported = try await source.export()
+        return schema < 11 ? exported.beforeImportHistory(schema: schema)
+            : schema < 13 ? exported.beforeHomeCurrency(schema: schema) : exported
     }
 
     private func restored(_ backup: LedgerExport, engine: AresiumEngine? = nil) async throws -> PhoneBackend {
@@ -89,7 +88,7 @@ struct PaybackRestoreOutsideTests {
         return phone
     }
 
-    @Test(arguments: Array(7...12))
+    @Test(arguments: Array(7...13))
     func restoresBothKindsOfOverageInEverySchema(schema: Int) async throws {
         let source = try await oldStore()
         let backup = try await exportForSchema(schema, from: source)
@@ -101,20 +100,20 @@ struct PaybackRestoreOutsideTests {
         #expect(try await phone.ledger.payment("second-share")?.paysBack == [link("over-purchase", "7.00")])
     }
 
-    @Test(arguments: Array(7...12))
+    @Test(arguments: Array(7...13))
     func preservesPaymentFieldsAndOtherBackupData(schema: Int) async throws {
         let source = try await oldStore()
         let backup = try await exportForSchema(schema, from: source)
         let phone = try await restored(backup, engine: source.engine)
         let exported = try await phone.export()
-        // Earlier schemas did not record import membership. Compare the fields their backups carry.
-        var comparable = schema < 11 ? exported.beforeImportHistory(schema: schema) : exported
-        comparable.schema = schema
+        // Earlier schemas recorded neither import membership nor the home currency. Compare the fields their backups carry.
+        var comparable = schema < 11 ? exported.beforeImportHistory(schema: schema)
+            : schema < 13 ? exported.beforeHomeCurrency(schema: schema) : exported
         comparable.exported = backup.exported
         #expect(comparable == backup)
     }
 
-    @Test(arguments: [7, 12], [true, false])
+    @Test(arguments: [7, 12, 13], [true, false])
     func oldAndRestoredStoresShowTheSameNumbersAsDaysAdvance(schema: Int, subtractPaybacks: Bool) async throws {
         let source = try await oldStore()
         let phone = try await restored(try await exportForSchema(schema, from: source), engine: source.engine)

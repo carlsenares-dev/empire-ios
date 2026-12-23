@@ -500,6 +500,7 @@ final class PhoneDataModel {
             let data = try Data(contentsOf: url)
             guard let phone else { throw LedgerError.notFound }
             try await phone.restore(data)
+            await holder.dashboard.homeSettled()
             guard phone === self.phone else { return }
             await holder.dashboard.reloadAfterTransactionChange()
             guard phone === self.phone else { return }

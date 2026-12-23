@@ -4,7 +4,7 @@ import SwiftUI
 /// plain rows on the wall with a hairline under each (no boxes), the day as plain text that opens a calendar under it,
 /// the note on a balance in the red, why it cannot be saved yet, and Remove for a balance typed before. Cancel and Save
 /// are plain words in the header, without the toolbar's glass, as the pages' back chevron; Save is dimmed while there
-/// is nothing to save, and asks first where the balance replaces the one saved for another day.
+/// is nothing to save, and asks first where the balance replaces the saved one.
 struct TypedBalanceSheet: View {
     @Bindable var model: TypedBalanceModel
     @FocusState private var typing: Bool
@@ -61,7 +61,7 @@ struct TypedBalanceSheet: View {
                 Text("The account’s balance then comes from its files alone, or stays unknown.")
             }
             // Replace is the question's ordinary answer: a plain button in the sheet's ink.
-            .alert(Text(verbatim: asksReplace.map { TypedBalanceModel.replaceQuestion($0) } ?? ""),
+            .alert(Text(verbatim: asksReplace.map { TypedBalanceModel.replaceQuestion($0, home: model.home) } ?? ""),
                    isPresented: Binding(get: { asksReplace != nil }, set: { if !$0 { asksReplace = nil } }),
                    presenting: asksReplace) { replaced in
                 Button {
@@ -87,14 +87,14 @@ struct TypedBalanceSheet: View {
         }
     }
 
-    /// The balance (euros, a sign allowed: the numbers-and-punctuation keyboard has the minus) and the day, today unless
-    /// an earlier one is picked; a tap anywhere on the balance's row puts the cursor in it.
+    /// The balance (in the model's currency, a sign allowed: the numbers-and-punctuation keyboard has the minus) and the
+    /// day, today unless an earlier one is picked; a tap anywhere on the balance's row puts the cursor in it.
     private var fields: some View {
         VStack(alignment: .leading, spacing: 0) {
             row(label: Text("Balance")) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     TextField("", text: $model.amountText,
-                              prompt: Text(verbatim: TypedBalanceAmount.field(0)).foregroundStyle(AresiumColor.dim))
+                              prompt: Text(verbatim: TypedBalanceAmount.placeholder(currency: model.digits)).foregroundStyle(AresiumColor.dim))
                         .keyboardType(.numbersAndPunctuation).submitLabel(.done).onSubmit { typing = false }
                         .multilineTextAlignment(.trailing)
                         .font(.system(.title3, weight: .semibold)).monospacedDigit()
@@ -102,7 +102,7 @@ struct TypedBalanceSheet: View {
                         .autocorrectionDisabled()
                         .accessibilityLabel(Text("Balance"))
                         .focused($typing)
-                    Text(verbatim: ReceiptAmount.euro).font(.system(.body, weight: .medium))
+                    Text(verbatim: model.currency).font(.system(.body, weight: .medium))
                         .foregroundStyle(AresiumColor.muted)
                 }
             }
@@ -179,7 +179,7 @@ struct TypedBalanceSheet: View {
     }
 
     /// Save, the header's plain word: semibold in ink, dimmed while there is nothing to save, a spinner while it saves.
-    /// Where the balance replaces the one saved for another day, it asks first.
+    /// Where the balance replaces the saved one, it asks first.
     private var save: some View {
         Button {
             typing = false

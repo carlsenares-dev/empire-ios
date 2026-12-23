@@ -27,6 +27,19 @@ enum ReceiptSample {
         case rule(Character)
         case gap
         case qr(String)
+
+        /// As printed in the home currency (`SampleHome`); nil: not printed there. The register's code is a German one,
+        /// always in euros.
+        func atHome(keepsCents: Bool = false) -> Row? {
+            func text(_ euros: String) -> String { SampleHome.text(euros, keepsCents: keepsCents) }
+            return switch self {
+            case let .item(left, right): .item(text(left), text(right))
+            case let .total(left, right): .total(text(left), text(right))
+            case let .line(line): .line(text(line))
+            case .qr: SampleHome.written == .euro ? self : nil
+            case .title, .centered, .rule, .gap: self
+            }
+        }
     }
 
     static let rows: [Row] = top + bottom
@@ -94,20 +107,27 @@ enum ReceiptSample {
     ]
 
     static func image(shop: String? = nil) -> CGImage {
-        render(rows.map { row in
+        render(rows.compactMap { row in
             if case .title = row, let shop { return .title(shop) }
-            return row
+            return row.atHome()
         })
     }
 
-    /// The café receipt with fields to check.
-    static func unsureImage() -> CGImage { render(unsureRows, tilt: 1.1) }
+    /// The café receipt with fields to check. `-sampleReceiptUnsure two`: as a card slip that names two currencies.
+    static func unsureImage() -> CGImage {
+        let two = SampleLaunch.value("-sampleReceiptUnsure") == "two"
+        return render(unsureRows.flatMap { row -> [Row] in
+            guard two, case .item("", let amount) = row else { return [row.atHome(keepsCents: true)].compactMap(\.self) }
+            return [.total("SUMME", "\(SampleHome.foreign.first) \(amount)")]
+                + [Row.item("VISA", "EUR 8,90").atHome(keepsCents: true)].compactMap(\.self)
+        }, tilt: 1.1)
+    }
 
     /// Paper with nothing readable on it: the check window with empty fields.
     static func blankImage() -> CGImage { render(Array(repeating: .gap, count: 30), tilt: -0.8) }
 
     /// The receipt as a long one scanned in two pages: up to the total, then the rest.
-    static func pages() -> [CGImage] { [render(top, tilt: 0.8), render(bottom, tilt: -1.2)] }
+    static func pages() -> [CGImage] { [render(top.compactMap { $0.atHome() }, tilt: 0.8), render(bottom.compactMap { $0.atHome() }, tilt: -1.2)] }
 
     /// The receipt's lines as text (what a kept receipt carries instead of a photo).
     static var textRows: [String] {

@@ -48,7 +48,8 @@ extension PhoneBackend {
     private func cashSourceRevision(_ source: String?, for receipt: LedgerReceipt) async throws -> LedgerRevision? {
         guard let source else { return nil }
         let dashboard = try await dashboard()
-        guard let cash = dashboard.cash,
+        // The sources are in the home currency: what doesn't count in it is paid from none.
+        guard let cash = dashboard.cash, receipt.homeAmount(in: dashboard.homeCurrency) != nil,
               CashPage(cash: cash).sources(onOrBefore: receipt.date, besides: receipt.id).contains(where: { $0.id == source })
         else { throw LedgerError.notFound }
         return dashboard.ledgerRevision

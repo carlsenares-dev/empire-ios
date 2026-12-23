@@ -335,7 +335,7 @@ private struct ImportDetailScreen: View {
                     }
                     if let plan = model.plan {
                         let words = ImportPresentation.deletion(plan, earlier: model.entry?.record.earlier == true,
-                                                                language: language)
+                                                                names: model.names, language: language)
                         Text(verbatim: words.headline).font(Font.system(.title3, weight: .bold)).foregroundStyle(AresiumColor.ink)
                             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
                         if let warning = words.warning {

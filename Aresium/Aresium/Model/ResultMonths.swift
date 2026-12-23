@@ -52,7 +52,7 @@ nonisolated struct ResultMonths: Equatable {
 /// One scale for all months' bars: gains go right from a line, losses left, and the line stands where the largest gain and
 /// the largest loss both fit. The running month is not part of it.
 nonisolated struct ResultScale: Equatable {
-    /// The largest gain and the largest loss, in euros (0: none).
+    /// The largest gain and the largest loss, in the home currency (0: none).
     let gain: Double
     let loss: Double
     /// No bar is shorter, so a small result is still seen on its side.

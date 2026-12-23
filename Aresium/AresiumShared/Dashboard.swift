@@ -26,9 +26,17 @@ nonisolated struct Dashboard: Codable {
 
     var accountNames: [String: String] = [:]
     var typedBalanceAccounts: Set<String> = []
+    /// The accounts whose payments are all in another currency than the home one: `accounts` has none of them. Always
+    /// empty with the euro as home. Not part of its JSON.
+    var otherCurrencyAccounts: Set<String> = []
     var everyImportLeftOut = false
     var ledgerRevision: LedgerRevision? = nil
     var reviewAccounts: [String: Set<String>]? = nil
+
+    /// The currency it was counted in: its amounts are only ever shown with this one's symbol. Not part of its JSON.
+    var homeCurrency = HomeCurrency.euro
+    /// PayPal purchases whose conversion is only partly in the numbers (never with the euro as home). Not part of its JSON.
+    var splitPaypalPurchaseIds: Set<String> = []
 
     /// Built once with the dashboard, over all its months; an in-memory cache, not a wire field.
     var nameGroups: [String: PaymentNameGroup]? = nil
@@ -177,7 +185,7 @@ nonisolated struct Transaction: Codable, Identifiable {
 
     /// A card receipt counted on its own until its bank payment comes.
     var isWaitingReceipt: Bool { provisional == true }
-    /// Not in euros (`uncountedCurrency`, whatever its code): shown in its own currency, never added to a euro number.
+    /// Not in the home currency (`uncountedCurrency`, whatever its code): shown in its own, never added to a total.
     var isForeignCurrency: Bool { uncountedCurrency != nil }
 }
 
@@ -208,7 +216,7 @@ nonisolated struct CashView: Codable, Equatable {
     var movements: [CashMovement]
 }
 
-/// One month of cash, in positive euros. `unaccounted`: what the month's withdrawals still hold after everything that
+/// One month of cash, in positive amounts. `unaccounted`: what the month's withdrawals still hold after everything that
 /// took from them (the number their category shows): in the wallet still, or spent without a receipt.
 nonisolated struct CashMonth: Codable, Equatable {
     let withdrawn: Double
@@ -314,7 +322,7 @@ nonisolated enum DashboardError: LocalizedError {
 /// Where a bank payment's own name was saved .
 nonisolated enum PaymentNameSource: String, Codable, Sendable { case shop, payment }
 
-/// Separate positive money out and in, in euros.
+/// Separate positive money out and in.
 nonisolated struct PaymentNameAmounts: Codable, Equatable, Sendable {
     var moneyOut: Double = 0
     var moneyIn: Double = 0
@@ -347,7 +355,7 @@ nonisolated struct PaymentNameGroup: Codable {
     }
 }
 
-/// The engine's applied links (euros), distinct from the ledger's decimal-string storage.
+/// The engine's applied links (positive amounts), distinct from the ledger's decimal-string storage.
 nonisolated struct PaymentLink: Codable, Equatable, Sendable {
     let payment: String
     let amount: Double

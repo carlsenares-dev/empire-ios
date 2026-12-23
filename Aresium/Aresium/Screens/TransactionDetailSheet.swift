@@ -817,7 +817,9 @@ struct PaymentBadge: View {
 
 enum PaymentAmount {
     static func big(_ detail: TransactionDetail, language: AppLanguage = .current) -> String {
-        guard detail.currency.isEmpty || detail.currency == "EUR" else { return detail.signedAmount }
+        guard HomeCurrency.current.counts(detail.currency) else {
+            return ForeignMoney.signed(detail.amount, code: detail.currency, language: language)
+        }
         return (detail.amount < 0 ? "−" : "+") + Money.precise(abs(detail.amount), language: language)
     }
 }

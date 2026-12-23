@@ -8,6 +8,14 @@ Choose **Import** → **Choose file** and select an export from your bank. The b
 
 If the columns are unfamiliar, check the date, amount and name against the preview before you confirm. Aresium remembers that layout. Review the import result for skipped and duplicate payments. In Settings, the imports list shows what each file contributed. Check the removal preview before deleting an import, especially if several files cover the same period.
 
+## Currency
+
+Aresium adds up in one currency. Totals, averages, balances and the widget count only the payments in it. Payments in other currencies are listed on the month's page under **Foreign currency** and count in no total. Nothing is converted.
+
+The first file you import decides which currency that is. If you add cash or a receipt first, it is the currency of your iPhone's region. To change it, open Settings → **Currency** and pick another. Your payments, categories and names stay as they are; only what the totals count changes.
+
+Some files don't say which currency their amounts are in. Aresium then shows a line such as **Amounts in EUR · Change** before it saves anything. If it is wrong, tap **Change** and pick the right one: a payment keeps the currency it was imported with.
+
 ## Read your months
 
 Aresium has four tabs: **Month**, **History**, **Accounts** and **Search**. Each tab keeps its place while you look at another. In the tab bar the chosen tab's icon is chrome in your accent, whatever **Chrome** is set to; the others are grey (on iOS 26 the bar keeps the system's icons).
@@ -20,7 +28,7 @@ Tap a category to open its payments in that month: the month's total for the cat
 
 **History** shows one year on the side you choose: its total, its average month with the fixed costs, a graph of its months and its categories with their share of the year. Tap a month in the graph to open its page. A category opens its overview for the year shown. With more than one year, choose the year in the title. **Search** finds a name across all months.
 
-**Accounts** shows today's total over your accounts, a graph of the total at each month's end and every account with today's balance. Open an account to see its balance at the end of each month, how it changed and where the balance comes from; choose a month in its list. Where a balance is missing, **Enter balance** adds one for that month's end. **Edit** changes or removes a balance you typed.
+**Accounts** shows today's total over your accounts, a graph of the total at each month's end and every account with today's balance. Open an account to see its balance at the end of each month, how it changed and where the balance comes from; choose a month in its list. Where a balance is missing, **Enter balance** adds one for that month's end. **Edit** changes or removes a balance you typed. An account with payments only in another currency is not part of the total.
 
 Settings → **Look** holds every display choice. **Colours:** the **Appearance** (like the iPhone, light, dark, or Wine once it is on), the **Accent** (silver, gold, rose gold, blue, green or red) and, for a colour, whether it colours everything or only the large numbers and the name, and whether **Category icons** are steel or in each category's colour. **Chrome:** everywhere, or only on the big number and the graph (the default). Then the app icon. Settings → **Lists** chooses whether to **Add up same names** in every list, your own names, and whether money paid back is taken off. A tap on the name at the end of the Month screen turns **Wine** on or off.
 
@@ -38,7 +46,7 @@ Choose the categories you want to use. Quick sort groups unsorted payments by na
 
 Scan or select a receipt and check its date, total and payment method. Aresium reads the image on the device and keeps the confirmed details and text. A matched card receipt and its bank payment count once. Link cash spending to a withdrawal to avoid counting the same cash twice.
 
-For a shared purchase, open the expense and link the incoming payments that paid you back. You choose each amount. With subtraction enabled, only your share counts as spending and the linked reimbursement drops out of income. Linking currently requires euro payments.
+For a shared purchase, open the expense and link the incoming payments that paid you back. You choose each amount. With subtraction enabled, only your share counts as spending and the linked reimbursement drops out of income. Both payments must be in the currency Aresium adds up in.
 
 ## Protect your data
 

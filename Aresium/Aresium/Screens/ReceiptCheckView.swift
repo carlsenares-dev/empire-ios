@@ -7,7 +7,7 @@ struct ReceiptCheckView: View {
     let save: () async -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var typing: TextBox?
-    private enum TextBox: String, Hashable { case shop, total, euros }
+    private enum TextBox: String, Hashable { case shop, total, home = "euros" }
     /// Where Done above the number pad is, so Save stays clear of it.
     @State private var doneTop: CGFloat?
     #if DEBUG
@@ -50,7 +50,11 @@ struct ReceiptCheckView: View {
                     .clearOfKeyboardDone(doneTop)
             }
         }
-        .numberPadDone(typing == .total || typing == .euros, top: $doneTop) { typing = nil }
+        .numberPadDone(typing == .total || typing == .home, top: $doneTop) { typing = nil }
+        .alert(Text(verbatim: model.formerCostQuestion ?? ""), isPresented: $model.asksAboutFormerCost) {
+            Button("Save") { Task { await save() } }
+            Button("Cancel", role: .cancel) {}
+        }
         #if DEBUG
         .task {
             // Screenshots: `-typeIn shop|total|euros` puts the cursor in that field once the window shows.
@@ -86,21 +90,25 @@ struct ReceiptCheckView: View {
                 if index > 0 { SettingsDivider() }
                 VStack(alignment: .leading, spacing: 0) {
                     row(field)
-                    if notes, let note = model.note(field) {
-                        Label {
-                            Text(verbatim: note)
-                        } icon: {
-                            Image(systemName: Self.symbol(model.mark(field)))
-                        }
-                        .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 16).padding(.bottom, 12).padding(.top, -4)
-                    }
-                    if field == .total { euroRow }
+                    if notes, let note = model.note(field) { line(note, symbol: Self.symbol(model.mark(field))) }
+                    if notes, field == .total, let note = model.currencyNote { line(note, symbol: Self.symbol(.unsure)) }
+                    if field == .total { homeAmountRow }
                 }
             }
         }
         .padding(.top, 22)
+    }
+
+    /// A small line under a field.
+    private func line(_ text: String, symbol: String) -> some View {
+        Label {
+            Text(verbatim: text)
+        } icon: {
+            Image(systemName: symbol)
+        }
+        .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 16).padding(.bottom, 12).padding(.top, -4)
     }
 
     private static func symbol(_ mark: ReceiptCheckModel.Mark) -> String {
@@ -131,13 +139,13 @@ struct ReceiptCheckView: View {
             FieldRow(label: String(localized: "Total")) {
                 HStack(spacing: 8) {
                     TextField("", text: $model.totalText,
-                              prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(AresiumColor.muted))
+                              prompt: Text(verbatim: ReceiptAmount.placeholder(currency: model.totalDigits)).foregroundStyle(AresiumColor.muted))
                         .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                         .font(Font.system(.subheadline, weight: .semibold).monospacedDigit())
                         .accessibilityLabel(Text("Total"))
                         .focused($typing, equals: .total)
                         .fieldBox { typing = .total }
-                        .frame(maxWidth: 150)
+                        .frame(maxWidth: amountWidth)
                     currencyMenu
                 }
             }
@@ -152,43 +160,42 @@ struct ReceiptCheckView: View {
         }
     }
 
+    /// An amount's box beside its currency; in the largest text sizes it takes the room there is.
+    private var amountWidth: CGFloat { typeSize.isAccessibilitySize ? .infinity : 150 }
+
     /// The total's currency, beside it: any receipt's can be changed (an undecided "kr" must be chosen).
     private var currencyMenu: some View {
         Menu {
             Picker(selection: $model.currency) {
                 if model.currency == nil { Text("Choose").tag(String?.none) }
-                ForEach(currencies, id: \.self) { code in Text(verbatim: code).tag(String?.some(code)) }
+                ForEach(model.currencyChoices, id: \.self) { code in Text(verbatim: code).tag(String?.some(code)) }
             } label: { EmptyView() }
         } label: {
             MenuChip(text: model.currency ?? String(localized: "Choose"), quiet: model.currency == nil, mono: true)
         }
         .accessibilityLabel(Text("Currency"))
         .accessibilityValue(Text(verbatim: model.currency ?? ""))
+        .accessibilityHint(Text("Change"))
     }
 
-    /// Under the total: what it cost in euros, for another currency paid in cash.
-    @ViewBuilder private var euroRow: some View {
-        if model.needsEuros {
+    /// Under the total: what it cost at home, for another currency paid in cash.
+    @ViewBuilder private var homeAmountRow: some View {
+        if model.showsHomeAmount {
+            let label = HomeWords.amount(in: model.homeAmountCurrency)
             SettingsDivider()
-            FieldRow(label: String(localized: "Amount in euros")) {
+            FieldRow(label: label) {
                 HStack(spacing: 8) {
-                    TextField("", text: $model.euroText,
-                              prompt: Text(verbatim: ReceiptAmount.field(0)).foregroundStyle(AresiumColor.muted))
+                    TextField("", text: $model.homeText,
+                              prompt: Text(verbatim: ReceiptAmount.placeholder(currency: model.homeAmountDigits)).foregroundStyle(AresiumColor.muted))
                         .keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(Font.system(.subheadline, weight: .semibold).monospacedDigit())
-                        .accessibilityLabel(Text("Amount in euros"))
-                        .focused($typing, equals: .euros)
-                        .fieldBox { typing = .euros }
-                        .frame(maxWidth: 150)
-                    Text(verbatim: ReceiptAmount.euro).font(Font.system(.footnote, weight: .medium).monospacedDigit()).foregroundStyle(AresiumColor.muted)
+                        .accessibilityLabel(Text(verbatim: label))
+                        .focused($typing, equals: .home)
+                        .fieldBox { typing = .home }
+                        .frame(maxWidth: amountWidth)
+                    Text(verbatim: model.homeAmountCurrency).font(Font.system(.footnote, weight: .medium).monospacedDigit()).foregroundStyle(AresiumColor.muted)
                 }
             }
         }
-    }
-
-    /// The read currency first if it is not on the list.
-    private var currencies: [String] {
-        let read = model.reading.currency.map { [$0.uppercased()] } ?? []
-        return read.filter { !ReceiptCheckModel.currencies.contains($0) } + ReceiptCheckModel.currencies
     }
 
     private var categoryRow: some View {
@@ -214,7 +221,7 @@ struct ReceiptCheckView: View {
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
                 .accessibilityAddTraits(.isHeader)
             Button {
-                Task { await save() }
+                if model.confirmsSave() { Task { await save() } }
             } label: {
                 BusyLabel(text: Text("Save"), busy: model.isSaving)
             }
@@ -325,7 +332,7 @@ struct ReceiptQuestionView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 0) {
                                 FileCheckPaymentRow(payment: PreviewPayment(option.payment), palette: palette, busy: tapped)
-                                if let difference = ReceiptWording.difference(option.candidate, sameAmount: sameAmount) {
+                                if let difference = question.difference(option) {
                                     Text(verbatim: difference).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .padding(.leading, 64).padding(.trailing, 14).padding(.bottom, 10).padding(.top, -4)
@@ -391,9 +398,6 @@ struct ReceiptQuestionView: View {
         problem ?? question.refusal.map { ReceiptWording.refused($0, hasOptions: true) }
     }
 
-    /// How many of the payments have the receipt's exact amount.
-    private var sameAmount: Int { question.options.filter { $0.candidate?.why == .severalSame }.count }
-
     private func choose(_ paymentID: String?) async {
         guard answering == nil else { return }
         answering = .some(paymentID)
@@ -432,8 +436,16 @@ struct ReceiptSummaryRow: View {
     }
 
     private var amount: some View {
-        Text(verbatim: ReceiptPageWording.amount(receipt)).font(Font.system(.subheadline, weight: .semibold).monospacedDigit())
+        Text(verbatim: Self.total(receipt)).font(Font.system(.subheadline, weight: .semibold).monospacedDigit())
             .foregroundStyle(AresiumColor.ink).fixedSize()
+    }
+
+    /// The total with its sign, one in another currency as printed on the receipt.
+    static func total(_ receipt: LedgerReceipt, language: AppLanguage = .current) -> String {
+        let sign = receipt.direction == .in ? 1.0 : -1.0, home = HomeCurrency.current
+        if receipt.isIn(home) { return Money.transaction(sign * receipt.totalValue, currency: home, language: language) }
+        return (sign < 0 ? "−" : "+")
+            + ReceiptAmount.foreignAsPrinted(receipt.totalValue, currency: receipt.currency, language: language)
     }
 }
 
