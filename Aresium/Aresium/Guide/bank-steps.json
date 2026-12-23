@@ -1094,11 +1094,11 @@
         ],
         "en": [
           "Log in at paypal.com in a browser.",
-          "Open “Aktivitäten” (activity) at the top, then the download icon.",
-          "Choose “Benutzerdefiniert” (custom) and the report with your payments.",
-          "Pick the period (12 months at most) and CSV.",
-          "Create the report; PayPal emails you when it is ready.",
-          "Click “Herunterladen” (download)."
+          "Look for the download of your full activity report.",
+          "Choose the period and all transactions.",
+          "Pick CSV as the format.",
+          "Download the file and open it to check its columns.",
+          "Is “Transaction ID” missing? That short download doesn't work: take the full report."
         ]
       },
       "app": {
@@ -1115,7 +1115,7 @@
           "CSV"
         ],
         "de": "Aresium braucht darin „Transaktionscode“ und „Netto“ oder „Brutto“.",
-        "en": "Aresium needs “Transaktionscode” (transaction code) and “Netto” or “Brutto” in it.",
+        "en": "Aresium needs the columns “Transaction ID” and “Net” or “Gross” in it.",
         "offered": [
           "PDF",
           "Quicken",
@@ -1126,7 +1126,7 @@
       },
       "limits": {
         "de": "Höchstens 12 Monate pro Datei, bis 7 Jahre zurück. Große Berichte kommen als ZIP.",
-        "en": "12 months per file at most, up to 7 years back. Large reports come as a ZIP."
+        "en": "If the file comes as a ZIP, unzip it first: see “A ZIP file” below."
       },
       "confidence": {
         "website": "low",
@@ -1152,11 +1152,11 @@
           "Speichere die Datei und importiere sie in Aresium."
         ],
         "en": [
-          "Log in to your bank's online banking.",
-          "Open your current account and its “Umsätze” (transactions).",
-          "Set the period.",
-          "Look for “Export”, “Exportieren”, “Download” or three dots.",
-          "Pick CAMT (XML), else CSV, else MT940.",
+          "Log in on your bank's website.",
+          "Open your account's transactions or statements.",
+          "Choose the period.",
+          "Look for “Export”, “Download” or three dots.",
+          "Pick CSV. If your bank offers CAMT or MT940, those work too.",
           "Save the file and import it in Aresium."
         ]
       },
@@ -1181,18 +1181,25 @@
         "desktopSite"
       ],
       "fileType": {
-        "pick": [
-          "CAMT",
-          "CSV",
-          "MT940"
-        ],
+        "pick": {
+          "de": [
+            "CAMT",
+            "CSV",
+            "MT940"
+          ],
+          "en": [
+            "CSV",
+            "CAMT",
+            "MT940"
+          ]
+        },
         "de": "Aresium liest alle drei; nimm das erste, das deine Bank anbietet. Kommt „CAMT“ als ZIP, nimm „CSV“.",
-        "en": "Aresium reads all three; take the first your bank offers. If “CAMT” comes as a ZIP, take “CSV”.",
+        "en": "Take “CSV” if you can; CAMT and MT940 work too, but OFX, QFX, QIF and PDF don't.",
         "offered": []
       },
       "limits": {
         "de": "Viele Banken: TAN ab 90 Tagen, bis etwa 1–2 Jahre zurück.",
-        "en": "Many banks: a TAN beyond 90 days, about 1–2 years back."
+        "en": "Some banks ask you to confirm with a code for older periods."
       },
       "confidence": {
         "website": "medium",

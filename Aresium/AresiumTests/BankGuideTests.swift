@@ -56,6 +56,29 @@ struct BankGuideTests {
         }
     }
 
+    /// PayPal and Another bank are for every country: their English page names no label of a German website.
+    @Test func englishStepsForEveryCountryNameNoGermanLabel() throws {
+        let guide = try guide()
+        let german = ["Umsätze", "Exportieren", "TAN", "Aktivitäten", "Benutzerdefiniert", "Herunterladen", "Transaktionscode",
+                      "Netto", "Brutto"]
+        for id in ["paypal", BankGuide.Bank.otherID] {
+            let bank = try #require(guide.bank(id))
+            var lines = bank.website.steps(.english) + bank.app.steps(.english) + bank.fileType.pick(.english)
+            lines += [bank.fileType.why(.english), bank.limits(.english)]
+            for line in lines {
+                for label in german { #expect(!line.contains(label), "\(id): \(line)") }
+            }
+        }
+
+        // The file to pick: CSV first in English, German banks' order in German. What can't be read is named.
+        let other = try #require(guide.bank(BankGuide.Bank.otherID))
+        #expect(other.fileType.pick(.english) == ["CSV", "CAMT", "MT940"])
+        #expect(other.fileType.pick(.german) == ["CAMT", "CSV", "MT940"])
+        for format in ["OFX", "QFX", "QIF", "PDF"] { #expect(other.fileType.why(.english).contains(format)) }
+        let paypal = try #require(guide.bank("paypal"))
+        for column in ["“Transaction ID”", "“Net”", "“Gross”"] { #expect(paypal.fileType.why(.english).contains(column)) }
+    }
+
     @Test func pagesShowThePlacesWithStepsAndALineForTheOther() throws {
         let guide = try guide()
         let sparkasse = try #require(guide.bank("sparkasse-camt"))
