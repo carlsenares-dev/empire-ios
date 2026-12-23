@@ -143,11 +143,14 @@ nonisolated struct QuickSortTally: Equatable, Sendable {
     /// Some name has two or more payments: the card on Not sorted's list shows (single payments alone are as quick to
     /// sort in the list).
     let hasRepeats: Bool
+    /// Some name has more than one card, because its payments are sorted one at a time (`QuickSortGroup.isAlone`).
+    let splitsNames: Bool
 
     init(_ groups: [QuickSortGroup]) {
         names = Set(groups.map(\.nameID)).count
         payments = groups.reduce(0) { $0 + $1.count }
         hasRepeats = groups.contains { $0.count >= 2 }
+        splitsNames = groups.count > names
     }
 }
 
@@ -228,9 +231,10 @@ nonisolated enum QuickSortWording {
         language.string("\(tally.payments) payments not sorted")
     }
 
-    /// The offer's line: "From 12 names. One tap sorts all payments of a name."
+    /// The offer's line: "From 12 names. One tap sorts all payments of a name." The second sentence only where it holds.
     static func offerLine(_ tally: QuickSortTally, language: AppLanguage = .current) -> String {
-        from(tally.names, language: language) + ". " + language.string("One tap sorts all payments of a name.")
+        let start = from(tally.names, language: language) + "."
+        return tally.splitsNames ? start : start + " " + language.string("One tap sorts all payments of a name.")
     }
 
     /// "From 12 names".

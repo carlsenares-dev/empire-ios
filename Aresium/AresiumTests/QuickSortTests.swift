@@ -210,6 +210,7 @@ struct QuickSortTests {
         #expect(groups.allSatisfy { $0.nameKey == key } && store.dashboard?.nameGroups?[key]?.rows.count == 3)
         #expect(store.quickSortTally.names == 1 && store.quickSortTally.payments == 3)
         #expect(QuickSortWording.offerTitle(store.quickSortTally) == "3 payments not sorted")
+        #expect(QuickSortWording.offerLine(store.quickSortTally) == "From 1 name.", "each takes a tap of its own")
         let notSorted = store.route(category: CategoryName.uncategorised, side: .expenses, scope: .month("2025-10"))
         #expect(!store.offersQuickSort(on: notSorted), "only single payments, as quick to sort in the list")
 
