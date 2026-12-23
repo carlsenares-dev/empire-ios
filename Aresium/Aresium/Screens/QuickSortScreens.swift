@@ -112,7 +112,8 @@ private struct QuickSortCardPage: View {
             VStack(alignment: .leading, spacing: 18) {
                 QuickSortCardView(card: card, palette: palette)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(verbatim: QuickSortWording.tapLine(card.ids.count, alone: card.group.isAlone))
+                    Text(verbatim: QuickSortWording.tapLine(card.ids.count, alone: card.group.isAlone,
+                                                              remembers: card.group.teachesName))
                         .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                     CategoryGrid(window: card, palette: palette, working: card.isSaving,

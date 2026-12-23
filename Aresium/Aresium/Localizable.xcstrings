@@ -8608,6 +8608,46 @@
         }
       }
     },
+    "Sort all %lld payments." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sortier diese Buchung."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sortier alle %lld Buchungen."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sort this payment."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sort all %lld payments."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Sort one name at a time" : {
       "localizations" : {
         "de" : {

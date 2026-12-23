@@ -174,7 +174,7 @@ extension PhoneLedger {
         var snapshot: ShopSnapshot?
         if !switching.isEmpty, let target {
             var corrections = switchingPayments.map { $0.sorting(raw: false) }
-            corrections += switchingReceipts.filter { $0.kind == .receipt && $0.category != target }.map(\.sorting)
+            corrections += switchingReceipts.filter { $0.teachesShop && $0.category != target }.map(\.sorting)
             let taught = Set(try await engine.learn(corrections, categoryID: target).keys)
             let shops = try await shopSnapshot(engine: engine, including: Array(taught))
             choice = shops.choice(of: target, madeFor: taught, besides: ids, changing: Set(switchingPayments.map(\.id)))

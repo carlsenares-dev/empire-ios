@@ -37,6 +37,9 @@ nonisolated struct Dashboard: Codable {
     var homeCurrency = HomeCurrency.euro
     /// PayPal purchases whose conversion is only partly in the numbers (never with the euro as home). Not part of its JSON.
     var splitPaypalPurchaseIds: Set<String> = []
+    /// Rows whose name teaches nothing when they are sorted: no shop is known for them, or they are cash entered by hand
+    /// (`PaymentNames.apply`). Not part of its JSON.
+    var teachesNothingIds: Set<String> = []
 
     /// Built once with the dashboard, over all its months; an in-memory cache, not a wire field.
     var nameGroups: [String: PaymentNameGroup]? = nil

@@ -107,8 +107,10 @@ nonisolated enum PaymentNames {
                 // A receipt/entry keeps its editable Shop. Its identity joins the shop's bank payments.
                 let own = enabled && !merchant.isEmpty ? rules[merchant] : nil
                 row.nameKey = key(ownName: own, merchant: identities.identity(merchant), bankName: receipt.shop ?? row.place)
+                if !receipt.teachesShop || !identities.canLearn(merchant) { dashboard.teachesNothingIds.insert(row.id) }
                 row.namesOnlyService = identities.serviceOnly.contains(merchant) ? true : nil
             } else if let (payment, merchant) = bank[row.id] {
+                if !identities.canLearn(merchant) { dashboard.teachesNothingIds.insert(row.id) }
                 row.namesOnlyService = identities.serviceOnly.contains(merchant) ? true : nil
                 row.ledgerSequence = payment.sequence
                 row.fixedCostKey = key(ownName: nil, merchant: merchant, bankName: payment.place)

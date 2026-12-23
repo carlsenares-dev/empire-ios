@@ -37,6 +37,9 @@ nonisolated struct LedgerReceipt: Codable, Equatable, Sendable, Identifiable {
     /// Schema 13: the currency of `euroAmount` (ISO 4217); nil: euros.
     var homeAmountCurrency: String?
 
+    /// Whether its category is remembered for its shop: a receipt's is, a cash entry's typed by hand is not.
+    var teachesShop: Bool { kind == .receipt }
+
     private enum CodingKeys: String, CodingKey {
         case id, date, time, shop, total, currency, euroAmount, method, category, categorySource, rows, from, paymentID,
              declined, created, direction, kind, paidFrom, shopAsRead, homeAmountCurrency

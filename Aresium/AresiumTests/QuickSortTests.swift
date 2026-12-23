@@ -15,10 +15,10 @@ struct QuickSortTests {
                       sequence: Int(id.filter(\.isNumber)) ?? 0, ownName: own)
     }
 
-    private func cashReceipt(_ id: String, _ shop: String) -> LedgerReceipt {
+    private func cashReceipt(_ id: String, _ shop: String, kind: ReceiptKind = .receipt) -> LedgerReceipt {
         LedgerReceipt(id: id, date: "2025-10-03", time: nil, shop: shop, total: "4.00", currency: "EUR", euroAmount: nil,
                       method: .cash, category: nil, categorySource: .none, rows: [], from: "text", paymentID: nil,
-                      created: Date(timeIntervalSince1970: 1), direction: .out, kind: .receipt)
+                      created: Date(timeIntervalSince1970: 1), direction: .out, kind: kind)
     }
 
     private static let chosen = ["groceries", "household", "cash", "salary", "selling-things"]
@@ -149,6 +149,55 @@ struct QuickSortTests {
                                                           name: "later.csv")])
         let newcomer = try #require(try await phone.ledger.payments().first { $0.text == "Verkauf extra" })
         #expect(newcomer.category == "selling-things" && newcomer.categorySource == .learned)
+    }
+
+    /// The card says "remember the name" exactly where sorting it leaves something learned.
+    @Test func aCardPromisesToRememberOnlyANameThatTeaches() async throws {
+        let paypal = PaymentServiceNameTests.paypal
+        let (phone, store) = try await setup([
+            payment("s1", "Fiktiv Laden", day: "2025-09-04"), payment("s2", "Fiktiv Laden", day: "2025-10-04"),
+            payment("p1", paypal, day: "2025-09-05", text: "PP.1002.PP . Guthaben"),
+            payment("p2", paypal, day: "2025-10-05", text: "PP.1003.PP . Guthaben"),
+            payment("k1", "Klarna Bank AB (publ)", text: "Ihr Einkauf bei Fiktiv Mode"),
+            payment("b1", "Fiktiv Kiosk"),
+        ], receipts: [cashReceipt("r1", "Fiktiv Markt"), cashReceipt("h1", "Fiktiv Imbiss", kind: .manual),
+                      cashReceipt("h2", "Fiktiv Kiosk", kind: .manual)])
+        let cards = store.quickSortGroups
+        func card(_ name: String) throws -> QuickSortGroup {
+            let named = cards.filter { $0.name == name }
+            try #require(named.count == 1, "\(name)")
+            return named[0]
+        }
+        func line(_ name: String, _ language: AppLanguage) throws -> String {
+            let group = try card(name)
+            return QuickSortWording.tapLine(group.count, alone: group.isAlone, remembers: group.teachesName, language: language)
+        }
+        let expected: [(name: String, teaches: Bool, english: String, german: String)] = [
+            ("Fiktiv Laden", true, "Sort all 2 and remember the name.", "Sortier alle 2 und merk dir den Namen."),
+            ("PayPal", false, "Sort all 2 payments.", "Sortier alle 2 Buchungen."),
+            ("Klarna", false, "Sort only this payment.", "Sortier nur diese Buchung."),
+            ("Fiktiv Markt", true, "Sort this payment and remember the name.", "Sortier diese Buchung und merk dir den Namen."),
+            ("Fiktiv Imbiss", false, "Sort this payment.", "Sortier diese Buchung."),
+            // Cash entered by hand together with the shop's bank payment: that one teaches the name.
+            ("Fiktiv Kiosk", true, "Sort all 2 and remember the name.", "Sortier alle 2 und merk dir den Namen."),
+        ]
+        #expect(cards.count == expected.count)
+        for item in expected {
+            #expect(try card(item.name).teachesName == item.teaches, "\(item.name)")
+            #expect(try line(item.name, .english) == item.english)
+            #expect(try line(item.name, .german) == item.german)
+        }
+
+        let household = try await name("household", phone)
+        for item in expected.sorted(by: { !$0.teaches && $1.teaches }) {
+            let learned = try await phone.ledger.learned()
+            let flow = QuickSortFlow(store: store, groups: [try card(item.name)])
+            await flow.card?.sort(household)
+            #expect(flow.isFinished && flow.problem == nil, "\(item.name)")
+            let after = try await phone.ledger.learned()
+            #expect((after != learned) == item.teaches, "\(item.name)")
+        }
+        #expect(store.quickSortGroups.isEmpty)
     }
 
     @Test func skipLeavesACardAndUndoBringsTheLastSortedOneBack() async throws {
@@ -364,9 +413,16 @@ struct QuickSortTests {
         #expect(QuickSortWording.side(.income) == "Money in" && QuickSortWording.side(.spend) == "Money out")
         #expect(QuickSortWording.side(.income, language: .german) == "Einnahmen")
         #expect(QuickSortWording.side(.spend, language: .german) == "Ausgaben")
-        #expect(QuickSortWording.tapLine(18) == "Sort all 18 and remember the name.")
-        #expect(QuickSortWording.tapLine(1) == "Sort this payment and remember the name.")
-        #expect(QuickSortWording.tapLine(18, language: .german) == "Sortier alle 18 und merk dir den Namen.")
+        func tapLine(_ count: Int, remembers: Bool, _ language: AppLanguage) -> String {
+            QuickSortWording.tapLine(count, alone: false, remembers: remembers, language: language)
+        }
+        #expect(tapLine(18, remembers: true, .english) == "Sort all 18 and remember the name.")
+        #expect(tapLine(1, remembers: true, .english) == "Sort this payment and remember the name.")
+        #expect(tapLine(18, remembers: true, .german) == "Sortier alle 18 und merk dir den Namen.")
+        #expect(tapLine(18, remembers: false, .english) == "Sort all 18 payments.")
+        #expect(tapLine(1, remembers: false, .english) == "Sort this payment.")
+        #expect(tapLine(18, remembers: false, .german) == "Sortier alle 18 Buchungen.")
+        #expect(tapLine(1, remembers: false, .german) == "Sortier diese Buchung.")
         #expect(QuickSortWording.skip(language: .german) == "Überspringen")
 
         // Foundation's range in each language (thin spaces around the dash in English and across years).
@@ -409,7 +465,7 @@ extension QuickSortTally {
                                                categoryName: CategoryName.uncategorised, tags: [], place: "Fictional",
                                                city: "", categoriesIn: [], incomeBuckets: []),
                            count: index == 0 ? payments - (names - 1) : 1, cents: 100, first: "2025-10-01",
-                           last: "2025-10-01", examples: [], ids: [])
+                           last: "2025-10-01", examples: [], ids: [], teachesName: true)
         })
     }
 }

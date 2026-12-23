@@ -431,7 +431,7 @@ struct ServiceKeyGuardTests {
         #expect(groups.count == 4 && Set(groups.map(\.id)).count == 4)
         let shop = try #require(groups.first { !$0.isAlone })
         #expect(shop.name == "Laden" && shop.count == 3)
-        #expect(groups.filter(\.isAlone).allSatisfy { $0.count == 1 })
+        #expect(groups.filter(\.isAlone).allSatisfy { $0.count == 1 && !$0.teachesName } && shop.teachesName)
         #expect(store.quickSortTally.names == 2 && store.quickSortTally.payments == 6, "Klarna and Laden")
 
         let flow = QuickSortFlow(store: store, groups: groups.filter { $0.name == "Klarna" } + [shop])
@@ -456,8 +456,8 @@ struct ServiceKeyGuardTests {
     }
 
     @Test func aServicePaymentsCardDoesNotPromiseToRemember() {
-        #expect(QuickSortWording.tapLine(1, alone: true) == "Sort only this payment.")
-        #expect(QuickSortWording.tapLine(1, alone: true, language: .german) == "Sortier nur diese Buchung.")
+        #expect(QuickSortWording.tapLine(1, alone: true, remembers: false) == "Sort only this payment.")
+        #expect(QuickSortWording.tapLine(1, alone: true, remembers: false, language: .german) == "Sortier nur diese Buchung.")
     }
 
     // MARK: names
