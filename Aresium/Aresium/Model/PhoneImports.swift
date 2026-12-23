@@ -17,6 +17,19 @@ nonisolated struct LedgerImport: Codable, Equatable, Identifiable, Sendable {
     /// Schema 13: the days in which the balances of other currencies than the euro cannot be trusted; nil: none. The two
     /// days above are the euro's.
     var balanceBreaks: [CurrencyBreak]?
+    /// Schema 13: the tables it was read from, also when all its payments were already there. A ZIP can have several; nil:
+    /// it has none (CAMT, MT940), or they are not known.
+    var tables: [FileTable]?
+    /// Schema 13: what its result said beside the counts above (`AddedPayments`), to say it again when the same attempt
+    /// is replayed; nil: not kept.
+    var keptOtherCurrency: Int?
+    var sameDayOtherCurrency: Int?
+    var changedAmount: Int?
+    /// Schema 13: how many of its new payments are on days the account had already imported; nil: not counted.
+    var newOnImportedDays: Int?
+
+    /// Those of the last four that are kept.
+    var resultCounts: [Int] { [keptOtherCurrency, sameDayOtherCurrency, changedAmount, newOnImportedDays].compactMap(\.self) }
 }
 
 /// The days in which a statement's balances in one currency cannot be trusted.
@@ -122,6 +135,17 @@ nonisolated struct ImportDeletionPlan: Identifiable, Sendable {
 }
 
 extension PhoneLedger {
+    /// What `add` would do with this file in this account as the store is now. Changes nothing. `attemptID`: the import it
+    /// would become. Throws `importDisagrees` where `add` does. For an attempt that is already stored, or whose import was
+    /// deleted, `add` doesn't get this far: ask `recordedImport` first.
+    func plan(_ file: BankFile, account: LedgerAccount, attemptID: UUID) throws -> ImportPlan {
+        try plan(file, attemptID: attemptID, among: storedPayments(of: account.id), in: account.id)
+    }
+
+    func storedPayments(of account: String) throws -> [StoredPayment] {
+        try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.account == account }))
+    }
+
     /// Stores the file's new payments. The first ones decide the store's home currency: `home`, the file's or the
     /// proposed one. `basis`: what the file was read with; throws `homeChanged` when the store adds up in something else
     /// by now. `layout`: one the person confirmed for this file, saved with the payments or not at all. `currency`: chosen
@@ -135,108 +159,18 @@ extension PhoneLedger {
         var added = AddedPayments(accountName: account.name, skippedBookedCount: file.skippedBookedCount ?? 0)
         let problems = file.statementProblems ?? []
         guard !file.transactions.isEmpty || !problems.isEmpty else { return added }
-        let stored = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.account == accountID }))
+        let stored = try storedPayments(of: accountID)
+        let plan = try plan(file, attemptID: attemptID, among: stored, in: accountID)
+        added.record(plan)
         let euroBreak = problems.isEmpty ? nil
             : Self.breakDays(of: problems, bookingDays: file.transactions.map(\.day), at: date)
         let otherBreaks = try currencyBreaks(in: file, stored: stored, at: date)
-        let rows = file.transactions.map { txn in
-            (key: LedgerPayment.key(account: accountID, source: file.source, externalId: txn.externalId), txn: txn)
-        }
-        let canonical = Dictionary(uniqueKeysWithValues: stored.map { ($0.key, $0) })
-        var aliases: [String: (payment: StoredPayment, imports: [UUID])] = [:]
-        for payment in stored {
-            for (key, imports) in payment.keyImports where key != payment.key {
-                aliases[key] = (payment, imports)
-            }
-        }
-        let byKey = Dictionary(grouping: rows, by: \.key)
-        var seen = Set<String>()
-        let firstRows = rows.indices.filter { seen.insert(rows[$0].key).inserted }
-        added.already = rows.count - firstRows.count
-
-        // Every canonical row reserves its payment before an alternate key can take it.
-        var matched: [Int: StoredPayment] = [:]
-        var taken = Set<String>()
-        for index in firstRows {
-            guard let payment = canonical[rows[index].key] else { continue }
-            matched[index] = payment
-            taken.insert(payment.id)
-        }
-        let bank = file.source == "bank"
-        var collisions: [Int: (payment: StoredPayment, imports: [UUID])] = [:]
-        var checks: [Int: [String]] = [:]
-        for index in firstRows where matched[index] == nil {
-            guard let alias = aliases[rows[index].key] else { continue }
-            if taken.insert(alias.payment.id).inserted {
-                matched[index] = alias.payment
-            } else {
-                collisions[index] = alias
-            }
-        }
-        // A payment is only separated when every row for one of its keys is in its currency. Otherwise the row in the
-        // other currency would keep the payment, or become a second one, and the booking could count twice.
-        let separated = Set(collisions.values.map(\.payment.id))
-        for row in rows {
-            guard let payment = canonical[row.key] ?? aliases[row.key]?.payment, separated.contains(payment.id),
-                  !Self.sameCurrency(row.txn.currency, payment.currency) else { continue }
-            throw LedgerError.importDisagrees
-        }
-        // A payment found by its key keeps its own currency and amount, whatever this file says.
-        let keyMatches = matched.map { (row: rows[$0.key].txn, payment: $0.value) }
-        added.keptOtherCurrency = keyMatches.count { !Self.sameCurrency($0.row.currency, $0.payment.currency) }
-        if try countedHome() != .euro {
-            added.changedAmount = keyMatches.count { Self.decimal($0.row.amount) != Self.decimal($0.payment.amount) }
-        }
-        var groups: [BankBookingGroup: [Int]] = [:]
-        if bank {
-            for index in firstRows where matched[index] == nil {
-                let txn = rows[index].txn
-                if let group = BankBookingGroup(day: txn.day, amount: txn.amount, currency: txn.currency,
-                                                rounding: .ownDecimals) {
-                    groups[group, default: []].append(index)
-                }
-            }
-        }
-        let candidates = Dictionary(grouping: stored.filter { bank && $0.source == "bank" && !taken.contains($0.id) }) {
-            BankBookingGroup(day: $0.bookingDate, amount: $0.amount, currency: $0.currency, rounding: .ownDecimals)
-        }
-        for (group, indices) in groups {
-            guard let available = candidates[group] else { continue }
-            let details = available.map { ImportBookingEvidence(Self.value($0)) }
-            let evidence = indices.map { index in
-                let txn = rows[index].txn
-                let balance = ImportBookingEvidence.bankGivenBalance(txn.balance, raw: txn.raw, format: file.format)
-                return ImportBookingEvidence(text: txn.description, name: txn.counterparty, iban: txn.counterpartyIban,
-                                             bankBalance: balance, raw: txn.raw)
-            }
-            let memberships = available.map { Set($0.importIDs) }
-            let inherited = indices.map { Set(collisions[$0]?.imports ?? []) }
-            // A repaired row and a candidate already seen separately in an earlier file cannot represent one payment.
-            func canPair(_ row: Int, _ candidate: Int) -> Bool {
-                inherited[row].isDisjoint(with: memberships[candidate])
-            }
-            let pairs = ImportGroupMatch.pairs(rows: evidence, candidates: details, canPair: canPair)
-            for (row, candidate) in pairs { matched[indices[row]] = available[candidate] }
-            let used = Set(pairs.values)
-            let remaining = available.indices.filter { !used.contains($0) }.sorted { left, right in
-                let a = available[left], b = available[right]
-                if a.sequence == b.sequence { return a.id < b.id }
-                return a.sequence < b.sequence
-            }
-            if !remaining.isEmpty {
-                for (row, index) in indices.enumerated() where matched[index] == nil {
-                    checks[index] = remaining.filter { canPair(row, $0) }.map { available[$0].id }
-                }
-            }
-        }
-        added.sameDayOtherCurrency = Self.countInOtherCurrency(firstRows.filter { matched[$0] == nil }.map { rows[$0].txn },
-                                                               stored: stored)
 
         var replaced: CsvLayout?
         try withImportSave {
             // Before any payment is added: a store without amounts takes the file's home currency.
             var stamp: HomeCurrency?
-            if firstRows.contains(where: { matched[$0] == nil }) {
+            if plan.newCount > 0 {
                 let isFirst = try homeCurrency() == nil
                 let settled = try settleHome(home)
                 if isFirst { added.firstHome = settled }
@@ -252,73 +186,34 @@ extension PhoneLedger {
                                                   bank: account.bank, currency: account.currency))
             }
             var sequence = try lastSequence()
-            var movedEvidence: [Int: [ImportBalanceEvidence]] = [:]
-            for (index, collision) in collisions {
-                let suppliers = Set(collision.imports)
-                if !collision.payment.hasMalformedBalanceEvidence {
-                    movedEvidence[index] = collision.payment.balanceEvidence.filter { Set($0.suppliers).isSubset(of: suppliers) }
-                    collision.payment.balanceEvidence.removeAll { Set($0.suppliers).isSubset(of: suppliers) }
-                }
-                collision.payment.keyImports.removeValue(forKey: rows[index].key)
+            for payment in stored {
+                guard let held = plan.changes[payment.id] else { continue }
+                payment.keyImports = held.keyImports
+                if let evidence = held.balanceEvidence { payment.balanceEvidence = evidence }
             }
-            // Once every key has moved: a balance that several keys' imports supplied together stays where it is.
-            if !collisions.isEmpty {
-                let counting = Set(try fetch(FetchDescriptor<StoredImport>(predicate: #Predicate { !$0.isLeftOut })).map(\.id))
-                for collision in collisions.values { Self.keepOwnSuppliers(of: collision.payment, counting: counting) }
-            }
-            for index in firstRows {
-                let (key, txn) = rows[index]
-                let imports = (collisions[index]?.imports ?? []) + [attemptID]
-                let bankBalance = bank ? ImportBookingEvidence.bankGivenBalance(txn.balance, raw: txn.raw, format: file.format) : nil
-                let existing = matched[index]
-                let bookedAmount = existing?.amount ?? txn.amount
-                let bookedCurrency = existing?.currency ?? txn.currency
-                let booked = BankBookingGroup(day: existing?.bookingDate ?? txn.day, amount: bookedAmount,
-                                              currency: bookedCurrency, rounding: .hundredths)
-                let observed = bank ? byKey[key, default: []].compactMap { row -> ImportBalanceEvidence? in
-                    if row.txn.balanceChecked == true, ImportBookingEvidence.hasStatementShape(row.txn.raw),
-                       let balance = row.txn.balance, let cents = ImportBalanceEvidence.exactCents(balance) {
-                        let locale = Locale(identifier: "en_US_POSIX")
-                        guard let booked, BankBookingGroup(day: row.txn.day, amount: row.txn.amount,
-                                                           currency: row.txn.currency, rounding: .hundredths) == booked,
-                              Decimal(string: row.txn.amount, locale: locale) == Decimal(string: bookedAmount, locale: locale)
-                        else { return nil }
-                        return ImportBalanceEvidence(cents: cents, suppliers: [attemptID], calculated: true)
-                    }
-                    guard Self.sameCurrency(row.txn.currency, bookedCurrency) else { return nil }
-                    let amount = ImportBookingEvidence.bankGivenBalance(row.txn.balance, raw: row.txn.raw, format: file.format)
-                    return ImportBalanceEvidence.legacy(amount, suppliers: [attemptID])
-                } : []
-                var seenEvidence = Set<ImportBalanceEvidence>()
-                let evidence = ((movedEvidence[index] ?? []) + observed).filter { seenEvidence.insert($0).inserted }
-                if let payment = existing {
-                    if !payment.hasMalformedBalanceEvidence { payment.balanceEvidence += evidence }
-                    payment.keyImports[key, default: []].append(contentsOf: imports)
-                    added.already += 1
-                    continue
-                }
+            for (row, txn) in zip(plan.rows, file.transactions) {
+                guard case let .new(addition) = row.outcome else { continue }
                 sequence += 1
-                let check = checks[index] ?? []
                 let payment = LedgerPayment(id: UUID().uuidString, account: accountID, source: file.source,
                                             externalId: txn.externalId, bookingDate: txn.day,
                                             valueDate: txn.valueDate.map { String($0.prefix(10)) }, amount: txn.amount,
                                             currency: txn.currency, text: txn.description, counterparty: txn.counterparty,
                                             counterpartyIban: txn.counterpartyIban, balance: txn.balance, raw: txn.raw,
                                             category: nil, categorySource: .none, extraCategories: [], sequence: sequence,
-                                            checkAgainst: check, keyImports: [key: imports],
-                                            bankBalance: bankBalance, balanceEvidence: evidence,
+                                            checkAgainst: addition.checkAgainst, keyImports: [row.key: addition.imports],
+                                            bankBalance: addition.bankBalance, balanceEvidence: addition.balanceEvidence,
                                             homeAtImport: stamp?.code)
                 modelContext.insert(StoredPayment(payment))
                 added.newIDs.append(payment.id)
-                if !check.isEmpty { added.marked += 1 }
             }
-            added.added = added.newIDs.count
             let record = LedgerImport(id: attemptID, account: accountID, fileName: fileName, importedAt: date,
                                       earlier: false, newCount: added.added, alreadyCount: added.already, markedCount: added.marked,
                                       balanceBreakFirstDay: euroBreak?.first, balanceBreakLastDay: euroBreak?.last,
-                                      skippedBookedCount: file.skippedBookedCount, balanceBreaks: otherBreaks)
+                                      skippedBookedCount: file.skippedBookedCount, balanceBreaks: otherBreaks,
+                                      tables: file.tables, keptOtherCurrency: added.keptOtherCurrency,
+                                      sameDayOtherCurrency: added.sameDayOtherCurrency, changedAmount: added.changedAmount)
             modelContext.insert(StoredImport(record))
-            if !rows.isEmpty {
+            if !file.transactions.isEmpty {
                 modelContext.insert(StoredFollowUp(importID: attemptID, paymentIDs: added.newIDs, at: date))
             }
         }
@@ -346,50 +241,6 @@ extension PhoneLedger {
             _ = try storeLayout(saved, at: date)
         }
         return nil
-    }
-
-    private static func sameCurrency(_ one: String, _ other: String) -> Bool {
-        CountedCurrency.code(one) == CountedCurrency.code(other)
-    }
-
-    /// Cuts the suppliers of a payment's balances to the imports it still has, while every supplier counts. With one of them
-    /// left out the balance was withheld, and naming only the others would bring it back: it goes. So does a balance
-    /// without a supplier left.
-    private static func keepOwnSuppliers(of payment: StoredPayment, counting: Set<UUID>) {
-        guard !payment.hasMalformedBalanceEvidence else { return }
-        let imports = Set(payment.importIDs), before = payment.balanceEvidence
-        var seen = Set<ImportBalanceEvidence>()
-        let kept = before.compactMap { evidence -> ImportBalanceEvidence? in
-            let suppliers = evidence.suppliers.filter(imports.contains)
-            guard suppliers.count == evidence.suppliers.count || counting.isSuperset(of: evidence.suppliers) else { return nil }
-            let cut = ImportBalanceEvidence(cents: evidence.cents, suppliers: suppliers, calculated: evidence.calculated)
-            return !suppliers.isEmpty && seen.insert(cut).inserted ? cut : nil
-        }
-        if kept != before { payment.balanceEvidence = kept }
-    }
-
-    private static func decimal(_ amount: String) -> Decimal? {
-        Decimal(string: amount, locale: Locale(identifier: "en_US_POSIX"))
-    }
-
-    /// How many of these bookings the account already had on that day, with that amount, in another currency.
-    private static func countInOtherCurrency(_ bookings: [BankTxn], stored: [StoredPayment]) -> Int {
-        struct Booking: Hashable {
-            let day: String
-            let amount: Decimal?
-        }
-        let days = Set(bookings.map(\.day))
-        var currencies: [Booking: Set<String>] = [:]
-        for payment in stored {
-            let day = String(payment.bookingDate.prefix(10))
-            guard days.contains(day) else { continue }
-            currencies[Booking(day: day, amount: decimal(payment.amount)), default: []]
-                .insert(CountedCurrency.code(payment.currency))
-        }
-        return bookings.count { row in
-            let known = currencies[Booking(day: row.day, amount: decimal(row.amount))] ?? []
-            return known.contains { $0 != CountedCurrency.code(row.currency) }
-        }
     }
 
     /// From the problems' first day to their last, with the bookings between; a missing start or end leaves that side open.
@@ -445,7 +296,10 @@ extension PhoneLedger {
         let name = try account(record.account)?.name ?? record.account
         return (record.value, AddedPayments(newIDs: newIDs, already: record.alreadyCount, accountName: name,
                                            added: record.newCount, marked: record.markedCount,
-                                           skippedBookedCount: record.skippedBookedCount ?? 0))
+                                           skippedBookedCount: record.skippedBookedCount ?? 0,
+                                           keptOtherCurrency: record.keptOtherCurrency ?? 0,
+                                           sameDayOtherCurrency: record.sameDayOtherCurrency ?? 0,
+                                           changedAmount: record.changedAmount ?? 0))
     }
 
     func sortedImportPaymentIDs() throws -> Set<String> {

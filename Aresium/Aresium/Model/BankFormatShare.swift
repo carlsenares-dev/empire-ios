@@ -7,7 +7,7 @@ import os
 nonisolated struct BankFormat: Equatable, Sendable {
     /// The layout as `shareableLayout` gave it: exactly what goes out.
     let layout: CsvLayout
-    /// Which confirmed layout it is (a hash of its separator and header, `PhoneLedger.layoutID`), so the result never
+    /// Which confirmed layout it is (a hash of its separator and header, `key(of:)`), so the result never
     /// asks twice about the same one.
     let key: String
     /// The bank's name from the file, when the engine has one: the name field's suggestion.
@@ -16,7 +16,8 @@ nonisolated struct BankFormat: Equatable, Sendable {
     /// The key of a confirmed layout: SHA-256 of its separator and header, so the file of what was asked holds no
     /// header text.
     static func key(of layout: CsvLayout) -> String {
-        SHA256.hash(data: Data(PhoneLedger.layoutID(layout).utf8)).map { String(format: "%02x", $0) }.joined()
+        let table = ([layout.separator] + layout.header).joined(separator: "\u{1F}")
+        return SHA256.hash(data: Data(table.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 }
 

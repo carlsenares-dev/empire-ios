@@ -121,7 +121,14 @@ extension LedgerExport {
         old.homeCurrency = nil
         for index in old.payments.indices { old.payments[index].homeAtImport = nil }
         for index in old.receipts.indices { old.receipts[index].homeAmountCurrency = nil }
-        for index in old.imports.indices { old.imports[index].balanceBreaks = nil }
+        for index in old.imports.indices {
+            old.imports[index].balanceBreaks = nil
+            old.imports[index].tables = nil
+            old.imports[index].keptOtherCurrency = nil
+            old.imports[index].sameDayOtherCurrency = nil
+            old.imports[index].changedAmount = nil
+            old.imports[index].newOnImportedDays = nil
+        }
         return old
     }
 

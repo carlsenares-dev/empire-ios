@@ -89,7 +89,10 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
     private struct Schema13Fields: Decodable {
         let isThere: Bool
 
-        private enum CodingKeys: CodingKey { case homeAtImport, homeAmountCurrency, balanceBreaks }
+        private enum CodingKeys: CodingKey {
+            case homeAtImport, homeAmountCurrency, balanceBreaks
+            case tables, keptOtherCurrency, sameDayOtherCurrency, changedAmount, newOnImportedDays
+        }
 
         init(from decoder: Decoder) throws {
             isThere = try !decoder.container(keyedBy: CodingKeys.self).allKeys.isEmpty
@@ -314,7 +317,8 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         func fail(_ reason: String) -> LedgerError { .invalidExport(reason) }
         if schema < 13 {
             guard homeCurrency == nil, payments.allSatisfy({ $0.homeAtImport == nil }),
-                  receipts.allSatisfy({ $0.homeAmountCurrency == nil }), imports.allSatisfy({ $0.balanceBreaks == nil })
+                  receipts.allSatisfy({ $0.homeAmountCurrency == nil }),
+                  imports.allSatisfy({ $0.balanceBreaks == nil && $0.tables == nil && $0.resultCounts.isEmpty })
             else { throw fail("schema 13 fields in schema \(schema)") }
             guard accounts.allSatisfy({ $0.typedBalance.map { $0.currency == HomeCurrency.euro.code } ?? true })
             else { throw fail("typed balance currency before schema 13") }
@@ -329,6 +333,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         guard payments.allSatisfy({ $0.homeAtImport.map(Self.isHomeCode) ?? true }) else { throw fail("payment home currency") }
         guard receipts.allSatisfy({ $0.homeAmountCurrency.map(Self.isCurrencyCode) ?? true })
         else { throw fail("receipt home amount currency") }
+        guard imports.allSatisfy({ $0.resultCounts.allSatisfy { $0 >= 0 } }) else { throw fail("import result") }
         for window in imports.flatMap({ $0.balanceBreaks ?? [] }) {
             // The euro's days are the record's own two: a window of its own would not be counted.
             guard Self.isCurrencyCode(window.currency), window.currency != HomeCurrency.euro.code,

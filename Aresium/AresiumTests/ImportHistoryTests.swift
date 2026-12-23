@@ -919,6 +919,8 @@ extension ImportHistoryTests {
         object["schema"] = 11
         object.removeValue(forKey: "homeCurrency")
         object["payments"] = try #require(object["payments"] as? [[String: Any]]).map { $0.filter { $0.key != "homeAtImport" } }
+        let result = ["tables", "keptOtherCurrency", "sameDayOtherCurrency", "changedAmount"]
+        object["imports"] = imports.map { $0.filter { !result.contains($0.key) } }
         let legacy = try LedgerExport.decode(JSONSerialization.data(withJSONObject: object))
         #expect(legacy.imports.first?.isLeftOut == false)
     }

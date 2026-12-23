@@ -520,21 +520,31 @@ struct FileCheckCurrencyTests {
         #expect(try await s.phone.ledger.layouts().first?.columns.currency == 5, "the newer layout stays for the next files")
     }
 
-    /// Two banks' files without a header row and with the same separator: neither is ever read by the other's layout.
+    /// Two banks' files without a header row and with the same separator: neither is ever read by the other's layout, and
+    /// each keeps its own.
     @Test func twoFilesWithoutAHeaderRowKeepTheirOwnAnswers() async throws {
         let phone = try await PhoneTest.backend()
         let one = Q.table(["02.10.2025;Fiktiv Laden;-12,00"], header: "01.10.2025;Fiktiv Kiosk;-3,50", name: "one.csv")
         let two = Q.table(["12.10.2025;Fiktiv Markt;Eins;Karte;-22,00"], header: "11.10.2025;Fiktiv Werke;Zwei;Karte;-33,50",
                           name: "two.csv")
-        for (file, currency) in [(one, "SEK"), (two, "NOK"), (one, "SEK")] {
+        for (index, (file, currency)) in [(one, "SEK"), (two, "NOK")].enumerated() {
             var attempt = ImportAttempt(file: file)
             let asked = try #require(try await phone.importFiles(attempts: [attempt]).first)
-            // Each time its own columns are asked about: the newer layout took the older one's place.
             attempt.choice = ImportChoice(rows: currency, layout: try #require(asked.layoutGuess?.layout))
             let saved = try #require(try await phone.importFiles(attempts: [attempt]).first)
             #expect(!saved.asks && !saved.failed && saved.added + saved.already == 2, "\(file.name)")
-            #expect(try await phone.ledger.layouts().count == 1)
+            #expect(try await phone.ledger.layouts().count == index + 1)
         }
+        // Later neither asks about its columns again, and each proposes its own currency.
+        for (file, currency) in [(one, "SEK"), (two, "NOK")] {
+            var attempt = ImportAttempt(file: file)
+            let again = try #require(try await phone.importFiles(attempts: [attempt]).first)
+            #expect(again.layoutGuess == nil && again.currencyQuestion?.codes == [currency: 2], "\(file.name)")
+            attempt.choice = ImportChoice(rows: currency)
+            let known = try #require(try await phone.importFiles(attempts: [attempt]).first)
+            #expect(!known.asks && known.already == 2 && known.keptOtherCurrency == 0, "\(file.name)")
+        }
+        #expect(try await phone.ledger.layouts().count == 2)
         #expect(try await phone.ledger.payments().map(\.currency).sorted() == ["NOK", "NOK", "SEK", "SEK"])
     }
 
