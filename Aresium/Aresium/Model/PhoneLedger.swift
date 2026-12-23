@@ -194,6 +194,15 @@ nonisolated struct AddedPayments: Equatable, Sendable {
     var changedAmount = 0
     /// Set when this import decided the store's home currency.
     var firstHome: HomeCurrency? = nil
+
+    mutating func record(_ plan: ImportPlan) {
+        added = plan.newCount
+        already = plan.alreadyCount
+        marked = plan.markedCount
+        keptOtherCurrency = plan.keptOtherCurrency
+        sameDayOtherCurrency = plan.sameDayOtherCurrency
+        changedAmount = plan.changedAmount
+    }
 }
 
 /// All payments in the order the sorting rules get them, with what else sorting needs.
