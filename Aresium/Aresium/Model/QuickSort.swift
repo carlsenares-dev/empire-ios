@@ -2,7 +2,7 @@ import Foundation
 
 /// One card: one name's Not sorted payments in one direction, over every month. A name's money in and money out are two
 /// cards (a refund and a purchase at the same shop are different questions). A payment that names only a payment service
-/// ("Klarna") is a card of its own, since any shop can be behind it.
+/// ("Klarna", "PayPal" without a seller) is a card of its own, since any shop can be behind it.
 nonisolated struct QuickSortGroup: Identifiable, Equatable, Sendable {
     /// The name's group key (`Transaction.nameKey`) with the direction; for a payment on its own, its id with them.
     let id: String

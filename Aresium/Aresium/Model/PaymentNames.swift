@@ -111,7 +111,7 @@ nonisolated enum PaymentNames {
                 row.namesOnlyService = identities.serviceOnly.contains(merchant) ? true : nil
             } else if let (payment, merchant) = bank[row.id] {
                 if !identities.canLearn(merchant) { dashboard.teachesNothingIds.insert(row.id) }
-                row.namesOnlyService = identities.serviceOnly.contains(merchant) ? true : nil
+                row.namesOnlyService = identities.namesOnlyService(merchant, payee: payment.place) ? true : nil
                 row.ledgerSequence = payment.sequence
                 row.fixedCostKey = key(ownName: nil, merchant: merchant, bankName: payment.place)
                 let own = enabled ? shown(payment: payment.ownName, shop: rules[merchant], bankName: payment.place) : nil

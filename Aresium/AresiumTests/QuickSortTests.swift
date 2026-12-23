@@ -157,27 +157,22 @@ struct QuickSortTests {
         let (phone, store) = try await setup([
             payment("s1", "Fiktiv Laden", day: "2025-09-04"), payment("s2", "Fiktiv Laden", day: "2025-10-04"),
             payment("p1", paypal, day: "2025-09-05", text: "PP.1002.PP . Guthaben"),
-            payment("p2", paypal, day: "2025-10-05", text: "PP.1003.PP . Guthaben"),
             payment("k1", "Klarna Bank AB (publ)", text: "Ihr Einkauf bei Fiktiv Mode"),
             payment("b1", "Fiktiv Kiosk"),
         ], receipts: [cashReceipt("r1", "Fiktiv Markt"), cashReceipt("h1", "Fiktiv Imbiss", kind: .manual),
-                      cashReceipt("h2", "Fiktiv Kiosk", kind: .manual)])
+                      cashReceipt("h2", "Fiktiv Imbiss", kind: .manual), cashReceipt("h3", "Fiktiv Kiosk", kind: .manual)])
         let cards = store.quickSortGroups
-        func card(_ name: String) throws -> QuickSortGroup {
-            let named = cards.filter { $0.name == name }
-            try #require(named.count == 1, "\(name)")
-            return named[0]
-        }
+        func card(_ name: String) throws -> QuickSortGroup { try #require(cards.first { $0.name == name }, "\(name)") }
         func line(_ name: String, _ language: AppLanguage) throws -> String {
             let group = try card(name)
             return QuickSortWording.tapLine(group.count, alone: group.isAlone, remembers: group.teachesName, language: language)
         }
         let expected: [(name: String, teaches: Bool, english: String, german: String)] = [
             ("Fiktiv Laden", true, "Sort all 2 and remember the name.", "Sortier alle 2 und merk dir den Namen."),
-            ("PayPal", false, "Sort all 2 payments.", "Sortier alle 2 Buchungen."),
+            ("PayPal", false, "Sort only this payment.", "Sortier nur diese Buchung."),
             ("Klarna", false, "Sort only this payment.", "Sortier nur diese Buchung."),
             ("Fiktiv Markt", true, "Sort this payment and remember the name.", "Sortier diese Buchung und merk dir den Namen."),
-            ("Fiktiv Imbiss", false, "Sort this payment.", "Sortier diese Buchung."),
+            ("Fiktiv Imbiss", false, "Sort all 2 payments.", "Sortier alle 2 Buchungen."),
             // Cash entered by hand together with the shop's bank payment: that one teaches the name.
             ("Fiktiv Kiosk", true, "Sort all 2 and remember the name.", "Sortier alle 2 und merk dir den Namen."),
         ]
@@ -198,6 +193,52 @@ struct QuickSortTests {
             #expect((after != learned) == item.teaches, "\(item.name)")
         }
         #expect(store.quickSortGroups.isEmpty)
+    }
+
+    @Test func eachPayPalPaymentWithoutASellerIsACardOfItsOwn() async throws {
+        let paypal = PaymentServiceNameTests.paypal
+        let (phone, store) = try await imported([
+            ("01.10.2025", paypal, "PP.1001.PP . Guthaben", -1_000),
+            ("02.10.2025", paypal, "PP.1002.PP . Guthaben", -2_000),
+            ("03.10.2025", paypal, "PP.1003.PP . Guthaben", -3_000),
+        ])
+        let groups = store.quickSortGroups
+        #expect(groups.count == 3 && Set(groups.map(\.id)).count == 3)
+        #expect(groups.allSatisfy { $0.name == "PayPal" && $0.isAlone && $0.count == 1 && !$0.teachesName })
+        // One name still: its page has all three, and the tally counts it once.
+        let key = try #require(groups.first?.nameKey)
+        #expect(groups.allSatisfy { $0.nameKey == key } && store.dashboard?.nameGroups?[key]?.rows.count == 3)
+        #expect(store.quickSortTally.names == 1 && store.quickSortTally.payments == 3)
+        #expect(QuickSortWording.offerTitle(store.quickSortTally) == "3 payments not sorted")
+        let notSorted = store.route(category: CategoryName.uncategorised, side: .expenses, scope: .month("2025-10"))
+        #expect(!store.offersQuickSort(on: notSorted), "only single payments, as quick to sort in the list")
+
+        let flow = QuickSortFlow(store: store)
+        let first = try #require(flow.card)
+        await first.sort(try await name("household", phone))
+        #expect(first.saveError == nil && flow.sortedPayments == 1 && flow.position == 1)
+        let payments = try await phone.ledger.payments()
+        #expect(payments.filter { $0.category == "household" }.map(\.id) == Array(first.ids))
+        #expect(payments.filter { $0.category == nil }.count == 2, "the other two stay")
+        #expect(try await phone.ledger.learned().isEmpty)
+        #expect(store.quickSortGroups.count == 2 && store.quickSortTally.names == 1 && store.quickSortTally.payments == 2)
+        await flow.undo()
+        #expect(try await phone.ledger.payments().allSatisfy { $0.category == nil } && flow.position == 0)
+    }
+
+    @Test func aPayPalPaymentWithASellerSharesItsShopsCard() async throws {
+        let paypal = PaymentServiceNameTests.paypal
+        let (_, store) = try await imported([
+            ("01.10.2025", paypal, "PP.1001.PP . Fiktiv Spielwaren, Ihr Einkauf bei Fiktiv Spielwaren", -1_000),
+            ("02.10.2025", "Fiktiv Spielwaren", "Einkauf", -2_000),
+            ("03.10.2025", paypal, "PP.1003.PP . Guthaben", -3_000),
+        ])
+        let groups = store.quickSortGroups
+        #expect(groups.map(\.name) == ["Fiktiv Spielwaren", "PayPal"] && groups.map(\.count) == [2, 1])
+        #expect(groups.map(\.isAlone) == [false, true] && groups.map(\.teachesName) == [true, false])
+        #expect(store.quickSortTally.names == 2 && store.quickSortTally.payments == 3)
+        #expect(store.offersQuickSort(on: store.route(category: CategoryName.uncategorised, side: .expenses,
+                                                      scope: .month("2025-10"))))
     }
 
     @Test func skipLeavesACardAndUndoBringsTheLastSortedOneBack() async throws {
