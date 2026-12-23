@@ -9,8 +9,6 @@ struct NameScreen: View {
     let store: DashboardStore
     let palette: Palette
     let band: AresiumBand
-    /// The graph above the months, drawn as a category's page draws it (`DashboardLayout.showsMonthsGraph`).
-    var showsGraph = true
     /// The rows' long press (`DashboardStack.shortcuts`): the payments under "Not counted".
     var shortcuts = true
     let pick: (DashboardRoute) -> Void
@@ -41,7 +39,7 @@ struct NameScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             totals(page).padding(.horizontal, Spacing.wall).padding(.top, 6).padding(.bottom, 12)
             // The chrome graph over the months, as a category's page draws it; a point opens its month.
-            if showsGraph && page.count > 0 {
+            if page.count > 0 {
                 ChromeGraph(graph: store.nameGraph(page, chosen: month)) { index in
                     if let key = store.monthKey(atChartIndex: index) { open(key, page: page) }
                 }

@@ -26,8 +26,7 @@ struct LookAroundTests {
 
     /// The person's settings and choices Look around must never write, as the app's own defaults hold them: the tour's
     /// list, Display's chrome choices and Wine's flags.
-    private static let personsKeys = [PaymentSums.key, DashboardLayout.key, GraphMotionSetting.key, SplitBarSetting.key,
-                                      PhoneBackend.ownNamesKey, AresiumMessages.preferencesKey, AresiumMessages.historyKey,
+    private static let personsKeys = [PaymentSums.key, PhoneBackend.ownNamesKey, AresiumMessages.preferencesKey, AresiumMessages.historyKey,
                                       AresiumMessages.progressKey, ChromeChoice.finishKey, ChromeChoice.scopeKey,
                                       ChromeChoice.levelKey, ChromeChoice.iconsKey, ThemeState.preferenceKey,
                                       ThemeState.sampleKey]
@@ -65,7 +64,7 @@ struct LookAroundTests {
     @Test func lookAroundHasNoStepsAndOnlyItsDoneEndsIt() async throws {
         let tour = Self.lookAround(in: Self.parent())
         defer { tour.end() }
-        #expect(!tour.guided && tour.steps.isEmpty && tour.layout == .standard)
+        #expect(!tour.guided && tour.steps.isEmpty)
         await tour.start()
         #expect(tour.phase == .running && tour.target == nil && !tour.holdsTheScreen)
         let world = try #require(tour.world)
@@ -106,8 +105,8 @@ struct LookAroundTests {
             switch point {
             case .pagesInEveryTab, .windowsOpen:
                 model.tabs.places.month.open(.allPayments(month: month))
-                model.tabs.places.history.open(DashboardRoute(monthPage: month, side: .expenses))
-                model.tabs.places.search.open(.search)
+                model.tabs.places.history.open(.monthCategories(month: month, side: .expenses))
+                model.tabs.places.search.open(.fixedCosts(.expenses))
                 model.tabs.tab = .history
                 if point == .windowsOpen {
                     model.tabs.places.history.open(.dayPage("\(month)-01"))
@@ -167,8 +166,8 @@ struct LookAroundTests {
         app.store.showCurrent(month: "2025-09")
         app.cover.places.month.path = [DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09",
                                                       categoryID: "groceries")]
-        app.cover.places.history.path = [DashboardRoute(monthPage: "2025-09", side: .income)]
-        app.cover.places.search.path = [.search]
+        app.cover.places.history.path = [.monthCategories(month: "2025-09", side: .income)]
+        app.cover.places.search.path = [.fixedCosts(.expenses)]
         app.cover.tab = .history
         try await app.wait("the person's page") { app.rests && app.control(id: "pageTitle")?.accessibilityLabel == "September 2025" }
     }

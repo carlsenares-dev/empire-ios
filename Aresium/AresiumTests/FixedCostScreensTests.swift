@@ -51,8 +51,6 @@ struct FixedCostScreensTests {
     // MARK: the Overview's line
 
     @Test func overviewLineWordsInBothLanguages() async throws {
-        #expect(FixedCostWords.average(194_000, language: .english) == "Avg. €1,940 a month")
-        #expect(FixedCostWords.average(194_000, language: .german) == "Ø 1.940\u{a0}€ im Monat")
         #expect(FixedCostWords.fixedPart(86_000, side: .expenses, language: .english) == "€860 fixed")
         #expect(FixedCostWords.fixedPart(86_000, side: .expenses, language: .german) == "davon 860\u{a0}€ fix")
         #expect(FixedCostWords.fixedPart(130_000, side: .income, language: .english) == "€1,300 regular")
@@ -67,30 +65,14 @@ struct FixedCostScreensTests {
                 == "Regelmäßige Einnahmen: 1.300\u{a0}€ im Monat")
     }
 
-    @Test func overviewLineOnlyOnOverviewWithAnAverageAndAFixedPartOnlyWhileOneRuns() async throws {
-        let average = MonthlyAverage(cents: 152_900, count: 12, first: "2024-10", last: "2025-10", without: ["2025-01"])
+    @Test func theFixedPartShowsOnlyWhileOneRuns() async throws {
         let expenses = try await list(.expenses)
-        let line = try #require(AverageLine(average: average, fixedCosts: expenses, side: .expenses, scope: .overview,
-                                            language: .english))
-        #expect(line.average == "Avg. €1,529 a month")
-        #expect(line.fixed == "€842 fixed")
-        #expect(line.fixedSpoken == "Fixed costs: €842 a month")
-        #expect(line.averageSpoken == "Average of the finished months: €1,529 a month")
-        // Current and a month's page are one month: no line; no average (fewer than two finished months): no line.
-        #expect(AverageLine(average: average, fixedCosts: expenses, side: .expenses, scope: .current) == nil)
-        #expect(AverageLine(average: average, fixedCosts: expenses, side: .expenses, scope: .month("2025-10")) == nil)
-        #expect(AverageLine(average: nil, fixedCosts: expenses, side: .expenses, scope: .overview) == nil)
-        // Bundled sample (no fixed costs) and a side where none was found: the average alone.
-        #expect(AverageLine(average: average, fixedCosts: nil, side: .expenses, scope: .overview)?.fixed == nil)
+        #expect(expenses.runningCents.map { Money.total(Double($0) / 100, language: .english) } == "€842")
         let none = try await engine.fixedCostList(expenses.ended, side: .expenses)
-        #expect(AverageLine(average: average, fixedCosts: none, side: .expenses, scope: .overview)?.fixed == nil)
+        #expect(none.runningCents == nil, "every one ended")
         let rentOut = try await list(.expenses, takingOut: "Hausverwaltung Fiktiv")
         let allOut = try await engine.fixedCostList(rentOut.ended + rentOut.takenOut, side: .expenses)
-        #expect(AverageLine(average: average, fixedCosts: allOut, side: .expenses, scope: .overview,
-                            language: .english)?.fixed == "€0 fixed")
-        let income = try #require(AverageLine(average: average, fixedCosts: try await list(.income), side: .income,
-                                              scope: .overview, language: .german))
-        #expect(income.fixed == "davon 2.450\u{a0}€ regelmäßig")
+        #expect(allOut.runningCents == 0, "taken out, but running: the page stays in reach")
     }
 
     // MARK: the page
@@ -173,7 +155,7 @@ struct FixedCostScreensTests {
 
     @Test func routeOpensOnItsSideAndTheHeaderNamesIt() async throws {
         let route = DashboardRoute.fixedCosts(.income)
-        #expect(route.fixedCosts && route.side == .income && !route.search && route.month == nil && route.name == nil)
+        #expect(route.fixedCosts && route.side == .income && route.month == nil && route.name == nil)
         #expect(route != .fixedCosts(.expenses))
         var place = DashboardPlace(current: false)
         place.open(.fixedCosts(.expenses))
@@ -222,11 +204,8 @@ struct FixedCostScreensTests {
         phone.today = { "2025-11-04" }
         // No import or reference-day change: the page reads the dashboard clock when it builds its rows.
         #expect(store.fixedCostPage(side: .expenses, language: .english)?.running.first?.line == "monthly, last 3\u{a0}Oct")
-        func line() -> AverageLine? {
-            AverageLine(average: store.monthlyAverage(side: .expenses), fixedCosts: store.fixedCosts(side: .expenses),
-                        side: .expenses, scope: .overview, language: .english)
-        }
-        #expect(line()?.fixed == "€800 fixed")
+        func line() -> String? { store.historyPage(side: .expenses, period: nil, language: .english).fixed }
+        #expect(line() == "€800 fixed")
         let page = FixedCostPage(list: try #require(store.fixedCosts(side: .expenses)), side: .expenses)
         let rent = try #require(page.running.first)
         // A row's tap: the name's page of its newest payment, as "All with this name".
@@ -237,9 +216,9 @@ struct FixedCostScreensTests {
         let after = FixedCostPage(list: try #require(store.fixedCosts(side: .expenses)), side: .expenses)
         #expect(after.running.isEmpty && after.takenOut.map(\.name) == ["Hausverwaltung Fiktiv"])
         #expect(after.takenOut.first?.change == .countAgain)
-        #expect(line()?.fixed == "€0 fixed")                          // the page stays in reach
+        #expect(line() == "€0 fixed")                          // the page stays in reach
         #expect(try await undo.perform() == .undone)
-        #expect(line()?.fixed == "€800 fixed")
+        #expect(line() == "€800 fixed")
         #expect(FixedCostPage(list: try #require(store.fixedCosts(side: .expenses)), side: .expenses).running.count == 1)
     }
 }

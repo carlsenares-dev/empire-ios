@@ -120,9 +120,8 @@ private class HostedScreen {
     }
 }
 
-/// The app's whole screen (`ContentView`) in the look it launches in or, for the tests of today's screens until they are
-/// removed, today's (`todaysLook`), on a store of its own (empty, or with made-up payments, or keeping only a bank's file
-/// layout) and defaults of its own.
+/// The app's whole screen (`ContentView`) in the look it launches in, on a store of its own (empty, or with made-up
+/// payments, or keeping only a bank's file layout) and defaults of its own.
 @MainActor
 private final class LookedApp: HostedScreen {
     let phone: PhoneBackend
@@ -133,7 +132,7 @@ private final class LookedApp: HostedScreen {
     private let storage: PhoneStorage
     var store: DashboardStore { models.holder.dashboard }
 
-    init(arguments: [String] = [], payments: Bool, layout: Bool = false, todaysLook: Bool = false) async throws {
+    init(arguments: [String] = [], payments: Bool, layout: Bool = false) async throws {
         let storage = PhoneTest.storage(), defaults = PhoneTest.defaults()
         self.storage = storage
         self.defaults = defaults
@@ -149,7 +148,7 @@ private final class LookedApp: HostedScreen {
         let models = ContentView.StoreModels(dashboard: DashboardStore(widgetPublisher: .temporary(),
                                                                        clock: { ReceiptDay.date("2025-10-27") ?? .now }),
                                              outbox: .sample())
-        let cover = DashboardCover(layout: LayoutChoice(.numbers))
+        let cover = DashboardCover()
         self.models = models
         self.cover = cover
         let lock = AppLock(storage: MemoryLockStorage(nil), marker: nil,
@@ -157,9 +156,7 @@ private final class LookedApp: HostedScreen {
                            rounds: 1_000, now: { .now })
         try super.init(ContentView(lockWindow: LockWindow(lock: lock), arguments: arguments,
                                    testing: (models, cover, taps), defaults: defaults)
-            .environment(\.appLook, todaysLook ? EmpireAppIdentity.aresium.look
-                                               : AresiumLaunchLook.identity(arguments: arguments).look)
-            .environment(\.showsRedesign, !todaysLook && AresiumLaunchLook.showsRedesign(arguments: arguments))
+            .environment(\.appLook, AresiumLaunchLook.identity(arguments: arguments).look)
             .defaultAppStorage(defaults))
         await models.holder.showFixed(phone, storage: storage)
         try await wait("the store") { self.store.dashboard != nil && self.rests }
@@ -176,9 +173,8 @@ private enum LookedAutomation {
     }()
 }
 
-/// Settings → Display (the accent, what it colours, the chrome's level, the category icons and Add up same names, in
-/// place of today's Dashboard section and its layout, graph and split bar rows), today's section in today's look; First
-/// run with its four actions, and Look around from it; the tour's Settings in both looks.
+/// Settings → Look (the accent, what it colours, the chrome's level, the category icons) and Lists; First run with its
+/// four actions, and Look around from it; the tour's Settings.
 @MainActor
 @Suite(.serialized)
 struct DisplayAndFirstRunTests {
@@ -454,14 +450,14 @@ struct DisplayAndFirstRunTests {
     // MARK: the tour's Settings
 
     /// A tour on a made-up store in a folder of the test's own, and the tour's screen hosted in the look the arguments
-    /// launch (nil: today's), on defaults of the test's own.
-    private func hostedTour(_ arguments: [String]?, defaults: UserDefaults,
+    /// launch, on defaults of the test's own.
+    private func hostedTour(_ arguments: [String], defaults: UserDefaults,
                             at step: TourStep = .welcome) async throws -> (TourModel, HostedScreen, () -> Void) {
         let parent = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appending(path: "build/test-tours/\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         let now = try #require(Calendar.current.date(from: DateComponents(year: 2025, month: 10, day: 27, hour: 12)))
-        let tour = TourModel(layout: .standard, newLook: true, graphMoves: false) {
+        let tour = TourModel {
             try await TourWorld.make(in: parent, now: now, makeEngine: { try PhoneTest.engine() })
         }
         let palette = Palette(theme: .light)
@@ -469,9 +465,7 @@ struct DisplayAndFirstRunTests {
                                                  band: AresiumBand(palette: palette, width: 402, hidden: false) { _ in }) {
             _, _ in EmptyView()
         }
-        .environment(\.appLook, arguments.map { AresiumLaunchLook.identity(arguments: $0).look }
-                                ?? EmpireAppIdentity.aresium.look)
-        .environment(\.showsRedesign, arguments.map { AresiumLaunchLook.showsRedesign(arguments: $0) } ?? false)
+        .environment(\.appLook, AresiumLaunchLook.identity(arguments: arguments).look)
         .defaultAppStorage(defaults))
         await tour.start(at: step)
         return (tour, screen, {
@@ -481,13 +475,12 @@ struct DisplayAndFirstRunTests {
         })
     }
 
-    /// The tour's Settings opens as the person's Settings does in that look: Look and Lists in the new one, Dashboard in
-    /// today's (nil). Its rows only point: tapping Look and Lists writes no choice.
+    /// The tour's Settings opens as the person's Settings does: Look and Lists. Its rows only point: tapping Look and Lists writes no choice.
     @Test(arguments: [
         [], ["-sampleData"], ["-redesignLook"],
         ["-redesignLook", "-sampleData"],
-    ] as [[String]?])
-    func theToursSettingsFollowsTheLook(arguments: [String]?) async throws {
+    ])
+    func theToursSettingsHasLookAndLists(arguments: [String]) async throws {
         let defaults = PhoneTest.defaults()
         let (tour, screen, close) = try await hostedTour(arguments, defaults: defaults)
         defer { close() }

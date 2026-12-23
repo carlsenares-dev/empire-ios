@@ -96,7 +96,6 @@ private struct PaymentDetailPage: View {
     let openLinked: (String) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.showsRedesign) private var redesign
     @State private var nameEditor: PaymentRenameModel?
     @State private var nameSelection: TextSelection?
     /// The field selects all of the name once it has the keyboard (a selection set before that is dropped).
@@ -460,7 +459,7 @@ private struct PaymentDetailPage: View {
     // MARK: the page
 
     /// The payment's badge, name, amount and day at the top, its details in one block, what can be done with it as rows
-    /// in another (`rowBlock`: in the new look plain rows on the wall with hairlines, in today's look on cards).
+    /// in another (`rowBlock`: plain rows on the wall with hairlines).
     @ViewBuilder private func record(_ detail: TransactionDetail) -> some View {
         let page = PaymentPage(detail)
         VStack(spacing: 6) {
@@ -482,7 +481,7 @@ private struct PaymentDetailPage: View {
         VStack(alignment: .leading, spacing: 0) {
             if let openName, let line = store.nameRoute(namePage: namePage, month: month), let name = line.route.name {
                 Button { openName(line.route) } label: {
-                    AllFromLine(name: name, group: line.group, palette: palette, standsAlone: false,
+                    AllFromLine(name: name, group: line.group, palette: palette,
                                 month: line.route.month)
                 }
                 .buttonStyle(.plain)
@@ -496,7 +495,6 @@ private struct PaymentDetailPage: View {
                     .overlay(alignment: .top) { CardDivider(palette: palette, inset: Spacing.actionText) }
             }
         }
-        .padding(.top, redesign ? 0 : -0.5)          // the new look keeps the first row's hairline as the block's edge
         .clipShape(RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous))
         .rowBlock(palette)
         .padding(.top, 16)
@@ -703,30 +701,24 @@ struct AllFromLine: View {
     let name: PaymentNameRoute
     let group: PaymentNameGroup
     let palette: Palette
-    var standsAlone = true
     /// A link to the name in one month: its title says the month; the name's figures over every month would not fit it.
     var month: String? = nil
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.showsRedesign) private var redesign
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous)
         ActionRow(symbol: "rectangle.stack",
                   title: NameWording.allFrom(name.shownTitle(newest: group.newestPayment), month: month),
                   line: month == nil ? NameWording.summary(group) : nil,
                   palette: palette) {
             Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(AresiumColor.muted)
         }
-        .background(Color.clear, in: shape)
-        .overlay { if standsAlone && !redesign { shape.strokeBorder(AresiumColor.rowLine) } }
-        .contentShape(shape)
+        .contentShape(RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
 }
 
-/// A row of the payment's actions: a symbol (in the new look bare, in steel; in today's look in the quiet well), the
-/// title (and a line under it), and what stands at the right (a chevron); at least 44 pt high.
+/// A row of the payment's actions: a symbol, bare in steel, the title (and a line under it), and what stands at the
+/// right (a chevron); at least 44 pt high.
 struct ActionRow<Trailing: View>: View {
     let symbol: String
     let title: String
@@ -734,14 +726,12 @@ struct ActionRow<Trailing: View>: View {
     let palette: Palette
     @ViewBuilder let trailing: Trailing
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.showsRedesign) private var redesign
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).scaledFont(redesign ? 17 : 15, weight: .medium)
-                .foregroundStyle(redesign ? AnyShapeStyle(AresiumColor.steel) : AnyShapeStyle(AresiumColor.ink2))
+            Image(systemName: symbol).scaledFont(17, weight: .medium)
+                .foregroundStyle(AresiumColor.steel)
                 .frame(width: 32, height: 32)
-                .background(Color.clear, in: RoundedRectangle(cornerRadius: AresiumRadius.small, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 WholeWords(title).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink).lineLimit(typeSize.lines(2))

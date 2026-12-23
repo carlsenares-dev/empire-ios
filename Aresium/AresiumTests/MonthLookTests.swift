@@ -311,7 +311,7 @@ struct MonthLookTests {
 
     /// Only a link that leads to Month's root (the newest month, a month's review) asks the Month screen for its top.
     @Test func onlyLinksToMonthsRootAskForItsTop() {
-        let cover = DashboardCover(layout: LayoutChoice(.standard))
+        let cover = DashboardCover()
         let store = DashboardStore(widgetPublisher: .temporary())
         var asked = cover.monthRootLinks
         for (link, top) in [(AresiumURL.start, true), (.review("2025-08"), true), (.category("Groceries"), false),

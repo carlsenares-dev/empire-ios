@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The pages the Month screen leads to, in the new look: its month's payments by day, one day's page, its month's
+// The pages the Month screen leads to: its month's payments by day, one day's page, its month's
 // accounts. Payment rows open today's payment sheet and keep their long press and swipe.
 
 /// A month's payments by day, newest day first, both directions (`MonthPayments`): each day's heading opens the day's

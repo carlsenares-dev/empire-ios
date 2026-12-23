@@ -37,6 +37,9 @@ nonisolated struct Dashboard: Codable {
     var homeCurrency = HomeCurrency.euro
     /// PayPal purchases whose conversion is only partly in the numbers (never with the euro as home). Not part of its JSON.
     var splitPaypalPurchaseIds: Set<String> = []
+    /// Rows whose name teaches nothing when they are sorted: no shop is known for them, or they are cash entered by hand
+    /// (`PaymentNames.apply`). Not part of its JSON.
+    var teachesNothingIds: Set<String> = []
 
     /// Built once with the dashboard, over all its months; an in-memory cache, not a wire field.
     var nameGroups: [String: PaymentNameGroup]? = nil
@@ -179,7 +182,7 @@ nonisolated struct Transaction: Codable, Identifiable {
     var ledgerSequence: Int? = nil
     /// The original merchant key (or exact bank line), independent of display names and shop grouping.
     var fixedCostKey: String? = nil
-    /// Its original merchant key names only a payment service, no shop: a choice for it is for this payment alone.
+    /// It names only a payment service, no shop (`ShopIdentities.namesOnlyService`): Quick Sort gives it a card of its own.
     var namesOnlyService: Bool? = nil
     var accountName: String? = nil
     var paypalTopUp: Bool? = nil

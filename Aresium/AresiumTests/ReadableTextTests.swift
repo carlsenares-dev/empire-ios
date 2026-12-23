@@ -55,15 +55,6 @@ struct ReadableTextTests {
         check("Overview's average line", light.muted, light.secondary, Array(walls(light).prefix(1)))
         check("the month's result", light.secondary, light.secondary, Array(walls(light).prefix(1)))
         check("Not counted's amounts", light.secondary, light.secondary, Array(walls(light).prefix(1)))
-        // A category's name: each colour's own text on its tint before, ink on the quiet tile now (the calmer look).
-        for (name, tint, tile) in [("tile names", 0.08, light.categoryTile), ("picked tile's name", 0.17, light.pickedTile),
-                                   ("chip names", 0.12, light.categoryTile)] {
-            let before = colors.map { contrast(Color(hex: $0), on: [light.background, Color(hex: $0).opacity(tint)]) }
-            let now = contrast(light.ink, on: [light.background, tile])
-            #expect(now >= 4.5, "\(name): \(now)")
-            table.append(String(format: "CONTRAST %@ (%d colours): %.1f to %.1f -> %.1f", name, colors.count,
-                                before.min() ?? 0, before.max() ?? 0, now))
-        }
         for line in table { print(line) }
     }
 
@@ -72,45 +63,26 @@ struct ReadableTextTests {
         let colours = Set(catalog.defaults.map { catalog.look($0.id).color } + OwnCategoryLook.colors)
         for theme in AppTheme.allCases {
             let palette = Palette(theme: theme)
-            let tile = [palette.background, palette.categoryTile], picked = tile + [palette.pickedTile]
             // The category glyphs stand directly on the wall. Light mode shifts the full palette down by 0.125 L.
             for stored in colours {
                 let seen = contrast(palette.categoryMark(stored), on: [palette.background])
                 let minimum = theme == .light ? 2.1 : 3.0
                 #expect(seen >= minimum, "\(theme) \(stored) symbol on the wall: \(seen)")
             }
-            #expect(contrast(palette.ink, on: tile) >= 4.5, "\(theme) name on its tile")
-            #expect(contrast(palette.ink, on: picked) >= 4.5, "\(theme) picked name")
-            #expect(contrast(palette.accent, on: picked) >= 3, "\(theme) picked edge and tick")
-            // New category and Other category…: their dashed edge is seen against the sheet, and their words read.
-            #expect(contrast(palette.actionTileEdge, on: [palette.background]) >= 1.5, "\(theme) action tile edge")
+            #expect(contrast(palette.ink, on: [palette.background]) >= 4.5, "\(theme) tile names")
             #expect(contrast(palette.secondary, on: [palette.background]) >= 4.5, "\(theme) action tile words")
-            let bar = contrast(palette.categoryBar, on: [palette.background, palette.grid])
-            #expect(bar >= 3, "\(theme) bar: \(bar)")
         }
         let wine = Palette(theme: .red)
         let dark = Palette(theme: .dark)
         #expect(parts(wine.categoryMark("#26E07A")) == parts(dark.categoryMark("#26E07A")))
     }
 
-    @Test func theAccentAndTheSumsLightRead() {
+    @Test func theAccentAndTheResultsNameRead() {
         for theme in AppTheme.allCases {
             let palette = Palette(theme: theme)
             let wall = [palette.background]
             #expect(contrast(palette.accent, on: wall) >= 3, "\(theme) accent on the wall")
-            for (side, light, name) in [("income", palette.incomeLight, palette.sideName(income: true)),
-                                        ("expenses", palette.expenseLight, palette.sideName(income: false))] {
-                let sum = contrast(palette.ink, on: wall + [light])
-                #expect(sum >= 4.5, "\(theme) \(side) sum on its light: \(sum)")
-                for (place, layers) in [("the wall", wall), ("its light", wall + [light]),
-                                        ("its card", [palette.background, palette.raisedCard])] {
-                    let seen = contrast(name, on: layers)
-                    #expect(seen >= 4.5, "\(theme) \(side)'s name on \(place): \(seen)")
-                }
-            }
             #expect(contrast(palette.secondary, on: wall) >= 4.5, "\(theme) the result's name")
-            // Numbers' bar of a month that kept money: seen at 3 to 1.
-            #expect(contrast(palette.gainBar, on: wall) >= 3, "\(theme) gain bar")
         }
         #expect(parts(Palette(theme: .red).accent) == parts(Palette(theme: .red).ink))
     }

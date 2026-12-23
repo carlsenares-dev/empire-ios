@@ -133,7 +133,7 @@ nonisolated struct DifferenceRows: Equatable {
 }
 
 extension DashboardStore {
-    /// The months a months list shows, as History's does (`ResultMonths`): every counted month and every left-out one.
+    /// The months a months list shows, as History's does: every counted month and every left-out one.
     var listMonths: [Month] {
         guard let dashboard else { return [] }
         let eligible = Set(dashboard.barMonthKeys)

@@ -1,9 +1,9 @@
 import SwiftUI
 
-// The new look's pieces, built from its tokens only (`AresiumType`, `AresiumColor`): words, a category's bare symbol,
+// The look's pieces, built from its tokens only (`AresiumType`, `AresiumColor`): words, a category's bare symbol,
 // rows you tap, links, section heads, tables with lined-up columns, notices, the loading line and a pushed page.
 
-/// The new look's measures: the margins, a row's height, the space between sections.
+/// The look's measures: the margins, a row's height, the space between sections.
 enum LookSpace {
     static let margin: CGFloat = 24
     static let row: CGFloat = 56

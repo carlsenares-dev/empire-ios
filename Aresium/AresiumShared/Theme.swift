@@ -25,68 +25,19 @@ struct Palette {
     /// What stands on a card a step apart (a chip, a field, a quiet tile): a little darker than the card in light mode, a
     /// little lighter in dark.
     var card2: Color { red ? Color(hex: "400915").opacity(0.56) : dark ? Color(hex: "23262C") : Color(hex: "F1F2F6") }
-    /// A card's edge: none in light and dark (the surface sets it apart), red mode's hairline.
-    var cardEdge: Color { red ? line : .clear }
     /// The hairline between a card's rows, from where the rows' words start.
     var separator: Color { red ? Color(hex: "FFD2D8").opacity(0.14) : (dark ? Color.white : Color(hex: "0F1428")).opacity(0.09) }
-    var raisedCard: Color { card }
-    var raisedSheen: Color { red ? Color(hex: "FFD2D8").opacity(0.07) : .clear }
-    var raisedEdge: Color { red ? Color(hex: "FFD2D8").opacity(0.30) : .clear }
-    var raisedEdgeShade: Color { red ? Color(hex: "FFD2D8").opacity(0.09) : .clear }
-    var cardShadow: Color { .clear }
-    /// The month picked in Numbers' list: a quiet fill under its row inside the months' card.
-    var pickedRow: Color { red ? card2 : dark ? Color(hex: "262930") : Color(hex: "EEF0F4") }
-    var pickedEdge: Color { red ? line : .clear }
     var expense: Color { red ? ink : Color(hex: dark ? "FF2D4B" : "E11030") }
     var expenseText: Color { red ? ink : Color(hex: dark ? "FF5269" : "BA0D27") }
     // The engine's generic income-bucket fallback. The widget has no engine catalog.
     var income: Color { Color(hex: "34E27A") }
-    /// The start screen's and Overview's bars of money out or in: the category set's red and green, calmer
-    /// than the side's own bright colours, so a row of bars doesn't shout; red mode's ink.
-    func chartColor(income: Bool) -> Color {
-        red ? ink : Color(hex: income ? (dark ? "62AE74" : "36884D") : (dark ? "E18577" : "B95F51"))
-    }
     var incomeText: Color { dark ? income : Color(hex: "0F7046") }
-    func sideName(income: Bool) -> Color { red ? secondary : income ? incomeText : expenseText }
-    /// Numbers' bar of a month that kept money (v3: a little colour where it carries meaning, the sums stay ink): the
-    /// category set's green, calmer than the income's bright one on the dark wall, where eight bars of it glared; red
-    /// mode's ink.
-    var gainBar: Color { red ? ink : Color(hex: dark ? "62AE74" : "36884D") }
 
     func categoryMark(_ stored: String?) -> Color {
         CategoryHue.of(stored).color(dark: dark)
     }
-    /// The small square under a category's symbol: its colour, faint.
-    func categorySquare(_ stored: String?) -> Color {
-        CategoryHue.of(stored).color(dark: dark).opacity(dark ? 0.17 : 0.12)
-    }
-    /// The fill of the change window's tiles and of a category's chip: neutral.
-    var categoryTile: Color { card2 }
-    /// A category's share of the list's largest, the bar under its name: one quiet ink for all, so its length and the
-    /// amount beside it say how much.
-    var categoryBar: Color { secondary }
-    /// Red mode's square under a category's symbol, where categories have no colour (a well, as in iOS Settings); the
-    /// action tiles (New category, Other category…) have none.
-    var categoryWell: Color {
-        red ? Color(hex: "FFD2D8").opacity(0.13) : (dark ? Color.white : Color(hex: "0F1428")).opacity(dark ? 0.09 : 0.065)
-    }
-
-    /// The dashed edge of the change window's action tiles (New category, Other category…), which have no fill.
-    var actionTileEdge: Color {
-        red ? Color(hex: "FFD2D8").opacity(0.34) : (dark ? Color.white : Color(hex: "0F1428")).opacity(dark ? 0.24 : 0.26)
-    }
-
     /// The accent (`Palette.appAccent`); in red mode its light ink, as the red wall's other marks.
     var accent: Color { red ? ink : dark ? Self.darkAccent : Self.lightAccent }
-    /// The change window's choice while it is picked: a tint of the accent over the tile (`categoryTile`), with an accent
-    /// edge and tick. Over the tile, not the wall, so the category's symbol keeps 3 to 1 on its square there.
-    var pickedTile: Color { accent.opacity(red ? 0.16 : dark ? 0.16 : 0.08) }
-
-    /// The soft light behind the sum of the side shown under Income and Expenses (`ThreeNumbers`), in that side's colour:
-    /// faint on the light wall, more visible on the dark. Drawn as a gradient, never as a shadow or a blur.
-    var incomeLight: Color { income.opacity(dark ? 0.24 : 0.20) }
-    var expenseLight: Color { expense.opacity(red ? 0.16 : dark ? 0.26 : 0.11) }
-
     func wordGradient(width: CGFloat, height: CGFloat) -> LinearGradient {
         let stops: [Gradient.Stop] = red ? [
             .init(color: .white.opacity(0.5), location: 0),

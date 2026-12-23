@@ -19,11 +19,11 @@ struct DashboardTabsTests {
     private let nimbo = PaymentNameRoute(key: "merchant:nimbo supermarkt gmbh", title: "NIMBO Supermarkt GmbH")
 
     /// Pages open in every tab, a day and a payment over Month's, a month picked, and `tab` shown.
-    private func deep(in store: DashboardStore, showing tab: DashboardTab, layout: DashboardLayout = .numbers) -> DashboardCover {
-        let cover = DashboardCover(layout: LayoutChoice(layout))
+    private func deep(in store: DashboardStore, showing tab: DashboardTab) -> DashboardCover {
+        let cover = DashboardCover()
         store.showCurrent(month: "2025-08")
         cover.places.month.side = .income
-        cover.places.month.open(DashboardRoute(monthPage: "2025-09", side: .expenses))
+        cover.places.month.open(.monthCategories(month: "2025-09", side: .expenses))
         cover.places.month.open(store.route(category: "Groceries", side: .expenses, scope: .month("2025-09")))
         cover.places.month.payment = store.dashboard?.transactions.first
         cover.places.history.open(store.route(category: "Groceries", side: .expenses, scope: .overview))
@@ -54,21 +54,20 @@ struct DashboardTabsTests {
                 #expect(cover.places.history.stacks == before.history.stacks, "\(link) from \(tab)")
             }
         }
-        let atRoot = DashboardCover(layout: LayoutChoice(.numbers))
+        let atRoot = DashboardCover()
         atRoot.tab = .history
         atRoot.receive(.start, in: store)
         #expect(atRoot.follow(in: store) == .start)
         #expect(atRoot.places.month.stacks == DashboardPlace().stacks, "nothing to close")
     }
 
-    /// The links' contract (`DashboardLayoutTests.linksLeadToTheSamePagesFromEveryLayout`) from every tab and in every layout:
-    /// each leads into Month, and the other tabs keep their pages.
-    @Test(arguments: DashboardTab.allCases, DashboardLayout.allCases)
-    func linksLeadToTheSamePagesFromEveryTab(tab: DashboardTab, layout: DashboardLayout) async throws {
+    /// The links' contract from every tab: each leads into Month, and the other tabs keep their pages.
+    @Test(arguments: DashboardTab.allCases)
+    func linksLeadToTheSamePagesFromEveryTab(tab: DashboardTab) async throws {
         let store = try await store()
 
         func follow(_ link: AresiumURL) -> DashboardCover {
-            let cover = deep(in: store, showing: tab, layout: layout)
+            let cover = deep(in: store, showing: tab)
             let before = cover.places
             cover.receive(link, in: store)
             #expect(cover.follow(in: store) == link && cover.follow(in: store) == nil, "once")
@@ -96,7 +95,7 @@ struct DashboardTabsTests {
         #expect(imported.places.month.path.count == 2, "Import leaves every page")
     }
 
-    /// The data gone, or another layout put in use: every tab starts anew, on Month.
+    /// The data gone, or the dashboard shown anew: every tab starts anew, on Month.
     @Test(arguments: DashboardTab.allCases)
     func everyTabStartsAnew(tab: DashboardTab) async throws {
         let store = try await store()
@@ -132,8 +131,8 @@ struct DashboardTabsTests {
     /// A tap on another tab of the bar shows it with the page it was left on, every tab keeping its own; a tap on the
     /// tab shown takes only that tab back to its root, as the system's bar does.
     @Test func theBarSwitchesTabsAndATapOnTheShownOneGoesToItsRoot() {
-        let cover = DashboardCover(layout: LayoutChoice(.numbers))
-        let monthPage = DashboardRoute(monthPage: "2025-09", side: .expenses)
+        let cover = DashboardCover()
+        let monthPage = DashboardRoute.monthCategories(month: "2025-09", side: .expenses)
         cover.places.month.open(monthPage)
         cover.places.history.open(.fixedCosts(.income))
         cover.places.accounts.open(.allPayments(month: "2025-09"))
@@ -220,12 +219,12 @@ struct DashboardTabsTests {
         let cover = deep(in: store, showing: .month)
         let nimbo = try nimboName(in: store)
         cover.places.history.path = [DashboardRoute(name: nimbo), DashboardRoute(name: nimbo, month: "2025-09")]
-        cover.places.search.path = [DashboardRoute(name: nimbo, month: "2025-09"), .search]
+        cover.places.search.path = [DashboardRoute(name: nimbo, month: "2025-09"), .fixedCosts(.expenses)]
         let month = cover.places.month.path
         try await rename("2025-09", to: "Fiktiv Party", scope: .payment, in: store)
         cover.everyPlace.change { $0.follow(store.nameMoves, in: store.dashboard) }
         #expect(cover.places.history.path == [DashboardRoute(name: nimbo)])
-        #expect(cover.places.search.path == [.search])
+        #expect(cover.places.search.path == [.fixedCosts(.expenses)])
         #expect(cover.places.month.path == month, "pages of other names stay")
 
         let weekly = PaymentNameRoute(key: "own:weekly shop", title: "Weekly shop")
@@ -257,33 +256,29 @@ struct DashboardTabsTests {
         #expect(moved.transactions.first { $0.id == id }?.nameKey == "own:weekly shop")
     }
 
-    /// The launch arguments' pages show in the tab that has them, whatever the layout: what lay over Overview in History,
-    /// Search's page as the Search tab, the rest in Month; `-tab` chooses.
-    @Test(arguments: DashboardLayout.allCases)
-    func launchArgumentsShowTheirPagesInTheirTab(layout: DashboardLayout) {
+    /// The launch arguments' pages show in the tab that has them: what lies over every month in History,
+    /// `-openSearch` in Search, `-openAccounts` in Accounts, the rest in Month; `-tab` chooses.
+    @Test func launchArgumentsShowTheirPagesInTheirTab() {
         var asked = DashboardPlace(current: false, side: .income)
         asked.path = [.fixedCosts(.income)]
-        var cover = DashboardCover(layout: LayoutChoice(layout))
+        var cover = DashboardCover()
         cover.showLaunched(asked, arguments: [])
         #expect(cover.tab == .history && cover.places.history.path == [.fixedCosts(.income)])
         #expect(!cover.places.history.current && cover.places.history.side == .income && cover.places.month.path.isEmpty)
 
-        var search = DashboardPlace()
-        search.path = [.search]
-        cover = DashboardCover(layout: LayoutChoice(layout))
-        cover.showLaunched(search, arguments: [])
+        cover = DashboardCover()
+        cover.showLaunched(DashboardPlace(), arguments: ["-openSearch"])
         #expect(cover.tab == .search && cover.places.search.path.isEmpty)
 
-        var month = DashboardPlace()
-        cover = DashboardCover(layout: LayoutChoice(layout))
-        cover.showLaunched(month, arguments: ["-openAccounts", "2025-09"])
+        cover = DashboardCover()
+        cover.showLaunched(DashboardPlace(), arguments: ["-openAccounts"])
         #expect(cover.tab == .accounts && cover.places.accounts.path.isEmpty && cover.places.accounts.current)
 
-        cover = DashboardCover(layout: LayoutChoice(layout))
-        cover.showLaunched(month, arguments: ["-tab", "history"])
+        cover = DashboardCover()
+        cover.showLaunched(DashboardPlace(), arguments: ["-tab", "history"])
         #expect(cover.tab == .history && cover.places.history.path.isEmpty)
         #expect(DashboardTab(launch: ["-tab", "search"]) == .search)
-        cover = DashboardCover(layout: LayoutChoice(layout))
+        cover = DashboardCover()
         cover.showLaunched(DashboardPlace(), arguments: ["-tab", "accounts"])
         #expect(cover.tab == .accounts && cover.places.accounts.current && cover.places.accounts.path.isEmpty)
         #expect(DashboardTab.allCases == [.month, .history, .accounts, .search])

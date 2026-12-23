@@ -79,6 +79,8 @@ struct ServiceKeyGuardTests {
         // A name of one's own changes the row's group, not what its key is.
         _ = try await phone.rename(id: id(1_000, phone), name: Self.cafe, scope: .payment)
         let rows = try await phone.dashboard().transactions
+        // PayPal without a seller has no key: only its row says that it names a service.
+        alone.insert(try await id(2_002, phone))
         #expect(Set(rows.filter { $0.namesOnlyService == true }.map(\.id)) == alone)
         #expect(rows.count == 8 && rows.allSatisfy { $0.namesOnlyService != false })
     }
@@ -431,7 +433,7 @@ struct ServiceKeyGuardTests {
         #expect(groups.count == 4 && Set(groups.map(\.id)).count == 4)
         let shop = try #require(groups.first { !$0.isAlone })
         #expect(shop.name == "Laden" && shop.count == 3)
-        #expect(groups.filter(\.isAlone).allSatisfy { $0.count == 1 })
+        #expect(groups.filter(\.isAlone).allSatisfy { $0.count == 1 && !$0.teachesName } && shop.teachesName)
         #expect(store.quickSortTally.names == 2 && store.quickSortTally.payments == 6, "Klarna and Laden")
 
         let flow = QuickSortFlow(store: store, groups: groups.filter { $0.name == "Klarna" } + [shop])
@@ -455,9 +457,21 @@ struct ServiceKeyGuardTests {
         #expect(try await phone.ledger.learned() == [Self.cafeKey: "household"])
     }
 
+    @Test func aLineWithoutAKeyNamesAServiceOnlyByItsPayee() {
+        let shops = ShopIdentities(byKey: [:], serviceOnly: ["sumup"])
+        for payee in [PaymentServiceNameTests.paypal, "PayPal", "PAYPAL *12", "PAYPAL*12", "PayPal(Europe)", "PayPal Pte. Ltd."] {
+            #expect(shops.namesOnlyService("", payee: payee), "\(payee)")
+        }
+        for payee in ["", "4711 0815", "Paypalast Kino", "Fiktiv Laden"] {
+            #expect(!shops.namesOnlyService("", payee: payee), "\(payee)")
+        }
+        #expect(shops.namesOnlyService("sumup", payee: "SumUp"))
+        #expect(!shops.namesOnlyService("fiktiv spielwaren", payee: "PayPal"), "the seller is its key")
+    }
+
     @Test func aServicePaymentsCardDoesNotPromiseToRemember() {
-        #expect(QuickSortWording.tapLine(1, alone: true) == "Sort only this payment.")
-        #expect(QuickSortWording.tapLine(1, alone: true, language: .german) == "Sortier nur diese Buchung.")
+        #expect(QuickSortWording.tapLine(1, alone: true, remembers: false) == "Sort only this payment.")
+        #expect(QuickSortWording.tapLine(1, alone: true, remembers: false, language: .german) == "Sortier nur diese Buchung.")
     }
 
     // MARK: names
@@ -581,6 +595,42 @@ struct ServiceKeyGuardTests {
         #expect(try await phone.receipts().first?.categorySource == .single)
         #expect(try await phone.ledger.learned().isEmpty)
         try await expect(998, nil, .none, phone)
+    }
+
+    // MARK: PayPal without a seller
+
+    /// Such a line has no key: a change and a name are for it alone and nothing is learned, the same as for a service that
+    /// is its payments' key.
+    @Test func aPayPalPaymentWithoutASellerIsChangedAndNamedAlone() async throws {
+        let paypal = PaymentServiceNameTests.paypal
+        let phone = try await phone([("01.10.2025", paypal, "PP.1001.PP . Guthaben", -1_000),
+                                     ("02.10.2025", paypal, "PP.1002.PP . Guthaben", -2_000)])
+        let first = try await id(1_000, phone)
+        #expect(try await phone.switchCategory(id: first, to: "Hobbies").followUp == nil)
+        try await expect(1_000, "hobbies", .manual, phone)
+        try await expect(2_000, nil, .none, phone)
+        let store = try await store(phone)
+        #expect(try await store.addCategory(ids: [first], name: "Household", removingCurrent: nil).followUp == nil)
+        #expect(try await payment(1_000, phone).extraCategories == ["household"])
+        #expect(try await payment(2_000, phone).extraCategories.isEmpty)
+
+        let info = try await phone.renameInfo(id: first)
+        #expect(!info.canRenameShop && info.otherPaymentCount == 0)
+        await #expect(throws: LedgerError.notFound) { _ = try await phone.rename(id: first, name: "Fiktiv Mode", scope: .shop) }
+        _ = try await phone.rename(id: first, name: "Fiktiv Mode", scope: .payment)
+        #expect(try await phone.dashboard().transactions.filter { $0.place == "Fiktiv Mode" }.map(\.id) == [first])
+        #expect(try await phone.ledger.paymentNames().isEmpty)
+        #expect(try await phone.ledger.learned().isEmpty)
+    }
+
+    /// Joined to a receipt, it takes the receipt's category; what is learned is the receipt's shop, never PayPal.
+    @Test func aReceiptOnAPayPalPaymentTeachesOnlyItsShop() async throws {
+        let phone = try await phone([("06.10.2025", PaymentServiceNameTests.paypal, "PP.1001.PP . Guthaben", -3_000),
+                                     ("20.10.2025", PaymentServiceNameTests.paypal, "PP.1002.PP . Guthaben", -999)])
+        guard case .joined = try await phone.saveReceipt(receipt()) else { Issue.record("not joined"); return }
+        #expect(try await phone.ledger.learned() == [Self.shopKey: "groceries"])
+        try await expect(3_000, "groceries", .receipt, phone)
+        try await expect(999, nil, .none, phone)
     }
 
     // MARK: the rebuild after an update

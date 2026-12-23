@@ -3,16 +3,15 @@ import Testing
 import UIKit
 @testable import Aresium
 
-/// The new look's foundations: Aresium's tokens, its identity's look fields, Wine as the appearance only it offers
-/// (on red mode's flag), and the launch decision that shows the new look in every launch.
+/// The look's foundations: Aresium's tokens, its identity's look fields, and Wine as the appearance only it offers (on
+/// red mode's flag).
 struct RedesignLookTests {
-    // MARK: the new look in every launch
+    // MARK: the look of every launch
 
-    /// Without any launch argument, as a release build starts, and with the arguments that chose it before (still
-    /// accepted), Aresium shows the new look, and Aresium's own identity besides.
+    /// Without any launch argument, as a release build starts, and with a sample's, Aresium has its look and its own
+    /// identity besides.
     @Test(arguments: [[], ["-sampleData"], ["-samplePhone"], ["-sampleData", "-sampleRed"], ["-redesignLook"]])
-    func aresiumRunsInTheNewLookInEveryLaunch(arguments: [String]) {
-        #expect(AresiumLaunchLook.showsRedesign(arguments: arguments))
+    func aresiumHasItsLookInEveryLaunch(arguments: [String]) {
         let identity = AresiumLaunchLook.identity(arguments: arguments)
         #expect(identity.look.text == AppLook.aresium.text && identity.look.colors == AppLook.aresium.colors)
         #expect(identity.look.extraAppearance?.key == ThemeState.key(arguments: arguments))

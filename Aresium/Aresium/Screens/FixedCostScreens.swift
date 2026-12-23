@@ -1,53 +1,5 @@
 import SwiftUI
 
-/// The Overview's quiet line under a side's total, in the total's column: the average of the finished months, then what
-/// of it is fixed (or regular), which opens the fixed costs page. One line while it fits; otherwise the fixed part takes
-/// a second line of its own (never a smaller font). The fixed part takes taps over 44 pt and is a button for VoiceOver.
-struct AverageLineView: View {
-    let line: AverageLine
-    let palette: Palette
-    let open: () -> Void
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                average
-                if line.fixed != nil {
-                    Text(verbatim: ", ").font(Font.system(.footnote)).foregroundStyle(AresiumColor.ink2)
-                        .accessibilityHidden(true)
-                    fixed
-                }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                average
-                fixed
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var average: some View {
-        Text(verbatim: line.average).font(Font.system(.footnote)).foregroundStyle(AresiumColor.ink2)
-            .accessibilityLabel(Text(verbatim: line.averageSpoken))
-    }
-
-    @ViewBuilder private var fixed: some View {
-        if let words = line.fixed {
-            Button(action: open) {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(verbatim: words).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink)
-                    Image(systemName: "chevron.right").scaledFont(9, weight: .semibold)
-                        .foregroundStyle(AresiumColor.muted)
-                }
-                .minimumTapArea()
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: line.fixedSpoken ?? words))
-            .accessibilityIdentifier("fixedCostsLine")
-        }
-    }
-}
-
 struct FixedCostsScreen: View {
     let side: DashboardSide
     let store: DashboardStore

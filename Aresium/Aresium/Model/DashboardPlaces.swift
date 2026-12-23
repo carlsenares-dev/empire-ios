@@ -14,7 +14,7 @@ nonisolated enum DashboardTab: String, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// The tab's symbol on the new look's bar.
+    /// The tab's symbol on the bar.
     var symbol: String {
         switch self {
         case .month: "calendar"

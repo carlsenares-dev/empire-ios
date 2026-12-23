@@ -2,10 +2,9 @@ import SwiftUI
 
 /// The dashboard's tabs: Month, History, Accounts and Search (the system's search tab), each a stack of its own
 /// (`DashboardCover.places`) that keeps its pages while another tab shows; a tap on the tab shown goes back to its root,
-/// as the system does. Month's root is under the app's header (in the new look the Month screen, with buttons of its
-/// own); History's, Accounts' and Search's are under the navigation bar with the gear (in the new look History's and
-/// Accounts' under a large title, Settings on the Month screen's gear). Every pushed page has the app's
-/// header (`top`), in each tab. The tabs stand on the system's tab bar with icons in grey and chrome (`TabBarIcons`); it
+/// as the system does. Month's root is the Month screen, with buttons of its own; History's, Accounts' and Search's
+/// have a header with their title and the gear (`RootBar`). Every other pushed page has the app's header (`top`), in each
+/// tab. The tabs stand on the system's tab bar with icons in grey and chrome (`TabBarIcons`); it
 /// steps aside while rows are being selected. A tab chosen goes through `DashboardCover.choose`, so the tab shown goes
 /// back to its root. Look around shows the same tabs on its own cover, with its way out (`leave`) on each root.
 struct DashboardShell<Top: View, Month: View, Bottom: View>: View {
@@ -51,7 +50,7 @@ struct DashboardShell<Top: View, Month: View, Bottom: View>: View {
                 Tab(value: DashboardTab.search, role: .search) {
                     stack(.search, bar: RootBar(title: String(localized: "Search"), openSettings: openSettings,
                                                 leave: leave)) {
-                        SearchScreen(store: store, palette: palette, band: band, status: true) { cover.open($0, in: .search) }
+                        SearchScreen(store: store, palette: palette, band: band) { cover.open($0, in: .search) }
                     }
                 } label: { TabBarLabel(title: "Search", tab: .search, icons: icons) }
             }

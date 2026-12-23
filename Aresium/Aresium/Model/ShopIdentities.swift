@@ -27,6 +27,12 @@ nonisolated struct ShopIdentities: Sendable {
     /// Whether a choice made for a payment with this key can hold for others: it has a key, and the key names a shop.
     func canLearn(_ key: String) -> Bool { !key.isEmpty && !serviceOnly.contains(key) }
 
+    /// Whether a bank payment with this key names only a payment service. Most services are their payments' key; a PayPal
+    /// line that names no seller has no key at all, so there its payee tells it from another line without one.
+    func namesOnlyService(_ key: String, payee: String) -> Bool {
+        key.isEmpty ? MerchantNameRule.startsWithService(payee) : serviceOnly.contains(key)
+    }
+
     // Learned categories follow the engine's `sortPayments` (docs/merchant-keys.md there). One that counts reaches the
     // shop's other spellings. One that leaves the totals (Savings & investing, Own transfers: `transfers`, the catalog's
     // `transferIDs`) holds for exactly the merchant key it was chosen for: it may be the shop's bank or card bill, and

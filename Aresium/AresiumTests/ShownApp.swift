@@ -30,16 +30,14 @@ final class ShownApp {
     /// - Parameter arguments: the app's launch arguments (a sample's flag).
     /// - Parameter payments: the bank file's made-up payments (day, name, text, cents).
     /// - Parameter defaults: where red mode's flag is kept: the test's own suite, never the app's.
-    /// - Parameter todaysLook: today's screens (the layouts, the chooser, the start screen), which the app no longer
-    ///   shows, for the tests of those screens; else the look the app launches in.
-    init(_ layout: DashboardLayout = .numbers, chosen: [String] = ["groceries", "salary"], opened: Bool = true,
+    init(chosen: [String] = ["groceries", "salary"], opened: Bool = true,
          code: String? = nil, arguments: [String] = [], payments: [(String, String, String, Int)] = ShownApp.payments,
-         defaults: UserDefaults = .standard, todaysLook: Bool = false, lockClock: @escaping () -> Date = Date.init) async throws {
+         defaults: UserDefaults = .standard, lockClock: @escaping () -> Date = Date.init) async throws {
         phone = try await PhoneTest.backend(storage: storage, chosen: chosen)
         if !payments.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(payments)]) }
         models = ContentView.StoreModels(dashboard: DashboardStore(widgetPublisher: .temporary(), clock: { ReceiptDay.date("2025-10-27") ?? .now }),
                                          outbox: .sample())
-        cover = DashboardCover(layout: LayoutChoice(layout))
+        cover = DashboardCover()
         lock = AppLock(storage: MemoryLockStorage(code.map { LockState(faceID: false, code: LockCodeHash.make($0, rounds: 1_000)) }),
                        marker: nil, authenticator: SampleAuthenticator(available: false, answer: .success), widget: nil,
                        rounds: 1_000, now: lockClock)
@@ -51,8 +49,7 @@ final class ShownApp {
             self?.currentTour = tour
         }
         window.rootViewController = UIHostingController(rootView: content
-            .environment(\.appLook, todaysLook ? EmpireAppIdentity.aresium.look : AresiumLaunchLook.identity(arguments: arguments).look)
-            .environment(\.showsRedesign, !todaysLook && AresiumLaunchLook.showsRedesign(arguments: arguments)))
+            .environment(\.appLook, AresiumLaunchLook.identity(arguments: arguments).look))
         window.layer.speed = 4                                                          // the motions, for a quick test
         window.makeKeyAndVisible()
         if opened { try await open() }

@@ -2269,16 +2269,6 @@
         }
       }
     },
-    "Add up same names in every list here, and choose whether the light on the silver card moves when you tilt." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hier summierst du gleiche Namen in jeder Liste und wählst, ob sich das Licht auf der Silberkarte beim Neigen bewegt."
-          }
-        }
-      }
-    },
     "Added here by tag; primary category %@" : {
       "localizations" : {
         "de" : {
@@ -3297,16 +3287,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Durchschnitt der abgeschlossenen Monate: %@ im Monat"
-          }
-        }
-      }
-    },
-    "Avg. %@ a month" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ø %@ im Monat"
           }
         }
       }
@@ -4746,16 +4726,6 @@
         }
       }
     },
-    "Expenses and income" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausgaben und Einnahmen"
-          }
-        }
-      }
-    },
     "Export" : {
       "localizations" : {
         "de" : {
@@ -5180,16 +5150,6 @@
         }
       }
     },
-    "Graph" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diagramm"
-          }
-        }
-      }
-    },
     "Green" : {
       "localizations" : {
         "de" : {
@@ -5246,26 +5206,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verlauf"
-          }
-        }
-      }
-    },
-    "Hold the graph and slide to read each month. A tap opens the month, or the day where it shows days." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Halte den Finger auf dem Diagramm und zieh: jeder Monat mit seiner Zahl. Antippen öffnet den Monat, zeigt es Tage, den Tag."
-          }
-        }
-      }
-    },
-    "Hold the graph and slide to read each month. A tap opens the month." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Halte den Finger auf dem Diagramm und zieh: jeder Monat mit seiner Zahl. Antippen öffnet den Monat."
           }
         }
       }
@@ -6952,16 +6892,6 @@
         }
       }
     },
-    "Numbers" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zahlen"
-          }
-        }
-      }
-    },
     "Off" : {
       "localizations" : {
         "de" : {
@@ -7398,36 +7328,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Andere Referenz"
-          }
-        }
-      }
-    },
-    "Others %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Andere %@"
-          }
-        }
-      }
-    },
-    "Overview" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Überblick"
-          }
-        }
-      }
-    },
-    "Overview shows all months." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Überblick zeigt alle Monate."
           }
         }
       }
@@ -8248,32 +8148,12 @@
         }
       }
     },
-    "Result so far" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Summe bisher"
-          }
-        }
-      }
-    },
     "Result so far %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Summe bisher %@"
-          }
-        }
-      }
-    },
-    "Result until %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Summe bis %@"
           }
         }
       }
@@ -8444,16 +8324,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suche"
-          }
-        }
-      }
-    },
-    "Search a name, your own or the bank’s. A tap shows all its payments." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Such nach einem Namen, deinem eigenen oder dem der Bank. Antippen zeigt alle seine Buchungen."
           }
         }
       }
@@ -8738,6 +8608,46 @@
         }
       }
     },
+    "Sort all %lld payments." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sortier diese Buchung."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sortier alle %lld Buchungen."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sort this payment."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sort all %lld payments."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Sort one name at a time" : {
       "localizations" : {
         "de" : {
@@ -8960,26 +8870,6 @@
         }
       }
     },
-    "Swipe sideways or tap Income: your income by category." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wisch zur Seite oder tippe auf Einnahmen: deine Einnahmen nach Kategorien."
-          }
-        }
-      }
-    },
-    "Swipe sideways: your income." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wisch zur Seite: deine Einnahmen."
-          }
-        }
-      }
-    },
     "Swipe the row again: All shows every payment of the name. Hold a row for more." : {
       "localizations" : {
         "de" : {
@@ -9092,16 +8982,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tippe auf eine Kategorie: ihre Monate und der Weg zu den Buchungen jedes Monats."
-          }
-        }
-      }
-    },
-    "Tap a category: the month’s payments." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tippe auf eine Kategorie: ihre Buchungen in diesem Monat."
           }
         }
       }
@@ -9346,16 +9226,6 @@
         }
       }
     },
-    "The graph above your categories" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Diagramm über deinen Kategorien"
-          }
-        }
-      }
-    },
     "The linked payment is outside the numbers." : {
       "localizations" : {
         "de" : {
@@ -9372,16 +9242,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Sperre hat sich inzwischen geändert. Fang noch mal an."
-          }
-        }
-      }
-    },
-    "The month in three numbers, then the months" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Monat in drei Zahlen, darunter die Monate"
           }
         }
       }
@@ -9942,16 +9802,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auf diesem Beleg stehen zwei Währungen. Prüf den Betrag und die Währung."
-          }
-        }
-      }
-    },
-    "Three numbers above one list" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drei Zahlen über einer Liste"
           }
         }
       }
@@ -10556,16 +10406,6 @@
         }
       }
     },
-    "What you paid in and out shows under %@ each month. Bank files don’t say what it is worth today." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Was du eingezahlt und ausgezahlt hast, steht jeden Monat unter %@. Was es heute wert ist, steht nicht in den Bankdateien."
-          }
-        }
-      }
-    },
     "Where" : {
       "localizations" : {
         "de" : {
@@ -10962,16 +10802,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deine IBAN"
-          }
-        }
-      }
-    },
-    "Your average month and its fixed costs. Tap to see rent, subscriptions and insurance, and when each is due." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein durchschnittlicher Monat und was davon fix ist. Tippe hier für Miete, Abos und Versicherungen und wann sie fällig sind."
           }
         }
       }

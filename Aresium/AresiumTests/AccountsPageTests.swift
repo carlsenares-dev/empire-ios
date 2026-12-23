@@ -103,7 +103,6 @@ struct AccountsPageTests {
         #expect(page.card("2025-08")?.lines[1].amount == "+€250.00")
         #expect(page.card("2025-09")?.lines[1].detail == nil)
         #expect(page.card("2025-09")?.lines[1].amount == "−€250.00")
-        #expect(page.showsInvestments)
     }
 
     @Test func fromAndToOnlyWhenBothEndsAreKnown() throws {

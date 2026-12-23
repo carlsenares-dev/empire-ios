@@ -518,9 +518,8 @@ struct AccountsIntegrationTests {
         let categoryMonths = store.months(category: category, side: .expenses)
         #expect(categoryMonths.map(\.month.key) == ["2025-06", "2025-09"])
         #expect(categoryMonths.map(\.total) == [12.34, 56.78])
-        let leftOut = try #require(store.resultMonths?.years.first?.rows.filter(\.leftOut))
-        #expect(leftOut.map(\.month) == ["2025-10", "2025-07"])
-        #expect(leftOut.allSatisfy { !$0.canSelect })
+        #expect(dashboard.months.filter(\.isLeftOut).map(\.key) == ["2025-07", "2025-10"])
+        #expect(!dashboard.selectableMonths.contains { $0.isLeftOut }, "nothing to choose in them")
         #expect(store.monthlyAverage(side: .expenses)?.count == 2)
         #expect(store.monthlyAverage(side: .expenses)?.cents == 3456)
         let snapshot = try #require(WidgetSnapshot(dashboard: dashboard))
@@ -531,8 +530,7 @@ struct AccountsIntegrationTests {
         _ = try await phone.saveReceipt(ReceiptDraft(date: "2025-07-05", shop: "Fictional bookshop",
             total: 2, currency: "EUR", method: .card, category: nil, categorySource: .none, rows: [], from: "text"))
         await store.reload()
-        let july = try #require(store.resultMonths?.years.first?.rows.first { $0.month == "2025-07" })
-        #expect(july.leftOut && july.canSelect && july.result.value == -6.03)
+        #expect(store.dashboard?.selectableMonths.filter(\.isLeftOut).map(\.key) == ["2025-07"])
         #expect(store.currentMonth?.key == "2025-09")
         store.showReview(month: "2025-07")
         #expect(store.currentMonth?.key == "2025-09")
@@ -557,7 +555,7 @@ struct AccountsIntegrationTests {
         for file in try await phone.export().imports { try await phone.setImportLeftOut(file.id, to: true) }
         await store.reload()
         #expect(store.currentMonth == nil && store.dashboard?.transactions.isEmpty == true)
-        #expect(store.everyImportLeftOut && store.emptyNumbersMessage == "No payments in the numbers.")
+        #expect(store.everyImportLeftOut)
 
         // September is left out with its import; October has no import at all.
         _ = try await phone.addCashEntry(CashEntryDraft(direction: .out, amount: 4.03, date: cashDay,
@@ -569,7 +567,7 @@ struct AccountsIntegrationTests {
         // In left-out September Numbers has no month (the empty message, "No payments recorded." before the fix); in
         // October the cash entry makes a month (the card under it).
         #expect(store.currentMonth?.key == (cashDay.hasPrefix("2025-09") ? nil : "2025-10"))
-        #expect(store.everyImportLeftOut && store.emptyNumbersMessage == "No payments in the numbers.")
+        #expect(store.everyImportLeftOut)
     }
 
     @Test func anIncludedImportWithOnlyALaterBookingOffersNoImportsCard() async throws {
@@ -585,7 +583,7 @@ struct AccountsIntegrationTests {
         #expect(phone.summary.payments == 1)
         #expect(dashboard.transactions.allSatisfy { $0.receiptId != nil })   // the booking after today has no row
         #expect(store.currentMonth?.key == "2025-10")
-        #expect(!store.everyImportLeftOut && store.emptyNumbersMessage == "No payments recorded.")
+        #expect(!store.everyImportLeftOut)
 
         // Left out, the same import gives the card.
         for file in try await phone.export().imports { try await phone.setImportLeftOut(file.id, to: true) }

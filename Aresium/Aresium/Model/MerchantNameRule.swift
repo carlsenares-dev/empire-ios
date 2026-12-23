@@ -43,6 +43,12 @@ nonisolated enum MerchantNameRule {
         return words.dropFirst().allSatisfy { serviceWords.contains($0) || legalForms.contains($0) } ? name : nil
     }
 
+    /// Whether `payee` starts with a payment service's name, whatever follows ("PayPal", "PAYPAL *12", "PayPal Pte. Ltd.").
+    static func startsWithService(_ payee: String) -> Bool {
+        payee.split(whereSeparator: { $0.isWhitespace || $0 == "*" || $0 == "(" }).first
+            .map { services[folded($0)] != nil } ?? false
+    }
+
     /// The shop a payment service's bank text names, cleaned (`clean`): what follows "Ihr Einkauf bei" or "Your
     /// purchase at" (the first of them) up to the line's end or a full stop before a space, or the text after a
     /// service's prefix ("PAYPAL *SHOP"). Nil where the text names none, or only punctuation.

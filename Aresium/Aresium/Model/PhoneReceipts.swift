@@ -417,7 +417,7 @@ extension PhoneBackend {
     /// Teaches Aresium the receipt's shop (`learn`, as a Switch does with a payment's merchant). What it teaches depends
     /// on the payment it belongs to; `matching`: it is matched right after this and joins an exact payment by itself.
     private func learnShop(of receipt: LedgerReceipt, category: String?, matching: Bool = false) async throws -> ReceiptLearning? {
-        guard let category, receipt.kind == .receipt, let shop = receipt.shop, !shop.isEmpty else { return nil }
+        guard let category, receipt.teachesShop, let shop = receipt.shop, !shop.isEmpty else { return nil }
         let payment = Self.shopPayment(shop, total: receipt.totalValue, currency: receipt.currency, date: receipt.date,
                                        home: try await ledger.countedHome())
         let joined = matching && receipt.state == .waiting ? try await match(receipt, declined: []).exact : receipt.paymentID

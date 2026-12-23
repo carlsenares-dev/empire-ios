@@ -197,7 +197,7 @@ struct TabBarIconsTests {
 @MainActor
 private final class HostedTabs {
     let window: UIWindow
-    let cover = DashboardCover(layout: LayoutChoice(.numbers))
+    let cover = DashboardCover()
     let defaults = PhoneTest.defaults()
     let tabs: [DashboardTab]
 
@@ -220,7 +220,6 @@ private final class HostedTabs {
         }
         .followsChromeChoices()
         .environment(\.appLook, AresiumLaunchLook.identity(arguments: []).look)
-        .environment(\.showsRedesign, true)
         .defaultAppStorage(defaults))
         try await wait("the bar") { self.bar?.items?.count == self.tabs.count }
     }

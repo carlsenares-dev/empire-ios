@@ -25,7 +25,7 @@ struct CategoryRouteTests {
         #expect(DashboardRoute(name: PaymentNameRoute(key: "nimbo", title: "NIMBO")).screenPage == nil)
         #expect(DashboardRoute.allPayments(month: "2025-10").screenPage == .allPayments)
         #expect(DashboardRoute(category: "", side: .expenses).screenPage == nil)
-        #expect(DashboardRoute.search.screenPage == nil && DashboardRoute.overview().screenPage == nil)
+        #expect(DashboardRoute.fixedCosts(.expenses).screenPage == nil)
         #expect(DashboardRoute(category: "", side: .expenses, cash: true).screenPage == nil)
     }
 
@@ -65,7 +65,6 @@ struct CategoryRouteTests {
         #expect(DashboardRoute.dayPage("2025-09-14").paymentsMonth == "2025-09")
         #expect(DashboardRoute(name: name, month: "2025-09").paymentsMonth == nil)
         #expect(DashboardRoute(name: name).paymentsMonth == nil)
-        #expect(DashboardRoute.search.paymentsMonth == nil)
         #expect(DashboardRoute(category: "", side: .expenses, fixedCosts: true).paymentsMonth == nil)
         #expect(DashboardRoute.categoryPage("Groceries", side: .expenses, month: "2025-09", id: nil).paymentsMonth == nil)
         #expect(DashboardRoute.monthCategories(month: "2025-09", side: .expenses).paymentsMonth == nil)
