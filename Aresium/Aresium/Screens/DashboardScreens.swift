@@ -6,12 +6,9 @@ struct DashboardRoute: Hashable {
     var month: String? = nil
     var cash = false
     var name: PaymentNameRoute? = nil
-    var monthPage: String? = nil
-    var search = false
     var fixedCosts = false
     /// Phone category pages follow personal names by their stable id.
     var categoryID: String? = nil
-    var overview = false
     var notCounted = false
     var foreignCurrency = false
     /// A page the Month screen leads to, of the route's `month`.
@@ -39,17 +36,6 @@ enum MonthScreenPage: Hashable {
 }
 
 extension DashboardRoute {
-    init(monthPage key: String, side: DashboardSide) {
-        self.init(category: "", side: side, monthPage: key)
-    }
-
-    /// Overview's page, opening on `side`.
-    static func overview(_ side: DashboardSide = .expenses) -> DashboardRoute {
-        DashboardRoute(category: "", side: side, overview: true)
-    }
-
-    static let search = DashboardRoute(category: "", side: .expenses, search: true)
-
     /// A month's payments by day (`MonthPayments`).
     static func allPayments(month: String) -> DashboardRoute {
         DashboardRoute(category: "", side: .expenses, month: month, monthScreenPage: .allPayments)
@@ -66,16 +52,15 @@ extension DashboardRoute {
     }
 
     /// The month a page shows and nothing else: a Month screen's page of one month (its categories, its payments by day,
-    /// one of its days, its accounts), and every other page of a month (a month's page, a category's payments in a
-    /// month, Not counted's, foreign currency's, cash's, a name's month). nil for a page that shows more than one month or
-    /// chooses its own (a category's or an account's page, the Accounts page of the older layouts, which
-    /// falls back to another month by itself).
+    /// one of its days, its accounts), and every other page of a month (a category's payments in a month, Not counted's,
+    /// foreign currency's, cash's, a name's month). nil for a page that shows more than one month or chooses its own (a
+    /// category's or an account's page).
     var singleMonth: String? {
         switch monthScreenPage {
         case .categories, .allPayments: month
         case let .day(date): String(date.prefix(7))
         case .category, .account: nil
-        case nil: monthPage ?? month
+        case nil: month
         }
     }
 
@@ -83,7 +68,7 @@ extension DashboardRoute {
     /// in a month, cash in a month, a month's payments by day, a day's): a link from it to a name opens the name in that
     /// month (`NameLink`). nil on pages of more than one month and on a name's own pages, whose links open every month.
     var paymentsMonth: String? {
-        guard name == nil, !search, !fixedCosts, !overview, monthPage == nil else { return nil }
+        guard name == nil, !fixedCosts else { return nil }
         switch monthScreenPage {
         case .allPayments: return month
         case let .day(date): return String(date.prefix(7))
@@ -97,9 +82,7 @@ extension DashboardRoute {
     /// `categoryPage` without a month opens it.
     var screenPage: MonthScreenPage? {
         if let monthScreenPage { return monthScreenPage }
-        if monthPage != nil { return .categories }
-        let other = category.isEmpty || month != nil || cash || name != nil || monthPage != nil
-            || search || fixedCosts || overview || notCounted || foreignCurrency
+        let other = category.isEmpty || month != nil || cash || name != nil || fixedCosts || notCounted || foreignCurrency
         return other ? nil : .category
     }
 
@@ -344,9 +327,7 @@ struct DashboardStack<Top: View, Root: View>: View {
     }
 
     @ViewBuilder private func pageContent(_ route: DashboardRoute) -> some View {
-        if route.search {
-            SearchScreen(store: store, palette: palette, band: band, pick: open)
-        } else if route.fixedCosts {
+        if route.fixedCosts {
             FixedCostsScreen(side: route.side, store: store, palette: palette, band: band,
                              shortcuts: rows, pick: open)
         } else if let name = route.name, let month = route.month {
@@ -354,7 +335,7 @@ struct DashboardStack<Top: View, Root: View>: View {
                             shortcuts: rows, pick: open)
         } else if let name = route.name {
             NameScreen(route: name, month: route.fromMonth, store: store, palette: palette, band: band,
-                       showsGraph: true, shortcuts: rows, pick: open)
+                       shortcuts: rows, pick: open)
         } else if route.cash, let month = route.month {
             CashScreen(month: month, store: store, palette: palette, band: band, shortcuts: rows,
                        pick: open)
@@ -377,7 +358,7 @@ struct DashboardStack<Top: View, Root: View>: View {
                                             set: { place.payment = $0 })
         switch page {
         case .categories:
-            MonthSideScreen(month: route.monthPage ?? route.month ?? "", side: route.side, store: store, open: open, back: back)
+            MonthSideScreen(month: route.month ?? "", side: route.side, store: store, open: open, back: back)
         case .category:
             CategoryPageScreen(route: route, store: store, open: open, back: back)
         case .allPayments:

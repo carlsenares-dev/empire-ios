@@ -113,7 +113,7 @@ struct BackSwipeTests {
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: parent) }
         let now = Calendar.current.date(from: DateComponents(year: 2025, month: 10, day: 27, hour: 12))!
-        let tour = TourModel(layout: .graph) {
+        let tour = TourModel {
             try await TourWorld.make(in: parent, now: now, makeEngine: { try PhoneTest.engine() })
         }
         await tour.start()
@@ -122,16 +122,15 @@ struct BackSwipeTests {
         let groceries = try #require(world.firstCategory)
         #expect(!tour.holdsTheScreen, "the welcome points at nothing")
 
-        tour.next()                                            // income: the whole page takes taps
-        #expect(tour.step == .income)
+        while tour.step != .cards { tour.next() }              // the Expenses card pointed at
         var place = tour.place
         place.path = [world.dashboard.route(category: groceries, side: .expenses, current: true)]
-        tour.update(place)                                     // a category opened on the side
+        tour.update(place)                                     // another page opened
         #expect(!tour.holdsTheScreen, "the arrow takes taps, so the swipe is on")
         place = tour.place
         place.path.removeLast()                                // the swipe (or the arrow) back
         tour.update(place)
-        #expect(tour.place.path.isEmpty && tour.step == .income, "back on the start screen, the step unchanged")
+        #expect(tour.place.path.isEmpty && tour.step == .cards, "back on the Month screen, the step unchanged")
 
         while tour.step != .payment { tour.next() }            // a month's payments, one pointed at
         #expect(tour.place.path.last?.month != nil)

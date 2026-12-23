@@ -65,10 +65,10 @@ struct SelectionScreensTests {
         #expect(!store.offersSelection(on: DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09")),
                 "a month without payments")
         #expect(!store.offersSelection(on: DashboardRoute(category: "", side: .expenses, month: "2025-10", cash: true)))
-        #expect(!store.offersSelection(on: DashboardRoute(monthPage: "2025-10", side: .expenses)))
+        #expect(!store.offersSelection(on: .monthCategories(month: "2025-10", side: .expenses)))
         #expect(!store.offersSelection(on: DashboardRoute(name: PaymentNameRoute(key: "x", title: "Fictional Shop"),
                                                           month: "2025-10")), "a name's month")
-        #expect(!store.offersSelection(on: .search))
+        #expect(!store.offersSelection(on: .fixedCosts(.expenses)))
         let server = DashboardStore(sample: try! Dashboard.sample())
         await server.reload()
         let category = try #require(server.dashboard?.categories.first?.name)

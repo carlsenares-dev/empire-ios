@@ -78,10 +78,6 @@ struct SearchAndDayScreensTests {
     @Test func theSearchIsOfferedOnlyInPhoneMode() async throws {
         #expect(await store().offersSearch == false, "read-only rows have no names")
         #expect(await store(try await phone()).offersSearch)
-        #expect(DashboardRoute.search.search && DashboardRoute.search.name == nil && DashboardRoute.search.month == nil)
-        var place = DashboardPlace()
-        place.open(.search)
-        #expect(place.path == [.search], "a page on the dashboard's stack")
     }
 
     @Test func aResultFoundByTheBanksOlderLineSaysSo() async throws {

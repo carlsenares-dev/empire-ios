@@ -89,9 +89,9 @@ struct PaybackScreensTests {
             #expect(!PaybackWording.amountQuestion(language: language).isEmpty)
             #expect(!PaybackWording.changeLink(language: language).isEmpty)
         }
-        #expect(TourStep.payback.text(.english, in: .standard)
+        #expect(TourStep.payback.text(.english)
                 == "Paid back by someone? If you like, link the payment here: then only your share counts.")
-        let german = TourStep.payback.text(.german, in: .standard)
+        let german = TourStep.payback.text(.german)
         #expect(german.contains("Wenn du magst") && german.contains("Anteil"))
     }
 
@@ -182,7 +182,6 @@ struct PaybackScreensTests {
         let first = try #require(window.suggestions?.first)
         #expect(first.transaction.id == "trip" && first.fit == .half)
         #expect(window.suggestions?.contains { $0.transaction.id == "old" } == false, "too long before: only the search finds it")
-        #expect(PaybackWording.choiceLine(first, now: Self.now, language: .english) == "9\u{a0}Oct, half")
         // The search finds what the suggestions leave out.
         window.query = "old shop"
         await window.search()

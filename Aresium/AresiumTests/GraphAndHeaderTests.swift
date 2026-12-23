@@ -166,80 +166,24 @@ struct MonthPageTests {
     }
 }
 
-/// The route to a month's page: a tap on a month of Overview's graph.
+/// The tour's category step waits for a month's payments of a category; another month's categories are not that.
 @MainActor
-struct MonthRouteTests {
-    @Test func aTapOnOverviewsGraphOpensThatMonthsPage() async throws {
-        let store = DashboardStore(sample: try! Dashboard.sample())
-        await store.reload()
-        let route = try #require(store.monthPage(atChartIndex: 1, side: .income))
-        #expect(route == DashboardRoute(monthPage: "2025-09", side: .income))
-        #expect(route.monthPage == "2025-09" && route.side == .income)
-        // Not a month's payment list, a Cash page or a name's page: those read `month`, `cash` and `name`.
-        #expect(route.month == nil && !route.cash && route.name == nil)
-        #expect(route != DashboardRoute(category: "", side: .income, month: "2025-09"))
-        #expect(store.monthPage(atChartIndex: 3, side: .expenses) == nil, "past the last month")
-        #expect(store.monthPage(atChartIndex: -1, side: .expenses) == nil)
-        #expect(store.monthKey(atChartIndex: 0) == "2025-08")
-    }
-
-    /// The tour's category step waits for a month's payments; a month's page pushed from the graph is not that.
+struct TourCategoryStepTests {
     @Test func theToursCategoryStepIsNotTakenByAMonthsPage() async throws {
         let parent = FileManager.default.temporaryDirectory.appending(path: "aresium-56-tour-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: parent) }
         let now = Calendar.current.date(from: DateComponents(year: 2025, month: 10, day: 27, hour: 12))!
-        let tour = TourModel(layout: .graph, graphMoves: true) {
+        let tour = TourModel {
             try await TourWorld.make(in: parent, now: now, makeEngine: { try PhoneTest.engine() })
         }
         await tour.start(at: .category)
         #expect(tour.phase == .running)
         defer { tour.end() }
         var place = tour.place
-        place.current = false
-        tour.update(place)
-        place.path.append(DashboardRoute(monthPage: "2025-09", side: .expenses))
+        place.path.append(.monthCategories(month: "2025-09", side: .expenses))
         tour.update(place)
         #expect(tour.step == .category)
-        #expect(tour.graphMoves)
     }
-}
-
-/// Settings → Dashboard → "Graph moves away when scrolling": on by default, kept, and the numbers that line up the two
-/// pages when a scroll comes to rest.
-struct GraphMotionSettingTests {
-    private static func defaults() -> UserDefaults {
-        let name = "aresium.tests.graphMoves.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
-    }
-
-    @Test func itIsOnByDefault() {
-        #expect(GraphMotionSetting.movesByDefault)
-        #expect(GraphMotionSetting.moves(in: Self.defaults()))
-        #expect(GraphMotionSetting.key.hasPrefix("aresium."))
-        #expect(GraphMotionSetting.key != DashboardLayout.key)
-    }
-
-    @Test(arguments: [false, true])
-    func theChoiceIsKept(moves: Bool) {
-        let defaults = Self.defaults()
-        defaults.set(moves, forKey: GraphMotionSetting.key)
-        #expect(GraphMotionSetting.moves(in: defaults) == moves)
-    }
-
-    /// The switch and the dashboard use `@AppStorage` with the key and the default: they read and write the same value,
-    /// and a new launch reads it.
-    @MainActor @Test func theSwitchAndTheDashboardAgree() {
-        let defaults = Self.defaults()
-        let stored = AppStorage(wrappedValue: GraphMotionSetting.movesByDefault, GraphMotionSetting.key, store: defaults)
-        #expect(stored.wrappedValue, "nothing saved yet: on")
-        stored.wrappedValue = false
-        #expect(!GraphMotionSetting.moves(in: defaults))
-        #expect(!AppStorage(wrappedValue: GraphMotionSetting.movesByDefault, GraphMotionSetting.key,
-                            store: defaults).wrappedValue)
-    }
-
 }
 
 @MainActor

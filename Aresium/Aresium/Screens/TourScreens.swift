@@ -15,7 +15,7 @@ extension EnvironmentValues {
 /// What the shared veil, ring and scrolling read: the control the step points at, and whether taps off it stop.
 extension TourModel: TourGuide {
     var spots: [AnyHashable] { target.map { [AnyHashable($0)] } ?? [] }
-    var holdsTheRest: Bool { guided && step.holdsTheRest }
+    var holdsTheRest: Bool { guided }
 }
 
 extension View {
@@ -61,7 +61,7 @@ private struct AresiumTourCard: View {
 // MARK: - the tour's screen
 
 /// The tour in place of the dashboard: a calm state while the made-up store is filled, then the real dashboard on it
-/// (in the new look the Month screen and the pages it opens), with the tour's Settings and the bank guide as its sheets.
+/// (the Month screen and the pages it opens), with the tour's Settings and the bank guide as its sheets.
 struct TourScreen<Header: View>: View {
     let tour: TourModel
     let palette: Palette
@@ -104,7 +104,7 @@ struct TourScreen<Header: View>: View {
         Binding(get: { tour.place }, set: { tour.update($0) })
     }
 
-    /// The new look's Month screen on the made-up store: its import only answers the import step, its gear opens the
+    /// The Month screen on the made-up store: its import only answers the import step, its gear opens the
     /// tour's Settings; no Overview (the tour has no tabs) and the band is only the word.
     private func monthRoot(_ world: TourWorld) -> some View {
         MonthRootScreen(store: world.dashboard, paymentsToCheck: 0,
@@ -148,10 +148,8 @@ struct TourScreen<Header: View>: View {
 }
 
 /// The tour's Settings: the person's Settings sections the tour points at, in the order and with the names the real
-/// Settings has them (`ContentView`'s sheet: Look and Lists in the new look or Dashboard in the old, then Data, Lock,
-/// Messages and Help), so what the tour shows is where things are. Categories opens the picker on the made-up store;
-/// every other row is a
-/// picture of the tour's own state that only points and goes on (`TourModel.settingsRowTapped`): no setting changes, no
+/// Settings has them (`ContentView`'s sheet: Look and Lists, then Data, Lock, Messages and Help), so what
+/// the tour shows is where things are. Categories opens the picker on the made-up store; every other row is a picture of the tour's own state that only points and goes on (`TourModel.settingsRowTapped`): no setting changes, no
 /// lock is set, no message is planned and iOS is never asked, no form opens, nothing is sent. The rest of Settings
 /// belongs to the person's own app and is not part of the tour. Look around opens the same sheet; there the rows point
 /// at nothing.

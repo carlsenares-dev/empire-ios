@@ -25,7 +25,6 @@ struct ContentView: View {
         get { cover.place }
         nonmutating set { cover.place = newValue }
     }
-    private let layout = DashboardLayout.standard
 
     /// Light or dark as Settings → Appearance (or the iPhone) says; red mode shows over it.
     @Environment(\.appearanceScheme) private var appearanceScheme
@@ -176,7 +175,7 @@ struct ContentView: View {
         models = Self.liveModels
         #endif
         _receipts = State(initialValue: models.receipts)
-        let cover = testing?.cover ?? DashboardCover(layout: LayoutChoice(.standard))
+        let cover = testing?.cover ?? DashboardCover()
         _cover = State(initialValue: cover)
         _store = State(initialValue: models.holder.dashboard)
         _imports = State(initialValue: models.imports)
@@ -208,7 +207,7 @@ struct ContentView: View {
             }
             if let month = LaunchArguments.value("-openMonthPage") {
                 place.current = false
-                place.path = [DashboardRoute(monthPage: month, side: .expenses)]
+                place.path = [.monthCategories(month: month, side: .expenses)]
             }
             if let month = LaunchArguments.value("-openAllPayments") {
                 place.current = false
@@ -227,7 +226,6 @@ struct ContentView: View {
                 place.path = (LaunchArguments.value("-openMonthSide") == nil ? [] : place.path) + [page]
             }
             if let day = LaunchArguments.value("-openDay") { place.path = [.dayPage(day)] }
-            if arguments.contains("-openSearch") { place.path = [.search] }
             if let opened = LaunchArguments.value("-openFixedCosts") {
                 let side: DashboardSide = opened == "income" ? .income : .expenses
                 place.current = false
@@ -617,8 +615,7 @@ struct ContentView: View {
         FileDrop.targetOn(screen: mainScreen, storeOpen: holder.phone != nil, locked: lock.isLocked)
     }
 
-    /// The new look's Month screen at the Month tab's root: its "N payments to check" is its own notice, so the
-    /// start screen's card above it does not show. A link to the newest month or to a month shows it from its top.
+    /// The Month screen at the Month tab's root. A link to the newest month or to a month shows it from its top.
     private var monthRoot: some View {
         MonthRootScreen(store: store, paymentsToCheck: imports.paymentsToCheck,
                         imports: dashboardImport, dropPoint: takesDrops, wine: theme.red, toTop: cover.monthRootLinks,
@@ -656,14 +653,14 @@ struct ContentView: View {
     }
 
     #if DEBUG
-    /// Screenshots: `-tour <step>` starts the tour at that step (`TourStep`, 1–25; one its layout leaves out: at the next);
+    /// Screenshots: `-tour <step>` starts the tour at that step (`TourStep`, 1–25; a number without a step: at the next);
     /// `-tourSettings` opens its Settings; `-lookAround` starts Look around.
     private func startDebugTour() async {
         // `-lookAround`: Look around at launch.
         if sampleActive, tour == nil, LaunchArguments.current.contains("-lookAround") { return startLookAround() }
         guard sampleActive, tour == nil, let value = LaunchArguments.value("-tour"),
-              let step = Int(value).flatMap(TourStep.init(rawValue:)) else { return }
-        let model = TourModel(layout: layout, newLook: true)
+              let number = Int(value), let step = TourStep.allCases.first(where: { $0.rawValue >= number }) else { return }
+        let model = TourModel()
         tour = model
         await model.start(at: step)
         if LaunchArguments.current.contains("-tourSettings") { model.openSettings() }
@@ -1028,15 +1025,13 @@ struct ContentView: View {
         let store = dashboard ?? store
         let category = { () -> Category? in
             if route.foreignCurrency { return ForeignCurrencyRow.tile(catalog: store.phone?.catalog) }
-            return route.cash || route.monthPage != nil || route.overview || route.fixedCosts ? nil
+            return route.cash || route.fixedCosts ? nil
                 : store.category(route.category, side: route.side)
         }()
         let subtitle = { () -> String? in
-            if route.search { return nil }
             if route.fixedCosts { return nil }
-            if route.monthPage != nil || route.overview { return String(localized: "Expenses and income") }
             if route.name != nil && route.month == nil { return String(localized: "All payments") }
-            // The Cash page: its month, or its months (Overview).
+            // The Cash page: its month, or its months.
             if route.cash { return route.month.map { store.monthTitle($0) } ?? String(localized: "By month") }
             if let key = route.month {
                 // The month alone: the page is a list of payments already.
@@ -1045,10 +1040,7 @@ struct ContentView: View {
             return route.side == .income ? String(localized: "Monthly income") : String(localized: "Monthly spend")
         }()
         let title = { () -> String in
-            if route.search { return String(localized: "Search") }
             if route.fixedCosts { return FixedCostWords.title(route.side) }
-            if let month = route.monthPage { return store.monthTitle(month) }
-            if route.overview { return String(localized: "Overview") }
             if route.foreignCurrency { return ForeignCurrencyRow.title() }
             if let name = route.name { return name.shownTitle(newest: store.dashboard?.nameGroups?[name.key]?.newestPayment) }
             return route.cash ? String(localized: "Cash") : CategoryName.shown(route.category)

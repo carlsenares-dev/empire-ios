@@ -151,12 +151,6 @@ nonisolated enum PaybackWording {
         language.string("No payment found for “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.")
     }
 
-    /// A suggestion's or result's quiet line: its day, and what fits when something does ("29 Oct, half").
-    static func choiceLine(_ suggestion: PaybackSuggestion, now: Date = .now, language: AppLanguage = .current) -> String {
-        let day = day(suggestion.transaction.date, now: now, language: language)
-        return suggestion.fit.map { day + ", " + fit($0, language: language) } ?? day
-    }
-
     /// The amount step: always about what of the expense came back.
     static func amountQuestion(language: AppLanguage = .current) -> String {
         language.string("How much of it was paid back?")

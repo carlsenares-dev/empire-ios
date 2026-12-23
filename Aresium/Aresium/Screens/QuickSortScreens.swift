@@ -152,11 +152,9 @@ private struct QuickSortCardView: View {
     let card: QuickSortCard
     let palette: Palette
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.showsRedesign) private var redesign
 
     var body: some View {
         let group = card.group
-        let shape = RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: QuickSortWording.side(group.side))
                 .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
@@ -168,7 +166,7 @@ private struct QuickSortCardView: View {
             Text(verbatim: QuickSortWording.line(group)).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                 .padding(.top, 2)
             if !group.examples.isEmpty {
-                Rectangle().fill(AresiumColor.rowLine).frame(height: redesign ? 0.5 : 1).padding(.vertical, 12)
+                Rectangle().fill(AresiumColor.rowLine).frame(height: 0.5).padding(.vertical, 12)
                 VStack(alignment: .leading, spacing: 5) {
                     ForEach(group.examples, id: \.self) { line in
                         Text(verbatim: line).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted).lineLimit(typeSize.lines(1))
@@ -177,9 +175,6 @@ private struct QuickSortCardView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(redesign ? 0 : 18)                         // the new look: on the wall, no card
-        .background(Color.clear, in: shape)
-        .overlay { if !redesign { shape.stroke(AresiumColor.rowLine) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: QuickSortWording.spoken(group, title: card.title)))
         .accessibilityAddTraits(.isHeader)

@@ -6,28 +6,10 @@ extension DashboardRoute {
     }
 }
 
-struct AverageLine: Equatable {
-    let average: String
-    /// The fixed (or regular) part; nil without one running (the bundled sample, none found, or every one ended).
-    let fixed: String?
-    /// VoiceOver: the average says it counts the finished months only (said once, here, not on the screen).
-    let averageSpoken: String
-    let fixedSpoken: String?
-
-    /// Only on Overview (Current and a month's page are one month), only with an average (two finished months).
-    init?(average: MonthlyAverage?, fixedCosts: FixedCostList?, side: DashboardSide, scope: DashboardScope,
-          language: AppLanguage = .current) {
-        guard scope == .overview, let average else { return nil }
-        self.average = FixedCostWords.average(average.cents, language: language)
-        averageSpoken = FixedCostWords.averageSpoken(average.cents, language: language)
-        let cents = AverageLine.fixedCents(fixedCosts)
-        fixed = cents.map { FixedCostWords.fixedPart($0, side: side, language: language) }
-        fixedSpoken = cents.map { FixedCostWords.fixedSpoken($0, side: side, language: language) }
-    }
-
-    static func fixedCents(_ list: FixedCostList?) -> Int? {
-        guard let list, (list.running + list.takenOut).contains(where: \.running) else { return nil }
-        return list.monthlyCents
+extension FixedCostList {
+    /// The month's fixed (or regular) part; nil without one running (none found, or every one ended).
+    var runningCents: Int? {
+        (running + takenOut).contains(where: \.running) ? monthlyCents : nil
     }
 }
 
@@ -103,12 +85,7 @@ nonisolated enum FixedCostWords {
         side == .expenses ? language.string("Fixed costs") : language.string("Regular income")
     }
 
-    // MARK: the Overview's line
-
-    static func average(_ cents: Int, language: AppLanguage = .current) -> String {
-        let money = euros(cents, language)
-        return language.string("Avg. \(money) a month")
-    }
+    // MARK: History's line
 
     static func averageSpoken(_ cents: Int, language: AppLanguage = .current) -> String {
         let money = euros(cents, language)

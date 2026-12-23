@@ -3,7 +3,6 @@ import SwiftUI
 
 @MainActor @Observable
 final class DashboardCover {
-    let layout: LayoutChoice
     /// The tab shown.
     var tab = DashboardTab.month
     /// Where each tab's stack is (pushed screens, the page, the open payment), kept while another tab shows.
@@ -23,8 +22,6 @@ final class DashboardCover {
     /// so the month led to shows its figures.
     private(set) var monthRootLinks = 0
     @ObservationIgnored let windows = AppWindows()
-
-    init(layout: LayoutChoice) { self.layout = layout }
 
     // MARK: something from outside
 
@@ -57,7 +54,7 @@ final class DashboardCover {
 
     func forgetLink() { link = nil }
 
-    /// A tap on a tab of the new look's bar: that tab shows with the page it was left on; a tap on the tab that shows
+    /// A tap on a tab of the bar: that tab shows with the page it was left on; a tap on the tab that shows
     /// takes its stack back to its root, as the system's tab bar does.
     func choose(_ tab: DashboardTab) {
         if self.tab == tab {
@@ -92,28 +89,23 @@ final class DashboardCover {
         link = nil
     }
 
-    /// The start screen as it opens: Month's root on its own month, expenses, and nothing pushed in any tab. So it shows when
-    /// another layout is put in use, which may have none of the pages open before.
+    /// The dashboard as it opens: Month's root on its own month, and nothing pushed in any tab.
     func showStart(in store: DashboardStore) {
         places = DashboardPlaces()
         tab = .month
         store.showReview(month: nil)
     }
-
 }
 
 #if DEBUG
 extension DashboardCover {
     /// The place the launch arguments ask for, in the tab that shows it: `-tab month|history|accounts|search`, else
-    /// Search for its page, History for what lies over Overview (`-sampleOverview`, `-openMonthPage`,
-    /// `-openFixedCosts`), else Month.
+    /// Search for `-openSearch`, Accounts for `-openAccounts`, History for what lies over every month (`-sampleOverview`,
+    /// `-openMonthPage`, `-openFixedCosts`), else Month.
     func showLaunched(_ place: DashboardPlace, arguments: [String]) {
         var place = place
         var tab: DashboardTab = place.current ? .month : .history
-        if place.path.first == .search {
-            place.path.removeFirst()                            // the Search tab's root is that page
-            tab = .search
-        }
+        if arguments.contains("-openSearch") { tab = .search }
         if arguments.contains("-openAccounts") { tab = .accounts }
         tab = DashboardTab(launch: arguments) ?? tab
         place.current = tab != .history

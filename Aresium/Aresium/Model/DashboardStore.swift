@@ -92,7 +92,6 @@ final class DashboardStore {
     @ObservationIgnored var builtDays = DayPaymentsCache()
     @ObservationIgnored var builtNotCounted = NotCountedCache()
     @ObservationIgnored var builtPaybackNames = PaybackNamesCache()
-    @ObservationIgnored var builtResultMonths: (revision: Int, months: ResultMonths)?
     @ObservationIgnored var builtNameRanking: (revision: Int, ranking: NameRanking)?
     @ObservationIgnored var builtPaybackTotals: (revision: Int, totals: PaybackTotals)?
     @ObservationIgnored var builtMonthRoot: MonthRootCache?
@@ -252,10 +251,6 @@ final class DashboardStore {
             guard current() else { return }
             self.error = error.localizedDescription
         }
-    }
-
-    var emptyNumbersMessage: String {
-        everyImportLeftOut ? String(localized: "No payments in the numbers.") : String(localized: "No payments recorded.")
     }
 
     var everyImportLeftOut: Bool {
@@ -463,10 +458,6 @@ final class DashboardStore {
         return months[index].key
     }
 
-    func monthPage(atChartIndex index: Int, side: DashboardSide) -> DashboardRoute? {
-        monthKey(atChartIndex: index).map { DashboardRoute(monthPage: $0, side: side) }
-    }
-
     /// The month Current shows: one chosen (`currentChoice`) while it is in the data, else the one it opens on.
     var currentMonth: Month? {
         guard let months = dashboard?.barMonths else { return nil }
@@ -669,17 +660,6 @@ final class DashboardStore {
         let titles = ChartReading.dayTitles(month: key, count: values.count)
         return values.enumerated().map {
             ChartPoint(index: $0.offset, label: String($0.offset + 1), value: $0.element, title: titles[$0.offset])
-        }
-    }
-
-    /// The engine's account balances, with their original indices and gaps before any account is known.
-    func balanceChart(_ scope: DashboardScope) -> [ChartPoint] {
-        guard let dashboard else { return [] }
-        guard scope.isMonth else { return monthPoints(dashboard.overview.balance) }
-        guard let key = monthKey(scope), month(scope)?.isLeftOut != true, let month = dashboard.byMonth[key] else { return [] }
-        let titles = ChartReading.dayTitles(month: key, count: month.dayBalance.count)
-        return ChartBalances.points(month.dayBalance) { index, value, segment in
-            ChartPoint(index: index, label: String(index + 1), value: value, title: titles[index], segment: segment)
         }
     }
 

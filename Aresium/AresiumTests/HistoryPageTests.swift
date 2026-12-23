@@ -286,7 +286,7 @@ struct HistoryPageTests {
         let january = try #require(store.chartIndex(ofMonth: "2025-01"))
         #expect(page.graph.labels == [november: "2024", january: "2025"])
         #expect(page.section.rows.allSatisfy { $0.route.month == "2025-03" }, "a category opens on the newest month")
-        let fixed = AverageLine.fixedCents(store.fixedCosts(side: .expenses))
+        let fixed = store.fixedCosts(side: .expenses)?.runningCents
         #expect(page.fixedAmount == fixed.map { Money.total(Double($0) / 100, language: .english) })
         // A year still has its own figures, and no year labels on its graph.
         #expect(years[1].period == "2024" && years[1].graph.labels == nil && years[1].fixedAmount == nil)
@@ -310,7 +310,7 @@ struct HistoryPageTests {
         #expect(page.section.rows.map(\.amount) == ["€3,000"] && page.section.rows.map(\.share) == ["100%"])
         #expect(page.section.rows.allSatisfy { $0.route.side == .income })
         #expect(page.graph.points.map(\.value) == [1_000, 1_000, 1_000])
-        let fixed = AverageLine.fixedCents(store.fixedCosts(side: .income))
+        let fixed = store.fixedCosts(side: .income)?.runningCents
         #expect(page.fixed == fixed.map { FixedCostWords.fixedPart($0, side: .income, language: .english) })
     }
 

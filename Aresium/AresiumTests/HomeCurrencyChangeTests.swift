@@ -284,7 +284,7 @@ struct HomeCurrencyChangeTests {
             defer { try? FileManager.default.removeItem(at: parent) }
             var tour: TourModel?
             var home: HomeCurrency?
-            let model = TourModel(layout: .numbers) {
+            let model = TourModel {
                 tour?.end()                                         // left while its store is being filled
                 return try await T.open("DE") {
                     let world = try await TourWorld.make(in: parent, now: try #require(ReceiptDay.date("2025-10-28")),

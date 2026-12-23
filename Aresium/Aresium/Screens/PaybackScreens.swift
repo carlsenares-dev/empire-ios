@@ -600,19 +600,3 @@ private struct PaybackPartyRow: View {
         .accessibilityElement(children: .combine)
     }
 }
-
-struct PaybackNoteLine: View {
-    let note: PaybackNote
-    let palette: Palette
-
-    var body: some View {
-        // The link in the text's own line, so it stays at its first word where a larger text size wraps it.
-        Text("\(Text(Image(systemName: "link")).font(.system(.caption2, weight: .medium))) \(Text(verbatim: note.text()))")
-        .fixedSize(horizontal: false, vertical: true)
-        .font(Font.system(.footnote)).foregroundStyle(AresiumColor.ink2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: note.text()))
-        .accessibilityIdentifier("paybackNote")
-    }
-}

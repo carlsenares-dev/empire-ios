@@ -9,7 +9,6 @@ struct AresiumApp: App {
     @State private var lockWindow: LockWindow
     /// Aresium with the look it runs in (`AresiumLaunchLook`).
     private let identity = AresiumLaunchLook.identity()
-    private let showsRedesign = AresiumLaunchLook.showsRedesign()
 
     init() {
         AppFont.register()
@@ -24,8 +23,7 @@ struct AresiumApp: App {
         WindowGroup {
             AppRoot(identity: identity, widget: .aresium, cover: .aresium) {
                 ContentView(lockWindow: lockWindow)
-                .followsChromeChoices()                     // the chrome for the window's look and the person's choices
-                .environment(\.showsRedesign, showsRedesign)
+                    .followsChromeChoices()                     // the chrome for the window's look and the person's choices
             }
         }
     }

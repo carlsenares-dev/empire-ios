@@ -2,8 +2,7 @@ import Foundation
 
 /// Each category's share of a month's expenses (or income): its exact counted total over the side's exact counted
 /// total (`Totals.expense`, `Totals.income`), which counts every payment once. A payment in extra categories counts in
-/// each of them, so then the shares add up to more than 100 % and the list gets one note (`addsAboveWhole`). Beside
-/// `SplitShares`, which divides by the rows' own sum for today's split bar.
+/// each of them, so then the shares add up to more than 100 % and the list gets one note (`addsAboveWhole`).
 nonisolated struct ExpenseShares: Equatable {
     struct Share: Equatable, Identifiable {
         /// The category's name on the dashboard.

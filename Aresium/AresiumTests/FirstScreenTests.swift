@@ -39,7 +39,7 @@ struct FirstScreenTests {
         let person = try await PhoneTest.backend()
         #expect(screen(person, tour: nil) == .firstScreen)
 
-        let tour = TourModel(layout: .standard) {
+        let tour = TourModel {
             try await TourWorld.make(in: Self.parent(), now: Self.now, makeEngine: { try PhoneTest.engine() })
         }
         #expect(screen(person, tour: tour) == .tour, "the tour shows while its store is made")

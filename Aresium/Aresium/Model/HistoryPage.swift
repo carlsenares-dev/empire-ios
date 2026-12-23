@@ -204,7 +204,7 @@ extension DashboardStore {
         let average = figures.average(monthlyAverage(side: side), in: dashboard)
         // What runs now a month belongs to the newest year, and to every year.
         let now = shown == .all || shown == years.first.map(HistoryPeriod.year)
-        let fixedCents = now && average != nil ? AverageLine.fixedCents(fixedCosts(side: side)) : nil
+        let fixedCents = now && average != nil ? fixedCosts(side: side)?.runningCents : nil
         let list = fixedCosts(side: side)
         let hasFixedCosts = list.map { !($0.running.isEmpty && $0.ended.isEmpty && $0.takenOut.isEmpty) } ?? false
         let payback = paybackNote(side: side, months: figures.months)

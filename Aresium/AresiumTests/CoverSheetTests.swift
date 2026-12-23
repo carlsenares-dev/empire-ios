@@ -51,9 +51,9 @@ struct CoverSheetTests {
             picker.dismiss(animated: true)
             try await app.wait("the file picker to go") { app.windows.isEmpty }
         }
-        app.cover.place.path = [.search]
+        app.cover.place.path = [.fixedCosts(.expenses)]
         try await Task.sleep(for: .milliseconds(300))
-        #expect(app.windows.isEmpty && app.cover.place.path == [.search], "once")
+        #expect(app.windows.isEmpty && app.cover.place.path == [.fixedCosts(.expenses)], "once")
     }
 
     // MARK: windows that hold something
@@ -355,7 +355,7 @@ struct CoverSheetTests {
 
     /// The file picker takes seconds at times: without another window in between, it is on its way.
     @Test func whatIsOnlySlowIsNotAskedForAgain() async throws {
-        let cover = DashboardCover(layout: LayoutChoice(.numbers))
+        let cover = DashboardCover()
         var again = 0
         let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
         let screen = UIHostingController(rootView: Color.clear.readsWindows(cover.windows)
@@ -595,7 +595,7 @@ struct CoverSheetTests {
     private func pagesInEveryTab(in app: ShownApp, showing tab: DashboardTab, seen: Bool = true) async throws -> DashboardPlaces {
         app.store.showCurrent(month: "2025-09")
         app.cover.places.month.path = [DashboardRoute(category: "Groceries", side: .expenses, month: "2025-09", categoryID: "groceries")]
-        app.cover.places.history.path = [DashboardRoute(monthPage: "2025-09", side: .expenses)]
+        app.cover.places.history.path = [.monthCategories(month: "2025-09", side: .expenses)]
         app.cover.places.search.path = [try name(in: app)]
         app.cover.places.accounts.path = [.dayPage("2025-09-05")]
         app.cover.tab = tab

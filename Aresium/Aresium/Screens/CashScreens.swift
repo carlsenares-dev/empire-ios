@@ -586,31 +586,3 @@ struct CashMonthsScreen: View {
         }
     }
 }
-
-/// The dashboard's row to the Cash page: below the categories, only when there is any cash movement; it counts in no
-/// total, so it shows no amount column, only what is not accounted for in its line.
-struct CashRow: View {
-    let store: DashboardStore
-    let palette: Palette
-    /// The page's months: a month's (Current, a month's page) or every month's (Overview).
-    let scope: DashboardScope
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "wallet.bifold").scaledFont(17, weight: .medium).foregroundStyle(AresiumColor.ink2)
-                .frame(width: 36, height: 36)
-                .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Cash").font(Font.system(.subheadline, weight: .medium))
-                Text(verbatim: CashRowWording.line(unaccounted: store.cashUnaccounted(scope)))
-                    .font(Font.system(.footnote)).foregroundStyle(AresiumColor.ink2).fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(AresiumColor.muted)
-        }
-        .foregroundStyle(AresiumColor.ink).padding(.horizontal, Spacing.inner).padding(.vertical, 10)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-}

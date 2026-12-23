@@ -12,8 +12,6 @@ nonisolated struct PaybackState: Equatable, Sendable {
     let direction: PaybackDirection
     /// The positive amount still available, also zero when all of the payment is linked.
     let rest: Double
-    var canPayBack: Bool { direction == .moneyIn }
-    var canBePaidBack: Bool { direction == .moneyOut }
 }
 
 nonisolated enum PaybackFit: String, Codable, Sendable { case whole, half, third, quarter, rest }

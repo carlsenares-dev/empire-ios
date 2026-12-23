@@ -438,7 +438,6 @@ struct MonthRootTests {
             notCounted, foreign,
             DashboardRoute(category: "", side: .expenses, month: month, cash: true),         // cash in the month
             DashboardRoute(name: name, month: month),
-            DashboardRoute(monthPage: month, side: .expenses),
             .monthCategories(month: month, side: .income), .allPayments(month: month),
             .dayPage("2025-10-03")]
         #expect(single.map(\.singleMonth) == Array(repeating: month, count: single.count))
@@ -447,7 +446,7 @@ struct MonthRootTests {
             .categoryPage("Groceries", side: .expenses, month: month, id: nil),
             DashboardRoute(category: "Groceries", side: .expenses),                         // the category over the months
             DashboardRoute(category: "", side: .expenses, cash: true), DashboardRoute(name: name),
-            .overview(), .search, DashboardRoute(category: "", side: .expenses, fixedCosts: true)]
+            DashboardRoute(category: "", side: .expenses, fixedCosts: true)]
         #expect(none.allSatisfy { $0.singleMonth == nil })
     }
 
@@ -690,7 +689,7 @@ struct MonthRootTests {
         for route in routes {
             #expect(route.month == "2025-10", "each carries its month")
             #expect(!route.isCategoryList)
-            #expect(route.name == nil && !route.cash && route.monthPage == nil)
+            #expect(route.name == nil && !route.cash)
         }
         #expect(routes[3].category == "Groceries" && routes[3].categoryID == "groceries")
         #expect(DashboardRoute.categoryPage("Groceries", side: .expenses, month: nil, id: nil).monthScreenPage == .category)

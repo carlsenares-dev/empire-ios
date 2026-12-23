@@ -19,7 +19,7 @@ struct SettingsPagesSection: View {
     @State private var showsLists = false
     #endif
 
-    /// Lists has rows: the old look's dashboard choices, or the person's own data's.
+    /// Lists has rows: its choices are the person's own data's.
     private var offersLists: Bool { holder.phone != nil }
 
     var body: some View {
@@ -57,8 +57,7 @@ struct LookSettingsScreen: View {
     }
 }
 
-/// Settings → Lists: adding up same names, own names and taking off money paid back, and in the old look the
-/// dashboard's choices.
+/// Settings → Lists: adding up same names, own names and taking off money paid back.
 struct ListsSettingsScreen: View {
     let holder: PhoneStoreHolder
     let sums: PaymentSums?

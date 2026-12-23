@@ -195,7 +195,6 @@ struct CategoryGrid<Window: CategoryWindow>: View {
     var pick: ((String) -> Void)? = nil
     var pickFromOtherSide: ((String) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.showsRedesign) private var redesign
 
     var body: some View {
         TileGrid(minimum: tileMinimum) {
@@ -258,28 +257,21 @@ struct CategoryGrid<Window: CategoryWindow>: View {
             HStack(spacing: TileLook.spacing) {
                 LookSymbol(name: CategorySymbol.name(for: category.icon), color: category.color)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(category.shownName).modifier(FaceFont(face: redesign ? .system(tabularDigits: false) : TileLook.face,
-                                                               size: TileLook.name, weight: .semibold))
+                    Text(category.shownName).modifier(FaceFont(face: .system(tabularDigits: false), size: TileLook.name,
+                                                               weight: .semibold))
                     if category.name == current { Text("current").lookFont(9, weight: .semibold) }
                     else if category.name == window.suggested { Text("Suggestion").lookFont(9, weight: .semibold) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if selected {
                     Image(systemName: "checkmark").scaledFont(11, weight: .bold)
-                        .foregroundStyle(redesign ? AnyShapeStyle(AresiumColor.steel) : AnyShapeStyle(palette.accent))
+                        .foregroundStyle(AresiumColor.steel)
                 }
             }
             .dynamicTypeSize(...TileLook.largest)
-            // The new look: no box, the chosen one's name and mark in steel; today's: the tile with its edge.
-            .foregroundStyle(redesign && selected ? AnyShapeStyle(AresiumColor.steel) : AnyShapeStyle(palette.ink))
+            // No box: the chosen one's name and mark in steel.
+            .foregroundStyle(selected ? AnyShapeStyle(AresiumColor.steel) : AnyShapeStyle(palette.ink))
             .padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
-            .background(selected && !redesign ? palette.pickedTile : .clear, in: RoundedRectangle(cornerRadius: AresiumRadius.medium))
-            .background(redesign ? Color.clear : palette.categoryTile, in: RoundedRectangle(cornerRadius: AresiumRadius.medium))
-            .overlay {
-                if !redesign {
-                    RoundedRectangle(cornerRadius: AresiumRadius.medium).stroke(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1)
-                }
-            }
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
             .disabled(window.mode == .add && category.name == current)
@@ -295,7 +287,7 @@ struct CategoryGrid<Window: CategoryWindow>: View {
 
 /// A tile's measures, shared by its look and `CategoryGrid.tileMinimum`.
 enum TileLook {
-    /// The names' face: drawn and measured (`LongestWord`) in the same one.
+    /// The face the names' longest word is measured in (`LongestWord`).
     static let face = LookFace.spaceGrotesk
     static let name: CGFloat = 13
     static let padding: CGFloat = 10
@@ -310,9 +302,8 @@ enum TileLook {
 
     /// The symbols' column, as wide for each, so the names start at one line.
     static func symbol(_ typeSize: DynamicTypeSize) -> CGFloat { scaled(22, typeSize).rounded(.up) }
-    /// A category tile's well around its symbol (`TileWell`), and the largest symbol drawn in it.
+    /// The width a category tile keeps for its symbol.
     static func well(_ typeSize: DynamicTypeSize) -> CGFloat { scaled(28, typeSize).rounded(.up) }
-    static let wellSymbol: CGFloat = 15
     static func check(_ typeSize: DynamicTypeSize) -> CGFloat { scaled(13, typeSize).rounded(.up) }
     /// All of a category tile's width that isn't its name's.
     static func beside(_ typeSize: DynamicTypeSize) -> CGFloat { 2 * padding + well(typeSize) + spacing }
@@ -337,32 +328,16 @@ private struct TileSymbol: View {
     }
 }
 
-/// A category tile's symbol in its square, tinted faintly with the category's colour, as the lists' rows draw it
-/// (`CategoryTile`); in red mode a quiet well.
-private struct TileWell: ViewModifier {
-    let fill: Color
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    func body(content: Content) -> some View {
-        let side = TileLook.well(typeSize)
-        content.frame(width: side, height: side)
-            .background(fill, in: RoundedRectangle(cornerRadius: AresiumRadius.small, style: .continuous))
-    }
-}
-
-/// The grid's quiet action tile (New category, Other category…): the category tiles' size, the second ink and a dashed
-/// edge, without the tiles' fill and well, so it reads as an action and never as a category. While it works it shows the
-/// busy sign in its symbol's place.
+/// The grid's quiet action tile (New category, Other category…): the category tiles' size in the second ink, so
+/// it reads as an action and never as a category. While it works it shows the busy sign in its symbol's place.
 private struct ActionTile: View {
     let symbol: String
     let title: Text
     var detail: String? = nil
     var busy = false
     let palette: Palette
-    @Environment(\.showsRedesign) private var redesign
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AresiumRadius.medium)
         HStack(spacing: TileLook.spacing) {
             if !busy { TileSymbol(name: symbol) }
             VStack(alignment: .leading, spacing: 2) {
@@ -375,10 +350,7 @@ private struct ActionTile: View {
         }
         .dynamicTypeSize(...TileLook.largest)
         .foregroundStyle(palette.secondary).padding(TileLook.padding).frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
-        .overlay {      // the new look: no edge, the second ink says it is an action
-            if !redesign { shape.strokeBorder(palette.actionTileEdge, style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
-        }
-        .contentShape(shape)
+        .contentShape(RoundedRectangle(cornerRadius: AresiumRadius.medium))
     }
 }
 

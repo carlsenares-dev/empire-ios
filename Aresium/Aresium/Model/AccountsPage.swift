@@ -309,14 +309,6 @@ nonisolated struct AccountsPage {
         }
     }
 
-    var showsInvestments: Bool {
-        accounts.months.values.contains { $0.savingsAndInvestingOutCents != 0 || $0.savingsAndInvestingInCents != 0 }
-    }
-
-    var investmentsNote: String {
-        language.string("What you paid in and out shows under \(savings) each month. Bank files don’t say what it is worth today.")
-    }
-
     /// "Without Bank: another currency", "Without Bank, PayPal and 2 more: another currency": the accounts the total and
     /// its graph leave out, by name; nil without any.
     var withoutLine: String? {
