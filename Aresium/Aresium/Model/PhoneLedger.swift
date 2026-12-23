@@ -670,10 +670,12 @@ actor PhoneLedger: ModelActor {
         try? JSONDecoder().decode(CsvLayout.self, from: saved.layout)
     }
 
+    static func tableKey(_ layout: CsvLayout) -> String { tableKey(FileTable(layout)) }
+
     /// The table as the engine recognises it (`findTable`, `headerKey`): its separator and its headings, however they are
-    /// spelled. By code points as there, not by whole characters.
-    static func tableKey(_ layout: CsvLayout) -> String {
-        var header = layout.header[...]
+    /// spelled; without headings, how many columns it has. By code points as there, not by whole characters.
+    static func tableKey(_ table: FileTable) -> String {
+        var header = table.header[...]
         while header.last?.unicodeScalars.allSatisfy(isBlank) == true { header.removeLast() }
         let words = header.map { heading in
             heading.precomposedStringWithCanonicalMapping.lowercased().unicodeScalars.map { scalar in
@@ -688,7 +690,9 @@ actor PhoneLedger: ModelActor {
                 }
             }.joined()
         }
-        return ([layout.separator] + words).joined(separator: "\u{1F}")
+        // "#" is in no heading's key.
+        let width = words.isEmpty ? table.columns.map { ["#\($0)"] } ?? [] : []
+        return ([table.separator] + words + width).joined(separator: "\u{1F}")
     }
 
     /// What JavaScript's `trim` takes away.
@@ -699,8 +703,10 @@ actor PhoneLedger: ModelActor {
         }
     }
 
+    /// The separator and the headings as they are written; without headings, how many columns there are.
     static func layoutID(_ layout: CsvLayout) -> String {
-        ([layout.separator] + layout.header).joined(separator: "\u{1F}")
+        let width = layout.header.isEmpty ? layout.columnCount.map { ["#\($0)"] } ?? [] : []
+        return ([layout.separator] + layout.header + width).joined(separator: "\u{1F}")
     }
 
     // MARK: payments

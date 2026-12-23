@@ -200,7 +200,7 @@ nonisolated struct BankFile: Codable, Equatable, Sendable {
     var sourceTables: [FileTable]? { tables ?? layout.map { [FileTable($0)] } }
 }
 
-/// A table of a bank's file, by what it is recognised with.
+/// A table of a bank's file, by what it is recognised with (`PhoneLedger.tableKey`).
 nonisolated struct FileTable: Codable, Equatable, Sendable {
     /// Its headings as they are written, with blank ones at the end; empty: it has none.
     let header: [String]

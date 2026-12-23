@@ -201,4 +201,35 @@ struct ImportRecordTests {
         #expect(records.map(\.tables) == [[FileTable(Q.german)], [FileTable(Q.german)],
                                           [FileTable(header: [], separator: ";", columns: 5)], nil])
     }
+
+    // MARK: tables without headings
+
+    @Test func twoWidthsWithoutHeadingsKeepTheirColumns() async throws {
+        let phone = try await PhoneCountingTests.backend()
+        #expect(PhoneLedger.tableKey(Self.bare(4)) != PhoneLedger.tableKey(Self.bare(5)))
+        // With headings the width says nothing.
+        #expect(PhoneLedger.tableKey(FileTable(header: ["A"], separator: ";", columns: 4))
+            == PhoneLedger.tableKey(FileTable(header: ["a", ""], separator: ";")))
+        // A file's own headings are neither trimmed nor cut; a layout's are.
+        #expect(PhoneLedger.tableKey(FileTable(header: [" Datum ", "Text", "Betrag (€)", " ", ""], separator: ";"))
+            == PhoneLedger.tableKey(FileTable(header: ["Datum", "Text", "Betrag (€)"], separator: ";")))
+        // An answer about sending a format holds for the same tables as before.
+        #expect(BankFormat.key(of: Self.bare(4)) == BankFormat.key(of: Self.bare(5)))
+
+        try await phone.ledger.insertLayoutForTest(Self.bare(4), id: ";")
+        try await phone.saveLayout(Self.bare(5))
+        #expect(try await phone.ledger.layouts() == [Self.bare(5), Self.bare(4)])
+        var other = Self.bare(4)
+        other.name = "Fiktiv"
+        try await phone.saveLayout(other)
+        #expect(try await phone.ledger.layouts() == [other, Self.bare(5)], "the same width is replaced")
+
+        for width in [4, 5, 4] {
+            let result = try #require(try await phone.importConfirmed([Self.bareFile(width)]).first)
+            #expect(!result.asks && result.added + result.already == 2, "\(width) columns")
+        }
+        let backup = try await phone.export()
+        #expect(Set(backup.layouts.map(\.columnCount)) == [4, 5])
+        #expect(try await restored(backup.encoded(), phone.engine).ledger.layouts().count == 2)
+    }
 }
