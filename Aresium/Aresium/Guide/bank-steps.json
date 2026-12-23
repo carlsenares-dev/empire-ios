@@ -926,10 +926,10 @@
           "Klicke auf „Herunterladen“ (Datei: activity.csv)."
         ],
         "en": [
+          "This is for a card from American Express in Germany. For a card from another country, use “Another bank”.",
           "Log in at americanexpress.com/de-de.",
           "Click “Kontobewegungen und Abrechnungen” (activity and statements).",
-          "Click “Transaktionen herunterladen” (download transactions).",
-          "Pick the period and the CSV format.",
+          "Click “Transaktionen herunterladen” (download transactions), pick the period and CSV.",
           "Tick “alle weiteren Transaktionsdetails einschließen” (include all details).",
           "Click “Herunterladen” (download); the file is activity.csv."
         ]
@@ -1038,8 +1038,8 @@
           "Mach aus der Excel-Datei mit „Numbers“ eine CSV."
         ],
         "en": [
-          "Log in at banking.easybank.de (formerly Barclays).",
-          "Open your credit card's transactions.",
+          "This is for a Barclays credit card from Germany, now easybank. For Barclays in another country, use “Another bank”.",
+          "Log in at banking.easybank.de and open your credit card's transactions.",
           "Download them as an Excel file.",
           "For more than 30 days the bank may ask for a TAN.",
           "Turn the Excel file into a CSV with Numbers."

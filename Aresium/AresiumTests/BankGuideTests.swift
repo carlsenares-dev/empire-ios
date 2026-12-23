@@ -79,6 +79,15 @@ struct BankGuideTests {
         for column in ["“Transaction ID”", "“Net”", "“Gross”"] { #expect(paypal.fileType.why(.english).contains(column)) }
     }
 
+    /// Two names that banks in other countries share, with steps for the German website: the first English step says so.
+    @Test func stepsForAGermanWebsiteSendOthersToAnotherBank() throws {
+        let guide = try guide()
+        for id in ["amex", "barclays"] {
+            let first = try #require(guide.bank(id)?.website.steps(.english).first)
+            #expect(first.contains("Germany") && first.contains("“Another bank”"), "\(id): \(first)")
+        }
+    }
+
     @Test func pagesShowThePlacesWithStepsAndALineForTheOther() throws {
         let guide = try guide()
         let sparkasse = try #require(guide.bank("sparkasse-camt"))
