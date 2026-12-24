@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -148,6 +149,7 @@ class Runner:
         self.tree = []
         self.pending = None
         self.pid = None
+        self.app_path = None
         self.last_describe_error = None
         folder.mkdir(parents=True, exist_ok=True)
 
@@ -332,14 +334,15 @@ class Runner:
         command(['xcrun', 'simctl', 'io', self.udid, 'screenshot', str(path)])
         return path
 
-    def relaunch(self, args=()):
+    def relaunch(self, args=(), sample=True, region=None):
+        """`sample=False`: on the app's own store. `region`: the iPhone's, such as US; else the language's."""
         if self.pending:
             raise SmokeFailure('Verify the tap before relaunching')
-        self.step(f'relaunch {list(args)}')
+        self.step(f'relaunch {list(args)}, sample={sample}, region={region}')
         command(['xcrun', 'simctl', 'terminate', self.udid, self.bundle], check=False)
-        _, output = command(['xcrun', 'simctl', 'launch', self.udid, self.bundle, '-sampleData', *args,
-                             '-AppleLanguages', f'({self.language})', '-AppleLocale',
-                             'de_DE' if self.language == 'de' else 'en_GB'])
+        region = region or ('DE' if self.language == 'de' else 'GB')
+        _, output = command(['xcrun', 'simctl', 'launch', self.udid, self.bundle, *(['-sampleData'] if sample else []), *args,
+                             '-AppleLanguages', f'({self.language})', '-AppleLocale', f'{self.language}_{region}'])
         launched = re.search(rf'^{re.escape(self.bundle)}:\s*(\d+)\s*$', output, re.MULTILINE)
         if not launched:
             raise SmokeFailure(f'simctl launch did not return the app PID: {output}')
@@ -348,6 +351,20 @@ class Runner:
         # one command timeout. Keep that bounded startup retry separate from the
         # scenario's screen assertions and their normal deadlines.
         self.wait_for(self.app, literal=True, type='Application', pid=self.pid, timeout=120)
+
+    def reinstall(self):
+        """The app in a new data container, so its own store is empty."""
+        self.step('reinstall')
+        command(['xcrun', 'simctl', 'terminate', self.udid, self.bundle], check=False)
+        command(['xcrun', 'simctl', 'uninstall', self.udid, self.bundle])
+        command(['xcrun', 'simctl', 'install', self.udid, self.app_path])
+
+    def import_files(self, *paths):
+        """The launch arguments that import these files, copied into the app's data container as a picked file would lie there."""
+        _, container = command(['xcrun', 'simctl', 'get_app_container', self.udid, self.bundle, 'data'])
+        folder = Path(container.strip()) / 'tmp/smoke-imports'
+        folder.mkdir(parents=True, exist_ok=True)
+        return [arg for path in paths for arg in ('-importFile', shutil.copy(path, folder))]
 
     def finish(self):
         if self.pending:
@@ -426,6 +443,8 @@ def main():
     parser.add_argument('--appearance', choices=('light', 'dark'), default='light')
     parser.add_argument('--app-path', action='append', default=[], metavar='App=path.app')
     parser.add_argument('--keep', action='store_true', help='keep this run’s owned simulator for inspection')
+    parser.add_argument('--imports', action='store_true',
+                        help='Aresium only: import the made-up UK and US files into its own store instead of the usual run')
     parser.add_argument('--self-test', action='store_true')
     parser.add_argument('--inject-failure', action='store_true', help=argparse.SUPPRESS)
     options = parser.parse_args()
@@ -442,6 +461,8 @@ def main():
         parser.error('Use app names ' + ', '.join(APPS) + ' and --app-path App=path.app')
     if len(set(apps)) != len(apps):
         parser.error('Each app may be named only once')
+    if options.imports and (apps != ['Aresium'] or options.language != 'en'):
+        parser.error('--imports is a run of Aresium alone, in English')
     if options.self_test:
         return self_test(options)
     run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8]
@@ -469,7 +490,9 @@ def main():
             else:
                 args = ['xcodebuild', 'build', '-project', f'{app}/{app}.xcodeproj', '-scheme', app,
                         '-configuration', 'Debug', '-destination', f'platform=iOS Simulator,id={udid}',
-                        '-derivedDataPath', WORK / 'DerivedData', 'CODE_SIGNING_ALLOWED=NO']
+                        '-derivedDataPath', WORK / 'DerivedData']
+                # The app's own store needs the entitlements of an ad hoc signature.
+                args += ['CODE_SIGN_IDENTITY=-', 'CODE_SIGNING_REQUIRED=NO'] if options.imports else ['CODE_SIGNING_ALLOWED=NO']
                 print(f'Building {app} (log: {runner.folder / "build.log"})', flush=True)
                 (runner.folder / 'build-command.json').write_text(json.dumps([str(a) for a in args]))
                 code, output = command(args, timeout=900, check=False)
@@ -479,9 +502,11 @@ def main():
                 app_path = WORK / 'DerivedData/Build/Products/Debug-iphonesimulator' / f'{app}.app'
             with (app_path / 'Info.plist').open('rb') as file:
                 runner.bundle = plistlib.load(file)['CFBundleIdentifier']
+            runner.app_path = app_path
             command(['xcrun', 'simctl', 'install', udid, app_path])
-            module = scenario(app)
-            runner.relaunch(getattr(module, 'ARGS', ()))
+            module = scenario('Aresium_imports' if options.imports else app)
+            if not options.imports:
+                runner.relaunch(getattr(module, 'ARGS', ()))
             module.run(runner)
             runner.finish()
             if options.inject_failure:

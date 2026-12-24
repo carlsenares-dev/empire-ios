@@ -487,9 +487,10 @@ extension PhoneCountingTests {
     @Test func rawStoredReadsStayInLedgerMaintenance() throws {
         let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appending(path: "Aresium")
-        let allowed: Set<String> = ["BatchLedger.swift", "CountedPayments.swift", "MessageScheduler.swift",
-            "PaybackLedger.swift", "PaymentNames.swift", "PhoneImports.swift", "PhoneLedger.swift",
-            "PhonePickerWork.swift", "PhoneReceipts.swift", "PhoneSample.swift", "PhoneStore.swift", "ShopIdentities.swift"]
+        let allowed: Set<String> = ["BatchLedger.swift", "CountedPayments.swift", "ImportAccounts.swift", "ImportAdmission.swift",
+            "ImportPaypal.swift", "MessageScheduler.swift", "PaybackLedger.swift", "PaymentNames.swift",
+            "PhoneImports.swift", "PhoneLedger.swift", "PhonePickerWork.swift", "PhoneReceipts.swift",
+            "PhoneSample.swift", "PhoneStore.swift", "ShopIdentities.swift"]
         let files = try #require(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
         let rawRead = /FetchDescriptor\s*<\s*StoredPayment\s*>|\b(?:storedPayment|storedPayments|allStoredPayment|allStoredPayments)\s*\(/
         for case let file as URL in files where file.pathExtension == "swift" && !allowed.contains(file.lastPathComponent) {

@@ -11,7 +11,7 @@ struct HomeCurrencyEntriesOutsideTests {
         let bank = HomeCurrencyStatementTest.vr("brushes.csv", [
             ("12", "Robin Bristle Works", "Brush order", "23,75", "GBP"),
         ])
-        try #require(try await phone.importFiles([bank]).first?.added == 1)
+        try #require(try await phone.importMadeUp([bank]).first?.added == 1)
         let payment = try #require(try await phone.ledger.payments().first)
         let purchase = ReceiptDraft(date: "2025-10-12", shop: "Robin Bristle Works", total: 23.75,
                                     currency: "GBP", method: .card, category: "groceries",

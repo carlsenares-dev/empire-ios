@@ -122,7 +122,7 @@ struct HomeCurrencySettingsOutsideTests {
         let savedChange = try #require(settings.confirm(savedQuestion))
         await savedChange.value
         // The file compares when its window comes on screen.
-        let window = FileCheckModel(asked: .currency(waiting), phone: phone, imports: imports)
+        let window = FileCheckModel(asked: .confirm(waiting), phone: phone, imports: imports)
         #expect(await window.appeared() == false)
         await imports.importAndWait()
         let refreshed = try #require(imports.currencyRequest)
@@ -190,6 +190,6 @@ struct HomeCurrencySettingsOutsideTests {
         #expect(after.payments.first { $0.currency == "EUR" }?.amountValue == -14.25)
         #expect(after.payments.first { $0.currency == "JPY" }?.amountValue == -150)
         #expect(after.payments.count == 2)
-        #expect(imports.layoutQueue.isEmpty)
+        #expect(imports.question == nil)
     }
 }

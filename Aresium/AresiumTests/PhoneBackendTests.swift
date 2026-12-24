@@ -87,6 +87,7 @@ struct PhoneBackendTests {
 
         let model = ColumnCheckModel(request: request, phone: phone, imports: imports)
         #expect(model.canConfirm)
+        await model.settled()
         #expect(await model.confirm())
         #expect(imports.layoutRequest == nil)
         await imports.importAndWait()

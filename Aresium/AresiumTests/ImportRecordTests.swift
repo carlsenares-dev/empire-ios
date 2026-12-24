@@ -182,19 +182,22 @@ struct ImportRecordTests {
         return ImportFile(name: "bare-\(width).csv", data: Data((rows.joined(separator: "\n") + "\n").utf8))
     }
 
-    /// The engine in the app names no tables yet. A record then says nothing about them: a layout has the spelling it was
-    /// saved with, and a ZIP's is its first file's.
-    @Test func withoutTheEnginesWordTheTablesAreNotKnown() async throws {
+    /// A bank statement has no table, which is known; a table file the engine names none for says nothing about it.
+    @Test func anImportKeepsTheTablesTheEngineNames() async throws {
         let phone = try await PhoneCountingTests.backend()
         for layout in [Q.german, Self.bare(5)] { try await phone.saveLayout(layout) }
-        for file in [Q.open, Q.open, Self.bareFile(5), Q.camt([("A", "EUR")])] {
+        for file in [Q.open, Q.open, Self.bareFile(5), Q.camt([("A", "EUR")]), Q.mt940, Q.paypal] {
             let result = try #require(try await phone.importConfirmed([file]).first)
             #expect(!result.failed && !result.asks, "\(file.name)")
         }
         let records = try await phone.ledger.importRecords().sorted { $0.importedAt < $1.importedAt }
-        try #require(records.count == 4)
+        try #require(records.count == 6)
         #expect(records[1].newCount == 0 && records[1].alreadyCount == 2)
-        #expect(records.allSatisfy { $0.tables == nil })
+        let open = [FileTable(header: Q.german.header, separator: ";")]
+        let paypal = [FileTable(header: ["Datum", "Name", "Typ", "Währung", "Brutto", "Netto", "Transaktionscode",
+                                         "Auswirkung auf Guthaben", "Absender E-Mail-Adresse"], separator: ",")]
+        #expect(records.map(\.tables) == [open, open, [FileTable(header: [], separator: ";", columns: 5)], [], [], paypal])
+        #expect(T.file([T.row("one")]).knownTables == nil)
     }
 
     // MARK: tables without headings

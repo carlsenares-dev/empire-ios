@@ -267,8 +267,9 @@ struct SampleCurrencyTests {
             #expect(result.error == nil && result.added == 0)
             let layout = result.readings.first?.layout, choice = ImportChoice(rows: code, layout: layout)
             #expect((kind == "known") == (layout == nil))
-            #expect(result.currencyQuestion.map { $0.openCode == code } ?? true)
-            let saved = try #require(try await phone.importFiles(attempts: [ImportAttempt(file: file, choice: choice)]).first)
+            #expect(result.question.map { $0.openCode == code } ?? true)
+            let saved = try #require(try await phone.importFiles(attempts: [
+                try await phone.confirming(ImportAttempt(file: file, choice: choice))]).first)
             #expect(saved.error == nil && saved.added >= 4, "\(saved)")
             #expect(try await phone.ledger.homeCurrency()?.code == code)
             let payments = try await phone.ledger.allStoredPayments()

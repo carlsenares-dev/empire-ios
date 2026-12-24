@@ -35,7 +35,7 @@ enum EuroPathStore {
     }
 
     /// The import and entry times are the clock's; fixed ones keep their order.
-    private static func fixTimes(in container: ModelContainer) throws {
+    static func fixTimes(in container: ModelContainer) throws {
         let context = ModelContext(container)
         let start = Date(timeIntervalSince1970: 1_761_800_000)
         for (index, item) in try context.fetch(FetchDescriptor<StoredImport>(sortBy: [SortDescriptor(\.importedAt)])).enumerated() {
@@ -50,7 +50,7 @@ enum EuroPathStore {
     }
 
     /// One file without a write-ahead log beside it.
-    private static func copyAsOneFile(_ source: URL, to target: URL) throws {
+    static func copyAsOneFile(_ source: URL, to target: URL) throws {
         let files = FileManager.default
         let copy = source.deletingLastPathComponent().appending(path: "one-file.store")
         for ending in ["", "-wal", "-shm"] where files.fileExists(atPath: source.path + ending) {

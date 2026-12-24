@@ -4,9 +4,26 @@
 
 With no data yet, Aresium opens on First run: **Import**, **How do I get my file?**, **Look around with sample data** and **Restore from an export**. Look around shows the app's tabs on made-up payments; nothing you do there reaches your data or settings, and **Done** brings you back. Settings → Help opens it again later.
 
-Choose **Import** → **Choose file** and select an export from your bank. The bank guide under Help describes where to find the export command. Aresium reads supported CSV, CAMT XML, MT940 and spreadsheet layouts, including supported files inside ZIP archives. You can also send a file from Files or drop it into the app.
+Choose **Import** → **Choose file** and select an export from your bank. The bank guide under Help describes where to find the export command. Aresium reads supported CSV, CAMT XML, MT940 and spreadsheet layouts, including supported files inside ZIP archives. The files in one ZIP must have the same format; unzip others and import them one by one. You can also send a file from Files or drop it into the app.
 
-If the columns are unfamiliar, check the date, amount and name against the preview before you confirm. Aresium remembers that layout. Review the import result for skipped and duplicate payments. In Settings, the imports list shows what each file contributed. Check the removal preview before deleting an import, especially if several files cover the same period.
+If the columns are unfamiliar, check the date, amount and name against the preview before you confirm. Where dates or amounts can be read two ways, an iPhone set to the United Kingdom or the United States starts with the way used there. Aresium remembers the columns you confirm for the next files of that table. It asks again when it can't read one with them, and after you delete the last import that was read with them.
+
+When a file doesn't fit the payments you already have, Aresium stops before it saves anything and says why: payments that are stored with another day or amount, or many payments you don't have on days you had already imported. There you can change the columns or the account. **Import anyway** is offered only where the file can still be right. If some of its bookings can't be read, the window says how many would be missing. If a known payment comes with another day or amount, the stored one stays as it is; where a window opens it says how many there are before you import, and the result says it in any case.
+
+When the file is right and the earlier import was read wrongly, the window names the import to delete, how many payments go with it and its days. Import your files for all of these days again afterwards, the new file first: a whole year can hang on one import.
+
+Sometimes another account has payments of the file already, for example when you import your bank's statement after its table. Aresium then shows some of them as the file names them, and under each the account's name for it where that is another one. It asks:
+
+- **Is this file from the same account?** when the file would begin a new account. With **Yes** its new payments go to the account you have, and later files like this do too. With **No** it gets an account of its own.
+- **Are they the same payments?** when the file's account is there already, which the window names. You can leave these payments out of this file or import them too. The result and the import's page keep how many were left out and which account has them. If you later delete an import with some of these payments, the removal preview says how many they are and names the files to import again.
+
+A longer file with the same payments asks again.
+
+One account can have files of two kinds, such as a statement and a table, and each can name a payment differently. A payment that only the other kind brought counts once: on the same day, with the same amount and currency, it is known, and keeps the name and the category it has.
+
+If an import is interrupted and would do something else by the time you retry, the window comes back and shows what it does now. An account you picked stays picked; one that was only proposed is proposed afresh. What you said about another account's payments is asked again.
+
+Review the import result for skipped and duplicate payments. When you pick several files, the result covers all of them, also after a window in between. In Settings, the imports list shows what each file contributed. Check the removal preview before deleting an import, especially if several files cover the same period.
 
 ## Currency
 
@@ -15,6 +32,10 @@ Aresium adds up in one currency. Totals, averages, balances and the widget count
 The first file you import decides which currency that is. If you add cash or a receipt first, it is the currency of your iPhone's region. To change it, open Settings → **Currency** and pick another. Your payments, categories and names stay as they are; only what the totals count changes.
 
 Some files don't say which currency their amounts are in. Aresium then shows a line such as **Amounts in EUR · Change** before it saves anything. If it is wrong, tap **Change** and pick the right one: a payment keeps the currency it was imported with.
+
+In pounds and dollars, a bank file without an account number also shows a line such as **Account: Everyday · 12 new, 3 already there · Change**. Aresium proposes the account that took files of this kind before. For a new kind, or when several accounts took one, you choose. **Change** lists your accounts with the day of their last payment. In other currencies the line shows only when several accounts took files of this kind.
+
+PayPal's file sometimes writes dates that can be read in two ways, such as 05/11/2026. Aresium shows both, with the days the file would cover. In pounds and dollars it takes a file only whole: when a booking can't be read or PayPal hasn't completed a payment, nothing is imported and the result says what to do. If PayPal payments from the same days are stored already from its short file, or in pounds and dollars with another day or amount, the result names the import to delete and the days to download again. Where every day of that import is the 12th or earlier, day and month may have been swapped, so it names both periods.
 
 ## Read your months
 

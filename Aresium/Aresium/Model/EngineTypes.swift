@@ -62,12 +62,20 @@ nonisolated struct CategoryCatalog: Codable, Equatable, Sendable {
 
 // MARK: - what a file says about its currencies (aresium/src/engine/readers/currency.ts)
 
-/// The readers' currency options. An option that is nil is left out.
+/// Which way round slash dates are: 03/04 is 3 April (`dmy`) or 4 March (`mdy`).
+nonisolated enum DateOrder: String, Codable, Equatable, Sendable { case dmy, mdy }
+
+/// The readers' options (`ReadBasis.options`). An option that is nil is left out.
 nonisolated struct ReaderOptions: Encodable, Equatable, Sendable {
     /// The code for payments whose currency the file leaves open, when nothing else gives one.
     var defaultCurrency: String?
     /// The person's choice for this file's open payments; it never changes a payment whose currency the file states.
     var assumedCurrency: String?
+    /// Only for the first guess of an unknown bank CSV, and only where the file itself leaves it open. PayPal's file never
+    /// follows them.
+    var hints: ReaderHints?
+    /// The person's answer for a PayPal file whose dates read both ways; it never overrules the file.
+    var answeredDateOrder: DateOrder?
 }
 
 /// A part of an answer that only adds to it. One the app cannot read, from a newer engine say, counts as missing instead
@@ -115,12 +123,23 @@ extension CurrencyCheck {
     }
 }
 
-/// What in a file made the readers refuse it (`RefusalDetails`). `booking`, `member` and `row` are for the app, never
-/// for the person: only a column's name may be shown.
+/// What in a file made the readers refuse it (`RefusalDetails`). `booking` is for the app, never for the person.
 nonisolated struct RefusalDetails: Decodable, Equatable, Sendable, ReadLeniently {
     /// `unknown` stands for a reason a newer engine might add.
     enum Reason: String, Decodable, Equatable, Sendable {
-        case mixedHeader, conflictingUnit, componentCurrency, componentAmount, accountCurrency, duplicateBooking, unknown
+        case mixedHeader, conflictingUnit, componentCurrency, componentAmount, accountCurrency, duplicateBooking
+        /// PayPal's short download, without a transaction code or without gross and net.
+        case paypalShortLayout
+        /// A PayPal payment's date or amount that can't be read; a date also when it contradicts the order of an earlier one.
+        case paypalDate, paypalAmount
+        /// A ZIP with PayPal's file beside a bank's, and one whose PayPal file (`member`) has dates that read both ways.
+        case mixedArchive, paypalDateInArchive
+        /// A ZIP whose files are of several formats: CAMT, MT940 or two tables, or an Excel file or a ZIP beside them. So an import has
+        /// one format, and a payment that another one names differently is told by it (`importsOfOtherFormats`).
+        case severalFormats
+        /// An Excel file with payment tables on several sheets.
+        case severalSheets
+        case unknown
 
         init(from decoder: Decoder) throws {
             self = Reason(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
@@ -129,9 +148,11 @@ nonisolated struct RefusalDetails: Decodable, Equatable, Sendable, ReadLeniently
 
     let reason: Reason
     var column: String?
+    /// Among all rows of the table, counted from 0.
     var row: Int?
     var component: String?
     var booking: String?
+    /// The name of the file in a ZIP.
     var member: String?
 }
 
@@ -183,6 +204,7 @@ nonisolated struct BankFile: Codable, Equatable, Sendable {
     var account: BankAccount?
     let transactions: [BankTxn]
     var skipped: Int?
+    /// Bookings left out because they can't be read; for a CSV or Excel file only with `ReaderOptions`. nil: none.
     var skippedBookedCount: Int?
     var statementProblems: [StatementProblem]?
     var layout: CsvLayout?
@@ -190,12 +212,55 @@ nonisolated struct BankFile: Codable, Equatable, Sendable {
     var needsLayout: LayoutGuess?
     /// Only with `ReaderOptions`. A file that still needs a layout has it on the guess and on each reading instead.
     var currencyCheck: CurrencyCheck? = nil
-    /// Every table the payments were read from, as the engine names them; nil without any (CAMT, MT940), and from an engine
-    /// that doesn't say. `layout` is no substitute: it has a saved layout's spelling and, for a ZIP, one file's table only.
+    /// Every table the payments were read from, as the engine names them; nil without any (CAMT, MT940) and without
+    /// `ReaderOptions`. `layout` is no substitute: it has a saved layout's spelling and, for a ZIP, one file's table only.
     var tables: [FileTable]? = nil
+    // PayPal's file, only with `ReaderOptions`. These are never read leniently: a missing one says there is nothing to ask.
+    /// Which way round its slash dates were read, and why; nil where every date has its year first. A ZIP whose files differ
+    /// has no order.
+    var dateOrder: DateOrder? = nil
+    var dateOrderFrom: DateOrderSource? = nil
+    /// The rows it can't place; nil: none.
+    var paypalRows: PaypalRowReport? = nil
+
+    enum DateOrderSource: String, Codable, Equatable, Sendable {
+        /// The file's own dates show it.
+        case file
+        /// The person said it (`ReaderOptions.answeredDateOrder`).
+        case answer
+        /// Neither: the month was read first, and the person has to be asked.
+        case `default`
+    }
 
     /// The export a payment came from, as the sorting rules name it: PayPal's own export, or a bank's.
     var source: String { format == "paypal" ? "paypal" : "bank" }
+
+    /// Its tables as an import remembers them: none is an empty list for a statement, which has none; for any other file it
+    /// isn't known.
+    var knownTables: [FileTable]? { tables ?? (["camt", "mt940"].contains(format) ? [] : nil) }
+}
+
+/// The rows of a PayPal file that the reader can't place (`PaypalRowReport`). A blank status or type is "".
+nonisolated struct PaypalRowReport: Codable, Equatable, Sendable {
+    struct Status: Codable, Equatable, Sendable {
+        let status: String
+        let count: Int
+    }
+
+    /// Payments of one type and currency that no list of the engine knows. They count as payments all the same.
+    struct UnknownType: Codable, Equatable, Sendable {
+        let type: String
+        let currency: String
+        let count: Int
+        /// Their amounts added up, written as a payment's amount.
+        let total: String
+    }
+
+    /// Rows left out for want of a transaction code.
+    let withoutId: Int
+    /// Payments that are not completed, by their status; the person's own deposits and withdrawals are not among them.
+    let notCompleted: [Status]
+    let unknownTypes: [UnknownType]
 }
 
 /// A table of a bank's file, by what it is recognised with (`PhoneLedger.tableKey`).
@@ -296,6 +361,9 @@ nonisolated struct LayoutGuess: Codable, Equatable, Sendable {
     let preview: [BankTxn]
     /// Of the whole file, not only the preview; only with `ReaderOptions`.
     var currencyCheck: CurrencyCheck? = nil
+    /// The format the file's amounts show, for a layout the person builds by hand; only without a `layout`, and only with
+    /// `ReaderOptions`.
+    var numberFormat: String? = nil
 }
 
 /// What a reading changes in the guessed layout (`ReadingReason`). `other` stands for a reason a newer engine might add,

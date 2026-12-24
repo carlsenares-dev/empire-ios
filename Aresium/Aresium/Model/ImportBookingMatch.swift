@@ -120,6 +120,9 @@ nonisolated struct ImportBookingEvidence {
         return fields
     }
 
+    /// The name, the counterparty's number or the reference says that these are two bookings.
+    func contradicts(_ other: Self) -> Bool { conflicts(with: other).contains { $0 != .balance } }
+
     func strength(with other: Self) -> Strength? {
         guard conflicts(with: other).isEmpty, !doubts(other) else { return nil }
         if (!references.isEmpty && references == other.references) || (balances.count == 1 && balances == other.balances)
@@ -185,7 +188,7 @@ nonisolated struct ImportBookingEvidence {
     }
 }
 
-/// A pair takes a row and a candidate only if both ends have one choice at its evidence level.
+/// The rows and the stored payments of one day, amount and currency, paired one to one.
 nonisolated enum ImportGroupMatch {
     private struct Choices {
         var byRow: [Int: [Int]] = [:]
@@ -197,6 +200,7 @@ nonisolated enum ImportGroupMatch {
         }
     }
 
+    /// A pair takes a row and a candidate only if both ends have one choice at its evidence level.
     static func pairs(rows: [ImportBookingEvidence], candidates: [ImportBookingEvidence],
                       canPair: (Int, Int) -> Bool) -> [Int: Int] {
         var strong = Choices()
@@ -222,6 +226,41 @@ nonisolated enum ImportGroupMatch {
         for (row, choices) in free.byRow where choices.count == 1 && free.byCandidate[choices[0]] == 1 {
             let candidate = choices[0]
             if strong.byRow[row] == nil, strong.byCandidate[candidate] == nil { pairs[row] = candidate }
+        }
+        return pairs
+    }
+
+    /// As many pairs as can be made, whichever choices a row has. Those that fit are made first: such a row can get another
+    /// candidate afterwards, but is never the one that is left.
+    static func asManyPairs(of rows: [Int], with candidates: [Int], canPair: (Int, Int) -> Bool, fits: (Int, Int) -> Bool) -> [Int: Int] {
+        var pairs: [Int: Int] = [:], rowOf: [Int: Int] = [:]
+        for allFit in [true, false] {
+            let choices = Dictionary(uniqueKeysWithValues: rows.map { row in
+                (row, candidates.filter { canPair(row, $0) && (!allFit || fits(row, $0)) })
+            })
+            // Candidates from which no way leads to a free one, whichever row asks.
+            var closed = Set<Int>()
+            for row in rows where pairs[row] == nil {
+                // The shortest way to a free candidate: over rows that can give theirs up for another.
+                var reached: [Int: Int] = [:], queue = [row], place = 0, free: Int?
+                search: while place < queue.count {
+                    let asking = queue[place]
+                    place += 1
+                    for candidate in choices[asking] ?? [] where !closed.contains(candidate) && reached[candidate] == nil {
+                        reached[candidate] = asking
+                        guard let owner = rowOf[candidate] else {
+                            free = candidate
+                            break search
+                        }
+                        queue.append(owner)
+                    }
+                }
+                if free == nil { closed.formUnion(reached.keys) }
+                while let candidate = free, let taker = reached[candidate] {
+                    rowOf[candidate] = taker
+                    free = pairs.updateValue(candidate, forKey: taker)
+                }
+            }
         }
         return pairs
     }

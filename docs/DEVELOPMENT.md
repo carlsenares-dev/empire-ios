@@ -35,12 +35,16 @@ String sync runs Xcode's extraction and edits the catalogs. Review removals and 
 
 Use fictional examples that you can explain and reproduce. Never attach a real statement, receipt, export or screen capture to an issue. In Aresium the Debug argument `-sampleData` opens the read-only widget gallery fixture. For editable data, use `-samplePhone` to import the tour and test files into a temporary ledger. Use `-samplePhoneEmpty` to start empty. With either, `-homeCurrency GBP` puts the made-up data in another home currency, and `-sampleFormerHome` (with `-samplePhone`) adds entries, balances and an account from a former one.
 
+The made-up UK and US bank files and PayPal files are in [uk-us](../Aresium/AresiumTests/Fixtures/uk-us/README.md), with the sums to expect of each file and of two stores. They belong to the test target only. Keep them equal to the engine's when its revision changes.
+
 With AXe available, run the tap-through on its own simulator in each language.
 
 ```sh
 python3 scripts/smoke-ios/run.py Aresium --language en --appearance light
 python3 scripts/smoke-ios/run.py Aresium --language de --appearance dark
 ```
+
+`python3 scripts/smoke-ios/run.py Aresium --imports` runs something else: it imports the UK and US files above into the app's own store, on an iPhone set to each country, and compares every month on the screen with the files' sums. It uses the Debug argument `-importFile <path>`, once per file, which imports a file at launch as if you had picked it. The argument works beside `-samplePhoneEmpty` and on the app's own store, so use it only on a simulator.
 
 Run `node scripts/aresium-fixtures.mjs` with Node 22 or later to regenerate the widget example, read-only dashboard and iPhone reader results. This uses the bundled engine locally. The frozen Node results check Swift decoding and JavaScriptCore parity. Review their changes against the intended rules before accepting them. The generator does not replace the bank input files or the historical store schemas.
 

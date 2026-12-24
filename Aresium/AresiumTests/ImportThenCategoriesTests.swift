@@ -85,7 +85,7 @@ struct ImportThenCategoriesTests {
         try await pick([PhoneTest.fixture("unknown-fiktivbank.csv")], into: s)
         let request = try #require(s.imports.layoutRequest)
         #expect(!s.imports.asksForCategories, "nothing is in while the file check asks")
-        #expect(await FileCheckModel(request: request, phone: s.phone, imports: s.imports).yes())
+        #expect(await FileCheckModel(request: request, phone: s.phone, imports: s.imports).confirms())
         await s.imports.importAndWait()
         #expect(s.phone.summary.payments == 4 && s.imports.asksForCategories)
     }
@@ -98,7 +98,7 @@ struct ImportThenCategoriesTests {
         #expect(!s.imports.asksForCategories, "the import is not over while a file waits for the file check")
 
         let request = try #require(s.imports.layoutRequest)
-        #expect(await FileCheckModel(request: request, phone: s.phone, imports: s.imports).yes())
+        #expect(await FileCheckModel(request: request, phone: s.phone, imports: s.imports).confirms())
         await s.imports.importAndWait()
         #expect(s.phone.summary.payments == 8 && s.imports.asksForCategories)
 
@@ -214,16 +214,16 @@ struct ImportThenCategoriesTests {
         #expect(line.files == ["vr.csv: 4 new, 0 already there"], "the files' lines claim no sorting")
     }
 
-    @Test func theLineOfTheLastFileIsCountedAgain() async throws {
-        // Two files, one confirmed in the file check: the line showing is the confirmed file's import, and that is what
-        // is counted again (its own payments, not the other file's).
+    @Test func theLineOfSeveralFilesIsCountedAgain() async throws {
+        // Two files, one confirmed in the file check: the line showing is both files', and each one's own payments are
+        // counted again.
         let s = try await setup()
         try await pick([Self.bankFile, PhoneTest.fixture("unknown-fiktivbank.csv")], into: s)
         let request = try #require(s.imports.layoutRequest)
-        #expect(await FileCheckModel(request: request, phone: s.phone, imports: s.imports).yes())
+        #expect(await FileCheckModel(request: request, phone: s.phone, imports: s.imports).confirms())
         await s.imports.importAndWait()
         let before = try #require(s.imports.banner?.message)
-        #expect(before.hasPrefix("4 new, 0 already there, "))
+        #expect(before.hasPrefix("8 new, 0 already there, "))
 
         let picker = CategoryPickerModel(phone: s.phone) {}
         await picker.load()
@@ -231,11 +231,10 @@ struct ImportThenCategoriesTests {
         #expect(await picker.flush())
         await s.imports.categoriesClosed()?.value
         let results = try #require(s.imports.banner?.results)
-        let files = results
-        #expect(files.map(\.name) == ["unknown-fiktivbank.csv"])
+        #expect(results.map(\.name) == ["vr.csv", "unknown-fiktivbank.csv"])
         let sorted = Set(try await s.phone.ledger.payments().filter { $0.category != nil }.map(\.id))
-        let file = try #require(files.first)
-        #expect(file.sorted == file.newIDs.filter(sorted.contains).count && file.sorted + file.waiting == 4)
-        #expect(s.imports.banner?.message == "4 new, 0 already there, \(file.sorted) sorted, \(file.waiting) not sorted")
+        for file in results { #expect(file.sorted == file.newIDs.filter(sorted.contains).count && file.sorted + file.waiting == 4) }
+        #expect(sorted.count >= 2)
+        #expect(s.imports.banner?.message == "8 new, 0 already there, \(sorted.count) sorted, \(8 - sorted.count) not sorted")
     }
 }

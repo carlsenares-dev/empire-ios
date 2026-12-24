@@ -111,6 +111,7 @@ var __AresiumEngine = (() => {
         status: ["status", "state", "zustand", "info"]
       };
       function headerKey2(name) {
+        if (name.trim() === "") return "";
         return name.normalize("NFC").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/€/g, "eur").replace(/[^a-z0-9]/g, "");
       }
       var SHARE_WORDS = {
@@ -193,6 +194,7 @@ var __AresiumEngine = (() => {
     fixedCostList: () => fixedCostList,
     guessCsvLayout: () => guessCsvLayout2,
     indexLocalPlaces: () => indexLocalPlaces,
+    isPaypalShortLayout: () => isPaypalShortLayout,
     learn: () => learn,
     looksPersonal: () => looksPersonal,
     matchReceipt: () => matchReceipt,
@@ -201,7 +203,7 @@ var __AresiumEngine = (() => {
     nextFixedDay: () => nextFixedDay,
     ownTransfers: () => ownTransfers,
     parseCamt: () => parseCamt2,
-    parsePaypalCsv: () => parsePaypalCsv3,
+    parsePaypalCsv: () => parsePaypalCsv2,
     parseVrBankCsv: () => parseVrBankCsv2,
     paybackChoices: () => paybackChoices,
     paypalTopUps: () => paypalTopUps,
@@ -3286,16 +3288,23 @@ var __AresiumEngine = (() => {
     if (m && slashOrder === "day-first") return calendarDay(fullYear(m[3]), +m[2], +m[1]);
     return /* @__PURE__ */ new Date(NaN);
   }
-  function slashDateOrder(cells) {
-    let dayFirst = false, monthFirst = false;
-    for (const cell2 of cells) {
-      const m = /^(\d{1,2})\/(\d{1,2})\//.exec(cell2.trim());
+  function fileDateOrder(cells, answer) {
+    let shown2, slashes = false, dots = false;
+    for (const [position, cell2] of cells.entries()) {
+      const m = /^(\d{1,2})([/.])(\d{1,2})\2/.exec(cell2.trim());
       if (!m) continue;
-      if (+m[1] > 12) dayFirst = true;
-      if (+m[2] > 12) monthFirst = true;
+      if (m[2] === ".") {
+        dots = true;
+        continue;
+      }
+      slashes = true;
+      const dayFirst = +m[1] > 12, monthFirst = +m[3] > 12;
+      if (dayFirst && (monthFirst || shown2 === "month-first") || monthFirst && shown2 === "day-first") return { order: null, conflict: position };
+      if (dayFirst || monthFirst) shown2 = dayFirst ? "day-first" : "month-first";
     }
-    if (dayFirst && monthFirst) return null;
-    return dayFirst ? "day-first" : "month-first";
+    if (shown2) return { order: shown2, from: "file" };
+    if (slashes) return answer ? { order: answer, from: "answer" } : { order: "month-first", from: "default" };
+    return dots ? { order: "day-first", from: "file" } : { order: "month-first" };
   }
   function calendarDay(year, month, day2) {
     const date2 = new Date(Date.UTC(year, month - 1, day2));
@@ -7754,8 +7763,16 @@ var __AresiumEngine = (() => {
     "Reserve Hold",
     "Reserve Release"
   ]);
+  var ENGLISH_HOLDS = /* @__PURE__ */ new Set([
+    "general account hold",
+    "account hold for open authorization",
+    "account hold for ach deposit",
+    "hold on available balance",
+    "temporary hold on available balance",
+    "reversal of general account hold"
+  ]);
   var FUNDING_TYPE = /bankgutschrift auf paypal|bank deposit to pp account/i;
-  function parsePaypalCsv(content) {
+  function readPaypalRows(content, options) {
     const rows = parse(content, {
       columns: true,
       skip_empty_lines: true,
@@ -7763,7 +7780,7 @@ var __AresiumEngine = (() => {
       relax_column_count: true
     });
     if (rows.length === 0) {
-      return { source: "paypal", account: { name: "PayPal", currency: "EUR" }, transactions: [] };
+      return { file: { source: "paypal", account: { name: "PayPal", currency: "EUR" }, transactions: [] }, positions: [], withoutId: [], dates: { order: null } };
     }
     const headers = Object.keys(rows[0]);
     const hasId = COLS2.id.some((c) => headers.includes(c));
@@ -7771,22 +7788,26 @@ var __AresiumEngine = (() => {
     if (!hasId || !hasAmount) {
       throw new ImportFileError("paypalColumns");
     }
-    const slashOrder = slashDateOrder(rows.map((row) => pick(row, COLS2.date) ?? ""));
+    const dates = fileDateOrder(rows.map((row) => pick(row, COLS2.date) ?? ""), options?.answer);
     let currency = "EUR";
-    const transactions = [];
-    for (const row of rows) {
-      const id = pick(row, COLS2.id);
-      if (!id) continue;
+    const transactions = [], positions = [], withoutId = [];
+    for (const [position, row] of rows.entries()) {
       const impact = pick(row, COLS2.impact) ?? "";
       const type = pick(row, COLS2.type) || "PayPal";
       if (impact === "Memo" || impact === "Memo Item") continue;
-      if (SKIP_TYPES.has(type)) continue;
+      if (SKIP_TYPES.has(type) || options && ENGLISH_HOLDS.has(type.toLowerCase())) continue;
+      const id = pick(row, COLS2.id);
+      if (!id) {
+        withoutId.push(row);
+        continue;
+      }
       const ccy = currencyCode(pick(row, COLS2.currency)) ?? "EUR";
       currency = ccy;
       const name = pick(row, COLS2.name) || "";
+      positions.push(position);
       transactions.push({
         externalId: id,
-        bookingDate: parseDateFlexible(pick(row, COLS2.date) ?? "", slashOrder),
+        bookingDate: parseDateFlexible(pick(row, COLS2.date) ?? "", dates.order),
         amount: parseAmount(pick(row, COLS2.net) ?? pick(row, COLS2.gross) ?? "0"),
         currency: ccy,
         // Merchant name drives categorisation; fall back to the PayPal type. Bank-funding rows
@@ -7797,7 +7818,7 @@ var __AresiumEngine = (() => {
         raw: row
       });
     }
-    return { source: "paypal", account: { name: "PayPal", currency }, transactions };
+    return { file: { source: "paypal", account: { name: "PayPal", currency }, transactions }, positions, withoutId, dates };
   }
 
   // src/engine/currencies.ts
@@ -7959,6 +7980,7 @@ var __AresiumEngine = (() => {
     ZWG: 2
   };
   var hasWholeCurrencyUnits = (code) => code !== void 0 && ISO_4217[code] === 0;
+  var hasTwoDecimals = (code) => (ISO_4217[code] ?? 2) === 2;
   var isIsoCurrency = (code) => Object.hasOwn(ISO_4217, code);
   var isReadableCurrency = (code) => isIsoCurrency(code) || code === "BGN";
   var CLDR_DECIMALS_DIFFER = Object.freeze([
@@ -7995,6 +8017,9 @@ var __AresiumEngine = (() => {
   // src/engine/readers/values.ts
   var import_header_words = __toESM(require_header_words(), 1);
   var DATE_FORMATS = ["DD.MM.YYYY", "DD.MM.YY", "YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY", "DD-MM-YYYY", "YYYYMMDD"];
+  var ALL_DATE_FORMATS = [...DATE_FORMATS, "DD MMM YYYY"];
+  var MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+  var monthNumber = (month) => /^\d/.test(month) ? +month : MONTHS.findIndex((name) => [name, name.slice(0, 3), ...name === "september" ? ["sept"] : []].includes(month.toLowerCase())) + 1;
   var DATE_PATTERNS = {
     // order: the match groups holding year, month, day. A time after the date ("2025-01-05 10:20:30") is ignored.
     "DD.MM.YYYY": { re: /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:$|[\sT,])/, order: [3, 2, 1] },
@@ -8003,7 +8028,8 @@ var __AresiumEngine = (() => {
     "DD/MM/YYYY": { re: /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:$|[\sT,])/, order: [3, 2, 1] },
     "MM/DD/YYYY": { re: /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:$|[\sT,])/, order: [3, 1, 2] },
     "DD-MM-YYYY": { re: /^(\d{1,2})-(\d{1,2})-(\d{4})(?:$|[\sT,])/, order: [3, 2, 1] },
-    "YYYYMMDD": { re: /^(\d{4})(\d{2})(\d{2})$/, order: [1, 2, 3] }
+    "YYYYMMDD": { re: /^(\d{4})(\d{2})(\d{2})$/, order: [1, 2, 3] },
+    "DD MMM YYYY": { re: /^(\d{1,2})[ -]([a-z]{3,9})[ -](\d{4})(?:$|[\sT,])/i, order: [3, 2, 1] }
   };
   function parseDate(value, format) {
     const { re, order } = DATE_PATTERNS[format];
@@ -8011,7 +8037,7 @@ var __AresiumEngine = (() => {
     if (!m) return null;
     let year = +m[order[0]];
     if (m[order[0]].length === 2) year += 2e3;
-    const month = +m[order[1]], day2 = +m[order[2]];
+    const month = monthNumber(m[order[1]]), day2 = +m[order[2]];
     if (year < FIRST_YEAR || year > LAST_YEAR || month < 1 || month > 12 || day2 < 1) return null;
     if (day2 > new Date(Date.UTC(year, month, 0)).getUTCDate()) return null;
     return `${year}-${String(month).padStart(2, "0")}-${String(day2).padStart(2, "0")}`;
@@ -8072,26 +8098,29 @@ var __AresiumEngine = (() => {
     const unit = codes.length > 1 ? { kind: "conflicting" } : codes.length === 1 ? { kind: "valid", code: codes[0] } : { kind: tokens.length ? "invalid" : "absent" };
     return { number, unit };
   }
-  var singleCommaGroup = /^\(?[+\-−–]?\d{1,3},\d{3}[-−+]?\)?$/;
+  var SINGLE_GROUP = /^\(?[+\-−–]?(\d{1,3})([.,])\d{3}[-−+]?\)?$/;
   function readMonetaryCell(value, format, decimalCommaGroup = false) {
     const { number, unit } = monetaryParts(value);
-    const group = singleCommaGroup.test(number);
-    const amount2 = parseDecimal(number, group && decimalCommaGroup ? "de" : format);
-    const commaGrouped = group ? parseDecimal(number, "en") : null;
-    return { amount: amount2, unit, ...commaGrouped ? { commaGrouped } : {} };
+    const mark = SINGLE_GROUP.exec(number)?.[2];
+    const amount2 = parseDecimal(number, mark === "," && decimalCommaGroup ? "de" : format);
+    const grouped = mark ? parseDecimal(number, mark === "," ? "en" : "de") : null;
+    return { amount: amount2, unit, ...grouped ? { grouped } : {} };
   }
   function amountInCurrency(money2, code) {
-    return money2.commaGrouped && hasWholeCurrencyUnits(code ?? void 0) ? money2.commaGrouped : money2.amount;
+    return money2.grouped && hasWholeCurrencyUnits(code ?? void 0) ? money2.grouped : money2.amount;
   }
-  function monetaryFormatVote(value, code, includeGrouping = true) {
-    const { number, unit } = monetaryParts(value);
+  function provenFormat(value) {
+    const { number } = monetaryParts(value);
+    const [, digits, mark] = SINGLE_GROUP.exec(number) ?? [];
+    if (digits?.startsWith("0")) return mark === "," ? "de" : "en";
     const en = parseDecimal(number, "en") !== null, de = parseDecimal(number, "de") !== null;
-    if (en !== de) return en ? "en" : "de";
-    if (!en) return void 0;
-    if (/\d,\d{1,2}(?!\d)/.test(number) || /\d(?:\.\d{3}){2}/.test(number)) return "de";
-    if (/\d\.\d{1,2}(?!\d)/.test(number) || /\d(?:,\d{3}){2}/.test(number) || includeGrouping && singleCommaGroup.test(number) && hasWholeCurrencyUnits(code ?? (unit.kind === "valid" ? unit.code : void 0))) return "en";
-    return void 0;
+    return en === de ? void 0 : en ? "en" : "de";
   }
+  function thousandsFormat(value) {
+    const [, digits, mark] = SINGLE_GROUP.exec(monetaryParts(value).number) ?? [];
+    return !mark || digits.startsWith("0") ? void 0 : mark === "," ? "en" : "de";
+  }
+  var otherFormat = (format) => format === "en" ? "de" : "en";
   var signCurrency = (sign) => sign === "\u20AC" ? "EUR" : sign === "\xA3" ? "GBP" : sign.toUpperCase();
   var headerCodesWithoutOptions = (header) => [...new Set(header.toUpperCase().match(/\b(EUR|USD|GBP|CHF|JPY|CAD|AUD|CNY|DKK|NOK|SEK|PLN|CZK|HUF)\b/g) ?? [])];
   function decodeCurrencyCell(value) {
@@ -8172,30 +8201,64 @@ var __AresiumEngine = (() => {
 
   // src/engine/readers/paypal.ts
   var amountCell = (raw) => pick(raw, COLS2.net) ?? pick(raw, COLS2.gross) ?? "";
-  function numberFormatOf(rows) {
+  var headerOf = (raw, names2) => names2.find((name) => raw[name] !== void 0);
+  var amountColumn = (raw) => [...COLS2.net, ...COLS2.gross].find((name) => pick(raw, [name]) !== void 0) ?? headerOf(raw, [...COLS2.net, ...COLS2.gross]);
+  var formatOfHeader = (rows) => {
     const headers = Object.keys(rows[0] ?? {});
-    const stated = headers.includes("Netto") || headers.includes("Brutto") ? "de" : "en";
-    const other = stated === "de" ? "en" : "de";
-    const readsIn = (format) => rows.every((raw) => parseAmountStrict(amountCell(raw), format) !== null);
-    return !readsIn(stated) && readsIn(other) ? other : stated;
+    return headers.includes("Netto") || headers.includes("Brutto") ? "de" : "en";
+  };
+  function numberFormatOf(rows) {
+    const stated = formatOfHeader(rows), other = otherFormat(stated);
+    const reads = (raw, format) => parseAmountStrict(amountCell(raw), format) !== null;
+    return !rows.every((raw) => reads(raw, stated)) && rows.every((raw) => reads(raw, other)) ? other : stated;
   }
-  function parsePaypalCsv2(text2) {
-    const file = parsePaypalCsv(text2);
-    const format = numberFormatOf(file.transactions.map((t) => t.raw));
+  function settledFormat(rows) {
+    let shown2, proven = false, unsettled;
+    for (const [i2, raw] of rows.entries()) {
+      const proof = provenFormat(amountCell(raw)), group = thousandsFormat(amountCell(raw));
+      const currency = decodeCurrencyCell(pick(raw, COLS2.currency));
+      const threeDecimals = currency.kind !== "valid" || !(hasTwoDecimals(currency.code) || hasWholeCurrencyUnits(currency.code));
+      if (group && !proof && threeDecimals) {
+        unsettled ?? (unsettled = i2);
+        continue;
+      }
+      const shows = proof ?? group;
+      if (shows && shown2 && shows !== shown2) return { format: shown2, open: i2 };
+      shown2 ?? (shown2 = shows);
+      proven || (proven = proof !== void 0);
+    }
+    return { format: shown2 ?? formatOfHeader(rows), ...proven || unsettled === void 0 ? {} : { open: unsettled } };
+  }
+  var SLASH_ORDERS = { dmy: "day-first", mdy: "month-first" };
+  function readPaypalCsv(text2, options) {
+    const answer = options?.answer;
+    const { file, positions, withoutId, dates } = readPaypalRows(text2, options && { answer: answer && SLASH_ORDERS[answer] });
+    const raws = file.transactions.map((t) => t.raw);
+    const { format, open } = options ? settledFormat(raws) : { format: numberFormatOf(raws), open: void 0 };
+    const refuse = (reason, column, position) => {
+      throw new BankFileError(
+        "unknown",
+        "A PayPal row's date or amount could not be read. Download the file again.",
+        options && { reason, ...column === void 0 ? {} : { column }, row: options.lines[position] }
+      );
+    };
+    const transactions = file.transactions.map((read2, i2) => {
+      const raw = read2.raw;
+      if (Number.isNaN(read2.bookingDate.getTime())) return refuse("paypalDate", headerOf(raw, COLS2.date), dates.conflict ?? positions[i2]);
+      const amount2 = parseAmountStrict(amountCell(raw), format);
+      if (amount2 === null || i2 === open) return refuse("paypalAmount", amountColumn(raw), positions[i2]);
+      const payment = { ...read2, amount: amount2 };
+      if (pick(raw, ["Name"])) return payment;
+      return { ...payment, counterparty: null, description: pick(raw, ["Type", "Typ", "Beschreibung"]) ?? payment.description };
+    });
     return {
-      ...file,
-      transactions: file.transactions.map((read2) => {
-        const raw = read2.raw;
-        const amount2 = parseAmountStrict(amountCell(raw), format);
-        if (Number.isNaN(read2.bookingDate.getTime()) || amount2 === null) {
-          throw new BankFileError("unknown", "A PayPal row's date or amount could not be read. Download the file again.");
-        }
-        const payment = { ...read2, amount: amount2 };
-        if (pick(raw, ["Name"])) return payment;
-        return { ...payment, counterparty: null, description: pick(raw, ["Type", "Typ", "Beschreibung"]) ?? payment.description };
-      })
+      file: { ...file, transactions },
+      withoutId,
+      // Dates with the year first have no order to tell.
+      ...dates.from ? { dateOrder: dates.order === "day-first" ? "dmy" : "mdy", dateOrderFrom: dates.from } : {}
     };
   }
+  var parsePaypalCsv = (text2) => readPaypalCsv(text2).file;
 
   // src/engine/readers/finish.ts
   var AMOUNT_LIMIT = 1e9;
@@ -8291,11 +8354,31 @@ var __AresiumEngine = (() => {
     if (!isReadableCurrency(code)) throw new Error(`${name} ${JSON.stringify(value)} is not a currency code (three letters)`);
     return code;
   }
+  function readerChoice(value, name, choices) {
+    if (value === void 0 || value === null) return void 0;
+    if (!choices.includes(value)) throw new Error(`${name} ${JSON.stringify(value)} is not one of ${choices.map((c) => JSON.stringify(c)).join(", ")}`);
+    return value;
+  }
+  function readerHints(value) {
+    if (value === void 0 || value === null) return void 0;
+    if (typeof value !== "object" || Array.isArray(value)) throw new Error(`hints ${JSON.stringify(value)} is no object`);
+    const given = value;
+    const dateOrder = readerChoice(given.dateOrder, "hints.dateOrder", ["dmy", "mdy"]);
+    const decimalMark = readerChoice(given.decimalMark, "hints.decimalMark", [",", "."]);
+    return { ...dateOrder ? { dateOrder } : {}, ...decimalMark ? { decimalMark } : {} };
+  }
   function readerOptions(options) {
     if (options === void 0 || options === null) return void 0;
     const defaultCurrency = readerCurrency(options.defaultCurrency, "defaultCurrency");
     const assumedCurrency = readerCurrency(options.assumedCurrency, "assumedCurrency");
-    return { ...defaultCurrency ? { defaultCurrency } : {}, ...assumedCurrency ? { assumedCurrency } : {} };
+    const hints = readerHints(options.hints);
+    const answeredDateOrder = readerChoice(options.answeredDateOrder, "answeredDateOrder", ["dmy", "mdy"]);
+    return {
+      ...defaultCurrency ? { defaultCurrency } : {},
+      ...assumedCurrency ? { assumedCurrency } : {},
+      ...hints ? { hints } : {},
+      ...answeredDateOrder ? { answeredDateOrder } : {}
+    };
   }
   function statedCode(value) {
     const code = currencyCode(value);
@@ -8331,19 +8414,19 @@ var __AresiumEngine = (() => {
           ...member === void 0 ? {} : { member }
         });
       }
-      amount2 = addAmounts(amount2, amountInCurrency({ amount: component.amount, commaGrouped: component.grouped }, currency));
+      amount2 = addAmounts(amount2, amountInCurrency({ amount: component.amount, grouped: component.grouped }, currency));
     }
     return amount2;
   }
   function completeBooking(txn, currency, currencyEvidence, balanceCode, grouped, components, member) {
     const amount2 = amountWithComponents(
-      amountInCurrency({ amount: txn.amount, commaGrouped: grouped?.amount }, currency),
+      amountInCurrency({ amount: txn.amount, grouped: grouped?.amount }, currency),
       currency,
       components,
       member
     );
     const balanceMatches = balanceCode === void 0 || balanceCode === currency;
-    const balance = !balanceMatches ? null : amountInCurrency({ amount: txn.balance ?? null, commaGrouped: grouped?.balance }, currency);
+    const balance = !balanceMatches ? null : amountInCurrency({ amount: txn.balance ?? null, grouped: grouped?.balance }, currency);
     const read2 = {
       ...txn,
       amount: amount2,
@@ -8480,27 +8563,34 @@ var __AresiumEngine = (() => {
   }
 
   // src/engine/readers/resolve-row.ts
+  var saysNoAmount = (value) => /^(?:[-−–—]*|n\/a)$/i.test(value) || decodeCurrencyCell(value).kind === "valid" || value === "$";
   var emptyMoney = { amount: null, unit: { kind: "absent" } };
   function readRowMoney(row, columns, format, decimalCommaGroup = false) {
     const read2 = (at) => at === void 0 ? emptyMoney : readMonetaryCell(row[at] ?? "", format, decimalCommaGroup);
     const balance = read2(columns.balance);
-    if (columns.amount !== void 0) return { payment: { ...read2(columns.amount), column: columns.amount }, balance };
+    const signed = read2(columns.amount);
+    const damaged = !signed.amount && [columns.amount, columns.debit, columns.credit].some((at) => at !== void 0 && !read2(at).amount && !saysNoAmount((row[at] ?? "").trim()));
+    if (columns.amount !== void 0) return { payment: { ...signed, column: columns.amount }, balance, damaged };
     const debit = read2(columns.debit), credit = read2(columns.credit);
     if (debit.amount && !/^0\.0+$/.test(debit.amount)) {
       return { payment: {
         ...debit,
         amount: negate(absolute(debit.amount)),
         column: columns.debit,
-        ...debit.commaGrouped ? { commaGrouped: negate(absolute(debit.commaGrouped)) } : {}
-      }, balance };
+        ...debit.grouped ? { grouped: negate(absolute(debit.grouped)) } : {}
+      }, balance, damaged };
     }
     if (credit.amount) return { payment: {
       ...credit,
       amount: absolute(credit.amount),
       column: columns.credit,
-      ...credit.commaGrouped ? { commaGrouped: absolute(credit.commaGrouped) } : {}
-    }, balance };
-    return { payment: { ...debit, column: columns.debit }, balance };
+      ...credit.grouped ? { grouped: absolute(credit.grouped) } : {}
+    }, balance, damaged };
+    return { payment: { ...debit, column: columns.debit }, balance, damaged };
+  }
+  function paymentCell(row, columns, format, money2 = readRowMoney(row, columns, format)) {
+    const read2 = [money2, readRowMoney(row, columns, otherFormat(format))].find(({ payment, damaged }) => payment.amount && !damaged)?.payment;
+    return read2?.column === void 0 || /^-?0\.0+$/.test(read2.amount) ? void 0 : (row[read2.column] ?? "").trim();
   }
   function createRowResolver(header, columns, map, profileCode) {
     const balanceOwner = map.owners.get(columns.balance ?? -1);
@@ -8510,11 +8600,11 @@ var __AresiumEngine = (() => {
     return (row, sourceRow, { payment, balance }, strict = true, retain = true) => {
       const owner = map.owners.get(payment.column ?? -1);
       const binding = owner?.column;
-      const paymentCell = decodeCurrencyCell(binding === void 0 ? void 0 : row[binding]);
+      const paymentCell2 = decodeCurrencyCell(binding === void 0 ? void 0 : row[binding]);
       const codes = owner?.qualifier ?? [];
       const detail = { column: header[payment.column ?? -1], row: sourceRow };
-      if (paymentCell.kind === "valid") {
-        if (retain) carriedPayments.set(binding, paymentCell.code);
+      if (paymentCell2.kind === "valid") {
+        if (retain) carriedPayments.set(binding, paymentCell2.code);
       } else if (strict && payment.unit.kind === "conflicting") {
         throw new BankFileError("unknown", "A payment amount names conflicting currencies.", { reason: "conflictingUnit", ...detail });
       } else if (strict && codes.length > 1 && payment.unit.kind !== "valid") {
@@ -8524,7 +8614,7 @@ var __AresiumEngine = (() => {
           { reason: "mixedHeader", ...detail }
         );
       }
-      const paymentCode = paymentCell.kind === "valid" ? paymentCell.code : payment.unit.kind === "valid" ? payment.unit.code : payment.unit.kind === "conflicting" || codes.length > 1 ? void 0 : (paymentCell.kind === "absent" && binding !== void 0 ? carriedPayments.get(binding) : void 0) ?? codes[0] ?? profileCode;
+      const paymentCode = paymentCell2.kind === "valid" ? paymentCell2.code : payment.unit.kind === "valid" ? payment.unit.code : payment.unit.kind === "conflicting" || codes.length > 1 ? void 0 : (paymentCell2.kind === "absent" && binding !== void 0 ? carriedPayments.get(binding) : void 0) ?? codes[0] ?? profileCode;
       const balanceCell = decodeCurrencyCell(balanceCurrency === void 0 ? void 0 : row[balanceCurrency]);
       const balanceHeader = balanceOwner?.qualifier ?? [];
       if (retain && balanceCell.kind === "valid") carriedBalance = balanceCell.code;
@@ -8546,21 +8636,287 @@ var __AresiumEngine = (() => {
     return inferenceBalance(amountInCurrency(money2.balance, codes.balance ?? codes.payment), codes.payment, codes.balance);
   }
 
+  // src/engine/phone-ledger.ts
+  var bookingDay = (row) => row.date.slice(0, 10);
+  var homeCents = (amount2) => Math.round(amount2 * 100);
+
+  // src/engine/paypal.ts
+  var ENGLISH_FUNDING = /* @__PURE__ */ new Set([
+    "bank deposit to pp account",
+    "bank deposit to pp account (obselete)",
+    // PayPal's spelling (hledger's rules for its 2018 download)
+    "general card deposit",
+    "general credit card deposit",
+    "bank deposit to paypal account",
+    "paypal balance manager funding of paypal account",
+    "ach funding for funds recovery from account balance",
+    "electronic funds transfer funding",
+    "credit card deposit for negative paypal account balance"
+  ]);
+  var plain = (value) => typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLowerCase() : "";
+  function isPaypalBankFunding(t) {
+    const hay = (t.description + " " + JSON.stringify(t.raw ?? "")).toLowerCase();
+    if (hay.includes("bankgutschrift auf paypal")) return true;
+    const values = t.raw && typeof t.raw === "object" ? Object.values(t.raw) : [];
+    return [t.description, ...values].some((value) => ENGLISH_FUNDING.has(plain(value)));
+  }
+  var BANK_WITHDRAWALS = /* @__PURE__ */ new Set([
+    "von nutzer eingeleitete abbuchung",
+    "user initiated withdrawal",
+    "manual withdrawal",
+    "general withdrawal bank account",
+    "general withdrawal"
+  ]);
+  function isPaypalBankWithdrawal(t) {
+    return [t.description, field(t.raw, ["Typ", "Type", "Beschreibung", "Description"])].some((value) => BANK_WITHDRAWALS.has(plain(value).replace(/[–—:]/gu, "-").replace(/\s*-\s*/gu, " ")));
+  }
+  var CONVERSION_TYPES = /* @__PURE__ */ new Set(["Allgemeine W\xE4hrungsumrechnung", "General Currency Conversion"]);
+  var TYPE_KEYS = ["Typ", "Type"];
+  var RELATED_KEYS = ["Zugeh\xF6riger Transaktionscode", "Reference Txn ID"];
+  var FOLD_CURRENCY = "EUR";
+  function field(raw, keys) {
+    if (!raw || typeof raw !== "object") return void 0;
+    for (const key of keys) {
+      const value = raw[key];
+      if (typeof value === "string" && value.trim()) return value.trim();
+    }
+    return void 0;
+  }
+  var isPaypalConversion = (row) => CONVERSION_TYPES.has(field(row.raw, TYPE_KEYS) ?? "");
+  var conversionReference = (row) => isPaypalConversion(row) ? field(row.raw, RELATED_KEYS) : void 0;
+  function conversionPlan(rows, scope = () => "") {
+    const key = (row, id) => JSON.stringify([scope(row), id]);
+    const eurLegByPurchase = /* @__PURE__ */ new Map();
+    const conversionsByPurchase = /* @__PURE__ */ new Map();
+    for (const row of rows) {
+      if (!isPaypalConversion(row)) continue;
+      const reference2 = field(row.raw, RELATED_KEYS);
+      if (!reference2) continue;
+      const purchase = key(row, reference2);
+      conversionsByPurchase.set(purchase, [...conversionsByPurchase.get(purchase) ?? [], row]);
+      if (isEuro(row.currency)) eurLegByPurchase.set(purchase, row);
+    }
+    const dropped = /* @__PURE__ */ new Set();
+    const replaced = /* @__PURE__ */ new Map();
+    const sets = /* @__PURE__ */ new Map();
+    const unmatched = [];
+    for (const row of rows) {
+      if (isEuro(row.currency) || isPaypalConversion(row) || !row.externalId) continue;
+      const purchase = key(row, row.externalId);
+      const eurLeg = eurLegByPurchase.get(purchase);
+      if (!eurLeg) {
+        unmatched.push(row.externalId);
+        continue;
+      }
+      replaced.set(row, { ...row, amount: eurLeg.amount, currency: FOLD_CURRENCY });
+      const legs = conversionsByPurchase.get(purchase);
+      sets.set(row, { eurLeg, legs });
+      for (const conversion of legs) dropped.add(conversion);
+    }
+    return { dropped, replaced, unmatched, sets };
+  }
+  function paypalConversionRows(rows, scope) {
+    return conversionPlan(rows, scope).dropped;
+  }
+  function foldPaypalConversions(rows) {
+    const { dropped, replaced, unmatched } = conversionPlan(rows);
+    return {
+      rows: rows.filter((row) => !dropped.has(row)).map((row) => replaced.get(row) ?? row),
+      unmatched
+    };
+  }
+  function foldPhonePaypal(admitted, context, scope) {
+    const booked = new Map(admitted.map((row) => [row.id, row]));
+    const { dropped, sets } = conversionPlan(context, (row) => scope(row.id));
+    const conversionIds = new Set([...dropped].map((row) => row.id));
+    const byPurchase = new Map([...sets].map(([row, set]) => [row.id, set]));
+    const timing = [];
+    const rows = [];
+    const splitPurchaseIds = [];
+    for (const row of admitted) {
+      if (conversionIds.has(row.id)) {
+        if (isEuro(row.currency)) timing.push({ row, cents: homeCents(row.amount) });
+        continue;
+      }
+      const set = byPurchase.get(row.id);
+      const eur = set && booked.get(set.eurLeg.id);
+      if (eur && set.legs.every((leg) => booked.has(leg.id))) {
+        rows.push({ ...row, amount: eur.amount, currency: FOLD_CURRENCY });
+        timing.push({ row, cents: -homeCents(eur.amount) });
+      } else {
+        rows.push(row);
+        if (set) splitPurchaseIds.push(row.id);
+      }
+    }
+    return { rows, timing, splitPurchaseIds };
+  }
+
+  // src/engine/readers/paypal-rows.ts
+  var PAYMENT_TYPES = /* @__PURE__ */ new Set([
+    "express checkout payment",
+    "general payment",
+    "mass payment",
+    "mobile payment",
+    "preapproved payment bill user payment",
+    "subscription payment",
+    "website payment",
+    "donation payment",
+    "payment refund",
+    "payment reversal",
+    "allgemeine zahlung",
+    "paypal express-zahlung",
+    "r\xFCckzahlung",
+    // T0003–T0019 and T0023, payments
+    "preapproved payment from a user for a recurring bill",
+    "ebay auction payment",
+    "credit card payment",
+    "standard web checkout payment",
+    "postage payment",
+    "gift certificate payment (purchase)",
+    "third-party auction payment",
+    "virtual terminal payment",
+    "rebate payment or cash back with a payment",
+    "third-party payout",
+    "chained payment or refund",
+    "pos payment",
+    "generic instrument funded payment",
+    "business payment",
+    // T0500, T0501 and T1000, purchases with PayPal's card and paid bills
+    "general paypal debit card transaction",
+    "virtual paypal debit card transaction",
+    "billpay transaction",
+    // T1102, T1113–T1115 and T1120, refunds and reversals of payments
+    "reversal of debit card transaction",
+    "non-reference credit payment",
+    "mass payment reversal",
+    "mass payment refund",
+    "payment refund referenced to an authorization transaction"
+  ]);
+  var COMPLETED = /* @__PURE__ */ new Set(["completed", "abgeschlossen"]);
+  var TYPE_COLUMNS = ["Type", "Typ", "Beschreibung", "Description"];
+  var plain2 = (text2) => displayName(text2).replace(/\s+/g, " ").toLowerCase();
+  var cellOf = (raw, columns) => columns.some((name) => raw[name] !== void 0) ? displayName(pick(raw, columns) ?? "") : void 0;
+  var ownMove = (t) => isPaypalBankFunding(t) || isPaypalBankWithdrawal(t);
+  function unplacedRows(payments, withoutId) {
+    return {
+      withoutId: withoutId.map((raw) => JSON.stringify(raw)),
+      notCompleted: payments.flatMap((t) => {
+        const status = cellOf(t.raw, ["Status"]);
+        return status === void 0 || COMPLETED.has(plain2(status)) || ownMove(t) ? [] : [{ id: t.externalId, status }];
+      })
+    };
+  }
+  function unplacedInArchive(files) {
+    const withoutId = /* @__PURE__ */ new Map(), notCompleted = /* @__PURE__ */ new Map();
+    for (const file of files) {
+      const own = /* @__PURE__ */ new Map();
+      for (const row of file.withoutId) own.set(row, (own.get(row) ?? 0) + 1);
+      for (const [row, count] of own) withoutId.set(row, Math.max(withoutId.get(row) ?? 0, count));
+      for (const row of file.notCompleted) if (!notCompleted.has(row.id)) notCompleted.set(row.id, row);
+    }
+    return { withoutId: [...withoutId].flatMap(([row, count]) => Array(count).fill(row)), notCompleted: [...notCompleted.values()] };
+  }
+  function paypalRowReport(file, { withoutId, notCompleted }) {
+    const statuses = /* @__PURE__ */ new Map();
+    for (const { status } of notCompleted) statuses.set(status, (statuses.get(status) ?? 0) + 1);
+    const types = /* @__PURE__ */ new Map();
+    for (const t of file.transactions) {
+      const type = cellOf(t.raw, TYPE_COLUMNS);
+      if (type === void 0 || PAYMENT_TYPES.has(plain2(type)) || ownMove(t) || isPaypalConversion(t)) continue;
+      const key = JSON.stringify([type, t.currency]), seen = types.get(key);
+      types.set(key, seen ? { ...seen, count: seen.count + 1, total: addAmounts(seen.total, t.amount) } : { type, currency: t.currency, count: 1, total: t.amount });
+    }
+    if (!withoutId.length && !statuses.size && !types.size) return void 0;
+    return { withoutId: withoutId.length, notCompleted: [...statuses].map(([status, count]) => ({ status, count })), unknownTypes: [...types.values()] };
+  }
+
   // src/engine/readers/candidate.ts
   var PREVIEW_PAYMENTS = 5;
   function bookingOrder(payments) {
     return [...payments].sort((a, b) => a.bookingDate.localeCompare(b.bookingDate));
   }
+  function shownNumbers(cells, paymentAt) {
+    const tally = () => ({ de: 0, en: 0 });
+    const proven = tally(), whole = tally(), thousands = tally(), decimals = tally();
+    const lead2 = ({ de, en }) => de === en ? void 0 : de > en ? "de" : "en";
+    const changed = /* @__PURE__ */ new Set();
+    for (const { row, value } of cells) {
+      const proof = provenFormat(value), group = thousandsFormat(value);
+      const payment = paymentAt.get(row), code = payment?.currency ?? "EUR";
+      if (proof) {
+        proven[proof]++;
+        if (payment && !hasWholeCurrencyUnits(code) && readMonetaryCell(value, otherFormat(proof)).amount !== null) changed.add(payment);
+        continue;
+      }
+      if (!group) continue;
+      if (hasWholeCurrencyUnits(code)) {
+        whole[group]++;
+        continue;
+      }
+      if (hasTwoDecimals(code)) thousands[group]++;
+      else decimals[otherFormat(group)]++;
+      if (payment) changed.add(payment);
+    }
+    const shows = (format) => proven[format] + thousands[format] + whole[format] > 0;
+    const settled = ["de", "en"].find((format) => proven[format] > 0 && !shows(otherFormat(format)));
+    const contradictory = shows("de") && shows("en");
+    return {
+      settled,
+      first: contradictory || !changed.size ? lead2(proven) : lead2(thousands) ?? lead2(decimals) ?? lead2(proven),
+      changed,
+      // Whole numbers read alike in both formats, so alone they contradict none.
+      contradicts: (format) => proven[otherFormat(format)] > 0 || changed.size > 0 && shows(otherFormat(format))
+    };
+  }
+  function inNumberFormat(layout2, numberFormat) {
+    const { idNumberFormat: _, commaGrouping: __, ...rest } = layout2;
+    const idNumberFormat = layout2.idNumberFormat ?? layout2.numberFormat;
+    return { ...rest, numberFormat, ...numberFormat === idNumberFormat ? {} : { idNumberFormat, commaGrouping: "format" } };
+  }
+  var offeredLayout = (layout2, { numbers }) => numbers.contradicts(layout2.numberFormat) ? { ...layout2, commaGrouping: "currency" } : layout2;
+  function readInFormats(layout2, read2, options) {
+    const inFormat = (candidate) => {
+      const evidence = read2(candidate);
+      let reading;
+      return { layout: candidate, evidence, reading: () => reading ?? (reading = readCandidate(() => evidence, options)) };
+    };
+    const other = otherFormat(layout2.numberFormat);
+    const inOther = () => {
+      try {
+        const found2 = inFormat(inNumberFormat(layout2, other));
+        found2.reading();
+        return found2;
+      } catch (error) {
+        if (!(error instanceof BankFileError)) throw error;
+      }
+    };
+    let own;
+    try {
+      own = inFormat(layout2);
+    } catch (error) {
+      const found2 = error instanceof BankFileError ? inOther() : void 0;
+      if (found2?.reading().numbers.settled !== other) throw error;
+      return { asks: true, readings: [found2] };
+    }
+    const shown2 = own.evidence.amountCells?.some(({ value }) => (provenFormat(value) ?? thousandsFormat(value)) === other);
+    const asks = shown2 && (layout2.commaGrouping === "currency" ? own.reading().numbers.settled === other : own.reading().numbers.contradicts(layout2.numberFormat));
+    if (!asks) return { asks: false, readings: [own] };
+    const found = inOther();
+    const readings = !found ? [own] : own.reading().numbers.first === other ? [found, own] : [own, found];
+    return { asks: true, readings };
+  }
   function readCandidate(read2, options) {
     const evidence = read2();
-    const file = settle(evidence, options);
-    const final = new Map(file.transactions.map((row) => [row.externalId, row.currency]));
-    const codes = [...final.values()];
-    const mixedUnits = codes.some(hasWholeCurrencyUnits) && codes.some((code) => !hasWholeCurrencyUnits(code));
-    const groups2 = [...evidence.commaGroups ?? []].flatMap((row) => final.get(row.externalId) ?? []);
-    const numberAmbiguous = mixedUnits && groups2.length > 0 || Boolean(evidence.decimalComma && groups2.some(hasWholeCurrencyUnits));
-    return { file, numberAmbiguous, balancesForInference: () => evidence.file.transactions.map((row) => inferenceBalance(amountInCurrency(
-      { amount: row.balance ?? null, commaGrouped: evidence.groupedAmounts?.get(row)?.balance },
+    const settled = settle(evidence, options);
+    const paypalRows = evidence.unplaced && paypalRowReport(settled, evidence.unplaced);
+    const file = paypalRows ? { ...settled, paypalRows } : settled;
+    const byId = new Map(file.transactions.map((row) => [row.externalId, row]));
+    const paymentAt = new Map([...evidence.sourceRows ?? []].flatMap(([row, source]) => {
+      const payment = byId.get(row.externalId);
+      return payment ? [[source, payment]] : [];
+    }));
+    return { file, numbers: shownNumbers(evidence.amountCells ?? [], paymentAt), damagedAmounts: evidence.damagedAmounts ?? 0, balancesForInference: () => evidence.file.transactions.map((row) => inferenceBalance(amountInCurrency(
+      { amount: row.balance ?? null, grouped: evidence.groupedAmounts?.get(row)?.balance },
       evidence.balanceCodes?.get(row) ?? evidence.stated.get(row)
     ), evidence.stated.get(row), evidence.balanceCodes?.get(row))) };
   }
@@ -8568,7 +8924,7 @@ var __AresiumEngine = (() => {
     let firstRefusal;
     for (const candidate of layouts) {
       try {
-        return { layout: candidate.layout, reading: read2(candidate) };
+        return { ...candidate, reading: read2(candidate) };
       } catch (error) {
         if (!(error instanceof BankFileError) || !error.details || layouts.length < 2) throw error;
         firstRefusal ?? (firstRefusal = error);
@@ -8577,8 +8933,10 @@ var __AresiumEngine = (() => {
     if (firstRefusal) throw firstRefusal;
     throw new Error("A reading needs a layout.");
   }
-  function previewOf2(file, inBookingOrder = false) {
-    const transactions = inBookingOrder ? bookingOrder(file.transactions) : file.transactions;
+  function previewOf2(file, inBookingOrder = false, changed) {
+    let transactions = inBookingOrder ? bookingOrder(file.transactions) : file.transactions;
+    const lead2 = transactions.find((txn) => changed?.has(txn));
+    if (lead2) transactions = [lead2, ...transactions.filter((txn) => txn !== lead2)];
     return {
       preview: transactions.slice(0, PREVIEW_PAYMENTS),
       ...file.currencyCheck ? { currencyCheck: file.currencyCheck } : {}
@@ -8634,7 +8992,7 @@ var __AresiumEngine = (() => {
     const keys = header.map((heading) => (0, import_header_words.headerKey)(monetaryHeading(heading)));
     const qualifiers = header.map(headerCodes);
     const declared = profile ? profileRoles[profile] : void 0;
-    const dated = data.filter((row) => DATE_FORMATS.some((format) => parseDate(row[columns.date] ?? "", format) !== null));
+    const dated = data.filter((row) => ALL_DATE_FORMATS.some((format) => parseDate(row[columns.date] ?? "", format) !== null));
     const paymentColumns = columns.amount === void 0 ? [columns.debit, columns.credit] : [columns.amount];
     const payments = paymentColumns.filter((i2) => i2 !== void 0);
     const components = [...columns.fees ?? [], ...columns.addAmounts ?? []];
@@ -9641,6 +9999,13 @@ var __AresiumEngine = (() => {
     }
     return en === de ? preferred : en > de ? "en" : "de";
   }
+  function netsToZero(row, { fees: fees2 = [], addAmounts: extras = [], ...columns }) {
+    return ["de", "en"].some((format) => {
+      const amount2 = readRowMoney(row, columns, format).payment.amount, read2 = (j) => readMonetaryCell(row[j] ?? "", format).amount ?? "0.00";
+      const parts = [...fees2.map((j) => negate(absolute(read2(j)))), ...extras.map(read2)];
+      return amount2 !== null && parts.length > 0 && sameAmount(parts.reduce(addAmounts, amount2), "0.00");
+    });
+  }
   function profileDateAmbiguous(profile, rows, headerRow, layout2) {
     if (formats(profile).includes(layout2.dateFormat)) return false;
     const choices = columnDateFormats(rows.slice(headerRow + 1).map((r) => r[layout2.columns.date] ?? ""));
@@ -9713,7 +10078,8 @@ var __AresiumEngine = (() => {
     const data = rows.slice(headerRow + 1).filter((r) => r.some((v) => v.trim() !== ""));
     const dateFormat2 = columnDateFormats(data.map((r) => r[columns.date] ?? ""), formats(profile))[0] ?? formats(profile)[0];
     const preferred = profile.numberFormat === "either" ? "de" : profile.numberFormat;
-    const numberFormat = fileNumberFormat(data, amountColumns, preferred, options);
+    const booked = (row) => parseDate(row[columns.date] ?? "", dateFormat2) !== null && !excludedByStatus(row, columns.status, profile) && !netsToZero(row, columns);
+    const numberFormat = options ? fileNumberFormat(data.filter(booked).map((row) => [paymentCell(row, columns, preferred) ?? ""]), [0], preferred, options) : fileNumberFormat(data, amountColumns, preferred);
     const idNumberFormat = options && fileNumberFormat(data, amountColumns, preferred);
     const layout2 = {
       version: 1,
@@ -9746,28 +10112,35 @@ var __AresiumEngine = (() => {
   var import_header_words2 = __toESM(require_header_words(), 1);
   var SIDES = ["debit", "credit"];
   var isZero = (amount2) => amount2 !== null && /^-?0\.0+$/.test(amount2);
-  function clearMoneyPair({ columns, booked, read: read2, hasDecimals, ordinary: ordinary2, wholeUnits }) {
+  function clearMoneyPair({ columns, booked, read: read2, hasDecimals, ordinary: ordinary2, wholeUnits, wholeAmounts }) {
     const cell2 = (row, j) => (row[j] ?? "").trim();
     const labels = columns.map((col) => (0, import_header_words2.pairLabel)(monetaryHeading(col.header)));
     const [debits, credits] = SIDES.map((side) => columns.filter((_, j) => labels[j]?.compound && labels[j].side === side));
     if (debits.length !== 1 || credits.length !== 1) return null;
     const pair = { debit: debits[0].index, credit: credits[0].index };
     if (ordinary2 !== void 0 && ordinary2 !== pair.debit && ordinary2 !== pair.credit) return null;
-    const holdsMoney = ({ kind, values }) => {
-      const filled2 = values.filter((v) => v !== "" && !isZero(read2(v)));
-      return wholeUnits && filled2.length > 0 ? kind === "amount" || kind === "number" : filled2.filter(hasDecimals).length >= filled2.length / 2;
+    const amountCells = ({ values }) => values.filter((v) => v !== "" && !isZero(read2(v)));
+    const holdsMoney = (column) => {
+      const filled2 = amountCells(column);
+      return wholeUnits && filled2.length > 0 ? column.kind === "amount" || column.kind === "number" : filled2.filter(hasDecimals).length >= filled2.length / 2;
     };
-    if (!SIDES.every((side) => holdsMoney(columns[pair[side]]))) return null;
+    const someDecimals = () => SIDES.some((side) => amountCells(columns[pair[side]]).some((v) => read2(v) !== null && hasDecimals(v)));
+    if (!SIDES.every((side) => holdsMoney(columns[pair[side]])) && !(wholeAmounts && someDecimals())) return null;
     const amounts = { debit: [], credit: [] };
+    let damaged = 0;
     for (const row of booked) {
+      let filled2 = 0, unreadable = 0;
       for (const side of SIDES) {
         const value = cell2(row, pair[side]);
         const amount2 = value === "" ? null : read2(value);
-        if (value !== "" && amount2 === null) return null;
+        if (value !== "" && amount2 === null) unreadable++;
         amounts[side].push(isZero(amount2) ? null : amount2);
+        if (value !== "" && !isZero(amount2)) filled2++;
       }
-      if (amounts.debit.at(-1) && amounts.credit.at(-1)) return null;
+      if (filled2 > 1 || unreadable && !wholeAmounts) return null;
+      damaged += unreadable;
     }
+    if (damaged > Math.max(1, booked.length / 10)) return null;
     const filled = (side) => booked.filter((_, i2) => amounts[side][i2] !== null);
     if (SIDES.every((side) => filled(side).length === 0)) return null;
     const rest = columns.filter((col) => col.index !== pair.debit && col.index !== pair.credit && col.kind !== "date");
@@ -9831,12 +10204,14 @@ var __AresiumEngine = (() => {
   var hasLetter = (v) => /\p{L}/u.test(v);
   var DE_DECIMAL = /\d,\d{1,2}(?!\d)/;
   var EN_DECIMAL = /\d\.\d{1,2}(?!\d)/;
-  var isDateLike = (v) => DATE_FORMATS.some((f) => parseDate(v, f) !== null);
+  var isDateIn = (formats2) => (v) => formats2.some((f) => parseDate(v, f) !== null);
+  var isPlainDate = isDateIn(DATE_FORMATS);
   var AMOUNT_ROLES = ["amount", "debit", "credit"];
+  var TEXT_ROLES = ["text", "counterparty", "kind", "reference", "status"];
   var SKIP_STATUS = ["vorgemerkt", "pending", "offen", "reverted", "declined", "failed", "storniert"];
   var SIGN_VALUE = /^(s|h|soll|haben|d|c|db|cr|dbit|crdt|debit|credit|\+|-)$/i;
   var hasDateAndAmountHeaders = (row) => row.some((value) => (0, import_header_words3.wordScore)(value, "date") > 0) && row.some((value) => AMOUNT_ROLES.some((role) => (0, import_header_words3.wordScore)(monetaryHeading(value), role) > 0));
-  function findHeader(rows, preferRoles) {
+  function findHeader(rows, preferRoles, isDateLike) {
     let first = -1;
     for (let i2 = 0; i2 < Math.min(rows.length, 60); i2++) {
       const cells = trimRow(rows[i2]);
@@ -9852,26 +10227,25 @@ var __AresiumEngine = (() => {
     }
     return first;
   }
-  function bestDateFormat(values) {
+  function bestDateFormat(values, formats2, options) {
     let best = "DD.MM.YYYY", share = 0;
-    const full = [];
-    for (const format of DATE_FORMATS) {
+    for (const format of formats2) {
       const ok = values.filter((v) => parseDate(v, format) !== null).length / Math.max(values.length, 1);
       if (ok > share) {
         best = format;
         share = ok;
       }
-      if (ok === 1) full.push(format);
     }
     let ambiguous = false;
-    if (full.includes("DD/MM/YYYY") && full.includes("MM/DD/YYYY")) {
+    const sameEitherWay = (v) => parseDate(v, "DD/MM/YYYY") === null === (parseDate(v, "MM/DD/YYYY") === null);
+    if (best === "DD/MM/YYYY" && (options || share === 1) && values.every(sameEitherWay)) {
       const sorted = (format) => {
-        const dates = values.map((v) => parseDate(v, format));
+        const dates = values.flatMap((v) => parseDate(v, format) ?? []);
         const up = dates.every((d, i2) => i2 === 0 || dates[i2 - 1] <= d), down = dates.every((d, i2) => i2 === 0 || dates[i2 - 1] >= d);
         return up || down;
       };
       const dm = sorted("DD/MM/YYYY"), md = sorted("MM/DD/YYYY");
-      best = md && !dm ? "MM/DD/YYYY" : "DD/MM/YYYY";
+      best = (dm === md ? options?.hints?.dateOrder === "mdy" : md) ? "MM/DD/YYYY" : "DD/MM/YYYY";
       ambiguous = true;
     }
     return { format: best, share, ambiguous };
@@ -9896,13 +10270,29 @@ var __AresiumEngine = (() => {
     return out.map((v, i2) => filledAmount(v) ? `-${v.replace(/^-/, "")}` : filledAmount(inn[i2]) ? inn[i2].replace(/^-/, "") : null);
   }
   function findTableStart(rows, options) {
-    const headerRow = findHeader(rows, options !== void 0);
-    if (headerRow >= 0) return { headerRow, width: trimRow(rows[headerRow]).length };
+    const plain3 = tableStart(rows, DATE_FORMATS, options);
+    if (!options || dateUnderHeader(rows, plain3)) return plain3;
+    const named = tableStart(rows, ALL_DATE_FORMATS, options);
+    return dateUnderHeader(rows, named) ? named : plain3 ?? named;
+  }
+  function dateUnderHeader(rows, table) {
+    const header = trimRow(rows[table?.headerRow ?? -1] ?? []);
+    if (!table || !hasDateAndAmountHeaders(header)) return false;
+    return rows.slice(table.headerRow + 1, table.headerRow + 6).some((row) => header.some((name, j) => (0, import_header_words3.wordScore)(name, "date") > 0 && isDateIn(table.formats)(row[j] ?? "")));
+  }
+  function tableStart(rows, formats2, options) {
+    const isDateLike = isDateIn(formats2);
+    const headerRow = findHeader(rows, options !== void 0, isDateLike);
+    if (headerRow >= 0) return { headerRow, width: trimRow(rows[headerRow]).length, formats: formats2 };
     const filled = rows.filter((r) => r.some((v) => v.trim() !== ""));
     const sample = filled.slice(0, 5);
     const width = sample[0]?.length ?? 0;
     const isData = (r) => r.length === width && trimRow(r).length >= 3 && r.some(isDateLike) && r.some((v) => !isDateLike(v) && (DE_DECIMAL.test(v) || EN_DECIMAL.test(v) || options && [readMonetaryCell(v, "de"), readMonetaryCell(v, "en")].some((cell2) => cell2.amount && cell2.unit.kind === "valid")));
-    return sample.length > 0 && sample.every(isData) ? { headerRow: -1, width } : null;
+    return sample.length > 0 && sample.every(isData) ? { headerRow: -1, width, formats: formats2 } : null;
+  }
+  function lead(cells, formatOf) {
+    const votes = cells.map(formatOf), en = votes.filter((v) => v === "en").length, de = votes.filter((v) => v === "de").length;
+    return en === de ? void 0 : en > de ? "en" : "de";
   }
   function guessCsvLayout(text2, options) {
     return analyseCsv(text2, readerOptions(options)).guess;
@@ -9912,12 +10302,14 @@ var __AresiumEngine = (() => {
     const separator = detectSeparator(text2);
     return analyseCsvTable({ separator, rows: checkedCsvRows(text2, separator) });
   }
-  function analyseCsvTable({ separator, rows }, options, inBookingOrder = false, labelledPair = true) {
+  function analyseCsvTable({ separator, rows }, options, inBookingOrder = false, labelledPair = true, monthNames = false) {
     const withCurrencies = options !== void 0;
     const wholeUnits = hasWholeCurrencyUnits(options?.assumedCurrency ?? options?.defaultCurrency);
-    const table = findTableStart(rows, options);
+    const wholeAmounts = options?.defaultCurrency === "GBP" || options?.defaultCurrency === "USD";
+    const table = monthNames ? tableStart(rows, ALL_DATE_FORMATS, options) : findTableStart(rows, options);
     if (!table) throw new BankFileError("noTable", "No table with a header row and dates was found in this file.");
-    const { headerRow, width } = table;
+    const { headerRow, width, formats: formats2 } = table;
+    const isDateLike = isDateIn(formats2);
     const header = headerRow >= 0 ? trimRow(rows[headerRow]) : [];
     const names2 = headerRow >= 0 ? header : Array.from({ length: width }, (_, i2) => `Column ${i2 + 1}`);
     const data = rows.slice(headerRow + 1).map(trimRow).filter((r) => r.length >= Math.ceil(width / 2) && r.some(isDateLike));
@@ -9963,8 +10355,8 @@ var __AresiumEngine = (() => {
         const resolvers = resolversFor(columns2).filter((candidate) => candidate.columns.amount === amount2);
         for (const [i2, row] of data.entries()) {
           if (!dated[i2] || isDateLike(row[amount2] ?? "")) continue;
-          const de2 = readRowMoney(row, columns2, "de");
-          const money2 = de2.payment.amount ? de2 : readRowMoney(row, columns2, "en");
+          const de = readRowMoney(row, columns2, "de");
+          const money2 = de.payment.amount ? de : readRowMoney(row, columns2, "en");
           if (!filledAmount(money2.payment.amount)) continue;
           const codes = resolvers.map(({ resolve }) => resolve(row, i2, money2, false).payment);
           for (const code of codes) if (code) paymentCodes[i2].add(code);
@@ -9975,8 +10367,8 @@ var __AresiumEngine = (() => {
         const resolvers = resolversFor(columns2);
         const foreign = data.some((row, i2) => {
           if (!dated[i2]) return false;
-          const de2 = readRowMoney(row, columns2, "de");
-          const money2 = de2.balance.amount ? de2 : readRowMoney(row, columns2, "en");
+          const de = readRowMoney(row, columns2, "de");
+          const money2 = de.balance.amount ? de : readRowMoney(row, columns2, "en");
           if (!money2.balance.amount) return false;
           return resolvers.some(({ resolve }) => {
             const code = resolve(row, i2, money2, false).balance;
@@ -9987,22 +10379,30 @@ var __AresiumEngine = (() => {
       }
     }
     const idTable = options ? findTableStart(rows) ?? table : table;
-    const idRows = idTable.headerRow === headerRow && idTable.width === width ? data : rows.slice(idTable.headerRow + 1).map(trimRow).filter((r) => r.length >= Math.ceil(idTable.width / 2) && r.some(isDateLike));
+    const idRows = idTable.headerRow === headerRow && idTable.width === width ? data : rows.slice(idTable.headerRow + 1).map(trimRow).filter((r) => r.length >= Math.ceil(idTable.width / 2) && r.some(isPlainDate));
     let idDe = 0, idEn = 0;
     for (const row of idRows) for (const value of row) {
-      if (isDateLike(value)) continue;
+      if (isPlainDate(value)) continue;
       if (DE_DECIMAL.test(value)) idDe++;
       if (EN_DECIMAL.test(value)) idEn++;
     }
-    let de = 0, en = 0;
-    if (options) for (const r of data) for (const [j, v] of r.entries()) {
-      if (isDateLike(v) || excluded2.has(j)) continue;
-      const vote = monetaryFormatVote(v, void 0, false);
-      if (vote === "de") de++;
-      if (vote === "en") en++;
-    }
     const idNumberFormat = idEn > idDe ? "en" : "de";
-    const numberFormat = options ? en > de ? "en" : "de" : idNumberFormat;
+    let numberFormat = idNumberFormat;
+    let unnamed = idNumberFormat;
+    const hinted = options?.hints?.decimalMark === "." ? "en" : "de";
+    if (options) {
+      const amounts = [], money2 = [];
+      for (const [j, name] of names2.entries()) {
+        if (excluded2.has(j)) continue;
+        const cells = column(j).filter((v) => v && !isDateLike(v));
+        const labelled2 = AMOUNT_ROLES.some((role) => score(name, role) > 0);
+        if (labelled2) amounts.push(...cells);
+        if (labelled2 || score(name, "balance") > 0 || !TEXT_ROLES.some((role) => (0, import_header_words3.wordScore)(name, role) > 0) && cells.filter((v) => readMonetaryCell(v, "de").amount || readMonetaryCell(v, "en").amount).length >= cells.length * 0.9) money2.push(...cells);
+      }
+      const proven = lead(amounts, provenFormat) ?? lead(money2, provenFormat);
+      numberFormat = proven ?? hinted;
+      unnamed = lead(amounts, provenFormat) ?? lead(amounts, thousandsFormat) ?? proven ?? lead(money2, thousandsFormat) ?? hinted;
+    }
     const parse2 = (value) => options ? readMonetaryCell(value, numberFormat).amount : parseAmountStrict(value, numberFormat);
     const decimalMark = numberFormat === "de" ? DE_DECIMAL : EN_DECIMAL;
     const boundBalance = options ? names2.findIndex((name) => score(name, "balance") > 0) : -1;
@@ -10013,7 +10413,7 @@ var __AresiumEngine = (() => {
       let dateFormat3, ambiguous = false;
       if (values.length === 0) kind = "empty";
       else {
-        const date2 = bestDateFormat(values);
+        const date2 = bestDateFormat(values, formats2, options);
         const amounts = values.filter((v) => parse2(v) !== null).length / values.length;
         const amountLabel = options && AMOUNT_ROLES.some((role) => score(names2[j], role) > 0);
         const balanceLabel = options && score(names2[j], "balance") > 0;
@@ -10023,7 +10423,7 @@ var __AresiumEngine = (() => {
           ...boundBalance >= 0 ? { balance: boundBalance } : {}
         }) : void 0;
         const owner = ownerMap?.owners.get(j);
-        const labelledMoney = owner?.qualifier.length || owner?.column !== void 0 || ownerMap?.mappings.some(({ currency }) => currency !== void 0) || amountLabel && wholeUnits && values.some((value) => readMonetaryCell(value, "de").commaGrouped);
+        const labelledMoney = owner?.qualifier.length || owner?.column !== void 0 || ownerMap?.mappings.some(({ currency }) => currency !== void 0) || amountLabel && wholeUnits && values.some((value) => readMonetaryCell(value, "de").grouped);
         const money2 = values.filter((v) => decimalMark.test(v) || options && readMonetaryCell(v, numberFormat).unit.kind === "valid").length / values.length;
         const codes = values.map((v) => /^[A-Za-z]{3}$/.test(v) ? currencyCode(v) : void 0);
         if (date2.share >= 0.9) {
@@ -10049,6 +10449,9 @@ var __AresiumEngine = (() => {
     };
     const byWord = (role, kinds) => columns.filter((col) => !taken.has(col.index) && kinds.includes(col.kind) && score(col.header, role) > 0).sort((a, b) => score(b.header, role) - score(a.header, role))[0];
     const dates = columns.filter((col) => col.kind === "date");
+    if (options && !dates.length && formats2 === DATE_FORMATS && rows.some((row) => row.some(isDateIn(ALL_DATE_FORMATS.slice(DATE_FORMATS.length))))) {
+      return analyseCsvTable({ separator, rows }, options, inBookingOrder, labelledPair, true);
+    }
     const booking = [...dates].sort((a, b) => (0, import_header_words3.wordScore)(b.header, "date") - (0, import_header_words3.wordScore)(b.header, "valueDate") - ((0, import_header_words3.wordScore)(a.header, "date") - (0, import_header_words3.wordScore)(a.header, "valueDate")) || a.index - b.index)[0];
     if (booking) {
       take("date", booking.index);
@@ -10084,6 +10487,7 @@ var __AresiumEngine = (() => {
       read: parse2,
       hasDecimals: (cell2) => decimalMark.test(cell2),
       wholeUnits,
+      wholeAmounts,
       booked: data.filter((row) => parseDate(row[booking.index] ?? "", booking.dateFormat) !== null && !isPending(row)),
       ordinary: (amountWord ?? amountCols.find((col) => !taken.has(col.index)))?.index
     }) : null;
@@ -10092,9 +10496,9 @@ var __AresiumEngine = (() => {
     if (labelled) {
       take("debit", labelled.debit);
       take("credit", labelled.credit);
-      if (wholeUnits) {
-        if (wholeBalance !== void 0) take("balance", wholeBalance);
-        for (const j of [labelled.debit, labelled.credit, wholeBalance]) if (j !== void 0 && columns[j].kind !== "empty") columns[j].kind = "amount";
+      if (wholeUnits && wholeBalance !== void 0) take("balance", wholeBalance);
+      if (wholeUnits || wholeAmounts) {
+        for (const j of [labelled.debit, labelled.credit, wholeUnits ? wholeBalance : void 0]) if (j !== void 0 && columns[j].kind !== "empty") columns[j].kind = "amount";
       }
     } else if (amountWord) take("amount", amountWord.index);
     else if (debitWord && creditWord && (debitWord.kind === "amount" || creditWord.kind === "amount")) {
@@ -10190,7 +10594,18 @@ var __AresiumEngine = (() => {
     if (dateCol?.ambiguous) unsure.add("dateFormat");
     if (missing.length > 0) {
       return {
-        guess: { layout: null, confidence: 0, unsure: [...unsure], missing, separator, header, headerRow, columns: info, preview: [] },
+        guess: {
+          layout: null,
+          confidence: 0,
+          unsure: [...unsure],
+          missing,
+          separator,
+          ...options ? { numberFormat: unnamed } : {},
+          header,
+          headerRow,
+          columns: info,
+          preview: []
+        },
         columns,
         rows,
         payments: []
@@ -10202,8 +10617,7 @@ var __AresiumEngine = (() => {
       header,
       ...headerRow < 0 ? { columnCount: width } : {},
       dateFormat: dateFormat2,
-      numberFormat,
-      ...numberFormat !== idNumberFormat ? { idNumberFormat } : {},
+      numberFormat: idNumberFormat,
       columns: {
         date: roles.date,
         ...roles.valueDate !== void 0 ? { valueDate: roles.valueDate } : {},
@@ -10221,13 +10635,14 @@ var __AresiumEngine = (() => {
       },
       ...roles.status !== void 0 ? { skipStatus: SKIP_STATUS.slice() } : {}
     };
-    const unbound = layout2;
+    let unbound = inNumberFormat(layout2, numberFormat);
+    layout2 = unbound;
     const bindings = options ? bind(layout2.columns) : void 0;
-    let reading, labelsOnly = false;
+    let reading, readWith, otherLayout, labelsOnly = false;
     if (options && bindings) {
       if (bindings.unsure) unsure.add("currency");
-      const readColumns = (columns2) => firstReadableBinding(
-        currencyCandidates({ ...unbound, columns: columns2 }, bind(columns2)),
+      const readColumns = (columns2, base = unbound) => firstReadableBinding(
+        currencyCandidates({ ...base, columns: columns2 }, bind(columns2)),
         (candidate) => readCandidate(() => readTableEvidence(rows, headerRow, candidate.layout, options, candidate.map), options)
       );
       try {
@@ -10235,17 +10650,31 @@ var __AresiumEngine = (() => {
         if (labelled) {
           const withBalance = wholeBalance === void 0 || wholeUnits ? reading : readColumns({ ...unbound.columns, balance: wholeBalance }).reading;
           const direction = balanceDirection(withBalance.file.transactions);
-          if (direction === "reversed") return analyseCsvTable({ separator, rows }, options, inBookingOrder, false);
+          if (direction === "reversed") return analyseCsvTable({ separator, rows }, options, inBookingOrder, false, monthNames);
           labelsOnly = direction === null;
         }
       } catch (error) {
         if (!labelled || !(error instanceof BankFileError)) throw error;
-        return analyseCsvTable({ separator, rows }, options, inBookingOrder, false);
+        return analyseCsvTable({ separator, rows }, options, inBookingOrder, false, monthNames);
       }
-      if (reading.numberAmbiguous) {
+      const { settled, first, changed } = reading.numbers;
+      const balance = changed.size || layout2.columns.balance === void 0 ? void 0 : lead(column(layout2.columns.balance), provenFormat);
+      const wanted = settled ?? first ?? balance ?? hinted;
+      if (wanted !== numberFormat) {
+        const switched = inNumberFormat(unbound, wanted);
+        try {
+          ({ layout: layout2, reading } = readColumns(unbound.columns, switched));
+          unbound = switched;
+        } catch (error) {
+          if (!(error instanceof BankFileError)) throw error;
+        }
+      }
+      if (!settled && changed.size) {
         unsure.add("numberFormat");
-        layout2 = { ...layout2, commaGrouping: "currency" };
+        otherLayout = inNumberFormat(unbound, otherFormat(unbound.numberFormat));
       }
+      readWith = layout2;
+      layout2 = offeredLayout(layout2, reading);
     }
     const read2 = reading?.file ?? readTableEvidence(rows, headerRow, layout2).file;
     const rowsRead = read2.transactions.length / Math.max(data.length, 1);
@@ -10266,12 +10695,13 @@ var __AresiumEngine = (() => {
         header,
         headerRow,
         columns: info,
-        ...previewOf2(read2, inBookingOrder)
+        ...previewOf2(read2, inBookingOrder, otherLayout && reading?.numbers.changed)
       },
       columns,
       rows,
       payments: read2.transactions,
-      ...reading ? { reading, bindings, unbound, labelsOnly } : {}
+      ...reading ? { reading, readWith, bindings, unbound, labelsOnly } : {},
+      ...otherLayout ? { otherLayout } : {}
     };
   }
 
@@ -10285,6 +10715,14 @@ var __AresiumEngine = (() => {
     const { rows, damaged } = inspectCsv(text2, separator);
     if (damaged) throw new BankFileError("unknown", "The file has a broken or unfinished quoted field. Download it again.");
     return { separator, rows };
+  }
+  function bankTable(rows, headerRow, separator) {
+    if (headerRow >= 0) return { header: [...rows[headerRow]], separator };
+    return { header: [], separator, columns: rows.find((row) => row.some((cell2) => cell2.trim() !== ""))?.length ?? 0 };
+  }
+  function tableKey({ header, separator, columns }) {
+    const headings = trimRow(header).map(import_header_words.headerKey);
+    return JSON.stringify([separator, headings.length ? headings : columns]);
   }
   var withoutBom = (text2) => text2.replace(/^\uFEFF/, "");
   function trimRow(row) {
@@ -10304,7 +10742,7 @@ var __AresiumEngine = (() => {
       const first = rows.find((r) => r.some((v) => v.trim() !== ""));
       const fits = first !== void 0 && (layout2.columnCount === void 0 || first.length === layout2.columnCount) && parseDate(cell(first, layout2.columns.date), layout2.dateFormat) !== null;
       if (fits) return -1;
-      if (options && first && layout2.columnCount === first.length && first.some((value) => DATE_FORMATS.some((format) => parseDate(value, format) !== null)) && rows.some((row) => row.length === first.length && parseDate(cell(row, layout2.columns.date), layout2.dateFormat) !== null)) return -1;
+      if (options && first && layout2.columnCount === first.length && first.some((value) => ALL_DATE_FORMATS.some((format) => parseDate(value, format) !== null)) && rows.some((row) => row.length === first.length && parseDate(cell(row, layout2.columns.date), layout2.dateFormat) !== null)) return -1;
       return null;
     }
     const want = trimRow(layout2.header).map(import_header_words.headerKey).join("");
@@ -10350,6 +10788,9 @@ var __AresiumEngine = (() => {
     const marks = values.filter((v) => v.trim() !== "").map(signMark);
     return marks.every(Boolean) && marks.includes("debit") && marks.includes("credit");
   }
+  var ACCOUNT_LINE = /(?:^|\s)(?:(?:end|anfangs|schluss|tages)?saldo(?:vortrag)?|(?:end|anfangs)bestand|(?:zwischen|gesamt)?summe|(?:sub)?total|balance|kontostand|(?:brought|carried) forward)\b/i;
+  var CARRIED_OVER = /^(?:saldo)?(?:ü|ue)bertrag(?: (?:(?:vom|per|zum) )?[\d./-]+)?:?$/i;
+  var isAccountLine = (row) => ACCOUNT_LINE.test(cleanText(...row)) || row.some((value) => CARRIED_OVER.test(cleanText(value).normalize("NFC")));
   function accountName(bank, iban) {
     return iban ? `${bank} \u2022\u2022${iban.slice(-4)}` : bank;
   }
@@ -10414,11 +10855,13 @@ var __AresiumEngine = (() => {
       return { format: "csv", transactions: [], needsLayout: dateConfirmation(rows, headerIndex, layout2, checked4, ["currency"], false, map) };
     }
     const [candidate] = currencyCandidates(layout2, map);
-    const reading = readCandidate(() => readTableEvidence(rows, headerIndex, candidate.layout, checked4, candidate.map), checked4);
-    if (reading.numberAmbiguous) {
-      return { format: "csv", transactions: [], needsLayout: dateConfirmation(rows, headerIndex, layout2, checked4, ["numberFormat"], false, map, reading) };
-    }
-    return reading.file;
+    const { asks, readings: [first] } = readInFormats(candidate.layout, (layout3) => readTableEvidence(rows, headerIndex, layout3, checked4, candidate.map), checked4);
+    if (asks) return { format: "csv", transactions: [], needsLayout: dateConfirmation(rows, headerIndex, layout2, checked4, ["numberFormat"], false, map) };
+    return first.reading().file;
+  }
+  function excludedByStatus(row, column, { skipStatus = [], keepStatus = [] }) {
+    const status = cell(row, column).toLowerCase(), has2 = (word) => status.includes(word.toLowerCase());
+    return column !== void 0 && (skipStatus.some(has2) || keepStatus.length > 0 && !keepStatus.some(has2));
   }
   function readTable(rows, headerIndex, layout2) {
     return readTableEvidence(rows, headerIndex, layout2).file;
@@ -10441,8 +10884,11 @@ var __AresiumEngine = (() => {
     const idFields = [];
     const groupedIdFields = [];
     const references = [];
+    const sourceRows = [];
     let skipped = 0;
     let unreadable = 0;
+    let unreadBookings = 0;
+    let damagedAmounts = 0;
     let ownIban2;
     let ownIbanRow;
     let ownIbanColumn;
@@ -10464,26 +10910,23 @@ var __AresiumEngine = (() => {
     const resolve = map ? createRowResolver(header, c, map, profileCode) : void 0;
     const groupedAmounts = [];
     const stated = [];
-    const commaGroups = [];
-    let decimalComma = false;
+    const amountCells = [];
     const vr = options && layout2.idStyle === "vrbank";
     const idFormat = options ? layout2.idNumberFormat ?? layout2.numberFormat : layout2.numberFormat;
     const parse2 = (value) => parseAmountStrict(value, idFormat);
-    const skip = (layout2.skipStatus ?? []).map((s) => s.toLowerCase());
-    const keep = (layout2.keepStatus ?? []).map((s) => s.toLowerCase());
     const dateHeader = headerIndex >= 0 ? (0, import_header_words.headerKey)(rows[headerIndex][c.date] ?? "") : "";
-    const datedRows = rows.slice(headerIndex + 1).filter((row) => DATE_FORMATS.some((f) => parseDate(cell(row, c.date), f) !== null));
+    const isDate = (value) => (options ? ALL_DATE_FORMATS : DATE_FORMATS).some((f) => parseDate(value, f) !== null);
+    const datedRows = rows.slice(headerIndex + 1).filter((row) => isDate(cell(row, c.date)));
     const expectedWidth = Math.min(
       layout2.columnCount ?? layout2.header.length,
       datedRows.reduce((n, row) => Math.max(n, row.length), 0)
     );
-    const excludedStatus = (status) => skip.some((s) => status.includes(s)) || keep.length > 0 && !keep.some((s) => status.includes(s));
-    const groupingAllowed = options && (layout2.commaGrouping === void 0 || layout2.commaGrouping === "currency");
+    const groupingAllowed = options && layout2.commaGrouping !== "decimal";
     const decimalCommaGroup = layout2.commaGrouping === "decimal";
     for (let r = headerIndex + 1; r < rows.length; r++) {
       const row = rows[r];
       if (row.every((v) => v.trim() === "")) continue;
-      if (row.length < expectedWidth && DATE_FORMATS.some((f) => parseDate(cell(row, c.date), f) !== null)) {
+      if (row.length < expectedWidth && isDate(cell(row, c.date))) {
         throw new BankFileError("unknown", "A payment row is cut off or has missing columns. Download the file again.");
       }
       if (dateHeader && (0, import_header_words.headerKey)(cell(row, c.date)) === dateHeader) {
@@ -10494,8 +10937,7 @@ var __AresiumEngine = (() => {
         throw new BankFileError("unknown", "This file contains several payment tables or accounts. Export each account separately.");
       }
       const date2 = parseDate(cell(row, c.date), layout2.dateFormat);
-      const status = cell(row, c.status).toLowerCase();
-      if (c.status !== void 0 && excludedStatus(status)) {
+      if (excludedByStatus(row, c.status, layout2)) {
         skipped++;
         continue;
       }
@@ -10503,17 +10945,24 @@ var __AresiumEngine = (() => {
         skipped++;
         const dateCell = cell(row, c.date);
         const notice = /^(offen|pending|vorgemerkt|--)$/.test(dateCell.toLowerCase()) || /^(summe|total|saldo|anfangssaldo|endsaldo|alter kontostand|neuer kontostand)\b/i.test(cleanText(...row));
-        if (!notice && DATE_FORMATS.some((f) => parseDate(dateCell, f) !== null)) {
+        if (!notice && isDate(dateCell)) {
           throw new BankFileError("unknown", "The date column mixes incompatible formats. Check how its dates are written.");
         }
         if (!notice) unreadable++;
+        if (options && !notice && /^\d/.test(dateCell) && readRowMoney(row, c, layout2.numberFormat, decimalCommaGroup).payment.amount) unreadBookings++;
         continue;
       }
       const money2 = options ? readRowMoney(row, c, layout2.numberFormat, decimalCommaGroup) : void 0;
       let amount2 = money2 ? money2.payment.amount : bookingAmount(row, c, parse2);
-      if (!amount2) {
+      if (money2) {
+        const value = paymentCell(row, c, layout2.numberFormat, money2);
+        if (value !== void 0) amountCells.push({ row: r, value });
+      }
+      if (!amount2 || money2?.damaged) {
         skipped++;
         unreadable++;
+        if (money2?.damaged) damagedAmounts++;
+        if (money2?.damaged || !isAccountLine(row)) unreadBookings++;
         continue;
       }
       const sign = cell(row, c.sign);
@@ -10528,8 +10977,8 @@ var __AresiumEngine = (() => {
       const idMoney = options && idFormat !== layout2.numberFormat ? readRowMoney(row, c, idFormat) : money2;
       let idAmount = signedBooking(options ? bookingAmount(row, c, parse2) ?? idMoney?.payment.amount ?? amount2 : amount2);
       amount2 = signedBooking(amount2);
-      const grouped = groupingAllowed && money2?.payment.commaGrouped ? signedBooking(money2.payment.commaGrouped) : void 0;
-      let groupedIdAmount = groupingAllowed && idMoney?.payment.commaGrouped ? signedBooking(idMoney.payment.commaGrouped) : void 0;
+      const grouped = groupingAllowed && money2?.payment.grouped ? signedBooking(money2.payment.grouped) : void 0;
+      let groupedIdAmount = groupingAllowed && idMoney?.payment.grouped ? signedBooking(idMoney.payment.grouped) : void 0;
       const pending = [];
       for (const [component, indexes] of [["fee", c.fees], ["addAmount", c.addAmounts]]) {
         for (const j of indexes ?? []) {
@@ -10538,7 +10987,7 @@ var __AresiumEngine = (() => {
           const idPart = parse2(value);
           const role = component === "fee" ? "fees" : "addAmounts";
           if (idPart && (!matched || layout2.profile !== matched.profile.id || matched.headerRow !== headerIndex || profileComponentHeading(matched.profile, role, header[j] ?? "") || headerCodes(header[j] ?? "").length === 0)) {
-            const groupedPart = groupingAllowed ? readMonetaryCell(value, idFormat).commaGrouped : void 0;
+            const groupedPart = groupingAllowed ? readMonetaryCell(value, idFormat).grouped : void 0;
             if (groupedIdAmount !== void 0 || groupedPart !== void 0) {
               groupedIdAmount = addAmounts(groupedIdAmount ?? idAmount, signed(groupedPart ?? idPart));
             }
@@ -10569,7 +11018,7 @@ var __AresiumEngine = (() => {
           const column = unitCell.kind === "valid" ? header[unitColumn] : header[j];
           const valueAmount = signed(parsed.amount);
           const currency2 = parsed.unit.kind === "conflicting" || codes.size > 1 ? null : [...codes][0];
-          pending.push({ amount: valueAmount, grouped: groupingAllowed && parsed.commaGrouped ? signed(parsed.commaGrouped) : void 0, currency: currency2, column, row: r, component });
+          pending.push({ amount: valueAmount, grouped: groupingAllowed && parsed.grouped ? signed(parsed.grouped) : void 0, currency: currency2, column, row: r, component });
         }
       }
       if (/^-?0\.0+$/.test(amount2) && !pending.some((part) => !/^0\.0+$/.test(part.amount))) {
@@ -10578,8 +11027,8 @@ var __AresiumEngine = (() => {
       }
       const code = resolve && money2 ? resolve(row, r, money2, false, false).payment : void 0;
       const zeroWithComponents = pending.length > 0 && sameAmount(pending.reduce(
-        (net, part) => addAmounts(net, amountInCurrency({ amount: part.amount, commaGrouped: part.grouped }, code)),
-        amountInCurrency({ amount: amount2, commaGrouped: grouped }, code)
+        (net, part) => addAmounts(net, amountInCurrency({ amount: part.amount, grouped: part.grouped }, code)),
+        amountInCurrency({ amount: amount2, grouped }, code)
       ), "0.00");
       if (zeroWithComponents && code && pending.every((part) => part.currency === void 0 || part.currency === code)) {
         skipped++;
@@ -10610,10 +11059,7 @@ var __AresiumEngine = (() => {
         stated.push(resolved.payment);
         balanceCodes.push(resolved.balance);
         components.push(pending);
-        groupedAmounts.push({ amount: grouped, balance: groupingAllowed ? money2.balance.commaGrouped : void 0 });
-        const indexes = [...c.fees ?? [], ...c.addAmounts ?? []];
-        commaGroups.push(money2.payment.commaGrouped !== void 0 || indexes.some((index) => readMonetaryCell(cell(row, index), layout2.numberFormat).commaGrouped !== void 0));
-        decimalComma || (decimalComma = [money2.payment.column, ...indexes].some((index) => monetaryFormatVote(cell(row, index), void 0, false) === "de"));
+        groupedAmounts.push({ amount: grouped, balance: groupingAllowed ? money2.balance.grouped : void 0 });
       }
       const rowIban = c.accountIban !== void 0 ? normalizeIban(cell(row, c.accountIban)) ?? void 0 : void 0;
       const rowAccount = accountColumn >= 0 ? cell(row, accountColumn) : "";
@@ -10660,6 +11106,7 @@ var __AresiumEngine = (() => {
         idFields.push([date2, idAmount, ...tail].join("|"));
         if (options) groupedIdFields.push([date2, groupedIdAmount ?? idAmount, ...tail].join("|"));
       }
+      sourceRows.push(r);
       references.push(cell(row, c.reference).replace(/^'+|'+$/g, "") || void 0);
     }
     if (transactions.length === 0) throw new BankFileError("noTable", "No readable booked payments were found in this file.");
@@ -10687,19 +11134,20 @@ var __AresiumEngine = (() => {
       account,
       transactions: transactions.map((t, i2) => ({ externalId: priorIds[i2] ?? ids[i2], ...t })),
       skipped,
-      layout: layout2
+      ...options && unreadBookings ? { skippedBookedCount: unreadBookings } : {},
+      layout: layout2,
+      ...options ? { tables: [bankTable(rows, headerIndex, layout2.separator)] } : {}
     };
     const evidence = evidenceOf(file, stated, { suggestion: statedCode(layout2.currency) });
     if (options) {
+      if (damagedAmounts) evidence.damagedAmounts = damagedAmounts;
+      evidence.sourceRows = new Map(file.transactions.map((row, i2) => [row, sourceRows[i2]]));
       evidence.declarations = ownIban2 && ownIbanRow !== void 0 ? [...preamble, { kind: "identity", value: accountIdentity(ownIban2), column: ownIbanColumn ?? "IBAN", row: ownIbanRow }] : preamble;
       if (!vr && groupedIdFields.some((fields2, i2) => fields2 !== idFields[i2])) {
         const groupedIds = withReferences(references, bookingIds(groupedIdFields));
         evidence.groupedIds = new Map(file.transactions.flatMap((row, i2) => priorIds[i2] !== void 0 || groupedIds[i2] === row.externalId ? [] : [[row, groupedIds[i2]]]));
       }
-      if (layout2.commaGrouping === void 0) {
-        evidence.commaGroups = new Set(file.transactions.filter((_, i2) => commaGroups[i2]));
-        evidence.decimalComma = decimalComma;
-      }
+      evidence.amountCells = amountCells;
       evidence.groupedAmounts = new Map(file.transactions.flatMap((row, i2) => {
         const grouped = groupedAmounts[i2];
         return grouped.amount || grouped.balance ? [[row, grouped]] : [];
@@ -11281,20 +11729,32 @@ var __AresiumEngine = (() => {
       source === void 0 ? void 0 : { reason: "accountCurrency", ...source }
     );
   };
+  var severalFormats = (member) => {
+    throw new BankFileError(
+      "zipAccounts",
+      "The ZIP archive contains files in different formats. Unzip it and import them one by one.",
+      { reason: "severalFormats", ...member === void 0 ? {} : { member } }
+    );
+  };
   var layout = () => {
     throw new BankFileError("zipLayout", "A bank file inside this ZIP needs its columns confirmed. Import that file separately first.");
   };
   function archiveBankTexts(files, isBank) {
     return archiveBankMembers([...files].map(([name, bytes]) => ({ name, bytes })), isBank).map(({ text: text2 }) => text2);
   }
-  function archiveBankMembers(entries, isBank) {
+  function archiveBankMembers(entries, isBank, whole = false) {
     const members2 = [];
+    let unread;
     for (const { name, bytes } of entries) {
-      if (isZip(bytes) || /\.(zip|xlsx|xls)$/i.test(name)) continue;
+      if (isZip(bytes) || /\.(zip|xlsx|xls)$/i.test(name)) {
+        unread ?? (unread = name);
+        continue;
+      }
       const text2 = decodeBankFile(bytes);
       if (isBank(text2) || /\.(csv|sta|mta|mt940)$/i.test(name)) members2.push({ name, text: text2 });
     }
-    return members2.length ? members2 : noBank();
+    if (!members2.length) return noBank();
+    return whole && unread !== void 0 ? severalFormats(unread) : members2;
   }
   function memberAccounts(text2) {
     if (text2.trimStart().startsWith("<")) {
@@ -11333,12 +11793,14 @@ var __AresiumEngine = (() => {
   function archiveFile(files, payments) {
     const statementProblems = files.flatMap((file) => file.statementProblems ?? []);
     const skippedBookedCount = files.reduce((n, file) => n + (file.skippedBookedCount ?? 0), 0);
+    const tables = new Map(files.flatMap((file) => file.tables ?? []).map((table) => [JSON.stringify([table.header, table.separator, table.columns]), table]));
     return {
       ...files[0],
       transactions: bookingOrder([...payments]),
       skipped: files.reduce((n, file) => n + (file.skipped ?? 0), 0),
       ...skippedBookedCount ? { skippedBookedCount } : {},
-      ...statementProblems.length ? { statementProblems } : {}
+      ...statementProblems.length ? { statementProblems } : {},
+      ...tables.size ? { tables: [...tables.values()] } : {}
     };
   }
   function readArchive(texts2, read2) {
@@ -11356,7 +11818,26 @@ var __AresiumEngine = (() => {
     }
     return archiveFile(files.map(({ file }) => file), payments.values());
   }
+  function archiveDates(files) {
+    const open = files.find(({ read: read2 }) => read2.file.dateOrderFrom === "default");
+    if (open) {
+      throw new BankFileError(
+        "zipLayout",
+        "The dates of a PayPal file inside this ZIP can be read in two ways. Import that file on its own.",
+        { reason: "paypalDateInArchive", member: open.name }
+      );
+    }
+    const orders = new Set(files.flatMap(({ read: read2 }) => read2.file.dateOrder ?? []));
+    const from2 = files.flatMap(({ read: read2 }) => read2.file.dateOrderFrom ?? []);
+    return {
+      ...orders.size === 1 ? { dateOrder: [...orders][0] } : {},
+      ...from2.length ? { dateOrderFrom: from2.includes("answer") ? "answer" : "file" } : {}
+    };
+  }
   function readArchiveEvidence(members2, read2) {
+    if (members2.some(({ paypal: paypal2 }) => paypal2 === true) && members2.some(({ paypal: paypal2 }) => paypal2 === false)) {
+      throw new BankFileError("zipAccounts", "The ZIP archive contains a PayPal file and a bank file. Import them separately.", { reason: "mixedArchive" });
+    }
     const files = [...members2].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0).map(({ name, text: text2 }, position) => {
       try {
         return { name, position, read: read2(text2) };
@@ -11367,6 +11848,7 @@ var __AresiumEngine = (() => {
         throw error;
       }
     });
+    const dates = archiveDates(files);
     const declared = /* @__PURE__ */ new Map();
     for (const { read: read3, name } of files) for (const { kind, value, column, row } of read3.declarations ?? []) {
       if (files.length === 1 && kind === "currency") continue;
@@ -11378,8 +11860,12 @@ var __AresiumEngine = (() => {
       const only = files[0].read;
       return { ...only, members: new Map(only.file.transactions.map((row) => [row, { name: files[0].name, position: 0 }])), file: { ...only.file, transactions: bookingOrder(only.file.transactions) } };
     }
+    const paypal = files.every(({ read: read3 }) => read3.file.format === "paypal");
+    const formats2 = new Set(files.map(({ read: read3 }) => read3.file.format));
+    const tables = new Set(files.flatMap(({ read: read3 }) => read3.file.tables ?? []).map(tableKey));
+    if (!paypal && (formats2.size > 1 || tables.size > 1)) return severalFormats();
     if (files.some(({ read: read3 }) => read3.file.needsLayout)) return layout();
-    if (!declared.has("identity")) {
+    if (!paypal && !declared.has("identity")) {
       const first = files[0];
       const booking = first.read.file.transactions[0]?.externalId;
       return accounts({ member: first.name, ...booking === void 0 ? {} : { booking } });
@@ -11428,10 +11914,12 @@ var __AresiumEngine = (() => {
       return txn;
     });
     const suggestions = new Set(files.flatMap(({ read: read3 }) => read3.suggestion ? [read3.suggestion] : []));
-    const combined = archiveFile(files.map(({ read: read3 }) => read3.file), transactions);
+    const { dateOrder: _, dateOrderFrom: __, ...combined } = archiveFile(files.map(({ read: read3 }) => read3.file), transactions);
+    const unplaced = files.flatMap(({ read: read3 }) => read3.unplaced ?? []);
     const declaringAccount = files.find(({ read: read3 }) => read3.declarations?.some(({ kind }) => kind === "identity"))?.read.file.account;
     return {
-      file: { ...combined, ...declaringAccount ? { account: declaringAccount } : {} },
+      file: { ...combined, ...dates, ...declaringAccount ? { account: declaringAccount } : {} },
+      ...unplaced.length ? { unplaced: unplacedInArchive(unplaced) } : {},
       members: bookingMembers,
       stated,
       voters,
@@ -11451,6 +11939,7 @@ var __AresiumEngine = (() => {
   };
   var XLSX_MAX_CELLS = 1e6;
   var XLSX_MAX_TEXT = 25 * 1024 * 1024;
+  var XLSX_MAX_FILE_CELLS = 3e6;
   var textCost = (value) => value.length + 3 + (value.match(/"/g)?.length ?? 0);
   var parser2 = new XMLParser({
     ignoreAttributes: false,
@@ -11500,80 +11989,95 @@ var __AresiumEngine = (() => {
     const ms = (mac ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 31)) + (days - (!mac && days > 60 ? 1 : 0)) * 864e5;
     return new Date(ms).toISOString().slice(0, 10);
   }
-  function xlsxTableText(files, hasTable) {
+  function xlsxTableText(files, hasTable, withOptions = false) {
     const workbook = xml(files, "xl/workbook.xml").workbook;
     if (!workbook) return fail();
-    const rels = arr2(xml(files, "xl/_rels/workbook.xml.rels").Relationships?.Relationship);
+    const rels = /* @__PURE__ */ new Map();
+    for (const rel of arr2(xml(files, "xl/_rels/workbook.xml.rels").Relationships?.Relationship)) {
+      if (!rels.has(rel["@_Id"])) rels.set(rel["@_Id"], rel);
+    }
     const strings = files.has("xl/sharedStrings.xml") ? arr2(xml(files, "xl/sharedStrings.xml").sst?.si).map(rich) : [];
     const stringCosts = strings.map(textCost);
     const style = files.has("xl/styles.xml") ? xml(files, "xl/styles.xml").styleSheet : {};
     const formats2 = new Map(arr2(style?.numFmts?.numFmt).map((f) => [Number(f["@_numFmtId"]), String(f["@_formatCode"])]));
     const styles = arr2(style?.cellXfs?.xf).map((f) => ({ id: Number(f["@_numFmtId"] ?? 0), code: formats2.get(Number(f["@_numFmtId"])) ?? "" }));
     const mac = ["1", "true"].includes(String(workbook.workbookPr?.["@_date1904"]));
-    for (const sheet of arr2(workbook.sheets?.sheet)) {
-      const rel = rels.find((r) => r["@_Id"] === sheet["@_id"]);
+    let written = 0, built = 0, builtText = 0;
+    let tooLarge = false;
+    const refuse = () => {
+      tooLarge = true;
+      return fail();
+    };
+    const sheetPath = (sheet) => {
+      const rel = rels.get(sheet["@_id"]);
       if (!rel || rel["@_TargetMode"] === "External" || !String(rel["@_Type"]).endsWith("/worksheet")) return fail();
       const target = String(rel["@_Target"]);
       if (target.includes("..") || target.includes("\\")) return fail();
-      const path = target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`;
+      return target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`;
+    };
+    const sheetText = (path) => {
       const data = xml(files, path).worksheet?.sheetData;
-      const rows = [];
+      const sparse = [];
       const numeric = [];
-      let width = 0, cells = 0, grid = 0, chars = 0;
-      const spend = (n) => {
-        chars += n;
-        if (chars > XLSX_MAX_TEXT) fail();
-      };
+      let width = 0, chars = 0, holdsRows = false;
       for (const row of arr2(data?.row)) {
-        const values = [];
+        const cells = [];
+        let end = 0, filled = 0;
         for (const cell2 of arr2(row.c)) {
-          if (++cells > 1e6) return fail();
+          if (++written > XLSX_MAX_FILE_CELLS) refuse();
           const ref = /^([A-Z]+)(\d+)$/.exec(String(cell2["@_r"] ?? ""));
           if (cell2["@_r"] !== void 0 && !ref) return fail();
-          let col = values.length;
+          let col = end;
           if (ref) {
             col = 0;
             for (const c of ref[1]) col = col * 26 + c.charCodeAt(0) - 64;
             col--;
           }
-          if (col >= 16384 || col < values.length) return fail();
-          const padding = col + 1 - values.length;
-          grid += padding;
-          if (grid > XLSX_MAX_CELLS) return fail();
-          spend(3 * padding);
-          while (values.length <= col) values.push("");
+          if (col >= 16384 || col < end) return fail();
+          end = col + 1;
           if (cell2.f !== void 0 || cell2["@_t"] === "e") return fail();
-          const value = text(cell2.v), kind = cell2["@_t"];
-          if (kind !== void 0 && !["s", "inlineStr", "b", "str", "d", "n"].includes(kind)) return fail();
+          const value = text(cell2.v), kind2 = cell2["@_t"];
+          let shown2 = "", cost;
+          if (kind2 !== void 0 && !["s", "inlineStr", "b", "str", "d", "n"].includes(kind2)) return fail();
           const styleIndex = Number(cell2["@_s"] ?? 0);
           if (!Number.isInteger(styleIndex) || styleIndex < 0 || styleIndex > 0 && !styles[styleIndex]) return fail();
-          if (kind === "s") {
+          if (kind2 === "s") {
             if (!/^\d+$/.test(value) || strings[Number(value)] === void 0) return fail();
-            values[col] = strings[Number(value)];
-            spend(stringCosts[Number(value)] - 3);
-          } else if (kind === "inlineStr") values[col] = rich(cell2.is);
-          else if (kind === "b") {
+            shown2 = strings[Number(value)];
+            cost = stringCosts[Number(value)];
+          } else if (kind2 === "inlineStr") shown2 = rich(cell2.is);
+          else if (kind2 === "b") {
             if (value !== "0" && value !== "1") return fail();
-            values[col] = value === "1" ? "true" : "false";
-          } else if (kind === "str" || kind === "d") values[col] = value;
+            shown2 = value === "1" ? "true" : "false";
+          } else if (kind2 === "str" || kind2 === "d") shown2 = value;
           else if (value !== "") {
             const s = styles[styleIndex] ?? { id: 0, code: "" };
-            if (dateFormat(s.id, s.code)) values[col] = serialDate(value, mac);
+            if (dateFormat(s.id, s.code)) shown2 = serialDate(value, mac);
             else {
               const money2 = [2, 4, 7, 8, 39, 40, 43, 44].includes(s.id) || /[0#][.,]00|[$€£]/.test(s.code);
-              values[col] = excelDecimal(value, money2);
-              numeric.push({ row: rows.length, col, value, money: money2 });
+              shown2 = excelDecimal(value, money2);
+              numeric.push({ row: sparse.length, col, value, money: money2 });
             }
           }
-          if (kind !== "s") spend(textCost(values[col]) - 3);
+          if (shown2 === "") continue;
+          cells.push({ col, value: shown2 });
+          chars += (cost ?? textCost(shown2)) - 3;
+          if (shown2.trim() !== "") filled++;
         }
-        width = Math.max(width, values.length);
-        rows.push(values);
+        width = Math.max(width, end);
+        holdsRows || (holdsRows = filled > 1);
+        sparse.push(cells);
       }
-      if (rows.length * width > XLSX_MAX_CELLS) return fail();
-      spend(3 * (rows.length * width - grid));
-      rows.forEach((r) => {
-        while (r.length < width) r.push("");
+      if (!holdsRows) return void 0;
+      const grid = sparse.length * width;
+      chars += 3 * grid;
+      built += grid;
+      builtText += chars;
+      if (grid > XLSX_MAX_CELLS || built > XLSX_MAX_FILE_CELLS || builtText > XLSX_MAX_TEXT) refuse();
+      const rows = sparse.map((cells) => {
+        const values = Array(width).fill("");
+        for (const { col, value } of cells) values[col] = value;
+        return values;
       });
       const known = findProfile(rows);
       const layout2 = known ? profileLayout(known.profile, rows, known.headerRow, ";") : void 0;
@@ -11586,9 +12090,34 @@ var __AresiumEngine = (() => {
         ...layout2.columns.addAmounts ?? []
       ]) : /* @__PURE__ */ new Set();
       for (const c of numeric) if (c.money || moneyColumns.has(c.col)) rows[c.row][c.col] = excelDecimal(c.value, true);
-      const table = rowsText(rows);
-      if (hasTable(table)) return table;
+      const { counterparty = [], text: texts2 = [], payer, payee, kind, iban, reference: reference2 } = layout2?.columns ?? {};
+      const wordColumns = /* @__PURE__ */ new Set([...counterparty, ...texts2, payer, payee, kind, iban, reference2]);
+      if (withOptions) for (const { row, col } of numeric) {
+        if (/\.\d{3}$/.test(rows[row][col]) && !wordColumns.has(col)) rows[row][col] += "0";
+      }
+      return rowsText(rows);
+    };
+    let found;
+    const read2 = /* @__PURE__ */ new Set();
+    for (const sheet of arr2(workbook.sheets?.sheet)) {
+      let table;
+      try {
+        const path = sheetPath(sheet);
+        if (read2.has(path)) continue;
+        read2.add(path);
+        table = sheetText(path);
+        if (table === void 0 || !hasTable(table)) continue;
+      } catch (error) {
+        if (found === void 0 || tooLarge || !(error instanceof BankFileError)) throw error;
+        continue;
+      }
+      if (!withOptions) return table;
+      if (found !== void 0) {
+        throw new BankFileError("xlsx", "This Excel workbook has payment tables on several sheets. Save each sheet as its own file.", { reason: "severalSheets" });
+      }
+      found = table;
     }
+    if (found !== void 0) return found;
     throw new BankFileError("zip", "No bank payment table was found in this Excel workbook. Export a bank statement as CSV or .xlsx.");
   }
 
@@ -11849,118 +12378,6 @@ var __AresiumEngine = (() => {
     const evidence = evidenceOf(file, stated, { statements: problemStatements });
     const balanceCodes = new Map(file.transactions.flatMap((row, i2) => row.balanceChecked && stated[i2] ? [[row, stated[i2]]] : []));
     return { ...evidence, declarations, balanceCodes };
-  }
-
-  // src/engine/phone-ledger.ts
-  var bookingDay = (row) => row.date.slice(0, 10);
-  var homeCents = (amount2) => Math.round(amount2 * 100);
-
-  // src/engine/paypal.ts
-  var ENGLISH_FUNDING = /* @__PURE__ */ new Set([
-    "bank deposit to pp account",
-    "general card deposit",
-    "general credit card deposit",
-    "bank deposit to paypal account",
-    "paypal balance manager funding of paypal account",
-    "ach funding for funds recovery from account balance",
-    "electronic funds transfer funding",
-    "credit card deposit for negative paypal account balance"
-  ]);
-  var plain = (value) => typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLowerCase() : "";
-  function isPaypalBankFunding(t) {
-    const hay = (t.description + " " + JSON.stringify(t.raw ?? "")).toLowerCase();
-    if (hay.includes("bankgutschrift auf paypal")) return true;
-    const values = t.raw && typeof t.raw === "object" ? Object.values(t.raw) : [];
-    return [t.description, ...values].some((value) => ENGLISH_FUNDING.has(plain(value)));
-  }
-  var BANK_WITHDRAWALS = /* @__PURE__ */ new Set([
-    "von nutzer eingeleitete abbuchung",
-    "user initiated withdrawal",
-    "manual withdrawal",
-    "general withdrawal bank account"
-  ]);
-  function isPaypalBankWithdrawal(t) {
-    return [t.description, field(t.raw, ["Typ", "Type", "Beschreibung"])].some((value) => BANK_WITHDRAWALS.has(plain(value).replace(/[–—]/gu, "-").replace(/\s*-\s*/gu, " ")));
-  }
-  var CONVERSION_TYPES = /* @__PURE__ */ new Set(["Allgemeine W\xE4hrungsumrechnung", "General Currency Conversion"]);
-  var TYPE_KEYS = ["Typ", "Type"];
-  var RELATED_KEYS = ["Zugeh\xF6riger Transaktionscode", "Reference Txn ID"];
-  var FOLD_CURRENCY = "EUR";
-  function field(raw, keys) {
-    if (!raw || typeof raw !== "object") return void 0;
-    for (const key of keys) {
-      const value = raw[key];
-      if (typeof value === "string" && value.trim()) return value.trim();
-    }
-    return void 0;
-  }
-  var isConversion = (row) => CONVERSION_TYPES.has(field(row.raw, TYPE_KEYS) ?? "");
-  var conversionReference = (row) => isConversion(row) ? field(row.raw, RELATED_KEYS) : void 0;
-  function conversionPlan(rows, scope = () => "") {
-    const key = (row, id) => JSON.stringify([scope(row), id]);
-    const eurLegByPurchase = /* @__PURE__ */ new Map();
-    const conversionsByPurchase = /* @__PURE__ */ new Map();
-    for (const row of rows) {
-      if (!isConversion(row)) continue;
-      const reference2 = field(row.raw, RELATED_KEYS);
-      if (!reference2) continue;
-      const purchase = key(row, reference2);
-      conversionsByPurchase.set(purchase, [...conversionsByPurchase.get(purchase) ?? [], row]);
-      if (isEuro(row.currency)) eurLegByPurchase.set(purchase, row);
-    }
-    const dropped = /* @__PURE__ */ new Set();
-    const replaced = /* @__PURE__ */ new Map();
-    const sets = /* @__PURE__ */ new Map();
-    const unmatched = [];
-    for (const row of rows) {
-      if (isEuro(row.currency) || isConversion(row) || !row.externalId) continue;
-      const purchase = key(row, row.externalId);
-      const eurLeg = eurLegByPurchase.get(purchase);
-      if (!eurLeg) {
-        unmatched.push(row.externalId);
-        continue;
-      }
-      replaced.set(row, { ...row, amount: eurLeg.amount, currency: FOLD_CURRENCY });
-      const legs = conversionsByPurchase.get(purchase);
-      sets.set(row, { eurLeg, legs });
-      for (const conversion of legs) dropped.add(conversion);
-    }
-    return { dropped, replaced, unmatched, sets };
-  }
-  function paypalConversionRows(rows, scope) {
-    return conversionPlan(rows, scope).dropped;
-  }
-  function foldPaypalConversions(rows) {
-    const { dropped, replaced, unmatched } = conversionPlan(rows);
-    return {
-      rows: rows.filter((row) => !dropped.has(row)).map((row) => replaced.get(row) ?? row),
-      unmatched
-    };
-  }
-  function foldPhonePaypal(admitted, context, scope) {
-    const booked = new Map(admitted.map((row) => [row.id, row]));
-    const { dropped, sets } = conversionPlan(context, (row) => scope(row.id));
-    const conversionIds = new Set([...dropped].map((row) => row.id));
-    const byPurchase = new Map([...sets].map(([row, set]) => [row.id, set]));
-    const timing = [];
-    const rows = [];
-    const splitPurchaseIds = [];
-    for (const row of admitted) {
-      if (conversionIds.has(row.id)) {
-        if (isEuro(row.currency)) timing.push({ row, cents: homeCents(row.amount) });
-        continue;
-      }
-      const set = byPurchase.get(row.id);
-      const eur = set && booked.get(set.eurLeg.id);
-      if (eur && set.legs.every((leg) => booked.has(leg.id))) {
-        rows.push({ ...row, amount: eur.amount, currency: FOLD_CURRENCY });
-        timing.push({ row, cents: -homeCents(eur.amount) });
-      } else {
-        rows.push(row);
-        if (set) splitPurchaseIds.push(row.id);
-      }
-    }
-    return { rows, timing, splitPurchaseIds };
   }
 
   // src/engine/readers/mt940.ts
@@ -12232,6 +12649,11 @@ ${line}`;
     const keys = new Set(row.map(import_header_words.headerKey));
     return (keys.has("transaktionscode") || keys.has("transactionid")) && ["netto", "net", "brutto", "gross"].some((k) => keys.has(k));
   };
+  var PAYPAL_SHORT_COLUMNS = ["date", "time", "timezone", "name", "type", "status", "currency", "amount", "receiptid", "balance"];
+  function isPaypalShortLayout(header) {
+    const keys = new Set(header.map(import_header_words.headerKey));
+    return PAYPAL_SHORT_COLUMNS.every((key) => keys.has(key)) && !isPaypalHeader(header);
+  }
   function savedLayoutFor(text2, saved) {
     const bySeparator = /* @__PURE__ */ new Map();
     const ordered = [...saved].sort((a, b) => Number(a.header.length === 0) - Number(b.header.length === 0));
@@ -12297,8 +12719,10 @@ ${line}`;
       return { detected, table: { rows: rows2, separator: detected.separator } };
     };
     const rows = rowsFor(separator).rows;
-    const paypalRow = rows.slice(0, 60).findIndex(isPaypalHeader);
+    const top = rows.slice(0, 60);
+    const paypalRow = top.findIndex(isPaypalHeader);
     if (paypalRow >= 0) return located({ format: "paypal", separator, headerRow: paypalRow });
+    if (top.some(isPaypalShortLayout)) return { detected: { format: "paypalShort" } };
     for (const layout3 of [...saved].sort((a, b) => Number(a.header.length === 0) - Number(b.header.length === 0))) {
       const headerRow = findTable(rowsFor(layout3.separator).rows, layout3, options);
       if (headerRow !== null) return located({ format: "csv", separator: layout3.separator, headerRow, layout: layout3 });
@@ -12333,24 +12757,23 @@ ${line}`;
   }
   var findKnown = (id) => BANK_PROFILES.find((p) => p.id === id);
   var bankName = (profile) => profile.variant ? `${profile.bank} (${profile.variant})` : profile.bank;
-  function dateConfirmation(rows, headerRow, layout2, options, unsure = ["dateFormat"], inBookingOrder = false, bindings, completed) {
+  function dateConfirmation(rows, headerRow, layout2, options, unsure = ["dateFormat"], inBookingOrder = false, bindings) {
     const checked4 = readerOptions(options);
     if (layout2.profile === "volksbank" && headerRow === 0) layout2 = { ...layout2, idStyle: "vrbank" };
-    let file;
+    let file, changed;
     if (checked4) {
       const map = bindings ?? layoutCurrencyMap(rows, headerRow, layout2, checked4);
       if (map.unsure && !unsure.includes("currency")) unsure = [...unsure, "currency"];
-      const candidates = currencyCandidates(layout2, map);
-      const chosen = completed ? { layout: candidates[0].layout, reading: completed } : firstReadableBinding(
-        candidates,
-        (candidate) => readCandidate(() => readTableEvidence(rows, headerRow, candidate.layout, checked4, candidate.map), checked4)
-      );
-      layout2 = chosen.layout;
-      if (chosen.reading.numberAmbiguous) {
-        if (!unsure.includes("numberFormat")) unsure = [...unsure, "numberFormat"];
-        layout2 = { ...layout2, commaGrouping: "currency" };
-      }
-      file = chosen.reading.file;
+      const { asks, readings: [first] } = firstReadableBinding(currencyCandidates(layout2, map), (candidate) => {
+        const inFormats = readInFormats(candidate.layout, (at) => readTableEvidence(rows, headerRow, at, checked4, candidate.map), checked4);
+        inFormats.readings[0].reading();
+        return inFormats;
+      }).reading;
+      const reading = first.reading();
+      if (asks && !unsure.includes("numberFormat")) unsure = [...unsure, "numberFormat"];
+      layout2 = offeredLayout(first.layout, reading);
+      if (asks) changed = reading.numbers.changed;
+      file = reading.file;
     } else {
       file = readTable(rows, headerRow, layout2);
     }
@@ -12373,7 +12796,7 @@ ${line}`;
       header: layout2.header,
       headerRow,
       columns,
-      ...previewOf2(file, inBookingOrder)
+      ...previewOf2(file, inBookingOrder, changed)
     };
   }
   function recordCounterpartyIban(record, profile) {
@@ -12424,19 +12847,23 @@ ${line}`;
       skipped: parsed.transactions.length - kept.length
     };
   }
-  function readPaypalTable(rows) {
-    const data = rows.slice(1).filter((r) => r.some((v) => v.trim() !== ""));
+  function readPaypalTable({ rows, separator }, headerRow, options) {
+    const header = rows[headerRow];
+    const lines = rows.flatMap((r, i2) => i2 > headerRow && r.some((v) => v.trim() !== "") ? [i2] : []);
+    const data = lines.map((i2) => rows[i2]);
     if (data.length === 0) throw new BankFileError("noTable", "No readable booked payments were found in this file.");
-    const width = Math.min(rows[0].length, data.reduce((n, row) => Math.max(n, row.length), 0));
+    const width = Math.min(header.length, data.reduce((n, row) => Math.max(n, row.length), 0));
     if (data.some((r) => r.length < width)) throw new BankFileError("unknown", "A payment row is cut off or has missing columns. Download the file again.");
-    const table = rows.map((row) => row.map((v) => `"${v.replace(/"/g, '""')}"`).join(",")).join("\n");
-    const parsed = parsePaypalCsv2(table);
-    return {
+    const table = [header, ...options ? data : rows.slice(headerRow + 1)].map((row) => row.map((v) => `"${v.replace(/"/g, '""')}"`).join(",")).join("\n");
+    const { file: parsed, withoutId, ...dates } = readPaypalCsv(table, options && { answer: options.answeredDateOrder, lines });
+    const file = {
       format: "paypal",
       bank: { id: "paypal", name: "PayPal" },
       account: { name: parsed.account.name, currency: parsed.account.currency },
-      transactions: isoTransactions(parsed)
+      transactions: isoTransactions(parsed),
+      ...options ? { ...dates, tables: [bankTable(rows, headerRow, separator)] } : {}
     };
+    return { file, unplaced: unplacedRows(file.transactions, withoutId) };
   }
   function paypalEvidence(file) {
     const payments = file.transactions;
@@ -12506,8 +12933,13 @@ ${line}`;
           located.set(text3, error);
           return isBankText(text3);
         }
+      }, true);
+      const kinds = members2.map((member) => {
+        const table = located.get(member.text);
+        const readable = table && !(table instanceof BankFileError) && table.detected.format !== "paypalShort";
+        return { ...member, ...readable ? { paypal: table.detected.format === "paypal" } : {} };
       });
-      return readCandidate(() => readArchiveEvidence(members2, (text3) => {
+      return readCandidate(() => readArchiveEvidence(kinds, (text3) => {
         const table = located.get(text3);
         if (table instanceof BankFileError) throw table;
         return readBankTextEvidence(text3, savedLayouts, checked4, table, members2.length === 1);
@@ -12528,14 +12960,14 @@ ${line}`;
   function xlsxText(files, saved, options) {
     const hasTable = (text2, layouts) => {
       const format = options ? locateBankTable(text2, layouts, options).detected.format : detectBankFile(text2, layouts).format;
-      return format === "csv" || format === "paypal";
+      return format === "csv" || format === "paypal" || format === "paypalShort";
     };
     if (!options) return xlsxTableText(files, (text2) => hasTable(text2, saved));
     try {
-      return xlsxTableText(files, (text2) => hasTable(text2, []));
+      return xlsxTableText(files, (text2) => hasTable(text2, []), true);
     } catch (error) {
       if (!(error instanceof BankFileError) || error.code !== "zip" || !saved.length) throw error;
-      return xlsxTableText(files, (text2) => hasTable(text2, saved));
+      return xlsxTableText(files, (text2) => hasTable(text2, saved), true);
     }
   }
   function bankTableInput(bytes, saved = [], options) {
@@ -12548,7 +12980,7 @@ ${line}`;
     } else {
       const { entries, workbook } = bankZipContents(bytes);
       if (workbook) return { text: xlsxText(workbook, saved, options), inBookingOrder: false };
-      const members2 = archiveBankMembers(entries, (text2) => isBankTextWithOptions(text2, saved, options));
+      const members2 = archiveBankMembers(entries, (text2) => isBankTextWithOptions(text2, saved, options), true);
       if (members2.length === 1) return { text: members2[0].text, inBookingOrder: true };
     }
     throw new BankFileError("zipLayout", "A bank file inside this ZIP needs its columns confirmed. Import that file separately first.");
@@ -12561,7 +12993,7 @@ ${line}`;
       case "mt940":
         return readMt940(text2);
       case "paypal":
-        return readPaypalTable(checkedCsvRows(text2, detected.separator).slice(detected.headerRow));
+        return readPaypalTable({ rows: checkedCsvRows(text2, detected.separator), separator: detected.separator }, detected.headerRow).file;
       case "csv": {
         const rows = checkedCsvRows(text2, detected.separator);
         const { layout: layout2, profile } = detected;
@@ -12599,12 +13031,19 @@ ${line}`;
         return readCamtEvidence(text2, true);
       case "mt940":
         return readMt940Evidence(text2, true);
+      case "paypalShort":
+        throw new BankFileError(
+          "unknown",
+          "This PayPal file has no transaction codes or no gross and net amounts. Download the complete activity as CSV from PayPal.",
+          { reason: "paypalShortLayout" }
+        );
       case "paypal": {
-        const rows = table.rows.slice(detected.headerRow);
-        if (rows.slice(1).some(isPaypalHeader)) {
+        const { rows } = table;
+        if (rows.slice(detected.headerRow + 1).some(isPaypalHeader)) {
           throw new BankFileError("unknown", "This file contains several payment tables or accounts. Export each account separately.");
         }
-        return paypalEvidence(readPaypalTable(rows));
+        const { file, unplaced } = readPaypalTable(table, detected.headerRow, options);
+        return { ...paypalEvidence(file), unplaced };
       }
       case "csv": {
         const rows = table.rows;
@@ -12624,16 +13063,17 @@ ${line}`;
           const vr = known?.reader === "vrbank" && headerRow === 0;
           const bound = vr ? { ...layout2, idStyle: "vrbank" } : layout2;
           const [candidate] = currencyCandidates(bound, bindings);
-          const read2 = readTableEvidence(rows, headerRow, candidate.layout, options, candidate.map);
-          if (read2.commaGroups?.size) {
-            const reading = readCandidate(() => read2, options);
-            if (reading.numberAmbiguous) {
-              return statesNothing({
-                format: "csv",
-                transactions: [],
-                needsLayout: dateConfirmation(rows, headerRow, bound, options, ["numberFormat"], inBookingOrder, bindings, reading)
-              });
-            }
+          const { asks, readings: [{ evidence: read2 }] } = readInFormats(
+            candidate.layout,
+            (at) => readTableEvidence(rows, headerRow, at, options, candidate.map),
+            options
+          );
+          if (asks) {
+            return statesNothing({
+              format: "csv",
+              transactions: [],
+              needsLayout: dateConfirmation(rows, headerRow, bound, options, ["numberFormat"], inBookingOrder, bindings)
+            });
           }
           if (!known) return read2;
           const bank = { id: known.id, name: bankName(known) };
@@ -12670,7 +13110,8 @@ ${line}`;
     "invertSign",
     "counterpartyText",
     "counterparty",
-    "valueDate"
+    "valueDate",
+    "numberFormat"
   ];
   var OTHER_DAY_ORDER = { "DD/MM/YYYY": "MM/DD/YYYY", "MM/DD/YYYY": "DD/MM/YYYY" };
   function usedColumns(layout2) {
@@ -12681,7 +13122,7 @@ ${line}`;
     for (const key of Object.keys(columns)) if (columns[key] === void 0) delete columns[key];
     return { ...layout2, columns };
   }
-  function alternatives(guess, columns, guessed, options, labelsOnly = false) {
+  function alternatives(guess, columns, guessed, options, labelsOnly = false, otherLayout) {
     const layout2 = guess.layout, c = layout2.columns;
     const unsure = new Set(guess.unsure);
     const used = usedColumns(layout2);
@@ -12727,6 +13168,7 @@ ${line}`;
       if (longest) offer("counterparty", withColumns(layout2, { counterparty: [longest.index] }), unsureText);
     } else if (party?.length) offer("counterpartyText", withColumns(layout2, { counterparty: void 0, text: party }), unsureText);
     if (c.valueDate !== void 0) offer("valueDate", withColumns(layout2, { date: c.valueDate, valueDate: c.date }), unsure.has("date"));
+    if (otherLayout) offer("numberFormat", otherLayout, true);
     const rank = (x2) => (x2.doubted ? 0 : ORDER.length) + ORDER.indexOf(x2.reason);
     return out.map((x2, i2) => ({ x: x2, i: i2 })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map(({ x: x2 }) => x2);
   }
@@ -12736,12 +13178,15 @@ ${line}`;
   var average = (col) => col.values.reduce((n, v) => n + v.length, 0) / Math.max(col.values.length, 1);
   var shown = (preview) => JSON.stringify(preview.map((t) => [t.bookingDate.slice(0, 10), t.counterparty ?? "", t.description, t.amount]));
   function offerReadings(candidates, options, inBookingOrder = false) {
-    const most = Math.max(0, ...candidates.map(({ file }) => file.transactions.length));
+    const reads = ({ file, damagedAmounts = 0 }) => file.transactions.length + damagedAmounts;
+    const most = Math.max(0, ...candidates.filter(({ reason }) => !options || reason !== "valueDate").map(({ file }) => file.transactions.length));
     const offered2 = [];
     const seen = /* @__PURE__ */ new Set();
-    for (const { layout: layout2, reason, file, currencyChoice } of candidates) {
-      if (!file.transactions.length || !currencyChoice && reason !== "numberFormat" && (file.transactions.length < most || offered2.length >= MAX_READINGS)) continue;
-      const presentation = previewOf2(file, inBookingOrder);
+    for (const [i2, candidate] of candidates.entries()) {
+      const { layout: layout2, reason, file, currencyChoice, changed } = candidate;
+      const places = MAX_READINGS - (candidates.slice(i2 + 1).some((later) => later.reason === "numberFormat") ? 1 : 0);
+      if (!file.transactions.length || !currencyChoice && reason !== "numberFormat" && (reads(candidate) < most || offered2.length >= places)) continue;
+      const presentation = previewOf2(file, inBookingOrder, changed);
       const key = options ? JSON.stringify([layout2.columns.currency ?? null, layout2.currencyByAmount, currencyChoice ? layout2.columns.amount : null, file.transactions.map((t) => [t.bookingDate, t.counterparty, t.description, t.amount, t.currency, t.currencyEvidence])]) : shown(presentation.preview);
       if (seen.has(key)) continue;
       seen.add(key);
@@ -12799,6 +13244,8 @@ ${line}`;
       return evaluated.get(key);
     };
     const start = detected.headerRow;
+    let offered2, formatOpen = false;
+    const amountColumns = ({ amount: amount2, debit, credit }) => [amount2, debit, credit].sort().join();
     const bind = (layout2, confirmed = false) => layoutCurrencyMap(rows, start, layout2, options, confirmed);
     const make = (layout2, reason, map) => currencyCandidates(layout2, map).flatMap((candidate, i2) => {
       const reading2 = read2(candidate.layout, candidate.map);
@@ -12807,53 +13254,55 @@ ${line}`;
         const original = read2({ ...candidate.layout, invertSign: false }, candidate.map);
         if (original && balanceFitsDirection(candidate.layout, original.file.transactions, original.balancesForInference())) return [];
       }
-      const main = {
-        layout: candidate.layout,
+      return [{
+        layout: offered2 === amountColumns(candidate.layout.columns) ? offeredLayout(candidate.layout, reading2) : candidate.layout,
         reason: i2 > 0 && reason === null ? "currency" : reason,
         file: reading2.file,
-        currencyChoice: map.unsure
-      };
-      if (!reading2.numberAmbiguous) return [main];
-      main.layout = { ...main.layout, commaGrouping: "currency" };
-      if (reason !== null && reason !== "currency") return [main];
-      const otherFormat = candidate.layout.numberFormat === "de" ? "en" : "de";
-      for (const choice of [
-        { numberFormat: otherFormat, commaGrouping: "format" },
-        { numberFormat: candidate.layout.numberFormat, commaGrouping: "decimal" }
-      ]) {
-        const alternative = {
-          ...candidate.layout,
-          ...choice,
-          idNumberFormat: candidate.layout.idNumberFormat ?? candidate.layout.numberFormat
-        };
-        const other = read2(alternative, candidate.map);
-        if (other?.file.transactions.length !== reading2.file.transactions.length || other.file.transactions.every((row, i3) => row.amount === reading2.file.transactions[i3].amount)) continue;
-        return [main, { layout: alternative, reason: "numberFormat", file: other.file, currencyChoice: map.unsure }];
-      }
-      return [main];
+        damagedAmounts: reading2.damagedAmounts,
+        currencyChoice: map.unsure,
+        ...formatOpen && (reason === null || reason === "numberFormat") ? { changed: reading2.numbers.changed } : {}
+      }];
     });
     if (detected.layout) {
       const map = profileBindings ?? bind(detected.layout, !detected.profile);
       const layout2 = detected.profile && detected.layout.profile === "volksbank" && start === 0 ? { ...detected.layout, idStyle: "vrbank" } : detected.layout;
       const otherDate = detected.dateAmbiguous && OTHER_DAY_ORDER[layout2.dateFormat];
-      const candidates = make(layout2, null, map);
-      if (!map.unsure && !detected.dateAmbiguous && !candidates.some(({ layout: layout3 }) => layout3.commaGrouping !== detected.layout?.commaGrouping)) return [];
-      if (otherDate) {
-        const other = { ...layout2, dateFormat: otherDate };
-        candidates.push(...make(other, "dateFormat", map));
-      }
+      const candidates = currencyCandidates(layout2, map).flatMap((candidate, i2) => {
+        try {
+          const { asks, readings } = readInFormats(candidate.layout, (at) => readTableEvidence(rows, start, at, options, candidate.map), options);
+          formatOpen || (formatOpen = asks);
+          return readings.map((read3, n) => {
+            const reading2 = read3.reading();
+            return {
+              layout: offeredLayout(read3.layout, reading2),
+              reason: n > 0 ? "numberFormat" : i2 > 0 ? "currency" : null,
+              file: reading2.file,
+              damagedAmounts: reading2.damagedAmounts,
+              currencyChoice: map.unsure,
+              ...asks ? { changed: reading2.numbers.changed } : {}
+            };
+          });
+        } catch (error) {
+          if (!(error instanceof BankFileError)) throw error;
+          return [];
+        }
+      });
+      if (!map.unsure && !detected.dateAmbiguous && !formatOpen) return [];
+      if (otherDate) candidates.push(...make({ ...inNumberFormat(layout2, candidates[0]?.layout.numberFormat ?? layout2.numberFormat), dateFormat: otherDate }, "dateFormat", map));
       return offerReadings(candidates, options, inBookingOrder);
     }
-    const { guess, columns, payments, reading, bindings, unbound, labelsOnly } = analyseCsvTable(table, options);
+    const { guess, columns, payments, reading, bindings, unbound, labelsOnly, otherLayout, readWith } = analyseCsvTable(table, options);
     if (!guess.layout || !reading || !bindings || !unbound) return [];
     const primary = guess.layout;
-    evaluated.set(JSON.stringify(primary), reading);
+    formatOpen = otherLayout !== void 0;
+    offered2 = amountColumns(primary.columns);
+    evaluated.set(JSON.stringify(readWith), reading);
     const primaryReadings = make(unbound, null, bindings);
     const amountChanges = columns.filter((col) => col.kind === "amount" && !usedColumns(primary).has(col.index)).map((col) => withColumns(unbound, { amount: col.index, debit: void 0, credit: void 0 })).flatMap((layout2) => {
       const bound = bind(layout2);
       return bound.scopedColumns.has(layout2.columns.amount) ? make(layout2, "amount", bound) : [];
     });
-    const extra = alternatives({ ...guess, layout: unbound }, columns, payments, options, labelsOnly).flatMap(({ layout: layout2, reason }) => make(layout2, reason, bind(layout2)));
+    const extra = alternatives({ ...guess, layout: unbound }, columns, payments, options, labelsOnly, otherLayout).flatMap(({ layout: layout2, reason }) => make(layout2, reason, bind(layout2)));
     return offerReadings(
       [...primaryReadings, ...amountChanges, ...extra],
       options,
@@ -12876,8 +13325,8 @@ ${line}`;
   var umlauts = { \u00E4: "ae", \u00F6: "oe", \u00FC: "ue", \u00DF: "ss" };
   var bareVowels = { \u00E4: "a", \u00F6: "o", \u00FC: "u", \u00DF: "ss" };
   function words(text2, letters) {
-    const plain2 = text2.normalize("NFC").toLowerCase().replace(/[äöüß]/gu, (c) => letters[c]).normalize("NFD").replace(/\p{M}+/gu, "").replace(/ø/gu, "o").replace(/['’‘`´]/gu, "");
-    return plain2.match(/[\p{L}\p{N}]+|[&+]/gu) ?? [];
+    const plain3 = text2.normalize("NFC").toLowerCase().replace(/[äöüß]/gu, (c) => letters[c]).normalize("NFD").replace(/\p{M}+/gu, "").replace(/ø/gu, "o").replace(/['’‘`´]/gu, "");
+    return plain3.match(/[\p{L}\p{N}]+|[&+]/gu) ?? [];
   }
   function shopWords(text2) {
     return words(text2, umlauts);
@@ -12929,10 +13378,10 @@ ${line}`;
     const spellings = [shopWords(name).join(" ")];
     if (/['’‘`´]/u.test(name)) spellings.push(shopWords(name.replace(/['’‘`´]/gu, " ")).join(" "));
     if (/[äöü]/iu.test(name)) {
-      const plain2 = words(name, bareVowels).join(" ");
-      if (!otherWords2.has(plain2)) spellings.push(plain2);
+      const plain3 = words(name, bareVowels).join(" ");
+      if (!otherWords2.has(plain3)) spellings.push(plain3);
       const blanks = shopWords(name.replace(/[äöü]/giu, " ")).join(" ");
-      if (!otherWords2.has(plain2) && blanks.replace(/[^a-z]/gu, "").length >= 5) spellings.push(blanks);
+      if (!otherWords2.has(plain3) && blanks.replace(/[^a-z]/gu, "").length >= 5) spellings.push(blanks);
     }
     return [...new Set(spellings)].filter(Boolean);
   }
@@ -13372,12 +13821,12 @@ ${line}`;
     function readField(text2) {
       if (!reading) return { words: businessFieldWords(text2), brandWords: shopWords(withoutShopReferences(text2)), start: 0 };
       const lower = text2.toLowerCase().normalize("NFC");
-      const plain2 = lower.replace(METADATA, (found) => found.replace(/\*{4}(?=[-\t ])/gu, "").replace(/[\p{L}\p{N}]+/gu, "0"));
-      const brandWords = shopWords(withoutShopReferences(plain2)), start = merchantStart(brandWords, plain2);
-      if (plain2 === lower) return { words: businessFieldWords(plain2), brandWords, start };
+      const plain3 = lower.replace(METADATA, (found) => found.replace(/\*{4}(?=[-\t ])/gu, "").replace(/[\p{L}\p{N}]+/gu, "0"));
+      const brandWords = shopWords(withoutShopReferences(plain3)), start = merchantStart(brandWords, plain3);
+      if (plain3 === lower) return { words: businessFieldWords(plain3), brandWords, start };
       const written = shopWords(withoutShopReferences(lower));
       const asWritten = written.length === brandWords.length ? merchantStart(written, lower) : 0;
-      return { words: businessFieldWords(plain2), brandWords, start: Math.max(asWritten, start) };
+      return { words: businessFieldWords(plain3), brandWords, start: Math.max(asWritten, start) };
     }
     function readPayment(payment) {
       const read2 = (text2) => {
@@ -24100,16 +24549,16 @@ ${line}`;
       if (byChange !== null && !confirmed(pick2)) sure = false;
       return { price: pick2.price, sure, line: pick2.line, first: candidates[0].line };
     }
-    const plain2 = lines.filter((l) => !has(l, "given", "change", "tax", "other", "deposit", "tip") && (last(l) ?? 0) > 0);
+    const plain3 = lines.filter((l) => !has(l, "given", "change", "tax", "other", "deposit", "tip") && (last(l) ?? 0) > 0);
     if (byChange !== null && byChange > 0) {
       const settled = cents(byChange);
-      for (const line of plain2) {
+      for (const line of plain3) {
         const price = line.amounts.find((p) => cents(p.amount) === settled);
         if (price) return { price: { ...price, amount: byChange }, sure: false, line, first: null };
       }
     }
     let largest = null;
-    for (const l of plain2) if (!largest || last(l) > last(largest)) largest = l;
+    for (const l of plain3) if (!largest || last(l) > last(largest)) largest = l;
     return { price: largest?.amounts.at(-1) ?? null, sure: false, line: largest, first: null };
   }
   var CURRENCY_LABEL = /^(?:currency(?: code)?|ccy|währung|waehrung|devise|moneda|valuta)(?:\s*:\s*|\s+)/iu;
@@ -24269,8 +24718,8 @@ ${line}`;
     const oneTotal = best.length > 0 && best.every(({ price: price2 }) => cents(price2.amount) === cents(best[0].price.amount)) && (best.length === 1 || oneCurrency(best.map(({ price: price2 }) => price2)));
     const explained = oneTotal ? void 0 : best.find((paid) => best.some((base) => hasTip(base.price, paid.price))) ?? best.find(({ price: price2 }) => confirmsByChange(price2));
     const selected = oneTotal ? best.find((candidate2) => !candidate2.fuzzy) ?? best[0] : explained ?? best.at(-1);
-    const plain2 = fields2.filter((line) => !has(line, "given", "change", "tax", "other", "deposit", "tip") && (last(line) ?? 0) > 0);
-    const fallback = plain2.find((line) => line.amounts.some(confirmsByChange)) ?? plain2.reduce((largest, line) => !largest || last(line) > last(largest) ? line : largest, null);
+    const plain3 = fields2.filter((line) => !has(line, "given", "change", "tax", "other", "deposit", "tip") && (last(line) ?? 0) > 0);
+    const fallback = plain3.find((line) => line.amounts.some(confirmsByChange)) ?? plain3.reduce((largest, line) => !largest || last(line) > last(largest) ? line : largest, null);
     const totalLine = selected?.line ?? fallback;
     if (code) return { amount: code.total, currency: "EUR", source: "stated", sure: true, line: totalLine, first, monthFirst: false };
     const namedUnit = (candidate2) => {
@@ -25214,7 +25663,7 @@ ${line}`;
   function shopIdentities(keys) {
     const identities = /* @__PURE__ */ new Map();
     const forms = /* @__PURE__ */ new Map(), known = /* @__PURE__ */ new Map();
-    const plain2 = /* @__PURE__ */ new Set(), descriptors = [];
+    const plain3 = /* @__PURE__ */ new Set(), descriptors = [];
     const services = [];
     for (const key of new Set(keys)) {
       const text2 = cleaned(key);
@@ -25235,11 +25684,11 @@ ${line}`;
       forms.set(key, text2);
       remember(known, text2, knownShop(key, text2));
       const head = descriptorHead(key);
-      if (head === null) plain2.add(text2);
+      if (head === null) plain3.add(text2);
       else if (head !== text2 && !SELLER_PLATFORM_HEAD.test(head)) descriptors.push([text2, head]);
     }
     const names2 = [...new Set(forms.values())].sort();
-    const plainIdentities = joinDescriptors(nameIdentities(names2, known), descriptors, plain2);
+    const plainIdentities = joinDescriptors(nameIdentities(names2, known), descriptors, plain3);
     for (const [key, text2] of forms) identities.set(key, plainIdentities.get(text2));
     for (const [key, identity] of serviceDescriptors(services, names2, known, plainIdentities)) identities.set(key, identity);
     return keys.map((key) => identities.get(key));
@@ -25385,10 +25834,10 @@ ${line}`;
     }
     return new Map(names2.map((name) => [name, identities.get(root(name))]));
   }
-  function joinDescriptors(base, descriptors, plain2) {
+  function joinDescriptors(base, descriptors, plain3) {
     const heads = /* @__PURE__ */ new Map();
     for (const [name, head] of descriptors) {
-      if (plain2.has(head) && !base.get(name).shop) heads.set(name, longer(heads.get(name) ?? "", head));
+      if (plain3.has(head) && !base.get(name).shop) heads.set(name, longer(heads.get(name) ?? "", head));
     }
     const identities = /* @__PURE__ */ new Map();
     const follow = (name) => {
@@ -25409,7 +25858,7 @@ ${line}`;
   // src/engine/sorting/transfers.ts
   var OWN_TRANSFERS = "own-transfers";
   var TRANSFER_DAYS = 3;
-  var PAYPAL_NAME = /^paypal(?:$|[\s(*.,])/iu;
+  var PAYPAL_NAME = /^(?:paypal(?:$|[\s(*.,])|paypalinst\s+xfer(?![\p{L}\p{N}])|orig\s+co\s+name:\s*paypal(?:$|\s+(?:orig|desc|co\s+entry)(?![\p{L}\p{N}])))/iu;
   var PAYPAL_IN_TEXT = /(?:^|[^\p{L}\p{N}])paypal\s*(?:\(\s*europe|europe\b|\*)/iu;
   var MONZO_COLUMNS = [
     "Transaction ID",
@@ -25466,11 +25915,14 @@ ${line}`;
     });
     return (day2) => day2 >= start - TRANSFER_DAYS && day2 <= end + TRANSFER_DAYS;
   }
-  var coveredPaypalBankLine = (payment, covered) => covered && isPaypalBankLine(payment);
-  function paypalTopUps(payments, phoneCoverage) {
+  function coveredPaypalLines(payments, phoneCoverage) {
     const days = payments.map(dayOf2);
     const covered = paypalCoverage(payments, days, phoneCoverage);
-    return payments.map((p, index) => typeof p.amount === "number" && p.amount < 0 && coveredPaypalBankLine(p, covered(days[index])));
+    return payments.map((p, index) => covered(days[index]) && isPaypalBankLine(p));
+  }
+  function paypalTopUps(payments, phoneCoverage) {
+    const covered = coveredPaypalLines(payments, phoneCoverage);
+    return payments.map((p, index) => typeof p.amount === "number" && p.amount < 0 && covered[index]);
   }
   function isPaypalFundingRow(payment) {
     return payment.source === "paypal" && isPaypalBankFunding({ description: payment.description ?? "", raw: payment.raw });
@@ -25504,14 +25956,13 @@ ${line}`;
         }
       }
     });
-    const covered = paypalCoverage(payments, days, phoneCoverage);
+    const coveredLines = coveredPaypalLines(payments, phoneCoverage);
     const conversions = paypalConversionRows(
       payments.filter((p) => !isPaypalBankFunding({ description: p.description ?? "", raw: p.raw })),
       phoneCoverage ? (p) => p.account ?? "" : void 0
     );
     payments.forEach((p, i2) => {
-      const bankLine = coveredPaypalBankLine(p, covered(days[i2]));
-      if (isPaypalFundingRow(p) || isPaypalWithdrawalRow(p) || bankLine) result[i2] = { rule: "paypal" };
+      if (isPaypalFundingRow(p) || isPaypalWithdrawalRow(p) || coveredLines[i2]) result[i2] = { rule: "paypal" };
       if (conversions.has(p)) result[i2] = { rule: "paypal-conversion" };
     });
     const groups2 = /* @__PURE__ */ new Map();
@@ -25536,7 +25987,8 @@ ${line}`;
       groups2.set(cents7, group);
     });
     const paypalAccounts = new Set(phoneCoverage?.importSpans.filter((span) => span.source === "paypal").map((span) => span.accountId));
-    const uncoveredBankDebits = new Set(phoneCoverage ? payments.flatMap((p, index) => (p.amount ?? 0) < 0 && !covered(days[index]) && isPaypalBankLine(p) ? [index] : []) : []);
+    const uncoveredLines = new Set(phoneCoverage ? payments.flatMap((p, index) => !coveredLines[index] && isPaypalBankLine(p) ? [index] : []) : []);
+    const isPaypalSide = (side) => payments[side.index].source === "paypal" || paypalAccounts.has(side.account);
     const candidates = [];
     for (const { out, in: incoming } of groups2.values()) {
       for (const o of out) {
@@ -25544,7 +25996,7 @@ ${line}`;
           const distance2 = Math.abs(o.day - i2.day);
           if (distance2 > TRANSFER_DAYS || o.account === i2.account) continue;
           if (!sameCurrency(o.currency, i2.currency)) continue;
-          if (uncoveredBankDebits.has(o.index) && (payments[i2.index].source === "paypal" || paypalAccounts.has(i2.account))) continue;
+          if (uncoveredLines.has(o.index) && isPaypalSide(i2) || uncoveredLines.has(i2.index) && isPaypalSide(o)) continue;
           const outNamesIn = o.other !== "" && o.other === i2.iban;
           const inNamesOut = i2.other !== "" && i2.other === o.iban;
           if (!outNamesIn && !inNamesOut && !(o.says && i2.says)) continue;
@@ -26252,14 +26704,14 @@ ${line}`;
     }
     const evidence = [...context.values()];
     const coverage = { today, importSpans: ledger.importSpans };
-    const topUps = /* @__PURE__ */ new Set();
-    paypalTopUps(evidence, coverage).forEach((topUp, i2) => {
-      if (topUp) topUps.add(evidence[i2].id);
+    const coveredLines = /* @__PURE__ */ new Set();
+    coveredPaypalLines(evidence, coverage).forEach((covered, i2) => {
+      if (covered) coveredLines.add(evidence[i2].id);
     });
     const own = categories.find((c) => c.id === OWN_TRANSFERS && c.excludeFromTotals)?.name;
     const transfers2 = new Set(categories.filter((c) => c.excludeFromTotals).map((c) => c.name));
     const supportedTransfers = /* @__PURE__ */ new Set();
-    if (own !== void 0 && admitted.some((p) => p.category === own && p.categorySource === "structural" && p.amount < 0 && !topUps.has(p.id) && isPaypalBankLine(context.get(p.id)))) {
+    if (own !== void 0 && admitted.some((p) => p.category === own && p.categorySource === "structural" && !coveredLines.has(p.id) && isPaypalBankLine(context.get(p.id)))) {
       ownTransfers(evidence, coverage).forEach((rule, i2) => {
         if (rule) supportedTransfers.add(evidence[i2].id);
       });
@@ -26267,18 +26719,18 @@ ${line}`;
     const categoryChangedPaymentIds = [];
     const effective = admitted.map((p) => {
       const row = context.get(p.id);
-      if (p.amount >= 0 || !isPaypalBankLine(row) || protectedSources.has(p.categorySource ?? "")) return p;
+      if (!isPaypalBankLine(row) || protectedSources.has(p.categorySource ?? "")) return p;
       const bankRow = tradeRepublicRow(row.raw);
-      if (bankRow?.type !== "INTEREST_PAYMENT" && tradeRepublicCategory(bankRow)) return p;
+      if (tradeRepublicCategory(bankRow) && (bankRow?.type !== "INTEREST_PAYMENT" || p.amount > 0)) return p;
       if (p.category !== own && p.category != null && transfers2.has(p.category)) return p;
       let category = p.category;
-      if (own !== void 0 && topUps.has(p.id)) category = own;
+      if (own !== void 0 && coveredLines.has(p.id)) category = own;
       else if (p.category === own && p.categorySource === "structural" && !supportedTransfers.has(p.id)) category = null;
       if (category === p.category) return p;
       categoryChangedPaymentIds.push(p.id);
       return { ...p, category };
     });
-    const effectiveTopUps = new Set(effective.filter((p) => p.category === own && topUps.has(p.id)).map((p) => p.id));
+    const effectiveTopUps = new Set(effective.filter((p) => p.amount < 0 && p.category === own && coveredLines.has(p.id)).map((p) => p.id));
     const fundingIds = new Set(evidence.filter((p) => p.source !== "bank" && isPaypalBankFunding({ description: p.description ?? "", raw: p.raw })).map((p) => p.id));
     const funding = effective.filter((p) => fundingIds.has(p.id));
     const folded = foldPhonePaypal(
@@ -27593,7 +28045,7 @@ ${line}`;
   }
   var parseVrBankCsv2 = (text2) => refusingOnlyWithCodes(() => finishedFile(isoDates(parseVrBankCsv(text2))), "unknown");
   var parseCamt2 = (text2) => refusingOnlyWithCodes(() => finishedFile(isoDates(parseCamt(text2))), "camt");
-  var parsePaypalCsv3 = (text2) => refusingOnlyWithCodes(() => finishedFile(isoDates(parsePaypalCsv2(text2))), "unknown");
+  var parsePaypalCsv2 = (text2) => refusingOnlyWithCodes(() => finishedFile(isoDates(parsePaypalCsv(text2))), "unknown");
   var readBankFile2 = (...args) => finishedFile(readBankFile(...args));
   var readBankText2 = (...args) => finishedFile(readBankText(...args));
   var readCsv2 = (...args) => finishedFile(readCsv(...args));

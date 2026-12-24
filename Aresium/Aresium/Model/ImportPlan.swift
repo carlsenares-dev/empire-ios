@@ -26,6 +26,8 @@ nonisolated struct ImportPlan: Equatable, Sendable {
         case known(String, by: Match, differences: Set<Difference>)
         /// The file has the same booking before, in this row.
         case repeated(Int)
+        /// Another account has it, and the person left it out.
+        case leftOut
     }
 
     struct Row: Equatable, Sendable {
@@ -52,39 +54,34 @@ nonisolated struct ImportPlan: Equatable, Sendable {
     let changes: [String: Provenance]
     /// New payments for which the account already has one of that day and amount in another currency.
     let sameDayOtherCurrency: Int
-    /// Payments found by their key whose stored amount is another one than this file's. Not counted while the store is in
-    /// euros; the rows' differences say it all the same.
-    let changedAmount: Int
-
+    /// How many of the new payments are on days the account had already imported (`PhoneLedger.fit`); nil: not counted.
+    var newOnImportedDays: Int?
     var newCount: Int { rows.count { if case .new = $0.outcome { true } else { false } } }
     /// Already in the store, or twice in the file.
-    var alreadyCount: Int { rows.count - newCount }
+    var alreadyCount: Int { rows.count { if case .known = $0.outcome { true } else { $0.isRepeated } } }
     var markedCount: Int { rows.count { if case let .new(addition) = $0.outcome { !addition.checkAgainst.isEmpty } else { false } } }
     /// Payments found by their key whose stored currency is another one than this file's.
-    var keptOtherCurrency: Int { Self.keyMatches(in: rows, with: .currency) }
+    var keptOtherCurrency: Int { keyMatches(with: [.currency]) }
+    /// Payments found by their key whose stored day or amount is another one than this file's.
+    var changedAmount: Int { keyMatches(with: [.day, .amount]) }
 
-    fileprivate init(rows: [Row], changes: [String: Provenance], sameDayOtherCurrency: Int, countsAmounts: Bool) {
-        self.rows = rows
-        self.changes = changes
-        self.sameDayOtherCurrency = sameDayOtherCurrency
-        changedAmount = countsAmounts ? Self.keyMatches(in: rows, with: .amount) : 0
-    }
-
-    private static func keyMatches(in rows: [Row], with difference: Difference) -> Int {
-        rows.count { if case let .known(_, .key, differences) = $0.outcome { differences.contains(difference) } else { false } }
+    private func keyMatches(with any: Set<Difference>) -> Int {
+        rows.count { if case let .known(_, .key, differences) = $0.outcome { !differences.isDisjoint(with: any) } else { false } }
     }
 }
 
 extension PhoneLedger {
-    /// What `add` does with this file. `stored`: all payments of the account; they are only read.
-    func plan(_ file: BankFile, attemptID: UUID, among stored: [StoredPayment], in account: String) throws -> ImportPlan {
+    /// What `add` does with this file. `stored`: all payments of the account; they are only read. `out`: rows that stay out, by
+    /// their index.
+    func plan(_ file: BankFile, attemptID: UUID, among stored: [StoredPayment], in account: String,
+              leavingOut out: Set<Int> = []) throws -> ImportPlan {
         let rows = file.transactions.map { txn in
             (key: LedgerPayment.key(account: account, source: file.source, externalId: txn.externalId), txn: txn)
         }
         var rowOfKey: [String: Int] = [:]
         for index in rows.indices where rowOfKey[rows[index].key] == nil { rowOfKey[rows[index].key] = index }
-        let firstRows = rows.indices.filter { rowOfKey[rows[$0].key] == $0 }
-        let found = try matches(of: rows, first: firstRows, in: file, among: stored)
+        let firstRows = rows.indices.filter { rowOfKey[rows[$0].key] == $0 && !out.contains($0) }
+        let found = try matches(of: rows, first: firstRows, in: file, among: stored, of: account)
 
         // What each payment holds afterwards, worked out on copies.
         var changes = Changes()
@@ -112,6 +109,10 @@ extension PhoneLedger {
                 planned.append(.init(key: key, outcome: .repeated(first)))
                 continue
             }
+            guard !out.contains(index) else {
+                planned.append(.init(key: key, outcome: .leftOut))
+                continue
+            }
             let existing = found.matched[index]
             let observed = bank ? Self.balances(in: byKey[key, default: []].map(\.txn), day: existing?.payment.bookingDate ?? txn.day,
                                                 amount: existing?.payment.amount ?? txn.amount,
@@ -131,8 +132,7 @@ extension PhoneLedger {
             }
         }
         let new = firstRows.filter { found.matched[$0] == nil }.map { rows[$0].txn }
-        return ImportPlan(rows: planned, changes: changes.byID, sameDayOtherCurrency: Self.countInOtherCurrency(new, stored: stored),
-                          countsAmounts: try countedHome() != .euro)
+        return ImportPlan(rows: planned, changes: changes.byID, sameDayOtherCurrency: Self.countInOtherCurrency(new, stored: stored))
     }
 
     /// The stored payments a plan changes, each as it is stored until something about it is set.
@@ -155,9 +155,9 @@ extension PhoneLedger {
         var checks: [Int: [String]] = [:]
     }
 
-    /// `firstRows`: the rows without those whose key an earlier one has.
+    /// `firstRows`: the rows without those whose key an earlier one has, and without those left out.
     private func matches(of rows: [(key: String, txn: BankTxn)], first firstRows: [Int], in file: BankFile,
-                         among stored: [StoredPayment]) throws -> Matches {
+                         among stored: [StoredPayment], of account: String) throws -> Matches {
         var found = Matches()
         let canonical = Dictionary(uniqueKeysWithValues: stored.map { ($0.key, $0) })
         var aliases: [String: (payment: StoredPayment, imports: [UUID])] = [:]
@@ -192,6 +192,8 @@ extension PhoneLedger {
         }
 
         guard file.source == "bank" else { return found }
+        var originals = OriginalRows()
+        var otherFormats: Set<UUID>?
         var groups: [BankBookingGroup: [Int]] = [:]
         for index in firstRows where found.matched[index] == nil {
             let txn = rows[index].txn
@@ -220,10 +222,40 @@ extension PhoneLedger {
             let pairs = ImportGroupMatch.pairs(rows: evidence, candidates: details, canPair: canPair)
             for (row, candidate) in pairs { found.matched[indices[row]] = (available[candidate], .evidence) }
             let used = Set(pairs.values)
-            let remaining = available.indices.filter { !used.contains($0) }.sorted { left, right in
+            var remaining = available.indices.filter { !used.contains($0) }.sorted { left, right in
                 let a = available[left], b = available[right]
                 if a.sequence == b.sequence { return a.id < b.id }
                 return a.sequence < b.sequence
+            }
+            // A row the account has word for word is the same booking, also when other columns were read as its name and text.
+            let open = indices.indices.filter { pairs[$0] == nil }
+            if !open.isEmpty, !remaining.isEmpty {
+                var alike: [String: [Int]] = [:]
+                for candidate in remaining {
+                    if let text = originals.text(of: available[candidate].raw) { alike[text, default: []].append(candidate) }
+                }
+                for row in open {
+                    let txn = rows[indices[row]].txn
+                    guard let text = originals.text(of: txn.raw), let place = alike[text]?.firstIndex(where: {
+                        canPair(row, $0) && BankTxn.sameAmount(available[$0].amount, txn.amount)
+                    }), let candidate = alike[text]?.remove(at: place) else { continue }
+                    found.matched[indices[row]] = (available[candidate], .evidence)
+                    remaining.removeAll { $0 == candidate }
+                }
+            }
+            // Another format can write a booking in other words, or without a name: what only its files brought is the same one.
+            let left = indices.indices.filter { found.matched[indices[$0]] == nil }
+            if !left.isEmpty, !remaining.isEmpty {
+                let others = try otherFormats ?? importsOfOtherFormats(than: file, in: account, among: stored)
+                otherFormats = others
+                let theirs = remaining.filter { !memberships[$0].isEmpty && memberships[$0].isSubset(of: others) }
+                func isSame(_ row: Int, _ candidate: Int) -> Bool {
+                    canPair(row, candidate) && BankTxn.sameAmount(available[candidate].amount, rows[indices[row]].txn.amount)
+                }
+                let pairs = ImportGroupMatch.asManyPairs(of: left, with: theirs, canPair: isSame) { !evidence[$0].contradicts(details[$1]) }
+                for (row, candidate) in pairs { found.matched[indices[row]] = (available[candidate], .evidence) }
+                let used = Set(pairs.values)
+                remaining.removeAll { used.contains($0) }
             }
             if !remaining.isEmpty {
                 for (row, index) in indices.enumerated() where found.matched[index] == nil {

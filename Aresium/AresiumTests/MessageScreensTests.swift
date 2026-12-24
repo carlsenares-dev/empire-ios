@@ -166,7 +166,7 @@ struct MessageScreensTests {
         s.imports.debugImport([try PhoneTest.fixture("unknown-fiktivbank.csv")])
         await s.imports.importAndWait()
         let check = FileCheckModel(request: try #require(s.imports.layoutRequest), phone: s.phone, imports: s.imports)
-        #expect(await check.yes())
+        #expect(await check.confirms())
         await s.imports.importAndWait()
         #expect(s.imports.banner?.share != nil && !s.imports.asksForCategories)
         #expect(s.messages.shouldOfferReminder && !s.offers, "the send card first")

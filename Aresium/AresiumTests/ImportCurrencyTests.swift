@@ -150,7 +150,7 @@ struct ImportCurrencyTests {
             file("after.csv", [(day: "09.10.2025", text: "River card", currency: "EUR")])
         ])
         #expect(results.map(\.failed) == [false, true, false], "failed: \(results.map(\.failed))")
-        #expect(results.map(\.disagrees) == [false, true, false] && results.allSatisfy { $0.error == nil })
+        #expect(results.map(\.refusal) == [nil, .currenciesDisagree, nil] && results.allSatisfy { $0.error == nil })
         #expect(results.map(\.added) == [1, 0, 1], "added: \(results.map(\.added))")
         #expect(try await phone.ledger.importRecords().map(\.fileName).contains("both.csv") == false)
         #expect(results[1].displayMessage(language: .english)
@@ -477,9 +477,8 @@ struct ImportCurrencyTests {
                 == ["added": 0, "already": 1, "kept": 0, "sameDay": 0, "changed": 0], "nothing differs")
             #expect(try await counts(add([row(id, "USD")], to: phone))
                 == ["added": 0, "already": 1, "kept": 1, "sameDay": 0, "changed": 0], "the currency differs")
-            let changed = home == .euro ? 0 : 1
             #expect(try await counts(add([row(id, home.code, "-21.00")], to: phone))
-                == ["added": 0, "already": 1, "kept": 0, "sameDay": 0, "changed": changed], "the amount differs")
+                == ["added": 0, "already": 1, "kept": 0, "sameDay": 0, "changed": 1], "the amount differs")
             #expect(try await counts(add([row(id, home.code, "-20.0")], to: phone))
                 == ["added": 0, "already": 1, "kept": 0, "sameDay": 0, "changed": 0], "the amount is only written differently")
 

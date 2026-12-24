@@ -41,10 +41,15 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     var already = 0
     var marked = 0
     var skippedBookedCount = 0
-    /// Payments this file and the store have in different currencies or amounts (`AddedPayments` says which).
+    /// Payments this file and the store have in different currencies, days or amounts (`AddedPayments` says which).
     var keptOtherCurrency = 0
     var sameDayOtherCurrency = 0
     var changedAmount = 0
+    /// New payments on days the account had already imported.
+    var newOnImportedDays = 0
+    /// Payments of the file that stayed out, as another account has them.
+    var leftOut: [LeftOutPayments] = []
+    var untoldImports: [StoredConflict.Import] = []
     var deleted = false
     var replayedAttempt = false
     var sorted = 0
@@ -53,23 +58,25 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     /// The stored account's id (`AccountKey`), including when the file produced only a statement break.
     var accountID: String?
     var error: EngineError?
-    /// It and an earlier import give a payment different currencies: nothing of it was stored.
-    var disagrees = false
+    /// Why nothing of a file that could be read was stored.
+    var refusal: ImportRefusal?
     /// An unknown CSV: the guessed layout, which the person confirms before the file is read.
     var layoutGuess: LayoutGuess?
     /// An unknown CSV: the engine's ways of reading it, best first, for "Does this look right?" (empty: the column
     /// check).
     var readings: [FileReading] = []
-    /// Some of its payments name no currency: nothing is stored until the person confirmed one for them.
-    var currencyQuestion: CurrencyQuestion?
+    /// PayPal's file, whose dates read both ways: both readings.
+    var dateReadings: [DateReading] = []
+    /// The file can be read, and asks something all the same: nothing is stored until the person says Yes.
+    var question: FileQuestion?
     /// The account of a file that asks, as this reading names it (`ImportChoice.account`).
     var askedAccount: LedgerAccount?
     /// What a file that asks was read with.
     var basis: ReadBasis?
-    /// `ImportAttempt.changed`, for a file that asks again.
-    var changed = false
-    /// The store's home currency changed each time the file was about to be stored: nothing of it was.
-    var homeChanged: HomeCurrency?
+    /// Why a file asks again that the person said Yes to.
+    var change: ImportChange?
+    /// The store changed each time the file was about to be stored: nothing of it was.
+    var outdated: ImportChange?
     /// The file decided what the store adds up in, but left open which currency: the preset was taken unasked.
     var homeQuestion: FirstHome?
     /// A file read with a layout the person confirmed (an unknown bank), when that layout may be sent to us: the result
@@ -80,11 +87,9 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     /// Waiting card receipts that joined one of this file's payments.
     var receiptsJoined = 0
 
-    var failed: Bool { error != nil || deleted || disagrees || homeChanged != nil }
+    var failed: Bool { error != nil || deleted || refusal != nil || outdated != nil }
     /// The file waits for an answer: it is neither imported nor failed.
-    var asks: Bool { layoutGuess != nil || currencyQuestion != nil }
-    /// It asks while nothing has decided what the store adds up in: later files wait for the answer.
-    var holdsLaterFiles: Bool { asks && basis?.home == nil }
+    var asks: Bool { layoutGuess != nil || question != nil || !dateReadings.isEmpty }
 
     mutating func record(_ counts: AddedPayments, account id: String) {
         added = counts.added
@@ -94,6 +99,9 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
         keptOtherCurrency = counts.keptOtherCurrency
         sameDayOtherCurrency = counts.sameDayOtherCurrency
         changedAmount = counts.changedAmount
+        newOnImportedDays = counts.newOnImportedDays
+        leftOut = counts.leftOut
+        untoldImports = counts.untoldImports
         newIDs = counts.newIDs
         account = counts.accountName
         accountID = id
@@ -104,10 +112,11 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
     func displayMessage(language: AppLanguage) -> String {
         if deleted { return language.string("\(name): This import has been deleted.") }
         if let error { return "\(name): \(error.description(language: language))" }
-        if disagrees { return "\(name): \(ImportWording.disagrees(language: language))" }
-        if let homeChanged { return "\(name): \(ImportWording.homeChanged(to: homeChanged, language: language))" }
+        if let refusal { return "\(name): \(ImportWording.refused(refusal, language: language))" }
+        if let outdated { return "\(name): \(ImportWording.outdated(outdated, language: language))" }
         if layoutGuess != nil { return language.string("\(name): check its columns") }
-        if currencyQuestion != nil { return "\(name): \(ImportWording.namesNoCurrency(language: language))" }
+        if !dateReadings.isEmpty { return language.string("\(name): its dates can be read in two ways") }
+        if let question { return "\(name): \(ImportWording.asks(question, language: language))" }
         return language.string("\(name): \(added) new, \(already) already there")
     }
 }
@@ -116,9 +125,9 @@ nonisolated struct PhoneImportResult: Equatable, Sendable {
 nonisolated enum ImportWording {
 
     /// Why a file was refused: by what in the file it was, when the engine says so, else by its code. Never the engine's
-    /// own text, a booking's id or a value from the file.
+    /// own text, a booking's id or a cell's value; a heading, a row's number and a file's name in a ZIP show where to look.
     static func bankFileProblem(_ code: String, details: RefusalDetails? = nil, language: AppLanguage = .current) -> String {
-        if let reason = details?.reason, let words = refusal(reason, language: language) { return words }
+        if let details, let words = refusal(details, code: code, language: language) { return words }
         return switch code {
         case "zip": language.string("This ZIP file is damaged or packed in a way Aresium can’t read.")
         case "zipLimit": language.string("This ZIP file is too big: over 50 MB unpacked or 2,000 files.")
@@ -139,30 +148,152 @@ nonisolated enum ImportWording {
         }
     }
 
-    /// The store's home currency is another one since the file was read, or since the person answered for it.
-    static func homeChanged(to home: HomeCurrency, language: AppLanguage = .current) -> String {
-        language.string("Aresium now adds up in \(home.code). Please check this file again.")
+    /// The line on top of a file that asks again: what changed since the person said Yes.
+    static func changed(_ change: ImportChange, language: AppLanguage = .current) -> String {
+        switch change {
+        case let .home(home): language.string("Aresium now adds up in \(home.code). Please check this file again.")
+        case .restored: language.string("A backup was restored in the meantime. Please check this file again.")
+        case .columns: language.string("The saved columns of this bank have changed. Please check this file again.")
+        case .account: language.string("This file’s payments would go to another account now. Please check it again.")
+        case .payments: language.string("Your stored payments have changed. Please check this file again.")
+        case .reading: language.string("This file reads differently now. Please check it again.")
+        }
     }
 
-    /// Why a file was refused that would give a payment of an earlier import another currency.
-    static func disagrees(language: AppLanguage = .current) -> String {
-        language.string("This file and an earlier import give a payment different currencies. Nothing was imported.")
+    /// Why a file that no window waits for was set aside: the store changed while it was read. Nil: in something without a
+    /// word of its own.
+    static func outdated(_ change: ImportChange? = nil, language: AppLanguage = .current) -> String {
+        if case .home? = change, let change { return changed(change, language: language) }
+        return language.string("Aresium’s data changed while this file was read. Please try again.")
     }
 
-    /// Some of a file's payments name no currency.
-    static func namesNoCurrency(language: AppLanguage = .current) -> String {
-        language.string("This file doesn’t say the currency of every payment.")
+    /// Why nothing of a file is imported, though it could be read, and what to do.
+    static func refused(_ refusal: ImportRefusal, language: AppLanguage = .current) -> String {
+        switch refusal {
+        case .currenciesDisagree:
+            language.string("This file and an earlier import give a payment different currencies. Nothing was imported.")
+        case let .unreadBookings(count):
+            language.string("\(count) bookings in this file can’t be read, so its sums would be wrong. Nothing was imported. Download the file again.")
+        case let .withoutTransactionID(count):
+            language.string("\(count) rows of this PayPal file have no transaction ID. Nothing was imported. Download it from PayPal again.")
+        case let .notCompleted(statuses):
+            language.string("PayPal hasn’t completed every payment in this file (\(statuses.map { "\($0.status.isEmpty ? "?" : $0.status): \($0.count)" }.joined(separator: ", "))). Nothing was imported. Download it again once they are completed.")
+        case let .transactionIDTwice(count):
+            language.string("\(count) transaction IDs in this PayPal file stand for payments with different days or amounts. Nothing was imported. Download it from PayPal again.")
+        case let .storedOtherwise(count, conflict):
+            language.string("\(count) payments in this PayPal file are stored with another day or amount. Nothing was imported.")
+                + " " + instead(conflict, language: language)
+        case let .shortFileStored(conflict):
+            language.string("PayPal payments from these days are stored already, from PayPal’s short file. They would count twice, so nothing was imported.")
+                + " " + instead(conflict, language: language)
+        }
     }
 
-    private static func refusal(_ reason: RefusalDetails.Reason, language: AppLanguage) -> String? {
-        switch reason {
+    /// What to delete before the file can be imported, what goes with it, and which days to download again.
+    private static func instead(_ conflict: StoredConflict, language: AppLanguage) -> String {
+        let imports = names(of: conflict, language: language)
+        let delete = conflict.imports.count == 1 ? language.string("Delete this import first: \(imports).")
+            : language.string("Delete these imports first: \(imports).")
+        let days = period(conflict.firstDay, conflict.lastDay, language: language)
+        let download = conflict.swappedDays.map { swapped in
+            language.string("Then import PayPal’s full file for \(days) and, if day and month were swapped, for \(period(swapped.lowerBound, swapped.upperBound, language: language)).")
+        } ?? language.string("Then import PayPal’s full file for \(days).")
+        return [delete, download, loss(of: conflict, language: language)].compactMap(\.self).joined(separator: " ")
+    }
+
+    /// The imports in a file's way, each with its days: "“october.csv” (1 – 31 Oct 2026)".
+    private static func names(of conflict: StoredConflict, language: AppLanguage) -> String {
+        conflict.imports.map { item in
+            let days = period(item.firstDay, item.lastDay, language: language)
+            return item.name.map { language.string("“\($0)” (\(days))") } ?? days
+        }.formatted(.list(type: .and).locale(language.locale))
+    }
+
+    /// What deleting them takes along; nil: nothing that a new import doesn't bring back.
+    private static func loss(of conflict: StoredConflict, language: AppLanguage) -> String? {
+        let loss = conflict.loss
+        guard !loss.isNothing else { return nil }
+        let lost = [(loss.categories, language.string("\(loss.categories) categories you chose")),
+                    (loss.names, language.string("\(loss.names) names you gave")),
+                    (loss.receipts, language.string("\(loss.receipts) joined receipts")),
+                    (loss.paybacks, language.string("\(loss.paybacks) linked paybacks")),
+                    (loss.fixedCosts, language.string("\(loss.fixedCosts) choices on fixed costs or regular income"))]
+            .filter { $0.0 > 0 }.map(\.1).formatted(.list(type: .and).locale(language.locale))
+        return language.string("Deleting loses \(lost).")
+    }
+
+    /// Days the account has already, which the file fills with other payments.
+    static func knownDays(_ days: ImportStop.KnownDays, language: AppLanguage = .current) -> String {
+        language.string("This account already has payments from these days, but \(days.missing) of these \(days.rows) aren’t among them.")
+    }
+
+    /// Rows that are stored already with another day or amount: how many they are, each of the first ones both ways, and
+    /// what to do when the file has them right.
+    static func readDifferently(_ stop: ImportStop.ReadDifferently, home: HomeCurrency = .current, language: AppLanguage = .current)
+        -> (title: String, rows: [String], remedy: String) {
+        func value(_ value: ImportStop.Reread.Value) -> String {
+            ReceiptPageWording.shortDate(value.day, language: language) + ", "
+                + ForeignMoney.payment(Double(value.amount) ?? 0, currency: value.currency, home: home, language: language)
+        }
+        let imports = names(of: stop.earlier, language: language)
+        let delete = stop.earlier.imports.count == 1 ? language.string("If this file is right, delete this import first: \(imports).")
+            : language.string("If this file is right, delete these imports first: \(imports).")
+        // The imports can hold far more than this file, which then has to come back from other ones.
+        let again = language.string("That deletes \(stop.earlier.loss.payments) payments. Then import your files for all of these days again, this one first.")
+        return (language.string("\(stop.rows.count) payments in this file are stored already, but were read differently."),
+                stop.rows.prefix(FileCheckModel.shownPayments).map { row in
+                    language.string("\(row.title): \(value(row.file)) in this file, stored as \(value(row.stored))")
+                },
+                [delete, again, loss(of: stop.earlier, language: language)].compactMap(\.self).joined(separator: " "))
+    }
+
+    /// "1 Sep – 31 Oct 2026"; one day alone as itself.
+    static func period(_ first: String, _ last: String, language: AppLanguage = .current) -> String {
+        guard first != last, let start = ReceiptDay.date(first), let end = ReceiptDay.date(last), start < end
+        else { return ReceiptPageWording.shortDate(last, language: language) }
+        let calendar = ReceiptDay.calendar
+        return DayWording.unbroken((start..<end).formatted(Date.IntervalFormatStyle(locale: language.locale, calendar: calendar,
+                                                                                    timeZone: calendar.timeZone)
+            .day().month(.abbreviated).year()))
+    }
+
+    /// Why a file that can be read waits for the person.
+    static func asks(_ question: FileQuestion, language: AppLanguage = .current) -> String {
+        question.openCode == nil ? language.string("Please check this file before it is imported.")
+            : language.string("This file doesn’t say the currency of every payment.")
+    }
+
+    private static func refusal(_ details: RefusalDetails, code: String, language: AppLanguage) -> String? {
+        // The row as a spreadsheet counts it.
+        let cell = details.row.flatMap { row in details.column.map { (row: row + 1, column: $0) } }
+        // In a ZIP: which of its files.
+        let named = { (words: String) in details.member.map { "\($0): \(words)" } ?? words }
+        return switch details.reason {
         case .mixedHeader, .conflictingUnit:
             language.string("This file names two currencies for one amount. Nothing was imported.")
         case .componentCurrency, .componentAmount:
             language.string("A fee in this file can’t be added to its payment. Nothing was imported.")
-        case .accountCurrency: language.string("This file names two currencies for one account. Nothing was imported.")
+        // Another account number, none at all or another currency: the engine doesn't say which.
+        case .accountCurrency where code == "zipAccounts":
+            language.string("Aresium can’t tell that all files in this ZIP are from one account in one currency. Nothing was imported. Unzip it and import them one by one.")
+        case .accountCurrency:
+            language.string("This file has payments from several accounts. Nothing was imported. Export one account at a time.")
         case .duplicateBooking:
             language.string("Two files in this archive disagree about the same payment. Import them one by one.")
+        case .paypalShortLayout:
+            named(language.string("This is PayPal’s short file, without transaction IDs or net amounts. Get the full one as CSV: “How do I get my file?” → PayPal."))
+        case .paypalDate:
+            cell.map { named(language.string("The date in row \($0.row) (“\($0.column)”) can’t be read or doesn’t fit the others. Nothing was imported. Download the file from PayPal again.")) }
+        case .paypalAmount:
+            cell.map { named(language.string("The amount in row \($0.row) (“\($0.column)”) can’t be read. Nothing was imported. Download the file from PayPal again.")) }
+        case .mixedArchive:
+            language.string("This ZIP file holds PayPal’s file and a bank’s. Unzip it and import them one by one.")
+        case .severalFormats:
+            language.string("This ZIP file has files in different formats. Nothing was imported. Unzip it and import the files one by one.")
+        case .paypalDateInArchive:
+            details.member.map { language.string("The dates in “\($0)” can be read in two ways. Unzip this file and import that one on its own.") }
+        case .severalSheets:
+            language.string("This Excel file has payments on several sheets. Save each sheet as its own file and import them one by one.")
         case .unknown: nil
         }
     }
@@ -184,14 +315,36 @@ nonisolated enum ImportWording {
         let kept = results.reduce(0) { $0 + $1.keptOtherCurrency }
         let twins = results.reduce(0) { $0 + $1.sameDayOtherCurrency }
         let changed = results.reduce(0) { $0 + $1.changedAmount }
+        let late = results.reduce(0) { $0 + $1.newOnImportedDays }
         var lines: [String] = []
         if kept > 0 { lines.append(language.string("\(kept) already there in another currency")) }
         if twins > 0 {
             lines.append(twins == 1 ? language.string("1 has a twin in another currency on the same day")
                 : language.string("\(twins) have a twin in another currency on the same day"))
         }
-        if changed > 0 { lines.append(language.string("\(changed) already there with another amount")) }
-        return lines
+        if changed > 0 { lines.append(changedAmount(changed, language: language)) }
+        if late > 0 { lines.append(language.string("\(late) new on days you had already imported")) }
+        return lines + leftOut(results.flatMap(\.leftOut), language: language)
+    }
+
+    /// Payments that weren't added because another account has them: a line for each such account.
+    static func leftOut(_ payments: [LeftOutPayments], language: AppLanguage = .current) -> [String] {
+        Dictionary(grouping: payments, by: \.account).values.sorted { $0[0].name < $1[0].name }.map { payments in
+            let count = payments.reduce(0) { $0 + $1.count }
+            return language.string("\(count) left out: they are in “\(payments[0].name)”.")
+        }
+    }
+
+    /// Known payments the file has with another day or amount: said before a Yes and in the result.
+    static func changedAmount(_ count: Int, language: AppLanguage = .current) -> String {
+        language.string("\(count) already there with another day or amount")
+    }
+
+    /// PayPal's file beside imports of the same days of which nobody can tell whether they hold the same payments.
+    static func untold(_ results: [PhoneImportResult], language: AppLanguage = .current) -> String? {
+        let names = results.flatMap(\.untoldImports).map { $0.name ?? period($0.firstDay, $0.lastDay, language: language) }
+        guard !names.isEmpty else { return nil }
+        return language.string("If one of these earlier imports came from PayPal, its payments count twice: \(Set(names).sorted().formatted(.list(type: .and).locale(language.locale))).")
     }
 
     static func unread(_ results: [PhoneImportResult], language: AppLanguage = .current) -> String? {
@@ -489,8 +642,47 @@ final class PhoneBackend {
         try await importFiles(attempts: files.map { ImportAttempt(file: $0) })
     }
 
-    /// The results of the files it took, in their order. While nothing has decided what the store adds up in, it stops
-    /// after the first file that asks: that file may decide it, so the later ones wait for its answer.
+    /// Imports made-up files, for the tour and the samples: nobody is there to answer, so what one asks is taken as its
+    /// window would propose it.
+    @discardableResult
+    func importMadeUp(_ files: [ImportFile]) async throws -> [PhoneImportResult] {
+        var attempts = files.map { ImportAttempt(file: $0) }
+        var results: [PhoneImportResult] = []
+        while !attempts.isEmpty {
+            var taken = try await importFiles(attempts: attempts)
+            var asked = attempts[taken.count - 1]
+            attempts.removeFirst(taken.count)
+            if let result = taken.last, let choice = Self.proposed(by: result, after: asked.choice) {
+                (asked.choice, asked.basis) = (choice, taken.last?.basis)
+                attempts.insert(asked, at: 0)
+                taken.removeLast()
+            }
+            results += taken
+        }
+        return results
+    }
+
+    /// The answer a made-up file gets to its question; nil: there is none left to give.
+    private static func proposed(by result: PhoneImportResult, after choice: ImportChoice) -> ImportChoice? {
+        var choice = choice
+        guard choice.yes == nil, let question = result.question else { return nil }
+        if let content = question.content {
+            choice.yes = content
+        } else if let overlap = question.overlap {
+            // The samples of one person: payments that look the same are.
+            var answers = choice.answers ?? ImportAnswers()
+            answers.overlaps.append(.init(account: overlap.account, payments: overlap.payments, answer: overlap.beginsAccount ? .sameAccount : .leaveOut))
+            choice.answers = answers
+        } else if choice.goesTo == nil, let account = question.account {
+            // Nothing is proposed: it belongs to the account the earlier ones of its kind made.
+            let made = account.choices.first { $0.id == result.askedAccount?.id }
+            choice.goesTo = made.map { AccountPick.stored($0.id) } ?? .new(account.newName)
+        } else { return nil }
+        return choice
+    }
+
+    /// The results of the files it took, in their order. It stops after the first one that asks: its answer can decide what
+    /// the store adds up in and what the later ones are read with, so they wait for it.
     func importFiles(attempts: [ImportAttempt]) async throws -> [PhoneImportResult] {
         #if DEBUG
         try await beforeWork?(.importFiles)
@@ -512,15 +704,18 @@ final class PhoneBackend {
                 }
             } catch LedgerError.importDeleted {
                 result.deleted = true
-            } catch LedgerError.importDisagrees {
-                result.disagrees = true
-            } catch let LedgerError.homeChanged(home) {
-                result.homeChanged = home
             } catch let error as EngineError {
                 result.error = error
+            } catch let LedgerError.homeChanged(home) {
+                result.outdated = .home(home)
+            } catch LedgerError.readingOutdated {
+                result.outdated = .reading
+            } catch {
+                guard let refusal = ImportRefusal(error) else { throw error }
+                result.refusal = refusal
             }
             results.append(result)
-            if result.holdsLaterFiles { break }
+            if result.asks { break }
         }
         let attempts = Set(attempts.map(\.id))
         let round = try await runImportWork { $0.importID.map(attempts.contains) ?? false }
@@ -532,116 +727,165 @@ final class PhoneBackend {
         return results
     }
 
-    /// One file: stored, or left alone with what it asks. When the store adds up in something else than it was read with,
-    /// it is read once more with what the store has now; the answers given before are proposals then.
+    /// One file: stored, or left alone with what it asks. When the store no longer has what it was read with, it is read once
+    /// more with what the store has now; the answers given before are proposals then.
     private func read(_ attempt: ImportAttempt, into result: inout PhoneImportResult) async throws {
-        var attempt = attempt
-        let basis = try await basis(for: attempt)
         do {
-            try await take(attempt, basis: basis, into: &result)
-        } catch LedgerError.homeChanged {
-            attempt.basis = basis
-            attempt.startOver()
-            try await take(attempt, basis: try await self.basis(for: attempt), into: &result)
+            try await take(attempt, basis: try await basis(for: attempt), into: &result)
+        } catch let error as LedgerError where error.isOutdated {
+            try await take(attempt, basis: try await ledger.readBasis(), into: &result)
         }
     }
 
-    /// What its question was read with; else what the store has now, with the layouts of the reading that was answered.
+    /// What its question was read with; else what the store has now.
     private func basis(for attempt: ImportAttempt) async throws -> ReadBasis {
-        if let basis = attempt.basis { return basis }
-        var basis = try await ledger.readBasis()
-        if let layouts = attempt.layouts { basis.layouts = layouts }
-        return basis
+        if let basis = attempt.basis { basis } else { try await ledger.readBasis() }
     }
 
     private func take(_ attempt: ImportAttempt, basis: ReadBasis, into result: inout PhoneImportResult) async throws {
         let choice = attempt.choice
-        let read: BankFile, check: CurrencyCheck
-        switch try await fileAnswer(attempt.file, basis: basis, layout: choice.layout, assuming: choice.rows) {
+        let read: ReadFile
+        switch try await fileAnswer(attempt, basis: basis, choice: choice) {
         case let .layout(guess, readings):
             result.layoutGuess = guess
             result.readings = readings
-            result.askedAccount = await bankAccount(of: attempt.file, guess: guess, saved: basis.layouts.list)
-            (result.basis, result.changed) = (basis, attempt.changed)
+            result.askedAccount = await bankAccount(of: attempt.file, guess: guess, basis: basis, choice: choice)
+            result.basis = basis
+            result.change = choice.yes.map { $0.home == basis.counted ? .reading : .home(basis.counted) }
             return
-        case let .read(file, currencies):
-            (read, check) = (file, currencies)
+        case let .dates(reads):
+            // The same refusal either way isn't worth a question.
+            var refusals: [ImportRefusal?] = []
+            for read in reads.map(\.read) { refusals.append(try await refusal(of: read)) }
+            if let refusal = refusals.first ?? nil, refusals.allSatisfy({ $0 == refusal }), !reads[0].read.mayStillHelp(with: refusal) { throw refusal }
+            result.dateReadings = reads.map { DateReading($0.read, order: $0.order) }
+            result.basis = basis
+            return
+        case let .read(file): read = file
         }
         try checkActive()
-        let used = read.layout
-        let isBanksOwn = used?.isBanksOwn(saved: basis.layouts.list) == true
-        let account = choice.account(for: AccountKey.account(for: read, bankProfile: isBanksOwn ? used?.profile : nil))
-        let isOpen = check.proposedRows > 0
-        if isOpen, choice.rows == nil || attempt.changed {
-            result.currencyQuestion = currencyQuestion(of: read, check: check, basis: basis)
-            result.askedAccount = account
-            (result.basis, result.changed) = (basis, attempt.changed)
-            return
-        }
-        // What is saved for the bank's next files: the layout confirmed for this one, or the one saved before with the
-        // currency chosen now. Both only propose it there.
-        var saving = isBanksOwn ? nil : choice.layout
-        if isOpen { saving?.currency = choice.rows }
-        let home = FirstHome.of(check, codes: read.currencyCodes, region: basis.counted)
         #if DEBUG
         try await beforeStore?()
         #endif
-        let added = try await ledger.add(read, account: account, fileName: attempt.file.name, attemptID: attempt.id,
-                                         home: choice.home ?? home.preset, expecting: basis, saving: saving,
-                                         proposing: isOpen ? choice.rows : nil)
-        if !read.transactions.isEmpty || read.statementProblems?.isEmpty == false {
-            result.record(added, account: account.id)
+        func ask(_ question: FileQuestion) async throws {
+            if choice.dates == nil { result.question = question } else {
+                // Both ways again: the answer is the one shown first.
+                result.dateReadings = try await dateReadings(of: attempt, basis: basis, choice: choice).map { DateReading($0.read, order: $0.order) }
+            }
+            result.askedAccount = read.account
+            result.basis = basis
         }
-        if added.firstHome != nil, choice.home == nil, case .ask = home { result.homeQuestion = home }
-        attempt.saved.homeQuestion = result.homeQuestion
-        // A file read with a layout the person confirmed may offer to send its format.
-        if read.format == "csv", read.bank == nil, let used, !isBanksOwn {
-            result.bankFormat = await bankFormat(of: used, read: read)
+        do {
+            switch try await ledger.add(read) {
+            case let .asks(proposal):
+                result.change = choice.yes.flatMap { proposal.change(of: read, since: $0) }
+                try await ask(FileQuestion(read, proposal: proposal))
+            case let .saved(added, account):
+                guard let account else { return }
+                result.record(added, account: account)
+                if added.firstHome != nil, choice.home == nil, case .ask = read.firstHome { result.homeQuestion = read.firstHome }
+                attempt.saved.homeQuestion = result.homeQuestion
+                // A file read with a layout the person confirmed may offer to send its format.
+                if read.file.format == "csv", read.file.bank == nil, let used = read.file.layout, !read.isBanksOwn {
+                    result.bankFormat = await bankFormat(of: used, read: read.file)
+                }
+            }
+        } catch {
+            // Another answer may still help: the window shows it with the refusal.
+            guard let refusal = ImportRefusal(error), choice.yes == nil, choice.dates != nil || read.mayStillHelp(with: refusal)
+            else { throw error }
+            try await ask(FileQuestion(read, refusal: refusal))
         }
     }
 
-    /// What the engine makes of a file with these layouts and this answer about its open payments.
+    /// What the engine makes of a file with these answers.
     private enum FileAnswer {
-        case read(BankFile, CurrencyCheck)
+        case read(ReadFile)
+        case dates([(order: DateOrder, read: ReadFile)])
         case layout(LayoutGuess, [FileReading])
     }
 
-    /// `layout`: the only one to read it with; nil: those of its basis.
-    private func fileAnswer(_ file: ImportFile, basis: ReadBasis, layout: CsvLayout?, assuming: String?) async throws -> FileAnswer {
-        let layouts = layout.map { [$0] } ?? basis.layouts.list
-        let options = ReaderOptions(defaultCurrency: basis.counted.code, assumedCurrency: assuming)
-        let read = try await engine.readBankFile(file.data, layouts: layouts, options: options)
-        if let guess = read.needsLayout {
-            return .layout(guess, await readings(of: file, layouts: layouts, options: options))
+    /// The one way a file of an attempt is read, first and again. The answers' layout is the only one it is read with; without
+    /// one, those of its basis. A file they can't read is read as if none were saved, so the person can say how it looks. Not
+    /// where only the currency they picked can't be used, and a ZIP of several accounts stays one however its tables are read.
+    private func fileAnswer(_ attempt: ImportAttempt, basis: ReadBasis, choice: ImportChoice) async throws -> FileAnswer {
+        var saved = basis.layouts, layouts = choice.layout.map { [$0] } ?? saved
+        let options = basis.options(rows: choice.rows, dateOrder: choice.dates)
+        let file: BankFile
+        do {
+            file = try await engine.readBankFile(attempt.file.data, layouts: layouts, options: options)
+        } catch let EngineError.bankFile(code, _, _) where code != "zipAccounts" && choice.layout == nil && choice.rows == nil && !saved.isEmpty {
+            (saved, layouts) = ([], [])
+            file = try await engine.readBankFile(attempt.file.data, layouts: [], options: options)
         }
-        return .read(read, try read.checkedCurrencies())
+        if let guess = file.needsLayout {
+            return .layout(guess, await readings(of: attempt.file, layouts: layouts, options: options))
+        }
+        if choice.dates == nil, file.dateOrderFrom == .default { return .dates(try await dateReadings(of: attempt, basis: basis, choice: choice)) }
+        let check = try file.checkedCurrencies()
+        let isBanksOwn = file.layout?.isBanksOwn(saved: saved) == true
+        let named = AccountKey.account(for: file, bankProfile: isBanksOwn ? file.layout?.profile : nil)
+        var read = ReadFile(file: file, name: attempt.file.name, attemptID: attempt.id, basis: basis, choice: choice, check: check,
+                            account: choice.account(for: named),
+                            firstHome: .of(check, codes: file.currencyCodes, region: basis.counted), isBanksOwn: isBanksOwn)
+        if file.source == "paypal" {
+            // The ledger can't ask the engine: it compares only the headings it finds here.
+            for headings in try await ledger.storedHeadings() {
+                read.shortHeadings[headings] = try await engine.isPaypalShortLayout(headings)
+            }
+        }
+        return .read(read)
     }
 
-    /// Reads a file that asks again, with another currency for its open payments or another layout (nil: the one its
-    /// attempt has, else those of its basis). Nothing is stored. The newest answer is the one that counts: another
-    /// currency can make a clear file unclear or unreadable.
-    func answer(for attempt: ImportAttempt, assuming: String?, layout: CsvLayout?) async throws -> ReadAnswer {
+    /// PayPal's file in both orders of its dates, the answered one first, else the region's.
+    private func dateReadings(of attempt: ImportAttempt, basis: ReadBasis, choice: ImportChoice) async throws
+        -> [(order: DateOrder, read: ReadFile)] {
+        let first = choice.dates ?? (basis.hints?.dateOrder == .dmy ? .dmy : .mdy)
+        var readings: [(DateOrder, ReadFile)] = []
+        for order in [first, first == .dmy ? .mdy : .dmy] {
+            var answered = choice
+            answered.dates = order
+            if case let .read(read) = try await fileAnswer(attempt, basis: basis, choice: answered) { readings.append((order, read)) }
+        }
+        return readings
+    }
+
+    private func refusal(of read: ReadFile) async throws -> ImportRefusal? {
+        do { _ = try await ledger.admit(read) } catch {
+            guard let refusal = ImportRefusal(error) else { throw error }
+            return refusal
+        }
+        return nil
+    }
+
+    /// Reads a file that asks again with the window's answers, which add to those its attempt has, and says what it would do
+    /// then. Nothing is stored. The newest answer is the one that counts: another currency can make a clear file unclear or
+    /// unreadable. Throws an error that `isOutdated` when the store no longer has what the file was read with.
+    func answer(for attempt: ImportAttempt, with choice: ImportChoice) async throws -> ReadAnswer {
+        let read: ReadFile
         do {
-            let basis = try await basis(for: attempt)
-            switch try await fileAnswer(attempt.file, basis: basis, layout: layout ?? attempt.choice.layout, assuming: assuming) {
+            switch try await fileAnswer(attempt, basis: try await basis(for: attempt), choice: choice.adding(to: attempt.choice)) {
             case let .layout(guess, readings): return .layout(guess, readings)
-            case let .read(read, check): return .question(currencyQuestion(of: read, check: check, basis: basis))
+            case let .dates(reads): return .dates(reads.map { DateReading($0.read, order: $0.order) })
+            case let .read(file): read = file
             }
         } catch let error as EngineError {
-            return .refused(error)
+            return .refused(error.localizedDescription)
         }
-    }
-
-    private func currencyQuestion(of read: BankFile, check: CurrencyCheck, basis: ReadBasis) -> CurrencyQuestion {
-        CurrencyQuestion(check: check, codes: read.currencyCodes, preview: read.transactions, basis: basis,
-                         layout: read.layout.flatMap { $0.isBanksOwn(saved: basis.layouts.list) ? nil : $0 })
+        do {
+            return .question(FileQuestion(read, proposal: try await ledger.admit(read).proposal))
+        } catch {
+            guard let refusal = ImportRefusal(error) else { throw error }
+            return .question(FileQuestion(read, refusal: refusal))
+        }
     }
 
     /// The account of a recognised bank's file that needs an answer about its columns: once it is read with a layout,
     /// the engine no longer names the bank. Nil for a file whose bank isn't known.
-    private func bankAccount(of file: ImportFile, guess: LayoutGuess, saved: [CsvLayout]) async -> LedgerAccount? {
-        guard let layout = guess.layout, layout.isBanksOwn(saved: saved),
-              let read = try? await engine.readBankFile(file.data, layouts: [layout]), read.needsLayout == nil
+    private func bankAccount(of file: ImportFile, guess: LayoutGuess, basis: ReadBasis, choice: ImportChoice) async -> LedgerAccount? {
+        guard let layout = guess.layout, layout.isBanksOwn(saved: basis.layouts),
+              let read = try? await engine.readBankFile(file.data, layouts: [layout], options: basis.options(rows: choice.rows)),
+              read.needsLayout == nil
         else { return nil }
         return AccountKey.account(for: read, bankProfile: layout.profile)
     }

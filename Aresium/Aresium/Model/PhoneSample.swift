@@ -40,7 +40,7 @@ enum PhoneSample {
         }
         try await backend.addCustom(named: customName, side: .spend)
         if let size = SampleLaunch.value("-sampleSize").flatMap(Int.init), size > 0 {
-            _ = try await backend.importFiles([SampleHome.file(sizedFile(size: size))])
+            try await backend.importMadeUp([SampleHome.file(sizedFile(size: size))])
             backend.setOwnNames(true)
             return (backend, storage)
         }
@@ -146,7 +146,7 @@ enum PhoneSample {
                 files.append(ImportFile(name: name, data: try Data(contentsOf: url)))
             }
         }
-        _ = try await backend.importFiles(files)
+        try await backend.importMadeUp(files)
         if let oddCategory { try await finishOdd(backend, category: oddCategory) }
         if let name = SampleLaunch.value("-sampleAccountName") {
             try await ledger.renameMadeUpAccounts(to: name)
@@ -712,7 +712,7 @@ enum PhoneSample {
             ;27.10.2025;27.10.2025;MUSTERMARKT LINDE;Kartenzahlung;Girocard 4713;47,65;EUR;S;
 
             """
-        _ = try await phone.importFiles([SampleHome.file(ImportFile(name: "Umsaetze-Fragen.csv", data: Data(csv.utf8)))])
+        try await phone.importMadeUp([SampleHome.file(ImportFile(name: "Umsaetze-Fragen.csv", data: Data(csv.utf8)))])
     }
 
     /// `-sampleImportQuestion`: two made-up card receipts wait for their bank payments, then a made-up bank file brings
@@ -756,7 +756,7 @@ enum PhoneSample {
             }
         }
         let csv = rows.joined(separator: "\n") + "\n"
-        _ = try await phone.importFiles([SampleHome.file(ImportFile(name: "Umsaetze-Belege.csv", data: Data(csv.utf8)))])
+        try await phone.importMadeUp([SampleHome.file(ImportFile(name: "Umsaetze-Belege.csv", data: Data(csv.utf8)))])
     }
 
     /// A made-up unknown bank's CSV (the engine's fixture), for the layout confirmation sheet (`-sampleLayout`).

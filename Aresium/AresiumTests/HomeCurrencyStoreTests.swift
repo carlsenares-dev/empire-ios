@@ -88,7 +88,7 @@ struct HomeCurrencyStoreTests {
         for _ in 0..<2 {
             // Also where another currency would be proposed.
             let now = try await T.open { try await T.opened(storage).export() }
-            #expect(now.homeCurrency == "EUR" && now.schema == 13)
+            #expect(now.homeCurrency == "EUR" && now.schema == LedgerExport.currentSchema)
             #expect(now.payments.allSatisfy { $0.homeAtImport == nil })
             #expect(now.payments == recorded.payments && now.accounts == recorded.accounts)
             #expect(now.receipts == recorded.receipts && now.imports == recorded.imports)

@@ -20,6 +20,7 @@ struct HomeCurrencyInterruptedImportOutsideTests {
         let guess = try #require(asked.layoutGuess)
         let layout = try #require(LayoutDraft(guess: guess).layout)
         attempt.choice = ImportChoice(rows: "GBP", layout: layout)
+        attempt = try await phone.confirming(attempt)
         #expect(try await phone.export() == before)
 
         await phone.ledger.failNextSaveForTesting()
@@ -43,7 +44,7 @@ struct HomeCurrencyInterruptedImportOutsideTests {
         let reopened = try await PhoneTest.backend(storage: storage)
         let replay = try #require(try await reopened.importFiles(attempts: [attempt]).first)
         #expect(replay.replayedAttempt)
-        #expect(replay.currencyQuestion == nil)
+        #expect(replay.question == nil)
         #expect(try await reopened.export() == after)
         #expect(try await reopened.dashboard().total.expense == 22.25)
     }
@@ -53,16 +54,17 @@ struct HomeCurrencyInterruptedImportOutsideTests {
         let first = HomeCurrencyStatementTest.vr("twill.csv", [
             ("05", "Hedge Loom", "Twill", "18,25", "GBP"),
         ])
-        let second = ImportAttempt(file: HomeCurrencyStatementTest.vr("linen.csv", [
+        var second = ImportAttempt(file: HomeCurrencyStatementTest.vr("linen.csv", [
             ("06", "Thimble Loom", "Linen", "7,50", ""),
         ]), choice: ImportChoice(rows: "EUR"))
 
-        _ = try await phone.importFiles([first])
+        _ = try await phone.importMadeUp([first])
+        second = try await phone.confirming(second)
         let before = try await phone.export()
         let suspension = TestSuspension()
         let work = PhoneWork(phone)
         work.intercept[.importFiles] = { try await suspension.sleep() }
-        let task = Task { try await phone.importFiles(attempts: [second]) }
+        let task = Task { [second] in try await phone.importFiles(attempts: [second]) }
         await suspension.entered()
         task.cancel()
         await #expect(throws: CancellationError.self) { _ = try await task.value }
@@ -70,7 +72,7 @@ struct HomeCurrencyInterruptedImportOutsideTests {
         #expect(try await phone.dashboard().total.expense == 18.25)
 
         let result = try #require(try await phone.importFiles(attempts: [second]).first)
-        #expect(result.added == 1 && result.currencyQuestion == nil)
+        #expect(result.added == 1 && result.question == nil)
         _ = try await phone.importFiles(attempts: [second])
         let after = try await phone.export()
         #expect(after.homeCurrency == "GBP")

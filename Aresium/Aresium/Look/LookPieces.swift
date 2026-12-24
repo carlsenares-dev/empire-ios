@@ -162,6 +162,22 @@ struct LookWordButtonStyle: ButtonStyle {
     }
 }
 
+extension View {
+    /// The words of a main button (`FormButtonStyle`) at any text size: on several lines where one is too narrow, never cut off.
+    func wrapsInButton() -> some View {
+        lineLimit(nil).minimumScaleFactor(1).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 8)
+    }
+
+    /// A field to type a name in, in the look of the login's fields.
+    func lookField() -> some View {
+        font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
+            .padding(.horizontal, 14).frame(minHeight: 50)
+            .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous).strokeBorder(AresiumColor.rowLine))
+    }
+}
+
 struct LookPressStyle: ButtonStyle {
     /// The pressed fill: the panel colour on the ground.
     var pressed = AnyShapeStyle(AresiumColor.fill)

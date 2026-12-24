@@ -22,7 +22,7 @@ struct HomeCurrencyImportConsentOutsideTests {
         #expect(first.attempt.file == copy)
         #expect(try await phone.ledger.homeCurrency() == nil)
         #expect(try await phone.export().imports.isEmpty)
-        let cancelled = FileCheckModel(asked: .currency(first), phone: phone, imports: imports)
+        let cancelled = FileCheckModel(asked: .confirm(first), phone: phone, imports: imports)
         cancelled.changeRows(to: "USD")
         await cancelled.settled()
         cancelled.cancel()
@@ -35,10 +35,10 @@ struct HomeCurrencyImportConsentOutsideTests {
         #expect(try await phone.ledger.homeCurrency() == nil)
         #expect(try await phone.export().payments.isEmpty)
 
-        let confirmed = FileCheckModel(asked: .currency(second), phone: phone, imports: imports)
+        let confirmed = FileCheckModel(asked: .confirm(second), phone: phone, imports: imports)
         confirmed.changeRows(to: "GBP")
         await confirmed.settled()
-        try #require(await confirmed.yes())
+        try #require(await confirmed.confirms())
         _ = await confirmed.yes()
         await imports.importAndWait()
 
@@ -51,11 +51,11 @@ struct HomeCurrencyImportConsentOutsideTests {
         #expect(third.attempt.file == mixed)
         #expect(third.question.check.proposedRows == 1)
         #expect(third.question.check.proposed == "GBP")
-        let mixedCheck = FileCheckModel(asked: .currency(third), phone: phone, imports: imports)
+        let mixedCheck = FileCheckModel(asked: .confirm(third), phone: phone, imports: imports)
         mixedCheck.changeRows(to: "JPY")
         await mixedCheck.settled()
         #expect(mixedCheck.question?.codes == ["EUR": 1, "GBP": 1, "JPY": 1])
-        try #require(await mixedCheck.yes())
+        try #require(await mixedCheck.confirms())
         await imports.importAndWait()
 
         let saved = try await phone.export()
@@ -64,7 +64,7 @@ struct HomeCurrencyImportConsentOutsideTests {
         #expect(saved.payments.filter { $0.currency == "GBP" }.map(\.amountValue).reduce(0, +) == -15.50)
         #expect(saved.payments.filter { $0.currency == "EUR" }.map(\.amountValue) == [-7.50])
         #expect(saved.payments.filter { $0.currency == "JPY" }.map(\.amountValue) == [-16])
-        #expect(imports.layoutQueue.isEmpty)
+        #expect(imports.question == nil)
     }
 
     @Test func aBlankCurrencyCellInheritsTheLastCodeAboveIt() async throws {
@@ -78,8 +78,13 @@ struct HomeCurrencyImportConsentOutsideTests {
 
         imports.debugImport([file])
         await imports.importAndWait()
+        // It decides on pounds, where a file without an account number asks for its account; its currencies are clear.
+        let asked = try #require(imports.currencyRequest)
+        #expect(asked.question.openCode == nil)
+        try #require(await FileCheckModel(asked: .confirm(asked), phone: phone, imports: imports).confirms())
+        await imports.importAndWait()
 
-        #expect(imports.layoutQueue.isEmpty)
+        #expect(imports.question == nil)
         #expect(imports.banner?.results.first?.added == 3)
         let saved = try await phone.export()
         #expect(saved.payments.count == 3)
@@ -121,6 +126,9 @@ struct HomeCurrencyImportConsentOutsideTests {
         let columns = ColumnCheckModel(request: secondAsk, phone: phone, imports: imports)
         await columns.settled()
         columns.changeRows(to: "CHF")
+        await columns.settled()
+        // Another bank's table beside the first account: the person says whose it is.
+        columns.changeAccount(to: .new("Pottery"))
         await columns.settled()
         try #require(await columns.confirm())
         await imports.importAndWait()

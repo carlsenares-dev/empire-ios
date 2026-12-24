@@ -139,7 +139,7 @@ actor AresiumEngine {
 
     /// `readBankFile`: decodes the bytes (UTF-8, Windows-1252, UTF-16), finds the format and reads it. `layouts` are the
     /// layouts the person confirmed before. With `options` the payments and the file say what is known about their
-    /// currency (`currencyEvidence`, `currencyCheck`).
+    /// currency (`currencyEvidence`, `currencyCheck`), and the file names its tables and what is odd about it.
     func readBankFile(_ bytes: Data, layouts: [CsvLayout], options: ReaderOptions? = nil) throws -> BankFile {
         try readFile("__aresiumReadBankFile", bytes, layouts, options)
     }
@@ -172,6 +172,12 @@ actor AresiumEngine {
     /// `shareableLayout`: a confirmed layout as it may be sent to us (the format only), or why it may not.
     func shareableLayout(_ layout: CsvLayout) throws -> ShareCheck {
         try call("shareableLayout", layout, as: ShareCheck.self)
+    }
+
+    /// `isPaypalShortLayout`: whether these headings are one of PayPal's short downloads, which the readers refuse with
+    /// options.
+    func isPaypalShortLayout(_ header: [String]) throws -> Bool {
+        try call("isPaypalShortLayout", header, as: Bool.self)
     }
 
     /// Whether a text a person typed (a bank's name) looks like personal data, by the engine's own rule (`looksPersonal`
@@ -365,6 +371,7 @@ actor AresiumEngine {
         shopIdentities: (keys) => E.shopIdentities(keys),
         serviceOnlyKeys: (keys) => E.serviceOnlyKeys(keys),
         shareableLayout: (layout) => E.shareableLayout(layout),
+        isPaypalShortLayout: (header) => E.isPaypalShortLayout(header),
         readReceipt: (capture) => E.readReceipt(capture),
         matchReceipt: (input) => E.matchReceipt(input.receipt, input.payments, input.taken),
         personalData: (text) => {

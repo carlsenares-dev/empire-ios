@@ -17,13 +17,14 @@ struct ImportPlanTests {
     nonisolated enum Kind: Equatable, Sendable {
         case new, marked
         case known(ImportPlan.Match, Set<ImportPlan.Difference>)
-        case repeated(Int)
+        case repeated(Int), leftOut
 
         init(_ outcome: ImportPlan.Outcome) {
             self = switch outcome {
             case let .new(addition): addition.checkAgainst.isEmpty ? .new : .marked
             case let .known(_, match, differences): .known(match, differences)
             case let .repeated(row): .repeated(row)
+            case .leftOut: .leftOut
             }
         }
     }
@@ -58,7 +59,7 @@ struct ImportPlanTests {
         Overlap(testDescription: "a twin in another currency", file: [row("two", "USD")], expected: [.new], sameDay: 1),
         Overlap(testDescription: "another currency", file: [row("one", "USD")], expected: [.known(.key, [.currency])], kept: 1),
         Overlap(testDescription: "another amount", file: [row("one", "GBP", "-21.00")], expected: [.known(.key, [.amount])], changed: 1),
-        Overlap(testDescription: "another day", file: [row("one", day: "2025-10-12")], expected: [.known(.key, [.day])]),
+        Overlap(testDescription: "another day", file: [row("one", day: "2025-10-12")], expected: [.known(.key, [.day])], changed: 1),
         Overlap(testDescription: "twice in the file",
                 file: [row("one"), row("one"), row("two", "GBP", "-7.00"), row("two", "GBP", "-7.00")],
                 expected: [.known(.key, []), .repeated(0), .new, .repeated(2)]),
@@ -113,6 +114,7 @@ struct ImportPlanTests {
                 #expect(before[id] != nil && after[id]?.keyImports?[row.key]?.last == attempt, "row \(index)")
             case let .repeated(first):
                 #expect(first < index && plan.rows[first].key == row.key, "row \(index)")
+            case .leftOut: Issue.record("row \(index) stays out")
             }
         }
         for (id, was) in before {
@@ -171,14 +173,14 @@ struct ImportPlanTests {
         #expect(held.balanceEvidence == [.init(cents: 80000, suppliers: [first])])
     }
 
-    @Test func inEurosAnotherAmountIsInTheRowsOnly() async throws {
+    @Test func inEurosAnotherAmountCountsToo() async throws {
         try await T.open("DE") {
             let phone = try await PhoneCountingTests.backend(), attempt = UUID()
             _ = try await phone.ledger.add(file([Self.row("one", "EUR")]), account: T.account, fileName: "stored.csv")
             let next = file([Self.row("one", "EUR", "-21.00")])
             let plan = try await plan(next, as: attempt, in: phone)
-            #expect(plan.rows.map { Kind($0.outcome) } == [.known(.key, [.amount])] && plan.changedAmount == 0)
-            #expect(try await save(next, as: attempt, by: plan, in: phone).changedAmount == 0)
+            #expect(plan.rows.map { Kind($0.outcome) } == [.known(.key, [.amount])] && plan.changedAmount == 1)
+            #expect(try await save(next, as: attempt, by: plan, in: phone).changedAmount == 1)
         }
     }
 

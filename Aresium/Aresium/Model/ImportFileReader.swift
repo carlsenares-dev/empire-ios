@@ -7,22 +7,23 @@ nonisolated struct ImportFile: Sendable, Equatable {
 }
 
 /// What a file is read with, besides the person's answers: taken from the store in one step before its first reading, and
-/// kept. So the file is saved the way it was shown, whatever is saved or chosen meanwhile.
+/// kept for every later one. The file is saved only while the store still has the same.
 nonisolated struct ReadBasis: Equatable, Sendable {
-    var layouts = SavedLayouts()
-    /// What the store added up in; nil: nothing had decided it. The file is saved only while that is still so.
+    /// The layouts the person confirmed.
+    var layouts: [CsvLayout] = []
+    /// What the store added up in; nil: nothing had decided it.
     var home: HomeCurrency?
     /// The same, or what the region proposes.
     var counted: HomeCurrency = HomeProposal.current
-}
+    var hints: ReaderHints? = ReaderHints.current
+    /// `PhoneLedger.storeMark`; nil: made without a store.
+    var store: UUID?
 
-/// The layouts the person confirmed, as they were saved at one moment.
-nonisolated struct SavedLayouts: Equatable, Sendable {
-    var list: [CsvLayout] = []
-    /// `PhoneLedger.tableMarks`: a table with another mark by now got another layout, or lost its own, in between.
-    var marks: [String: UUID] = [:]
-    /// The mark of a table that has none of its own (`PhoneLedger.ledgerMark`).
-    var ledger: UUID?
+    /// The options of every read of the file. `rows`: the currency chosen for its open payments. `dateOrder`: the answer for
+    /// a PayPal file whose dates read both ways.
+    func options(rows: String? = nil, dateOrder: DateOrder? = nil) -> ReaderOptions {
+        ReaderOptions(defaultCurrency: counted.code, assumedCurrency: rows, hints: hints, answeredDateOrder: dateOrder)
+    }
 }
 
 /// A selection becomes a new attempt. The queue keeps the same identity, and what the person answered, through Retry and
@@ -33,24 +34,9 @@ nonisolated struct ImportAttempt: Identifiable, Sendable {
     var choice = ImportChoice()
     /// What its question was read with; nil: it is read with what the store has then.
     var basis: ReadBasis?
-    /// The saved layouts the person's answer was given under: an answer belongs to its reading, so every later one has
-    /// them too. Nil before an answer had to be read again.
-    var layouts: SavedLayouts?
-    /// The store adds up in something else since the person answered: the answers are proposals until they confirm again.
-    var changed = false
+    /// Why it asks again after the person said Yes: the answers are proposals until they do again.
+    var change: ImportChange?
     let saved = SavedAttempt()
-
-    /// The store adds up in something else than it was read with: it is read with what the store has now. Once the person
-    /// answered, only the home currency is new, and the answers are proposals; else nothing of the first reading stays.
-    mutating func startOver() {
-        if choice.rows != nil || choice.layout != nil {
-            layouts = basis?.layouts ?? layouts
-            changed = true
-        } else {
-            choice.account = nil
-        }
-        basis = nil
-    }
 }
 
 /// What the import's result asked when the file was saved. The store doesn't record it, so an attempt that was

@@ -26,8 +26,10 @@ struct FileCheckCurrencyTests {
                                   bannerScheduler: ImportTestTimer().schedule)
         imports.debugImport([file])
         await imports.importAndWait()
-        let asked = try #require(imports.layoutQueue.first)
-        return Setup(phone: phone, imports: imports, model: FileCheckModel(asked: asked, phone: phone, imports: imports))
+        let asked = try #require(imports.question)
+        let model = FileCheckModel(asked: asked, phone: phone, imports: imports)
+        await model.settled()
+        return Setup(phone: phone, imports: imports, model: model)
     }
 
     /// As the window shows it, every line in its order.
@@ -59,7 +61,7 @@ struct FileCheckCurrencyTests {
     @Test func aFileThatStatesEveryCurrencyShowsNoLine() async throws {
         let s = try await window(Self.stated)
         #expect(s.model.step == .reading(0) && s.model.currency.isEmpty && shown(s.model.currency).isEmpty)
-        for _ in s.model.readings { s.model.no() }
+        for _ in s.model.readings { s.model.no(); await s.model.settled() }
         #expect(try #require(s.model.columns).currency.isEmpty)
     }
 
@@ -85,7 +87,9 @@ struct FileCheckCurrencyTests {
         #expect(FileCheckWording.changeLabel("GBP", language: .english) == "Change the currency, GBP")
         #expect(FileCheckWording.changeLabel("GBP", language: .german) == "Währung ändern, GBP")
         #expect(FileCheckWording.addUp(in: "GBP", language: .german) == "Summen in GBP")
-        #expect(ImportWording.namesNoCurrency(language: .german) == "In dieser Datei steht nicht bei jeder Buchung eine Währung.")
+        let check = CurrencyCheck(votes: [:], fileCurrency: nil, proposed: "EUR", proposedFrom: .unknown, proposedRows: 1)
+        let open = FileQuestion(check: check, codes: ["EUR": 1], preview: [], basis: ReadBasis())
+        #expect(ImportWording.asks(open, language: .german) == "In dieser Datei steht nicht bei jeder Buchung eine Währung.")
     }
 
     // MARK: Change
@@ -103,9 +107,9 @@ struct FileCheckCurrencyTests {
         #expect(shown(s.model.currency) == ["Amounts in USD · Change", "1 of 4 payments doesn’t say its currency",
                                             "3 not in EUR, so in no total"])
         #expect(s.model.currency.suggested.prefix(3) == ["USD", "EUR", "SEK"])
-        #expect(await s.model.yes())
+        #expect(await s.model.confirms())
         await s.imports.importAndWait()
-        #expect(s.imports.layoutQueue.isEmpty, "answered in one window")
+        #expect(s.imports.question == nil, "answered in one window")
         let stored = try await s.phone.ledger.payments().filter { $0.externalId != "own" }.sorted { $0.bookingDate < $1.bookingDate }
         #expect(stored.map(\.currency) == ["USD", "SEK", "EUR", "SEK"])
     }
@@ -141,14 +145,14 @@ struct FileCheckCurrencyTests {
         s.model.back()
         await s.model.settled()
         #expect(s.model.step == .reading(s.model.readings.count - 1) && s.model.currency.rows == "SEK")
-        #expect(await s.model.yes())
+        #expect(await s.model.confirms())
         await s.imports.importAndWait()
         #expect(Set(try await s.phone.ledger.payments().map(\.currency)) == ["SEK"])
     }
 
     @Test func yesTwiceImportsOnce() async throws {
         let s = try await window(Q.open)
-        #expect(await s.model.yes())
+        #expect(await s.model.confirms())
         #expect(await s.model.yes() == false)
         await s.imports.importAndWait()
         #expect(try await s.phone.ledger.importRecords().count == 1 && s.phone.summary.payments == 2)
@@ -161,17 +165,17 @@ struct FileCheckCurrencyTests {
 
     @Test func aFileThatOnlyLeavesItsCurrencyOpenHasTheShortSheet() async throws {
         let s = try await window(Q.bank([("12,00", ""), ("13,00", ""), ("14,00", ""), ("15,00", "")]), decided: .euro)
-        #expect(s.model.step == .currency && s.model.readings.isEmpty && !s.model.canGoBack)
+        #expect(s.model.step == .confirm && s.model.readings.isEmpty && !s.model.canGoBack)
         #expect(s.model.payments.count == FileCheckModel.shownPayments)
         #expect(shown(s.model.currency) == ["Amounts in EUR · Change"])
         #expect(s.imports.banner?.success == true && !s.imports.canRetry, "it waits, it didn’t fail")
         s.model.no()
         s.model.back()
-        #expect(s.model.step == .currency, "there is nothing else to look at")
+        #expect(s.model.step == .confirm, "there is nothing else to look at")
         s.model.changeRows(to: "SEK")
         await s.model.settled()
         #expect(shown(s.model.currency) == ["Amounts in SEK · Change", "4 not in EUR, so in no total"])
-        #expect(await s.model.yes())
+        #expect(await s.model.confirms())
         await s.imports.importAndWait()
         #expect(try await s.phone.ledger.payments().count { $0.currency == "SEK" } == 4)
     }
@@ -181,31 +185,31 @@ struct FileCheckCurrencyTests {
         s.model.changeRows(to: "SEK")
         s.model.cancel()
         await s.imports.importAndWait()
-        #expect(s.imports.layoutQueue.isEmpty && s.phone.summary.payments == 1 && s.imports.waitingCount == 0)
+        #expect(s.imports.question == nil && s.phone.summary.payments == 1 && s.imports.waitingCount == 0)
     }
 
-    /// `1,200` is 1.2 euros but could be 1,200 yen: the columns are asked about, and Back takes the yen back.
+    /// `1,200` is 1.2 dinars but could be 1,200 euros: the columns are asked about, and Back takes the euros back.
     @Test func aCurrencyThatMakesTheFileUnclearOpensTheColumnCheck() async throws {
-        let s = try await window(Q.bank([("1,200", ""), ("13,00", "")]), decided: .euro)
-        s.model.changeRows(to: "JPY")
+        let s = try await window(Q.unclearInEuros, decided: .euro)
+        s.model.changeRows(to: "EUR")
         await s.model.settled()
         #expect(s.model.step == .columns && s.model.canGoBack && !s.model.canConfirm)
-        #expect(try #require(s.model.columns).currency.rows == "JPY")
+        #expect(try #require(s.model.columns).currency.rows == "EUR")
         s.model.back()
         await s.model.settled()
-        #expect(s.model.step == .currency && s.model.currency.rows == "EUR" && s.model.canConfirm)
-        #expect(s.model.payments.map(\.amount) == ["-1.20", "-13.00"])
+        #expect(s.model.step == .confirm && s.model.currency.rows == "KWD" && s.model.canConfirm)
+        #expect(s.model.payments.map(\.amount) == ["-1.20", "-13.00", "-4.00"])
 
-        s.model.changeRows(to: "JPY")
+        s.model.changeRows(to: "EUR")
         await s.model.settled()
         let columns = try #require(s.model.columns)
         #expect(columns.canImport && !columns.asksCurrencyColumn)
         #expect(await columns.confirm())
         await s.imports.importAndWait()
-        #expect(s.imports.layoutQueue.isEmpty, "nothing is asked again")
-        let yen = try await s.phone.ledger.payments().filter { $0.currency == "JPY" }
-        #expect(yen.map(\.amount).sorted() == ["-1200.00", "-13.00"])
-        #expect(Set(yen.map(\.account)) == ["bank:volksbank:VR Bank"], "still the bank's account")
+        #expect(s.imports.question == nil, "nothing is asked again")
+        let euros = try await s.phone.ledger.payments().filter { $0.currency == "EUR" && $0.externalId != "own" }
+        #expect(euros.map(\.amount).sorted() == ["-1.20", "-13.00"])
+        #expect(Set(euros.map(\.account)) == ["bank:volksbank:VR Bank"], "still the bank's account")
         #expect(try await s.phone.ledger.layouts().isEmpty, "and its own layout isn't saved")
     }
 
@@ -214,7 +218,7 @@ struct FileCheckCurrencyTests {
         let layout = Q.english(["Fee", "Fee currency"]) { $0.columns.fees = [4] }
         let file = Q.table(["2025-10-01;Fictional Shop;One;-12.00;0.50;EUR"], header: layout.header.joined(separator: ";"))
         let s = try await window(file, layouts: [layout], decided: .euro)
-        #expect(s.model.step == .currency)
+        #expect(s.model.step == .confirm)
         s.model.changeRows(to: "GBP")
         await s.model.settled()
         #expect(s.model.problem == "A fee in this file can’t be added to its payment. Nothing was imported.")
@@ -224,7 +228,7 @@ struct FileCheckCurrencyTests {
         s.model.changeRows(to: "EUR")
         await s.model.settled()
         #expect(s.model.problem == nil && s.model.canConfirm && s.model.payments.count == 1)
-        #expect(await s.model.yes())
+        #expect(await s.model.confirms())
         await s.imports.importAndWait()
         #expect(try await s.phone.ledger.payments().count == 2)
     }
@@ -241,8 +245,9 @@ struct FileCheckCurrencyTests {
             #expect(shown(s.model.currency, .german).last == "Summen in GBP · Ändern")
             #expect(s.model.currency.homeChoices == HomeCurrency.all)
             s.model.changeHome(to: T.dollars)
+            await s.model.settled()
             #expect(shown(s.model.currency) == ["Amounts in BHD · Change", "2 not in USD, so in no total", "Add up in USD · Change"])
-            #expect(await s.model.yes())
+            #expect(await s.model.confirms())
             await s.imports.importAndWait()
             #expect(try await s.phone.ledger.homeCurrency() == T.dollars)
             #expect(s.imports.banner?.home == nil, "asked once")
@@ -254,7 +259,7 @@ struct FileCheckCurrencyTests {
             let s = try await window(Q.open)
             s.model.changeRows(to: "BHD")
             await s.model.settled()
-            #expect(await s.model.yes())
+            #expect(await s.model.confirms())
             await s.imports.importAndWait()
             #expect(try await s.phone.ledger.homeCurrency() == T.pounds)
             #expect(s.imports.banner?.home == nil)
@@ -273,6 +278,7 @@ struct FileCheckCurrencyTests {
                 #expect(shown(s.model.currency) == ["Add up in \(preset) · Change"])
                 #expect(s.model.currency.homeChoices.map(\.code) == ["GBP", "USD"])
                 s.model.changeHome(to: T.dollars)
+            await s.model.settled()
                 s.model.no()
                 #expect(s.model.step == .columns || s.model.currency.home == T.dollars, "it stays through the readings")
             }
@@ -375,7 +381,7 @@ struct FileCheckCurrencyTests {
         #expect(columns.chosen(.currency)?.name == "Transaction currency" && columns.preview.map(\.currency) == ["GBP", "EUR"])
         #expect(await columns.confirm())
         await s.imports.importAndWait()
-        #expect(s.imports.layoutQueue.isEmpty, "it isn't asked again")
+        #expect(s.imports.question == nil, "it isn't asked again")
         let saved = try #require(try await s.phone.ledger.layouts().first)
         #expect(saved.columns.currency == 5 && saved.currencyColumnConfirmed == true)
         #expect(try await s.phone.ledger.payments().map(\.currency).sorted() == ["EUR", "EUR", "GBP"])
@@ -471,7 +477,7 @@ struct FileCheckCurrencyTests {
 
     @Test func importInTheColumnCheckWaitsForTheNewestAnswer() async throws {
         let s = try await window(Q.open)
-        for _ in s.model.readings { s.model.no() }
+        for _ in s.model.readings { s.model.no(); await s.model.settled() }
         let columns = try #require(s.model.columns)
         #expect(columns.canImport)
         columns.choose(.text, column: nil)
@@ -482,20 +488,18 @@ struct FileCheckCurrencyTests {
         #expect(await columns.confirm())
         #expect(await columns.confirm() == false)
         await s.imports.importAndWait()
-        #expect(try await s.phone.ledger.importRecords().count == 1 && s.imports.layoutQueue.isEmpty)
+        #expect(try await s.phone.ledger.importRecords().count == 1 && s.imports.question == nil)
     }
 
-    /// Two files with the same columns wait together. The first one's answer saves another currency column for them; the
-    /// second is still saved as its window showed it.
+    /// Two files with the same columns: the first one's answer saves another currency column for them. The second one is read
+    /// only then, and saved as its window shows it.
     @Test(arguments: [nil, "SEK"]) func aFileIsSavedTheWayItWasShown(_ change: String?) async throws {
         let s = try await window(Self.two, layouts: [Q.english(["Currency", "Transaction currency"])], decided: .euro)
-        s.imports.debugImport([Q.table(["2025-10-03;Fictional Shop;Three;-3.00;;", "2025-10-04;Fictional Shop;Four;-4.00;GBP;",
-                                        "2025-10-05;Fictional Shop;Five;-5.00;USD;"],
+        s.imports.debugImport([Q.table(["2025-10-03;Fictional Shop;Three;-3.00;;", "2025-10-04;Fictional Shop;Four;-4.00;;GBP",
+                                        "2025-10-05;Fictional Shop;Five;-5.00;;USD"],
                                        header: "Date;Name;Text;Amount;Currency;Transaction currency", name: "second.csv")])
         await s.imports.importAndWait()
-        try #require(s.imports.layoutQueue.count == 2)
-        let second = FileCheckModel(asked: s.imports.layoutQueue[1], phone: s.phone, imports: s.imports)
-        #expect(second.step == .currency && second.payments.map(\.currency) == ["EUR", "GBP", "USD"])
+        #expect(s.imports.question?.id == s.model.asked.id && s.imports.waitingCount == 1)
 
         while s.model.step != .columns { s.model.no(); await s.model.settled() }
         let columns = try #require(s.model.columns)
@@ -505,19 +509,35 @@ struct FileCheckCurrencyTests {
         await s.imports.importAndWait()
         #expect(try await s.phone.ledger.layouts().first?.columns.currency == 5)
 
+        let second = s.imports.window(for: try #require(s.imports.question), phone: s.phone)
+        #expect(second.step == .confirm && second.payments.map(\.currency) == ["EUR", "GBP", "USD"])
         if let change {
             second.changeRows(to: change)
             await second.settled()
         }
         let shown = [change ?? "EUR", "GBP", "USD"]
         #expect(second.payments.map(\.currency) == shown)
-        #expect(await second.yes())
+        #expect(await second.confirms())
         await s.imports.importAndWait()
-        #expect(s.imports.layoutQueue.isEmpty)
+        #expect(s.imports.question == nil)
         let stored = try await s.phone.ledger.payments().filter { $0.bookingDate >= "2025-10-03" && $0.externalId != "own" }
             .sorted { $0.bookingDate < $1.bookingDate }
         #expect(stored.map(\.currency) == shown && stored.map(\.bookingDate) == ["2025-10-03", "2025-10-04", "2025-10-05"])
-        #expect(try await s.phone.ledger.layouts().first?.columns.currency == 5, "the newer layout stays for the next files")
+        #expect(try await s.phone.ledger.layouts().first?.columns.currency == 5)
+    }
+
+    /// The app closes the window and opens it again: it is the same one, as it was left.
+    @Test func theWindowComesBackAsItWasLeft() async throws {
+        let s = try await window(Q.open, decided: .euro)
+        let asked = try #require(s.imports.question)
+        let window = s.imports.window(for: asked, phone: s.phone)
+        window.changeRows(to: "SEK")
+        await window.settled()
+        let again = s.imports.window(for: try #require(s.imports.question), phone: s.phone)
+        #expect(again === window && again.currency.rows == "SEK")
+        #expect(await again.confirms())
+        await s.imports.importAndWait()
+        #expect(try await s.phone.ledger.payments().map(\.currency).sorted() == ["EUR", "SEK", "SEK"])
     }
 
     /// Two banks' files without a header row and with the same separator: neither is ever read by the other's layout, and
@@ -531,6 +551,7 @@ struct FileCheckCurrencyTests {
             var attempt = ImportAttempt(file: file)
             let asked = try #require(try await phone.importFiles(attempts: [attempt]).first)
             attempt.choice = ImportChoice(rows: currency, layout: try #require(asked.layoutGuess?.layout))
+            attempt = try await phone.confirming(attempt)
             let saved = try #require(try await phone.importFiles(attempts: [attempt]).first)
             #expect(!saved.asks && !saved.failed && saved.added + saved.already == 2, "\(file.name)")
             #expect(try await phone.ledger.layouts().count == index + 1)
@@ -539,8 +560,9 @@ struct FileCheckCurrencyTests {
         for (file, currency) in [(one, "SEK"), (two, "NOK")] {
             var attempt = ImportAttempt(file: file)
             let again = try #require(try await phone.importFiles(attempts: [attempt]).first)
-            #expect(again.layoutGuess == nil && again.currencyQuestion?.codes == [currency: 2], "\(file.name)")
+            #expect(again.layoutGuess == nil && again.question?.codes == [currency: 2], "\(file.name)")
             attempt.choice = ImportChoice(rows: currency)
+            attempt = try await phone.confirming(attempt)
             let known = try #require(try await phone.importFiles(attempts: [attempt]).first)
             #expect(!known.asks && known.already == 2 && known.keptOtherCurrency == 0, "\(file.name)")
         }
@@ -551,7 +573,7 @@ struct FileCheckCurrencyTests {
     // MARK: the samples
 
     @Test func theSampleFilesAskWhatTheyAreFor() async throws {
-        for (kind, step) in [("open", FileCheckModel.Step.reading(0)), ("known", .currency)] {
+        for (kind, step) in [("open", FileCheckModel.Step.reading(0)), ("known", .confirm)] {
             let s = try await window(try #require(OpenCurrencySample.file(kind)))
             #expect(s.model.step == step && s.model.currency.rows == "EUR", "\(kind)")
         }

@@ -27,6 +27,9 @@ struct ImportBanner: Identifiable {
     /// What the files and the store have in different currencies or amounts, a line each; none where nothing differs.
     func differences(language: AppLanguage) -> [String] { ImportWording.differences(results, language: language) }
 
+    /// Earlier imports that may hold the same PayPal payments; nil for none.
+    func untold(language: AppLanguage) -> String? { ImportWording.untold(results, language: language) }
+
     func files(language: AppLanguage) -> [String] {
         noticeFiles + results.map { $0.displayMessage(language: language) }
     }
@@ -121,8 +124,6 @@ final class ImportStore {
     private var attempted: [ImportAttempt] = []
     /// Files that failed wait here for Retry, out of the way of the others.
     private var failed: [FailedFile] = []
-    /// The file the others wait for: it asks something, and may decide what a new store adds up in.
-    private var waitsFor: ImportAttempt.ID?
     /// What the store adds up in, as last heard; nil: nothing has decided it, or nothing was heard yet.
     private var decidedHome: HomeCurrency?
     /// The person chose it: no result offers to change it any more.
@@ -133,15 +134,20 @@ final class ImportStore {
     @ObservationIgnored private var batchTask: Task<Void, Never>?
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
     @ObservationIgnored private var uploadTask: Task<Void, Never>?
-    /// Files that ask the person something first, one sheet at a time.
-    private(set) var layoutQueue: [ImportQuestion] = []
+    /// The file that asks the person something, which every other one waits for: its answer can decide what the store adds
+    /// up in, and what the next files are read with. It is answered, skipped, or read again.
+    private(set) var question: ImportQuestion?
+    /// The question's window. The same one each time it comes on screen, so nothing picked in it is lost when the app closes
+    /// it.
+    @ObservationIgnored private var window: FileCheckModel?
     /// An import that added payments ended while no category is chosen, so the category picker shows over
     /// the app (ContentView), saying they are in; ticking sorts them at once. Decided here, at the import's end, for
     /// every way files come in (`finishIfDone`).
     private(set) var asksForCategories = false
     private(set) var offersQuickSort = false
-    /// Payments the import under way has added so far: all its files, those confirmed in the file check window too.
-    @ObservationIgnored private var addedSoFar = 0
+    /// What the import under way brought so far, those confirmed in the file check window too: the last result of each of its
+    /// files, in the order they were first read.
+    @ObservationIgnored private var resultsSoFar: [PhoneImportResult] = []
     private var generation = 0
     private var uploadID: UUID?
     private let dashboard: DashboardStore
@@ -174,7 +180,7 @@ final class ImportStore {
         dashboard.onHomeSettled = { [weak self] in self?.homeSettled(as: $0, chosen: $1) }
     }
 
-    private var phone: PhoneBackend? { dashboard.phone }
+    var phone: PhoneBackend? { dashboard.phone }
 
     func showSampleUnavailable() { show("Not available with sample data", success: false) }
 
@@ -183,11 +189,11 @@ final class ImportStore {
         UIAccessibility.post(notification: .announcement, argument: line)
     }
 
-    func show(_ message: String, success: Bool, files: [String] = [], share: BankFormatCard? = nil,
+    func show(_ message: String, success: Bool, files: [String] = [], share: BankFormatCard? = nil, home: HomeOffer? = nil,
               results: [PhoneImportResult] = [], pdfNames: [String] = []) {
         bannerTask?.cancel()
         let banner = ImportBanner(notice: message, success: success, noticeFiles: files, pdfNames: pdfNames,
-                                  share: share, home: homeOffer(for: results), results: results)
+                                  share: share, home: homeOffer(or: home), results: results)
         self.banner = banner
         // With the send card the result waits for an answer; once answered it goes after the same pause. (Only the id
         // is captured: the banner holds the card, so capturing it would keep both alive.)
@@ -197,10 +203,20 @@ final class ImportStore {
         dismissLater(id)
     }
 
+    /// The card with every file of the import under way, and those of earlier ones that wait for Retry. `latest`: the results
+    /// that came just now, whose offers it makes.
+    private func showResults(latest: [PhoneImportResult] = []) {
+        let own = Set(resultsSoFar.map(\.attemptID)), others = failed.filter { !own.contains($0.attempt.id) }
+        let results = others.compactMap(\.result) + resultsSoFar
+        show("", success: failed.isEmpty && !results.contains(where: \.failed), files: others.filter { $0.result == nil }.map(\.line),
+             share: outbox?.card(for: latest.compactMap(\.bankFormat)), home: HomeOffer(latest), results: results,
+             pdfNames: takePendingPDFs())
+    }
+
     /// The offer a new result makes: the one still open in the result before it, else its own files'. It names what the
     /// store adds up in now. None once the person chose that, in a result or in Settings.
-    private func homeOffer(for results: [PhoneImportResult]) -> HomeOffer? {
-        guard !homeIsChosen, var offer = banner?.home ?? HomeOffer(results) else { return nil }
+    private func homeOffer(or own: HomeOffer?) -> HomeOffer? {
+        guard !homeIsChosen, var offer = banner?.home ?? own else { return nil }
         if let decidedHome { offer.chosen = decidedHome }
         return offer
     }
@@ -258,8 +274,8 @@ final class ImportStore {
         attempted.removeAll()
         failed.removeAll()
         unread.removeAll()
-        layoutQueue.removeAll()
-        waitsFor = nil
+        question = nil
+        window = nil
         dismiss()
         finishIfDone()
     }
@@ -286,7 +302,7 @@ final class ImportStore {
     }
 
     func storeDeleted() {
-        addedSoFar = 0
+        resultsSoFar.removeAll()
         asksForCategories = false
         offersQuickSort = false
         decidedHome = nil
@@ -344,7 +360,7 @@ final class ImportStore {
         batchTask?.cancel()
         batchTask = nil
         batchScheduled = false
-        guard !isImporting, readingCount == 0, waitsFor == nil, let phone else { return }
+        guard !isImporting, readingCount == 0, question == nil, let phone else { return }
         if retrying {
             pending.insert(contentsOf: failed.map(\.attempt), at: 0)
             failed.removeAll()
@@ -389,14 +405,16 @@ final class ImportStore {
             try Task.checkCancellation()
             await dashboard.messages?.importFinished(results, ledger: phone.ledger)
             guard current() else { return }
-            addedSoFar += results.reduce(0) { $0 + $1.added }
+            if !resultsSoFar.isEmpty {
+                // These files can have sorted payments of the ones before.
+                let recounted = try await phone.recount(resultsSoFar)
+                guard current() else { return }
+                resultsSoFar = recounted
+            }
+            keep(results)
             if results.contains(where: { $0.marked > 0 }) { reviewPayments() }
-            let earlier = failed
             putAway(results)
-            show("", success: failed.isEmpty && !results.contains(where: \.failed),
-                 files: earlier.filter { $0.result == nil }.map(\.line),
-                 share: outbox?.card(for: results.compactMap(\.bankFormat)), results: earlier.compactMap(\.result) + results,
-                 pdfNames: takePendingPDFs())
+            showResults(latest: results)
             await dashboard.reloadAfterImport()
         } catch {
             // A file may have been saved, and decided the home currency, before this.
@@ -404,30 +422,50 @@ final class ImportStore {
             guard current() else { return }
             let message = error is CancellationError
                 ? String(localized: "Import interrupted. Retry when you return to Aresium.") : error.localizedDescription
+            let stopped = Set(attempted.map(\.id))
+            resultsSoFar.removeAll { $0.attemptID.map(stopped.contains) ?? false }
             failed += attempted.map { FailedFile(attempt: $0, message: message) }
             attempted.removeAll()
-            show(message, success: false, files: failed.map(\.line), pdfNames: takePendingPDFs())
+            let done = resultsSoFar.filter { !$0.failed }.map(\.displayMessage)
+            show(message, success: false, files: done + failed.map(\.line), pdfNames: takePendingPDFs())
             if dashboard.awaitsRebuild { await dashboard.reload() }
         }
     }
 
-    /// Puts every file of the batch where it belongs by what came of it: failed ones wait for Retry, others for an
-    /// answer. The files after one that has to be answered first go back to the queue's front.
+    /// Adds a batch's results to those of the import under way. A file that was read before keeps its place.
+    private func keep(_ results: [PhoneImportResult]) {
+        for result in results {
+            if let index = resultsSoFar.firstIndex(where: { $0.attemptID == result.attemptID }) {
+                resultsSoFar[index] = result
+            } else {
+                resultsSoFar.append(result)
+            }
+        }
+    }
+
+    /// Puts every file of the batch where it belongs by what came of it: failed ones wait for Retry, one that asks for its
+    /// answer. The files after that one go back to the queue's front.
     private func putAway(_ results: [PhoneImportResult]) {
         let files = Dictionary(attempted.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for result in results {
             guard let id = result.attemptID, var attempt = files[id] else { continue }
-            if result.failed, !result.deleted { failed.append(FailedFile(attempt: attempt, result: result)) }
-            guard result.asks else { continue }
-            attempt.choice = attempt.choice.adding(to: ImportChoice(account: result.askedAccount))
-            (attempt.basis, attempt.changed) = (result.basis, result.changed)
-            if let guess = result.layoutGuess {
-                layoutQueue.append(.layout(LayoutRequest(file: attempt.file, guess: guess, readings: result.readings,
-                                                         attempt: attempt)))
-            } else if let question = result.currencyQuestion {
-                layoutQueue.append(.currency(CurrencyRequest(attempt: attempt, question: question)))
+            if result.failed, !result.deleted {
+                // Retry reads it with what the store has by then; a Yes still holds only for what it was given to.
+                attempt.basis = nil
+                if result.refusal != nil { attempt.choice.withdrawYes() }
+                failed.append(FailedFile(attempt: attempt, result: result))
             }
-            if result.holdsLaterFiles { waitsFor = id }
+            guard result.asks else { continue }
+            attempt.choice.withdrawYes()
+            if attempt.choice.layout == nil { attempt.choice.account = result.askedAccount }
+            (attempt.basis, attempt.change) = (result.basis, result.change ?? attempt.change)
+            if let guess = result.layoutGuess {
+                question = .layout(LayoutRequest(file: attempt.file, guess: guess, readings: result.readings, attempt: attempt))
+            } else if !result.dateReadings.isEmpty {
+                question = .dates(DatesRequest(attempt: attempt, readings: result.dateReadings))
+            } else if let shown = result.question {
+                question = .confirm(ConfirmRequest(attempt: attempt, question: shown))
+            }
         }
         let taken = Set(results.compactMap(\.attemptID))
         pending.insert(contentsOf: attempted.filter { !taken.contains($0.id) }, at: 0)
@@ -439,15 +477,17 @@ final class ImportStore {
     func confirmed(_ question: ImportQuestion, choice: ImportChoice) {
         guard var attempt = answered(question) else { return }
         attempt.choice = choice.adding(to: attempt.choice)
-        attempt.changed = false
+        attempt.change = nil
         readNext(attempt)
     }
 
-    /// The store adds up in something else than this question was read with: its file is read again, before the files that
-    /// wait, and asks afresh, or not at all.
-    func readAgain(_ question: ImportQuestion) {
+    /// The store no longer has what this question was read with: its file is read again, before the files that wait, and asks
+    /// afresh, or not at all. `picks`: what the person picked so far, which stays picked.
+    func readAgain(_ question: ImportQuestion, keeping picks: ImportChoice = ImportChoice()) {
         guard var attempt = answered(question) else { return }
-        attempt.startOver()
+        attempt.choice = picks.adding(to: attempt.choice)
+        attempt.choice.withdrawYes()
+        attempt.basis = nil
         readNext(attempt)
     }
 
@@ -458,25 +498,36 @@ final class ImportStore {
         schedulePendingImport()
     }
 
-    /// The person did not answer: the file is not imported. The ones that waited for it go on.
+    /// The person did not answer: the file is not imported. The ones that waited for it go on. After the last one the card
+    /// comes back for what the others brought, where its time ran out behind the window.
     func skipped(_ question: ImportQuestion) {
         guard answered(question) != nil else { return }
+        if pending.isEmpty, banner == nil, resultsSoFar.contains(where: { !$0.asks }) { showResults() }
         schedulePendingImport()
         finishIfDone()
     }
 
-    /// Takes a question off the queue and gives its file.
-    private func answered(_ question: ImportQuestion) -> ImportAttempt? {
-        guard let index = layoutQueue.firstIndex(where: { $0.id == question.id }) else { return nil }
-        let attempt = Self.attempt(layoutQueue.remove(at: index))
-        if waitsFor == attempt.id { waitsFor = nil }
-        return attempt
+    /// The window of the file that asks.
+    func window(for asked: ImportQuestion, phone: PhoneBackend) -> FileCheckModel {
+        if let window, window.asked.id == asked.id { return window }
+        let made = FileCheckModel(asked: asked, phone: phone, imports: self)
+        window = made
+        return made
+    }
+
+    /// Ends the hold and gives the file that asked; nil once it was answered.
+    private func answered(_ asked: ImportQuestion) -> ImportAttempt? {
+        guard let question, question.id == asked.id else { return nil }
+        self.question = nil
+        window = nil
+        return Self.attempt(question)
     }
 
     private static func attempt(_ question: ImportQuestion) -> ImportAttempt {
         switch question {
         case let .layout(request): request.attempt ?? ImportAttempt(file: request.file)
-        case let .currency(request): request.attempt
+        case let .dates(request): request.attempt
+        case let .confirm(request): request.attempt
         }
     }
 
@@ -504,10 +555,10 @@ final class ImportStore {
                 show("", success: false, pdfNames: names)
             }
         }
-        guard pending.isEmpty, layoutQueue.isEmpty else { return }
-        let added = addedSoFar
-        addedSoFar = 0
-        guard added > 0 else { return }
+        guard pending.isEmpty, question == nil else { return }
+        let hasAdded = resultsSoFar.contains { $0.added > 0 }
+        resultsSoFar.removeAll()
+        guard hasAdded else { return }
         offersQuickSort = true
         guard phone?.waitsForCategories == true else { return }
         bannerTask?.cancel()            // the result waits under the picker; it is counted again when the picker closes
@@ -541,7 +592,7 @@ final class ImportStore {
     }
 
     private func schedulePendingImport() {
-        guard waitsFor == nil, !pending.isEmpty, readingCount == 0, !isImporting, phone != nil else { return }
+        guard question == nil, !pending.isEmpty, readingCount == 0, !isImporting, phone != nil else { return }
         batchTask?.cancel()
         batchScheduled = true
         batchTask = Task { [weak self, batchSleep] in
@@ -553,9 +604,17 @@ final class ImportStore {
         }
     }
     #if DEBUG
-    /// `-sampleLayout`: imports made-up files as if they were picked, and `choice` confirmed for them.
-    func debugImport(_ files: [ImportFile], choice: ImportChoice = ImportChoice()) {
-        pending.append(contentsOf: files.map { ImportAttempt(file: $0, choice: choice) })
+    /// Imports made-up files as if they were picked.
+    func debugImport(_ files: [ImportFile]) {
+        pending.append(contentsOf: files.map { ImportAttempt(file: $0) })
+        schedulePendingImport()
+    }
+    /// The same with the answers a window for this file would give.
+    func debugImport(_ file: ImportFile, confirming choice: ImportChoice) async {
+        var attempt = ImportAttempt(file: file)
+        attempt.choice = choice
+        if case let .question(question)? = try? await phone?.answer(for: attempt, with: choice) { attempt.choice.yes = question.content }
+        pending.append(attempt)
         schedulePendingImport()
     }
     /// `-sampleQuickSortOffer` in the phone sample: as after an import, the quick sort offers what is Not sorted.

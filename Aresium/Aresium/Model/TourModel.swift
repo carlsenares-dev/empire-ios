@@ -525,7 +525,7 @@ final class TourWorld {
             try await phone.load()
             for id in TourData.chosen { try await ledger.choose(id) }
             try await phone.addCustom(named: TourData.customName(), side: .spend)
-            _ = try await phone.importFiles([TourData.bankFile(now: now, currency: currency)])
+            try await phone.importMadeUp([TourData.bankFile(now: now, currency: currency)])
             try await ledger.renameMadeUpAccounts(to: TourData.accountName)
             try await phone.refresh()
             let trip = try await TourData.linkSamplePayback(in: phone)
