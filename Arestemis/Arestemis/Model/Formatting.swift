@@ -48,7 +48,7 @@ enum Format {
         if seconds < 60 { return language.string("\(Int(seconds)) s ago") }
         if seconds < 3600 { return language.string("\(Int(seconds / 60)) min ago") }
         if calendar.isDate(date, inSameDayAs: now) { return language.string("\(Int(seconds / 3600)) h ago") }
-        let time = date.formatted(style(calendar, language).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        let time = date.formatted(style(calendar, language).hour().minute())
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
             return language.string("yesterday \(time)")
         }
@@ -61,7 +61,7 @@ enum Format {
     /// "Mi 14:00", "12. Nov. 14:00".
     static func moment(_ date: Date, now: Date = .now, calendar: Calendar = .app,
                        language: AppLanguage = .current) -> String {
-        let time = date.formatted(style(calendar, language).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        let time = date.formatted(style(calendar, language).hour().minute())
         func isDay(_ offset: Int) -> Bool {
             calendar.date(byAdding: .day, value: offset, to: now).map { calendar.isDate(date, inSameDayAs: $0) } ?? false
         }

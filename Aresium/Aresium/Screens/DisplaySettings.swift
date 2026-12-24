@@ -212,7 +212,7 @@ where Option: RawRepresentable & CaseIterable & Hashable, Option.RawValue == Str
                     }
                 }
                 .glassCard()
-                if let note { FormNote(text: note).padding(.top, 2) }
+                if let note { SettingsNote(text: note).padding(.top, 2) }
             }
             .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 34)
         }

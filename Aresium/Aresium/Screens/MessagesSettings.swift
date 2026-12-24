@@ -47,7 +47,7 @@ struct MessagesSettingsScreen: View {
 
                 }
                 if let error = messages.error { FormProblem(text: error).padding(.top, 12) }
-                FormNote(text: MessageWording.note(lockOn: lock.isOn)).padding(.top, 14)
+                SettingsNote(text: MessageWording.note(lockOn: lock.isOn)).padding(.top, 14)
             }
             .padding(.horizontal, 18).padding(.bottom, 34)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: preferences.enabled)

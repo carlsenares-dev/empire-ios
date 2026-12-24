@@ -177,9 +177,9 @@ struct TourSettingsSheet: View {
                         .buttonStyle(SettingsRowStyle())
                         .tourAnchor(.contactRow)
                     }
-                    FormNote(text: tour.guided
-                             ? String(localized: "In the tour, Settings shows only these rows, and they change nothing.")
-                             : String(localized: "With sample data, Settings shows only these rows, and they change nothing."))
+                    SettingsNote(text: tour.guided
+                                 ? String(localized: "In the tour, Settings shows only these rows, and they change nothing.")
+                                 : String(localized: "With sample data, Settings shows only these rows, and they change nothing."))
                         .padding(.top, 10)
                 }
                 .padding(.horizontal, 18).padding(.bottom, 34)

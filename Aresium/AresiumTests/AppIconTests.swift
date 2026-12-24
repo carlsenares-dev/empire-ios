@@ -55,4 +55,12 @@ struct AppIconTests {
             #expect(UIImage(named: icon.preview) != nil, "\(icon.preview)")
         }
     }
+
+    /// Each preview is as large as it is ever shown and no larger: an SVG's own size is what the catalog keeps a picture of.
+    @Test func aPreviewIsAsLargeAsItIsShown() throws {
+        let side = AresiumAppIcon.largestPreview
+        for icon in AresiumAppIcon.allCases {
+            #expect(try #require(UIImage(named: icon.preview)).size == CGSize(width: side, height: side), "\(icon.preview)")
+        }
+    }
 }

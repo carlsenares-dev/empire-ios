@@ -535,8 +535,8 @@ private struct PaymentDetailPage: View {
         }
     }
 
-    /// The page's rows: the label beside its value, the labels in one column as wide as the longest (German's
-    /// "Verwendungszweck" too); at the accessibility text sizes each label above its value.
+    /// The page's rows: the label beside its value, the labels in one column as wide as the longest and clearly apart
+    /// from the values (German's "Verwendungszweck" fills it); at the accessibility text sizes each label above its value.
     @ViewBuilder private func lines(of detail: TransactionDetail, page: PaymentPage) -> some View {
         let lines = Line.all(detail: detail, page: page)
         if typeSize.isAccessibilitySize {
@@ -550,7 +550,7 @@ private struct PaymentDetailPage: View {
                 }
             }
         } else {
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 0) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 24, verticalSpacing: 0) {
                 ForEach(lines) { line in
                     GridRow {
                         label(line).fixedSize().padding(.vertical, 12)

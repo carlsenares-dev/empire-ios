@@ -96,7 +96,7 @@ nonisolated struct HomeCurrency: Hashable, Sendable {
     }
 
     private func platformMark(language: AppLanguage) -> Mark {
-        let text = 1.formatted(.currency(code: code).presentation(.narrow).locale(language.locale).attributed)
+        let text = 1.formatted(.currency(code: code).presentation(.narrow).locale(language.currencyLocale).attributed)
         guard let place = text.runs.first(where: { $0.numberSymbol == .currency })?.range else {
             return Mark(symbol: code, space: "\u{a0}")
         }

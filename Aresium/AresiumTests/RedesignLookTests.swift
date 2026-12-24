@@ -40,6 +40,35 @@ struct RedesignLookTests {
         #expect(look.extraAppearance == .wine)
     }
 
+    /// On the wall, without cards, a note starts where the sections' headings start, at every text size; on a page of
+    /// cards both are near the card's edge.
+    @MainActor @Test(arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility5])
+    func aNoteStartsWhereTheHeadingStarts(size: DynamicTypeSize) throws {
+        let heading = try firstInk(SettingsSection("Lock") { EmptyView() }.settingsRowsOnWall(), size)
+        let note = try firstInk(SettingsNote(text: "Lock").settingsRowsOnWall(), size)
+        #expect(abs(note - heading) < 1.5 && (16 ..< 20).contains(note), "note \(note), heading \(heading)")
+        let cardHeading = try firstInk(SettingsSection("Lock") { EmptyView() }, size)
+        let cardNote = try firstInk(SettingsNote(text: "Lock"), size)
+        #expect(abs(cardNote - cardHeading) < 1.5 && (4 ..< 8).contains(cardNote), "note \(cardNote), heading \(cardHeading)")
+    }
+
+    /// Where the first drawn column of `view` is, in points from its left edge.
+    @MainActor private func firstInk(_ view: some View, _ size: DynamicTypeSize) throws -> Double {
+        let renderer = ImageRenderer(content: view.frame(width: 340, alignment: .leading).environment(\.appLook, .aresium)
+            .environment(\.dynamicTypeSize, size))
+        renderer.scale = 2
+        let image = try #require(renderer.cgImage)
+        let context = try #require(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                                             bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let pixels = try #require(context.data).bindMemory(to: UInt8.self, capacity: image.width * image.height * 4)
+        let column = (0 ..< image.width).first { x in
+            (0 ..< image.height).contains { y in pixels[(y * image.width + x) * 4 + 3] > 60 }
+        }
+        return Double(try #require(column)) / 2
+    }
+
     @Test func wineIsTheRedModesFlagAndADarkLook() {
         #expect(ExtraAppearance.wine.key == ThemeState.preferenceKey)
         #expect(ExtraAppearance.wine.key == "aresium.red")

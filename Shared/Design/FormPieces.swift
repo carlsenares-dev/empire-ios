@@ -127,13 +127,14 @@ struct EmpireSwitchStyle: ToggleStyle {
 /// A short line under a form: what it does, what it needs.
 struct FormNote: View {
     let text: String
+    var inset: CGFloat = 4
     @Environment(\.drawnLook) private var look
 
     var body: some View {
         Text(text).lookFont(12.5).foregroundStyle(look.muted).lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, inset)
     }
 }
 

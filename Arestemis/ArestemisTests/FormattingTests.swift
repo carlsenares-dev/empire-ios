@@ -40,6 +40,19 @@ struct FormattingTests {
         #expect(Format.relative(timestamp, now: now, calendar: calendar) == expected)
     }
 
+    /// In the United States the day comes after its month and the clock says AM or PM; prices stay as they are.
+    @Test func americanDatesAndTimes() {
+        AppLanguage.$scopedRegion.withValue(.unitedStates) {
+            func plain(_ text: String?) -> String? { text?.replacingOccurrences(of: "\u{202f}", with: " ") }
+            #expect(plain(Format.relative("2025-10-23T16:05:00Z", now: now, calendar: calendar)) == "yesterday 6:05 PM")
+            #expect(plain(Format.relative("2025-10-21T16:05:00Z", now: now, calendar: calendar)) == "Tue 6:05 PM")
+            #expect(Format.day("2026-12-01", now: now, calendar: calendar) == "Dec 1, 2026")
+            #expect(Format.relative("2025-10-23T16:05:00Z", now: now, calendar: calendar, language: .german)
+                    == "gestern 18:05")
+            #expect(Format.money(1150) == "€1,150" && PriceWords.money(12.99, currency: "USD") == "US$12.99")
+        }
+    }
+
     @Test func relativeTimeOfNothing() {
         #expect(Format.relative(nil as String?, now: now, calendar: calendar) == nil)
         #expect(Format.relative("not a time", now: now, calendar: calendar) == nil)

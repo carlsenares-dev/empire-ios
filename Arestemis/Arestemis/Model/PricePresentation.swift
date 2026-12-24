@@ -19,7 +19,7 @@ enum PriceWords {
         let code = currency.map { $0.trimmingCharacters(in: .whitespaces).uppercased() }.flatMap { $0.isEmpty ? nil : $0 }
             ?? "EUR"
         if code == "EUR" { return Format.cents(amount, language: language) }
-        return amount.formatted(.currency(code: code).precision(.fractionLength(2)).locale(language.locale))
+        return amount.formatted(.currency(code: code).precision(.fractionLength(2)).locale(language.currencyLocale))
     }
 
     static func limit(_ euros: Double, language: AppLanguage = .current) -> String {
@@ -279,7 +279,7 @@ struct PriceChart: Equatable {
 
     static func axisPrice(_ value: Double, currency: String, language: AppLanguage = .current) -> String {
         currency == "EUR" ? Format.money(value, language: language)
-            : value.formatted(.currency(code: currency).precision(.fractionLength(0)).locale(language.locale))
+            : value.formatted(.currency(code: currency).precision(.fractionLength(0)).locale(language.currencyLocale))
     }
 
     func spoken(_ point: Point, language: AppLanguage = .current) -> String {

@@ -80,11 +80,11 @@ struct CurrencyList: View {
                         SettingsSection(String(localized: "Suggested")) { rows(choices.suggested) }
                     }
                     SettingsSection(String(localized: "All currencies")) { rows(choices.all) }
-                    if let note { FormNote(text: note).padding(.top, 14) }
+                    if let note { SettingsNote(text: note).padding(.top, 14) }
                 } else {
                     let found = choices.found(typed)
                     if found.isEmpty {
-                        FormNote(text: String(localized: "No currency found.")).padding(.top, 14)
+                        SettingsNote(text: String(localized: "No currency found.")).padding(.top, 14)
                             .accessibilityIdentifier("noCurrencyFound")
                     } else {
                         VStack(alignment: .leading, spacing: 0) { rows(found) }.padding(.top, 8)

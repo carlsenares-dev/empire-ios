@@ -353,7 +353,7 @@ struct ReceiptQuestionView: View {
                 .buttonStyle(LookWordButtonStyle())
                 .whileWorking(answering != nil, tapped: answering == .some(nil))
                 .padding(.top, 18)
-                FormNote(text: String(localized: "Until linked, the receipt counts on its own."))
+                SettingsNote(text: String(localized: "Until linked, the receipt counts on its own."))
                     .padding(.top, 10)
             }
             .padding(.horizontal, 18).padding(.bottom, 24)

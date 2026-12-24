@@ -341,17 +341,18 @@ struct ReceiptJoinList: View {
     let model: ReceiptPageModel
     let palette: Palette
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.drawnLook) private var look
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                FormNote(text: String(localized: "Payments from the receipt’s day to a week later. Tap the one this receipt belongs to."))
+                SettingsNote(text: String(localized: "Payments from the receipt’s day to a week later. Tap the one this receipt belongs to."))
                     .padding(.top, 16)
                 if let list = model.joinList {
                     let options = list.options
                     if options.isEmpty, list.refusal == nil {
                         Text("No bank payment fits yet. The receipt waits for the bank statement.")
-                            .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).padding(.top, 22).padding(.horizontal, 4)
+                            .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).padding(.top, 22).padding(.horizontal, look.headingInset)
                     } else if !options.isEmpty {
                         SettingsSection(String(localized: "Bank payments")) {
                             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
@@ -411,20 +412,21 @@ struct ReceiptListView: View {
     /// Only these receipts (a covered row's); nil: all.
     var only: [String]? = nil
     let changed: () async -> Void
+    @Environment(\.drawnLook) private var look
     @State private var receipts: [LedgerReceipt]?
     @State private var problem: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                FormNote(text: only == nil
-                         ? String(localized: "Receipts you scanned or picked and cash you entered, newest first. Aresium keeps what it read from a receipt, never the photo.")
-                         : String(localized: "This cash was spent with these receipts and entries, so it is counted with them."))
+                SettingsNote(text: only == nil
+                             ? String(localized: "Receipts you scanned or picked and cash you entered, newest first. Aresium keeps what it read from a receipt, never the photo.")
+                             : String(localized: "This cash was spent with these receipts and entries, so it is counted with them."))
                     .padding(.top, 16)
                 if let receipts {
                     if receipts.isEmpty {
                         Text("No receipts yet. Import → Scan receipt or Choose receipt photo adds one.")
-                            .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).padding(.top, 22).padding(.horizontal, 4)
+                            .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).padding(.top, 22).padding(.horizontal, look.headingInset)
                     } else {
                         SettingsSection(String(localized: "Receipts")) {
                             ForEach(Array(receipts.enumerated()), id: \.element.id) { index, receipt in
