@@ -45,8 +45,12 @@ enum AresiumAppIcon: String, CaseIterable, Identifiable {
     /// still has to clear it.
     func needsSetting(over systemName: String?) -> Bool { systemName != alternateName }
 
-    /// The image set holding the same SVG as the icon's `.icon` document.
+    /// The image set holding the same drawing as the icon's `.icon` document, but `largestPreview` points wide: the
+    /// catalog keeps a picture of an SVG at up to three times its own size.
     var preview: String { "IconPreview\(iconName)" }
+
+    /// The side a preview is drawn at where the text is largest, in points, which is also its SVG's width and height.
+    static let largestPreview = 68.0
 
     /// The `.icon` documents' fill under the cube (`srgb:0,0,0`): part of the icon, the same in light and dark.
     static let fill = Color(.sRGB, red: 0, green: 0, blue: 0)
@@ -65,7 +69,9 @@ struct AppIconSettingsSection: View {
     @Environment(\.drawnLook) private var look
 
     /// The icon's side: grows with the text, up to 72 pt.
-    private var side: Double { min(scaledSide, 72) }
+    private var side: Double { min(scaledSide, AresiumAppIcon.largestPreview + inset) }
+    /// The preview stands this much inside it, so that the ring keeps clear of it.
+    private let inset = 4.0
 
     var body: some View {
         if UIApplication.shared.supportsAlternateIcons {
@@ -105,8 +111,8 @@ struct AppIconSettingsSection: View {
                     .resizable()
                     .scaledToFit()
                     .background(AresiumAppIcon.fill)
-                    .frame(width: side - 4, height: side - 4)
-                    .clipShape(RoundedRectangle(cornerRadius: (side - 4) * AresiumAppIcon.cornerShare,
+                    .frame(width: side - inset, height: side - inset)
+                    .clipShape(RoundedRectangle(cornerRadius: (side - inset) * AresiumAppIcon.cornerShare,
                                                 style: .continuous))
             }
             .contentShape(Rectangle())

@@ -330,6 +330,9 @@ nonisolated struct DrawnLook {
     var numbers: LookFace { look.numbers }
     var surface: LookSurface { look.surface }
     var extraAppearance: ExtraAppearance? { look.extraAppearance }
+    /// How far from a group's edge its heading and its notes start: near the card's edge, or without a card where the
+    /// rows' words start.
+    var headingInset: CGFloat { look.surface == .plain ? 16 : 4 }
     var ground: Color { look.colors.ground.color(window) }
     var ink: Color { look.colors.ink.color(window) }
     var secondary: Color { look.colors.secondary.color(window) }

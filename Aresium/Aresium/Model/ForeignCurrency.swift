@@ -18,7 +18,7 @@ nonisolated enum ForeignMoney {
     static func amount(_ value: Double, code: String, language: AppLanguage = .current) -> String {
         let code = key(code)
         if isCode(code) {
-            return value.formatted(.currency(code: code).presentation(.isoCode).locale(language.locale))
+            return value.formatted(.currency(code: code).presentation(.isoCode).locale(language.currencyLocale))
         }
         return value.formatted(.number.precision(.fractionLength(2)).locale(language.locale)) + after(code)
     }
@@ -27,7 +27,7 @@ nonisolated enum ForeignMoney {
     static func amount(_ value: Decimal, code: String, language: AppLanguage = .current) -> String {
         let code = key(code)
         if isCode(code) {
-            return value.formatted(.currency(code: code).presentation(.isoCode).locale(language.locale))
+            return value.formatted(.currency(code: code).presentation(.isoCode).locale(language.currencyLocale))
         }
         return value.formatted(.number.precision(.fractionLength(2)).locale(language.locale)) + after(code)
     }

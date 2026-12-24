@@ -209,9 +209,9 @@ nonisolated enum ReceiptAmount {
         field(0, currency: currency, language: language)
     }
 
-    /// An amount in the currency printed on it, as the platform writes it ("CHF 25.00", "$25.00").
+    /// An amount in the currency printed on it, as the platform writes it ("CHF 25.00", "US$25.00").
     static func foreignAsPrinted(_ value: Double, currency: String, language: AppLanguage = .current) -> String {
-        value.formatted(.currency(code: currency.isEmpty ? euro : currency).locale(language.locale))
+        value.formatted(.currency(code: currency.isEmpty ? euro : currency).locale(language.currencyLocale))
     }
 }
 

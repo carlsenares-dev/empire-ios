@@ -11,9 +11,21 @@ struct AppLanguageTests {
         #expect(AppLanguage.from([]) == .english)
     }
 
-    @Test func formatsInAFixedLocalePerLanguage() {
-        #expect(AppLanguage.german.locale.identifier == "de_DE")
-        #expect(AppLanguage.english.locale.identifier == "en_GB")
+    @Test func onlyEnglishInTheUnitedStatesWritesAmericanDates() {
+        for region in [Locale.Region.unitedKingdom, .ireland, .australia, .canada, .germany] {
+            AppLanguage.$scopedRegion.withValue(region) {
+                #expect(AppLanguage.german.locale.identifier == "de_DE")
+                #expect(AppLanguage.english.locale.identifier == "en_GB")
+            }
+        }
+        AppLanguage.$scopedRegion.withValue(.unitedStates) {
+            #expect(AppLanguage.german.locale.identifier == "de_DE")
+            #expect(AppLanguage.english.locale.identifier == "en_US")
+            #expect(AppLanguage.english.currencyLocale.identifier == "en_GB")
+        }
+    }
+
+    @Test func germanWritesGermanNumbers() {
         #expect(1400.formatted(.currency(code: "EUR").precision(.fractionLength(0)).locale(AppLanguage.german.locale))
                 == "1.400\u{a0}€")
     }

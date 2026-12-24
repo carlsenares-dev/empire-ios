@@ -339,12 +339,19 @@ struct SettingsSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // Without a card the heading stands where the rows' words start.
-            SectionHeading(text: title).padding(.leading, look.surface == .plain ? 16 : 4)
+            SectionHeading(text: title).padding(.leading, look.headingInset)
             VStack(spacing: 0) { content }.glassCard()
         }
         .padding(.top, 26)
     }
+}
+
+/// A note on a page of such sections (what they do, where their data is): it starts where their headings start.
+struct SettingsNote: View {
+    let text: String
+    @Environment(\.drawnLook) private var look
+
+    var body: some View { FormNote(text: text, inset: look.headingInset) }
 }
 
 /// One row: the title on the left, an optional quiet value, and where it leads (a page, or out of the app). At the

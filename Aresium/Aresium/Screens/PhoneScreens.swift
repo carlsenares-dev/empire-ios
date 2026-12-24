@@ -128,10 +128,10 @@ struct CategoryPickerScreen: View {
     /// What the list starts with; a search shows what it finds at once.
     @ViewBuilder private var opening: some View {
         if model.findsNothing {
-            FormNote(text: CategorySearch.noMatch(model.query)).padding(.top, 8)
+            SettingsNote(text: CategorySearch.noMatch(model.query)).padding(.top, 8)
                 .accessibilityIdentifier("noCategoryFound")
         } else if model.searched.isEmpty {
-            FormNote(text: note).padding(.top, 8)
+            SettingsNote(text: note).padding(.top, 8)
             let fitting = model.fitting.count
             if fitting > 0 {
                 Button { Task { await model.tickFitting() } } label: {
@@ -168,7 +168,7 @@ struct CategoryPickerScreen: View {
                     }
                     .id("picker-own")
                     if let problem = model.problem { FormProblem(text: problem).padding(.top, 12) }
-                    else if let notice = model.notice { FormNote(text: notice).padding(.top, 12).accessibilityIdentifier("categoryNotice") }
+                    else if let notice = model.notice { SettingsNote(text: notice).padding(.top, 12).accessibilityIdentifier("categoryNotice") }
                 }
                 .padding(.horizontal, 18).padding(.bottom, 34)
             }
@@ -621,7 +621,7 @@ struct PhoneSettingsSection: View {
                 .buttonStyle(SettingsRowStyle())
                 .disabled(data.isWorking || !data.canRestore)
             }
-            FormNote(text: String(localized: "Kept only on this iPhone and in its backup."))
+            SettingsNote(text: String(localized: "Kept only on this iPhone and in its backup."))
                 .padding(.top, 10)
             VStack(spacing: 0) {
                 Button { confirmsDelete = true } label: {
@@ -632,7 +632,7 @@ struct PhoneSettingsSection: View {
                 .disabled(data.isWorking || holder.phone == nil)
             }
             .padding(.top, 16)
-            if let message = data.message { FormNote(text: message).padding(.top, 10) }
+            if let message = data.message { SettingsNote(text: message).padding(.top, 10) }
             if let problem = data.problem { FormProblem(text: problem).padding(.top, 10) }
         }
         .navigationDestination(isPresented: $showsCategories) {

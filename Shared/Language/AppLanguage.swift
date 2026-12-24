@@ -18,13 +18,27 @@ nonisolated enum AppLanguage: String, Sendable {
     /// (tests run side by side; `show` would change it for all of them). The apps never set it.
     @TaskLocal static var scoped: AppLanguage?
 
+    /// Tests: the region `locale` reads instead of the phone's, as `scoped`. The apps never set it.
+    @TaskLocal static var scopedRegion: Locale.Region?
+
     private static let shown = Mutex(launched)
 
     static func from(_ localizations: [String]) -> AppLanguage {
         localizations.first.map { $0.hasPrefix("de") ? .german : .english } ?? .english
     }
 
-    var locale: Locale { Locale(identifier: self == .german ? "de_DE" : "en_GB") }
+    /// How the language writes dates, times and numbers. English writes American dates where the phone's region is the
+    /// United States ("November 20, 2026", "3:00 PM") and British ones in every other region; German is the same
+    /// everywhere. Numbers are the same in both kinds of English. Read each time, never kept: the region can change
+    /// while the app runs.
+    var locale: Locale {
+        guard self == .english, (Self.scopedRegion ?? Locale.current.region) == .unitedStates else { return currencyLocale }
+        return Locale(identifier: "en_US")
+    }
+
+    /// For amounts with a currency's sign (`.currency(code:)`): the same in every region. The American locale alone
+    /// would write "$5.00" and "¥5" where all others have "US$5.00" and "JP¥5".
+    var currencyLocale: Locale { Locale(identifier: self == .german ? "de_DE" : "en_GB") }
 
     /// The request header's value: exactly "en" or "de".
     var code: String { rawValue }

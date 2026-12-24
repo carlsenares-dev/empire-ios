@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Settings → Lock (Aresium's own section): Face ID as a switch, the own code as a page, and a line on
-// what the lock does. Built from the Settings pieces (`SettingsSection`, `SettingsRow`, `FormNote`, the account pages'
+// what the lock does. Built from the Settings pieces (`SettingsSection`, `SettingsRow`, `SettingsNote`, the account pages'
 // frame) and the lock screen's code pad; ink only. The logic is `AppLock` and `LockCodeChange`.
 
 struct LockSettingsSection: View {
@@ -37,7 +37,7 @@ struct LockSettingsSection: View {
                 .buttonStyle(SettingsRowStyle())
                 .navigationDestination(isPresented: $showsCode) { CodeSettingsScreen(lock: lock) }
             }
-            FormNote(text: String(localized: "While locked, widgets show no numbers."))
+            SettingsNote(text: String(localized: "While locked, widgets show no numbers."))
                 .padding(.top, 10)
         }
         .task { await lock.refreshAvailability() }

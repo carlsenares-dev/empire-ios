@@ -85,7 +85,7 @@ struct BankGuideList: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        FormNote(text: String(localized: "Choose your bank for export steps."))
+                        SettingsNote(text: String(localized: "Choose your bank for export steps."))
                             .padding(.top, 16)
                         searchField.padding(.top, 14)
                         if let guide {
@@ -274,7 +274,7 @@ struct BankGuideSteps: View {
                 }
             }
             if bank.mayDiffer(kind) {
-                FormNote(text: String(localized: "At your bank a button may be called a little differently."))
+                SettingsNote(text: String(localized: "At your bank a button may be called a little differently."))
                     .padding(.top, 10)
             }
             SettingsSection(String(localized: "Which file")) { fileType }
@@ -361,12 +361,13 @@ private struct ChooseFileBar: View {
 
 private struct PlaceLine: View {
     let text: String
+    @Environment(\.drawnLook) private var look
 
     var body: some View {
         WebAddressText(text).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, look.headingInset)
     }
 }
 
