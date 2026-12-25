@@ -50,8 +50,8 @@ The runner creates a simulator and removes it when finished. Simulator builds ne
 ## State
 
 The apps are under active development. Aresium is on the App Store; the others are tested through TestFlight.
-Issues and pull requests are welcome: read [Contributing](CONTRIBUTING.md) first, and report security or privacy
-problems [privately](SECURITY.md).
+Problems and ideas are welcome as issues: read [how to report them](CONTRIBUTING.md) first, and report security or
+privacy problems [privately](SECURITY.md).
 
 ## Licensing
 
