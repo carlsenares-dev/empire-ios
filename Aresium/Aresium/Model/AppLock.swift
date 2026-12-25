@@ -264,7 +264,22 @@ protocol LockAuthenticator {
 
 nonisolated struct LockAvailability: Equatable, Sendable {
     var biometry: Biometry = .none
+    /// The iPhone has a code, so Face ID can be turned on. It stays true while iOS has Face ID off for Aresium, since the
+    /// code is the fallback (`isOffInIOS` tells that).
     var canUseFaceID = false
+    /// The iPhone has Face ID, but iOS doesn't let Aresium use it: switched off in iOS's settings, or not allowed when iOS
+    /// asked. Only for what is shown; what opens the lock never depends on it.
+    var isOffInIOS = false
+}
+
+extension LockAvailability {
+    /// From iOS's answers: the kind the iPhone has, and why Face ID alone can't be asked now (`biometryError`; nil: it
+    /// can). Only `.biometryNotAvailable` on an iPhone that has Face ID is iOS's "off": no face set up yet
+    /// (`.biometryNotEnrolled`) and too many failed tries (`.biometryLockout`) are different.
+    nonisolated init(biometry: Biometry, biometryError: LAError.Code?, canUseFaceID: Bool) {
+        self.init(biometry: biometry, canUseFaceID: canUseFaceID,
+                  isOffInIOS: biometry != .none && biometryError == .biometryNotAvailable)
+    }
 }
 
 extension LockAuthenticator {
@@ -274,15 +289,21 @@ extension LockAuthenticator {
 }
 
 struct DeviceAuthenticator: LockAuthenticator {
-    nonisolated var biometry: Biometry {
+    nonisolated var biometry: Biometry { biometryAnswer().biometry }
+
+    /// The kind the iPhone has and why it can't be asked now (nil: it can), from one context: iOS fills in the kind when
+    /// it is asked for the policy, whatever it answers.
+    nonisolated private func biometryAnswer() -> (biometry: Biometry, error: LAError.Code?) {
         let context = LAContext()
-        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
-        switch context.biometryType {
-        case .faceID: return .faceID
-        case .touchID: return .touchID
-        case .opticID: return .opticID
-        default: return .none
+        var error: NSError?
+        let allowed = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+        let biometry: Biometry = switch context.biometryType {
+        case .faceID: .faceID
+        case .touchID: .touchID
+        case .opticID: .opticID
+        default: .none
         }
+        return (biometry, allowed ? nil : (error as? LAError)?.code)
     }
 
     nonisolated func canEvaluate(_ policy: LockPolicy) -> Bool {
@@ -292,7 +313,9 @@ struct DeviceAuthenticator: LockAuthenticator {
     @concurrent
     nonisolated func availability() async -> LockAvailability {
         PickerTiming.measure("settings.lockAvailability") {
-            LockAvailability(biometry: biometry, canUseFaceID: canEvaluate(.biometricsOrIPhoneCode))
+            let answer = biometryAnswer()
+            return LockAvailability(biometry: answer.biometry, biometryError: answer.error,
+                                    canUseFaceID: canEvaluate(.biometricsOrIPhoneCode))
         }
     }
 
@@ -426,6 +449,15 @@ final class AppLock {
 
     /// Whether the Face ID row can be turned on: the iPhone has a code (Face ID needs one, and it is the fallback).
     var canUseFaceID: Bool { availability.canUseFaceID }
+
+    /// iOS doesn't let Aresium use Face ID, and the switch here has no effect or can't be turned on for it: Settings says
+    /// so and leads to iOS's settings.
+    var isFaceIDOffInIOS: Bool {
+        LockWording.isOffInIOS(faceID: faceID, hasCode: hasCode, availability: availability)
+    }
+
+    /// The lock screen's button for iOS's prompt (nil: none).
+    var unlockButton: LockUnlockButton? { .shown(faceID: faceID, hasCode: hasCode, availability: availability) }
 
     /// Views read only this snapshot. Refresh on opening Settings and foreground, including a change in iOS Settings.
     /// Coalesce overlapping requests; a render never creates an LAContext or talks to the authentication service.
@@ -802,9 +834,14 @@ nonisolated enum LockError: LocalizedError, Equatable {
 struct SampleAuthenticator: LockAuthenticator {
     var biometry: Biometry = .faceID
     var available = true
+    /// iOS has Face ID off for Aresium (`-sampleFaceIDOff`).
+    var offInIOS = false
     var answer: LockAuthResult = .cancelled
 
     func canEvaluate(_ policy: LockPolicy) -> Bool { available }
+    func availability() async -> LockAvailability {
+        LockAvailability(biometry: biometry, biometryError: offInIOS ? .biometryNotAvailable : nil, canUseFaceID: available)
+    }
     func authenticate(_ policy: LockPolicy, reason: String) async -> LockAuthResult { answer }
 }
 
@@ -819,7 +856,7 @@ extension AppLock {
     /// The lock for this launch: Aresium's Keychain item, the install marker, iOS's Face ID and the App Group's widget
     /// flag; in tests and samples a lock in memory, off unless `-sampleLock faceID|code|both` (the code is 123456)
     /// asks for one (`-sampleUnlocked`: open at launch, for Settings; `-sampleWrongCodes <n>`: n wrong codes just now;
-    /// `-sampleLock unreadable`: settings that can't be read).
+    /// `-sampleLock unreadable`: settings that can't be read; `-sampleFaceIDOff`: iOS has Face ID off for Aresium).
     static func forLaunch(arguments: [String] = LaunchArguments.current) -> AppLock {
         func value(_ name: String) -> String? {
             guard let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
@@ -841,7 +878,7 @@ extension AppLock {
             state.wrong = WrongCodes(count: wrong, last: .now)
         }
         let authenticator: any LockAuthenticator = arguments.contains("-settingsTimings")
-            ? DeviceAuthenticator() : SampleAuthenticator()
+            ? DeviceAuthenticator() : SampleAuthenticator(offInIOS: arguments.contains("-sampleFaceIDOff"))
         let storage: any LockStorage = value("-sampleLock") == "unreadable" ? UnreadableLockStorage()
             : MemoryLockStorage(state.isOn ? state : nil)
         let lock = AppLock(storage: storage, marker: nil, authenticator: authenticator, widget: nil, rounds: 1_000)
