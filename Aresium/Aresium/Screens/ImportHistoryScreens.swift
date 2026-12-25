@@ -24,7 +24,7 @@ struct ImportHistoryScreen: View {
             }
             if let entries {
                 if entries.isEmpty {
-                    FormNote(text: String(localized: "No imports yet."))
+                    SettingsNote(text: String(localized: "No imports yet."))
                 } else {
                     let names = ImportNames(entries.map(\.record))
                     VStack(spacing: 0) {
@@ -101,7 +101,7 @@ private struct ImportRow: View {
                 if let file = record.fileName, !record.earlier { Text(verbatim: file) }
                 if !place.isEmpty { Text(verbatim: place).foregroundStyle(AresiumColor.ink2) }
                 if !record.earlier {
-                    Text(verbatim: ImportPresentation.counts(record, language: language))
+                    Text(verbatim: ImportPresentation.listCounts(record, language: language))
                 }
                 if entry.openMarks > 0 {
                     OpenChecksLine(count: entry.openMarks, language: language).padding(.top, 3)
@@ -287,7 +287,7 @@ private struct ImportDetailScreen: View {
         .padding(.bottom, 20)
         FactLines(lines: ImportPresentation.facts(entry, language: language).map { FactLines.Line(label: $0.label, value: $0.value) },
                   closed: true)
-        FormNote(text: ImportPresentation.transition(entry, language: language)).padding(.top, 16)
+        FormNote(text: ImportPresentation.transition(entry, language: language), inset: 0).padding(.top, 16)
         Button {
             Task { if await model.toggleInclusion() { await changed() } }
         } label: {

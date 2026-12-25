@@ -394,6 +394,17 @@ struct ImportFitTests {
         }, header: Q.labelled.header.joined(separator: ";"), name: name)
     }
 
+    /// Rows read differently aren't called other payments too; more missing ones than those are.
+    @Test(arguments: [(0, 3, true), (5, 5, false), (3, 5, true)])
+    func rowsReadDifferentlyAreSaidOnce(reread: Int, missing: Int, isTold: Bool) {
+        let value = ImportStop.Reread.Value(day: "2025-10-02", amount: "-3.20", currency: "EUR")
+        let rows = Array(repeating: ImportStop.Reread(title: "Fiktiv Laden", file: value, stored: value), count: reread)
+        let stop = ImportStop(readDifferently: reread == 0 ? nil : .init(rows: rows, earlier: StoredConflict(imports: [], loss: .init()), isCertain: false),
+                              knownDays: .init(missing: missing, rows: missing))
+        #expect(stop.toldDays == (isTold ? stop.knownDays : nil))
+        #expect(ImportStop(readDifferently: stop.readDifferently, knownDays: nil).toldDays == nil)
+    }
+
     /// Rows the account never had, on days it has: at least three, and more than those it has.
     @Test(arguments: [(2, 0, false), (3, 0, true), (3, 3, false), (4, 3, true), (3, 2, true), (11, 1, true)])
     func manyUnknownRowsOnKnownDaysStop(missing: Int, had: Int, stops: Bool) async throws {
@@ -406,7 +417,8 @@ struct ImportFitTests {
             let window = try await desk.stopped(file)
             #expect(window.stop == ImportStop(readDifferently: nil, knownDays: .init(missing: missing, rows: missing + had)))
             #expect(window.stop.flatMap(\.knownDays).map { ImportWording.knownDays($0, language: .english) }
-                == "This account already has payments from these days, but \(missing) of these \(missing + had) aren’t among them.")
+                == (had == 0 ? "This account already has other payments from this period."
+                    : "This account already has payments from these days, but \(missing) of these \(missing + had) aren’t among them."))
             let choices = FileCheckChoices(window.question, canChangeColumns: window.canChangeColumns)
             #expect(choices.importLabel(language: .english) == "Import anyway" && choices.lines(language: .english)
                 == ["Change account: if the file is from another account.", "Change columns: if a date or an amount is wrong here.",

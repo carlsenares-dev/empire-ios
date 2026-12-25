@@ -224,7 +224,8 @@ nonisolated enum ImportWording {
 
     /// Days the account has already, which the file fills with other payments.
     static func knownDays(_ days: ImportStop.KnownDays, language: AppLanguage = .current) -> String {
-        language.string("This account already has payments from these days, but \(days.missing) of these \(days.rows) aren’t among them.")
+        if days.missing == days.rows { return language.string("This account already has other payments from this period.") }
+        return language.string("This account already has payments from these days, but \(days.missing) of these \(days.rows) aren’t among them.")
     }
 
     /// Rows that are stored already with another day or amount: how many they are, each of the first ones both ways, and

@@ -1,6 +1,7 @@
-# Contributing
+# Reporting problems and ideas
 
-Thank you for helping. Bug reports with clear steps, fixes and translations are all welcome.
+Thank you for helping. Please open an issue for a bug, with clear steps, for a wrong or awkward translation, or for an
+idea. Pull requests are open only to the maintainer, so describe the change you would like instead of sending code.
 
 ## Never post real data
 
@@ -12,26 +13,20 @@ Everything on GitHub is public, and edits and deleted comments can survive elsew
   names, towns, amounts, dates and account numbers;
 - if a problem can only be shown with real data, describe it in words instead.
 
-## Code changes
+Report a security or privacy problem [privately](SECURITY.md), not as an issue.
 
-1. Open an issue first for anything bigger than a small fix, so we agree on the direction before you spend time on it.
-2. Build and test on a Mac with Xcode 27 and the iOS 27.0 simulator runtime (CI runs the same tests with the
+## Changing your own copy
+
+The [licence inventory](LICENSE.md) says what each part allows.
+
+1. Build and test on a Mac with Xcode 27 and the iOS 27.0 simulator runtime (CI runs the same tests with the
    newest iOS version its Xcode brings):
    ```sh
    bash scripts/test-unit.sh <App>      # or --all
    python3 scripts/strings.py check
    ```
-3. Add a test that fails without your change. Test data is invented, like everything else here.
-4. Follow the rules in [Development](docs/DEVELOPMENT.md): English in the code and German in the String Catalogs,
-   every screen in light and dark, every motion with a Reduce Motion fallback.
-5. For a change you can see, add before and after screenshots taken in sample mode.
+2. [Development](docs/DEVELOPMENT.md) has the rules the code follows: English in the code and German in the String
+   Catalogs, every screen in light and dark, every motion with a Reduce Motion fallback, and invented test data.
 
-The bundled Aresium engine is not edited here. Changes to it go to its own repository,
-[aresium](https://github.com/carlsenares-dev/aresium), and arrive here through `scripts/aresium-engine.sh`.
-
-## Licence of your contribution
-
-Each part keeps its own terms ([licence inventory](LICENSE.md)). The apps ship through Apple's App Store and TestFlight,
-whose terms don't fit the GPL for code by others. So by opening a pull request you confirm that the change is your own work,
-license it under the terms of the folder it changes, and also allow the maintainer to distribute it as part of the apps
-under other terms.
+The bundled Aresium engine is not edited here. It has its own repository,
+[aresium](https://github.com/carlsenares-dev/aresium), and arrives here through `scripts/aresium-engine.sh`.

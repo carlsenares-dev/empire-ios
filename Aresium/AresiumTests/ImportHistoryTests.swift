@@ -39,6 +39,16 @@ struct ImportHistoryTests {
         #expect(titles([earlier], in: all, .german) == ["Frühere Importe"])
     }
 
+    @Test func theListSaysHowManyPaymentsStayedOut() throws {
+        var record = LedgerImport(id: UUID(), account: account.id, fileName: "fictional.csv", importedAt: .distantPast,
+                                  earlier: false, newCount: 0, alreadyCount: 0, markedCount: 0)
+        #expect(ImportPresentation.listCounts(record, language: .english) == "0 new, 0 already there")
+        record.leftOutPayments = [LeftOutPayments(payments: ["a", "b"], account: "other", name: "Other"),
+                                  LeftOutPayments(payments: ["c"], account: "third", name: "Third")]
+        #expect(ImportPresentation.listCounts(record, language: .english) == "0 new, 0 already there, 3 left out")
+        #expect(ImportPresentation.listCounts(record, language: .german) == "0 neu, 0 schon da, 3 weggelassen")
+    }
+
     @Test func importsInTheSameMinuteAreNumberedInTheOrderTheyCameIn() throws {
         let shared = try ["22:08:01", "22:08:07", "22:08:13", "22:08:19"].map { try imported("2025-12-06T\($0)+01:00") }
         let later = try imported("2025-12-06T22:09:02+01:00")

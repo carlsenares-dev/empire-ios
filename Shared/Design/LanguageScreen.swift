@@ -35,7 +35,7 @@ struct LanguageScreen: View {
                      tableName: "Shared")
                     .lookFont(12).foregroundStyle(look.muted).lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4).padding(.top, 14)
+                    .padding(.horizontal, look.headingInset).padding(.top, 14)
             }
             .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 34)
             .animation(.easeOut(duration: 0.2), value: choice)
