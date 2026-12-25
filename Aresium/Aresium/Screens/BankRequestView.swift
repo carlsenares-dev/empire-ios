@@ -8,6 +8,7 @@ struct BankRequestCard: View {
     let outbox: BankOutbox?
     /// What the person searched for: the name's first value.
     var prefill = ""
+    @Environment(\.drawnLook) private var look
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -16,7 +17,7 @@ struct BankRequestCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let outbox { BankRequestBlock(outbox: outbox, prefill: prefill) }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 6).padding(.horizontal, look.headingInset)
     }
 }
 

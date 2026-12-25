@@ -262,7 +262,8 @@ struct ImportStopsOutsideTests {
             let days = try #require(window.stop?.knownDays, "\(kind)"), choices = desk.choices(window)
             #expect(days.missing == count.strangers && days.rows == bookings.count && window.stop?.readDifferently == nil, "\(kind)")
             #expect(ImportWording.knownDays(days, language: .english)
-                == "This account already has payments from these days, but \(count.strangers) of these \(bookings.count) aren’t among them.")
+                == (count.known == 0 ? "This account already has other payments from this period."
+                    : "This account already has payments from these days, but \(count.strangers) of these \(bookings.count) aren’t among them."))
             #expect(choices.newPayments == count.strangers && choices.importLabel(language: .english) == "Import anyway", "\(kind)")
             if kind == .table { #expect(choices.canChangeAccount && choices.canChangeColumns, "\(home)") }
             if [.camt, .mt940, .zipped].contains(kind) { #expect(!choices.canChangeColumns, "a statement has no columns") }

@@ -129,6 +129,13 @@ nonisolated enum ImportPresentation {
         return counts + ", " + language.string("\(record.markedCount) marked at import")
     }
 
+    /// The same in the list of imports, with how many stayed out because another account has them. The import's page says
+    /// that in a line for each such account.
+    static func listCounts(_ record: LedgerImport, language: AppLanguage = .current) -> String {
+        let counts = counts(record, language: language), leftOut = (record.leftOutPayments ?? []).reduce(0) { $0 + $1.count }
+        return leftOut == 0 ? counts : counts + ", " + language.string("\(leftOut) left out")
+    }
+
     static func transition(_ entry: ImportListEntry, language: AppLanguage = .current) -> String {
         let moving = entry.transitionCount, all = entry.memberCount
         if all == 0 { return language.string("It has no payments.") }

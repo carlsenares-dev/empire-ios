@@ -15,7 +15,7 @@ struct FileCheckStop: View {
                 ForEach(Array(words.rows.enumerated()), id: \.offset) { _, row in detail(row) }
                 detail(words.remedy)
             }
-            if let days = stop.knownDays { title(ImportWording.knownDays(days)) }
+            if let days = stop.toldDays { title(ImportWording.knownDays(days)) }
             ForEach(choices.lines(), id: \.self) { detail($0) }
         }
         .fixedSize(horizontal: false, vertical: true)

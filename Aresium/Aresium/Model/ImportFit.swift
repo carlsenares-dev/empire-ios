@@ -43,6 +43,8 @@ nonisolated struct ImportStop: Equatable, Sendable {
 
     /// The person can import the file all the same.
     var allowsImport: Bool { readDifferently?.isCertain != true }
+    /// What the window says about the days: nothing when the rows read differently are all that is missing there.
+    var toldDays: KnownDays? { knownDays.flatMap { $0.missing > readDifferently?.rows.count ?? 0 ? $0 : nil } }
 }
 
 /// What the files of a table were read with before, where the confirmed columns read it another way. A line in the window: on

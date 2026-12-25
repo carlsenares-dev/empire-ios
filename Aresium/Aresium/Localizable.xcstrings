@@ -1221,6 +1221,16 @@
         }
       }
     },
+    "%lld left out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld weggelassen"
+          }
+        }
+      }
+    },
     "%lld left out: they are in “%@”." : {
       "localizations" : {
         "de" : {
@@ -10842,6 +10852,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diese ZIP-Datei ist zu groß: über 50 MB entpackt oder 2.000 Dateien."
+          }
+        }
+      }
+    },
+    "This account already has other payments from this period." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Konto hat schon andere Buchungen aus diesem Zeitraum."
           }
         }
       }
