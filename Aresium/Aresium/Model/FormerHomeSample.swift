@@ -42,7 +42,7 @@ enum FormerHomeSample {
                  [(6, "Kurt Beispielsteg", "Gutschrift", "Haushaltsgeld", SampleHome.text("250,00"), "H"),
                   (12, "Gemüsehof Rübenrain", "Kartenzahlung", "Einkauf", SampleHome.text("36,40"), "S")]),
         ]
-        let results = try await phone.importFiles(files)
+        let results = try await phone.importMadeUp(files)
         for (result, name) in zip(results, [travelAccount, householdAccount]) {
             guard let account = result.accountID else { continue }
             try await ledger.renameMadeUpAccounts(to: name, only: account)

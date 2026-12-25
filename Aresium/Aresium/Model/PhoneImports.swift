@@ -17,19 +17,36 @@ nonisolated struct LedgerImport: Codable, Equatable, Identifiable, Sendable {
     /// Schema 13: the days in which the balances of other currencies than the euro cannot be trusted; nil: none. The two
     /// days above are the euro's.
     var balanceBreaks: [CurrencyBreak]?
-    /// Schema 13: the tables it was read from, also when all its payments were already there. A ZIP can have several; nil:
-    /// it has none (CAMT, MT940), or they are not known.
+    /// Schema 13: the tables it was read from, also when all its payments were already there. A ZIP can have several;
+    /// empty: it has none (CAMT, MT940); nil: they are not known.
     var tables: [FileTable]?
     /// Schema 13: what its result said beside the counts above (`AddedPayments`), to say it again when the same attempt
     /// is replayed; nil: not kept.
     var keptOtherCurrency: Int?
     var sameDayOtherCurrency: Int?
+    /// Known payments that came with another day or amount.
     var changedAmount: Int?
     /// Schema 13: how many of its new payments are on days the account had already imported; nil: not counted.
     var newOnImportedDays: Int?
+    /// Schema 14: the account id its file gets by itself (`AccountKey`), whichever account it went to; nil: from before that
+    /// was kept, when every file went there.
+    var fileAccount: String?
+    /// Schema 14: the file's payments that were left out because other accounts have them; nil: none.
+    var leftOutPayments: [LeftOutPayments]?
 
     /// Those of the last four that are kept.
     var resultCounts: [Int] { [keptOtherCurrency, sameDayOtherCurrency, changedAmount, newOnImportedDays].compactMap(\.self) }
+}
+
+/// Payments of a file that the person left out, as another account has them.
+nonisolated struct LeftOutPayments: Codable, Equatable, Sendable {
+    /// The other account's payments, by their ids. Any of them may be gone by now,
+    var payments: [String]
+    /// and so may the account: its id, and its name then.
+    let account: String
+    let name: String
+
+    var count: Int { payments.count }
 }
 
 /// The days in which a statement's balances in one currency cannot be trusted.
@@ -128,6 +145,10 @@ nonisolated struct ImportDeletionPlan: Identifiable, Sendable {
     var newlyLeftOutRows: [LedgerPayment] = []
     var provisionalReceipts = 0
     var losesTypedBalance = false
+    /// The imports whose files left payments out because of some that go or stop counting now, newest first,
+    var missedBy: [LedgerImport] = []
+    /// and how many of those there are, each once.
+    var missedCount = 0
     /// The other imports that hold the payments that stay, newest first. Empty while every payment of the deleted import
     /// is in the home currency.
     var retainedIn: [LedgerImport] = []
@@ -137,7 +158,7 @@ nonisolated struct ImportDeletionPlan: Identifiable, Sendable {
 extension PhoneLedger {
     /// What `add` would do with this file in this account as the store is now. Changes nothing. `attemptID`: the import it
     /// would become. Throws `importDisagrees` where `add` does. For an attempt that is already stored, or whose import was
-    /// deleted, `add` doesn't get this far: ask `recordedImport` first.
+    /// deleted, `add` doesn't get this far: ask `recordedImport` first. The account is the file's own.
     func plan(_ file: BankFile, account: LedgerAccount, attemptID: UUID) throws -> ImportPlan {
         try plan(file, attemptID: attemptID, among: storedPayments(of: account.id), in: account.id)
     }
@@ -146,37 +167,29 @@ extension PhoneLedger {
         try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.account == account }))
     }
 
-    /// Stores the file's new payments. The first ones decide the store's home currency: `home`, the file's or the
-    /// proposed one. `basis`: what the file was read with; throws `homeChanged` when the store adds up in something else
-    /// by now. `layout`: one the person confirmed for this file, saved with the payments or not at all. `currency`: chosen
-    /// for the open payments of a file read with a saved layout. See `keepLayout`.
-    func add(_ file: BankFile, account: LedgerAccount, fileName: String, attemptID: UUID = UUID(),
-             home: HomeCurrency = HomeProposal.current, expecting basis: ReadBasis? = nil, saving layout: CsvLayout? = nil,
-             proposing currency: String? = nil, at date: Date = .now) throws -> AddedPayments {
-        if let (_, counts) = try recordedImport(attemptID) { return counts }
-        if let basis, try homeCurrency() != basis.home { throw LedgerError.homeChanged(try countedHome()) }
+    /// Writes what the plan says, all or nothing (`add` in ImportAdmission.swift, which judged it in this same turn).
+    func save(_ read: ReadFile, as plan: ImportPlan, in account: LedgerAccount, leavingOut leftOut: [LeftOutPayments] = [], at date: Date) throws
+        -> AddedPayments {
+        let file = read.file, attemptID = read.attemptID
         let accountID = account.id
-        var added = AddedPayments(accountName: account.name, skippedBookedCount: file.skippedBookedCount ?? 0)
+        var added = AddedPayments(accountName: account.name, skippedBookedCount: file.skippedBookedCount ?? 0, leftOut: leftOut)
         let problems = file.statementProblems ?? []
-        guard !file.transactions.isEmpty || !problems.isEmpty else { return added }
         let stored = try storedPayments(of: accountID)
-        let plan = try plan(file, attemptID: attemptID, among: stored, in: accountID)
         added.record(plan)
         let euroBreak = problems.isEmpty ? nil
             : Self.breakDays(of: problems, bookingDays: file.transactions.map(\.day), at: date)
         let otherBreaks = try currencyBreaks(in: file, stored: stored, at: date)
 
-        var replaced: CsvLayout?
         try withImportSave {
             // Before any payment is added: a store without amounts takes the file's home currency.
             var stamp: HomeCurrency?
             if plan.newCount > 0 {
                 let isFirst = try homeCurrency() == nil
-                let settled = try settleHome(home)
+                let settled = try settleHome(read.home)
                 if isFirst { added.firstHome = settled }
                 stamp = settled
             }
-            replaced = try keepLayout(confirmed: layout, of: file, proposing: currency, readWith: basis, at: date)
+            try keepLayout(of: read, at: date)
             if let storedAccount = try fetch(FetchDescriptor<StoredAccount>(predicate: #Predicate { $0.id == accountID })).first {
                 if storedAccount.iban == nil { storedAccount.iban = account.iban }
                 if storedAccount.bank == nil { storedAccount.bank = account.bank }
@@ -206,41 +219,30 @@ extension PhoneLedger {
                 modelContext.insert(StoredPayment(payment))
                 added.newIDs.append(payment.id)
             }
-            let record = LedgerImport(id: attemptID, account: accountID, fileName: fileName, importedAt: date,
+            let record = LedgerImport(id: attemptID, account: accountID, fileName: read.name, importedAt: date,
                                       earlier: false, newCount: added.added, alreadyCount: added.already, markedCount: added.marked,
                                       balanceBreakFirstDay: euroBreak?.first, balanceBreakLastDay: euroBreak?.last,
                                       skippedBookedCount: file.skippedBookedCount, balanceBreaks: otherBreaks,
-                                      tables: file.tables, keptOtherCurrency: added.keptOtherCurrency,
-                                      sameDayOtherCurrency: added.sameDayOtherCurrency, changedAmount: added.changedAmount)
+                                      tables: file.knownTables, keptOtherCurrency: added.keptOtherCurrency,
+                                      sameDayOtherCurrency: added.sameDayOtherCurrency, changedAmount: added.changedAmount,
+                                      newOnImportedDays: plan.newOnImportedDays, fileAccount: read.account.id,
+                                      leftOutPayments: leftOut.isEmpty ? nil : leftOut)
             modelContext.insert(StoredImport(record))
             if !file.transactions.isEmpty {
                 modelContext.insert(StoredFollowUp(importID: attemptID, paymentIDs: added.newIDs, at: date))
             }
         }
-        if let replaced { markTable(of: replaced) }
         return added
     }
 
-    /// What the bank's next files are read with is only a reading nobody disagreed about. When another file's answer
-    /// changed what is saved for the table since this one was read (`basis`; nil: just now), and that isn't the same reading
-    /// as this one's answer (`confirmed`), neither stays: the next file asks. A currency only proposes: the last one is
-    /// kept. Returns the layout of a table that is read another way from now on, to be marked once that is saved.
-    private func keepLayout(confirmed: CsvLayout?, of file: BankFile, proposing currency: String?, readWith basis: ReadBasis?,
-                            at date: Date) throws -> CsvLayout? {
-        guard let layout = confirmed ?? file.layout else { return nil }
-        let saved = try savedLayout(like: layout), table = Self.tableKey(layout)
-        let mark = tableMarks[table] ?? ledgerMark
-        let isUnchanged = basis.map { ($0.layouts.marks[table] ?? $0.layouts.ledger) == mark } ?? true
-        if let confirmed {
-            let isOther = if isUnchanged || CsvLayout.readAlike(saved, confirmed) { try storeLayout(confirmed, at: date) }
-                else { try removeLayout(like: confirmed) }
-            return isOther ? confirmed : nil
-        }
-        if let currency, isUnchanged, var saved, saved.currency != currency {
-            saved.currency = currency
-            _ = try storeLayout(saved, at: date)
-        }
-        return nil
+    /// What the bank's next files are read with: the layout the person confirmed for this one, or the one saved before, and
+    /// as their proposal the currency chosen for the payments that name none.
+    private func keepLayout(of read: ReadFile, at date: Date) throws {
+        guard !read.isBanksOwn, let used = read.choice.layout ?? read.file.layout else { return }
+        guard var layout = read.choice.layout == nil ? try savedLayout(like: used) : used else { return }
+        let proposed = layout.currency
+        if let currency = read.openCurrency { layout.currency = currency }
+        if read.choice.layout != nil || layout.currency != proposed { try storeLayout(layout, at: date) }
     }
 
     /// From the problems' first day to their last, with the bookings between; a missing start or end leaves that side open.
@@ -299,7 +301,9 @@ extension PhoneLedger {
                                            skippedBookedCount: record.skippedBookedCount ?? 0,
                                            keptOtherCurrency: record.keptOtherCurrency ?? 0,
                                            sameDayOtherCurrency: record.sameDayOtherCurrency ?? 0,
-                                           changedAmount: record.changedAmount ?? 0))
+                                           changedAmount: record.changedAmount ?? 0,
+                                           newOnImportedDays: record.newOnImportedDays ?? 0,
+                                           leftOut: record.value.leftOutPayments ?? []))
     }
 
     func sortedImportPaymentIDs() throws -> Set<String> {
@@ -436,6 +440,12 @@ extension PhoneLedger {
                     return target
                 }
             }
+            // A file that left the copy out left out this payment.
+            for record in try fetch(FetchDescriptor<StoredImport>()) {
+                guard var missed = record.leftOutPayments, missed.contains(where: { $0.payments.contains(id) }) else { continue }
+                for index in missed.indices { missed[index].payments = missed[index].payments.map { $0 == id ? candidateID : $0 } }
+                record.leftOutPayments = missed
+            }
             try removeImportedPayments([id])
             try applySort(ids: plan.effects.sort.ids, results: plan.effects.sort.results, fresh: [],
                           token: plan.effects.token, saving: false)
@@ -491,8 +501,7 @@ extension PhoneLedger {
         let token = batchObserver().token
         let stored = try fetch(FetchDescriptor<StoredPayment>())
         let members = stored.filter { $0.importIDs.contains(id) }
-        let deletedPayments = members.filter { $0.importIDs.count == 1 }
-        let deleted = Set(deletedPayments.map(\.id))
+        let deleted = Set(members.filter { $0.importIDs.count == 1 }.map(\.id))
         let sort = try await deletionSortChanges(excluding: deleted, removingImport: id, engine: engine, catalog: catalog, today: today)
         guard token == batchObserver().token else { throw BatchChangeError.changed }
         let retained = members.filter { !deleted.contains($0.id) }
@@ -517,11 +526,20 @@ extension PhoneLedger {
             plan.retainedIn = records.filter { holders.contains($0.id) }
         }
         plan.losesTypedBalance = losesAccount ? try account(accountID)?.typedBalance != nil : false
+        let going = deleted.union(plan.newlyLeftOut)
+        var missed = Set<String>()
+        for record in records {
+            let its = going.intersection((record.leftOutPayments ?? []).flatMap(\.payments))
+            guard !its.isEmpty else { continue }
+            plan.missedBy.append(record)
+            missed.formUnion(its)
+        }
+        plan.missedCount = missed.count
         return plan
     }
 
-    private func removalEffects(id: UUID, token: LedgerRevision, deleted: Set<String>,
-                                sort: ImportSortPlan) throws -> ImportDeletionPlan {
+    func removalEffects(id: UUID, token: LedgerRevision, deleted: Set<String>,
+                        sort: ImportSortPlan) throws -> ImportDeletionPlan {
         let stored = try allStoredPayments()
         let removed = stored.filter { deleted.contains($0.id) }
         let receipts = try receipts(), home = try countedHome()
@@ -548,6 +566,7 @@ extension PhoneLedger {
         let members = payments.filter { $0.importIDs.contains(id) }
         let deleted = Set(members.filter { $0.importIDs.count == 1 }.map(\.id))
         guard plan.deleted == deleted else { throw BatchChangeError.changed }
+        let tables = try importTables(of: importRecords(), payments: bankPayments())
         try withImportSave(affectsAdmission: true) {
             for payment in members where !deleted.contains(payment.id) {
                 let remainingKeys = payment.keyImports.compactMapValues { imports in
@@ -605,9 +624,21 @@ extension PhoneLedger {
                     }
                 }
             }
+            try forgetLayouts(readBy: tables)
             try applySort(ids: plan.sort.ids, results: plan.sort.results, fresh: [], token: plan.token, saving: false)
         }
         return deleted
+    }
+
+    /// Saved columns go with the last import that was read with them, so the next file of their table asks how it looks again.
+    /// `tables`: what the imports were read from before some went. Columns that no import was read with stay.
+    private func forgetLayouts(readBy tables: [(record: LedgerImport, tables: ImportTables)]) throws {
+        let left = Set(try importRecords().map(\.id))
+        for saved in try fetch(FetchDescriptor<StoredLayout>()) {
+            guard let layout = Self.decoded(saved) else { continue }
+            let imports = tables.filter { $0.tables.contain(layout) }.map(\.record.id)
+            if !imports.isEmpty, left.isDisjoint(with: imports) { modelContext.delete(saved) }
+        }
     }
 
     private func removeImportedPayments(_ ids: Set<String>) throws {

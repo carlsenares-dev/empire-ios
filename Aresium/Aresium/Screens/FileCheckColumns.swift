@@ -3,10 +3,12 @@ import SwiftUI
 struct ColumnCheckPage: View {
     @State var model: ColumnCheckModel
     let palette: Palette
-    /// Why the file asks again (`FileCheckModel.homeChange`).
-    var homeChange: String?
+    /// Why the file asks again (`FileCheckModel.whatChanged`).
+    var whatChanged: String?
     /// Back to the last reading (nil: the column check came at once, there is none).
     var back: (() -> Void)?
+    /// On to a question about stored payments.
+    let goOn: () -> Void
     /// After Import: the window closes.
     let close: () -> Void
 
@@ -14,10 +16,10 @@ struct ColumnCheckPage: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let homeChange { FileCheckHomeChange(text: homeChange) }
+                    if let whatChanged { FileCheckChange(text: whatChanged) }
                     FileCheckFileRow(name: model.file.name, palette: palette)
                         .padding(.top, 16)
-                    Text("Then show Aresium where things are in your file. The payments below follow your answers.")
+                    Text("Show Aresium where things are in your file. The payments below follow your answers.")
                         .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 14).padding(.horizontal, 4)
@@ -70,10 +72,15 @@ struct ColumnCheckPage: View {
                             FileCheckPaymentRow(payment: PreviewPayment(payment), palette: palette, home: model.currency.total)
                         }
                     }
+                    FileCheckNotes(question: model.question)
+                    if let stop = model.stop { FileCheckStop(stop: stop, home: model.currency.total, choices: choices) }
                     if let problem = model.previewProblem { FormProblem(text: problem).padding(.top, 12) }
                     FileCheckCurrency(lines: model.currency, isReading: model.isReading, changeRows: model.changeRows,
                                       changeHome: model.changeHome)
                         .padding(.top, 8)
+                    if let account = model.account {
+                        FileCheckAccount(line: account, isReading: model.isReading, pick: model.changeAccount)
+                    }
                 }
                 .padding(.horizontal, 18).padding(.bottom, 24)
             }
@@ -85,7 +92,12 @@ struct ColumnCheckPage: View {
     /// Import, with Back before it as No sits before Yes in the readings: side by side when they fit, else Import first.
     private var actions: some View {
         VStack(spacing: 10) {
-            if let back {
+            if model.stop != nil {
+                FileCheckStopButtons(choices: choices, account: model.account?.question, changeAccount: model.changeAccount,
+                                     changeColumns: {}, importAnyway: model.canContinue ? goOn : importNow)
+                    .disabled(model.isReading)
+                if let back { backButton(back) }
+            } else if let back {
                 ViewThatFits(in: .horizontal) {
                     EqualWidthRow {
                         backButton(back)
@@ -105,10 +117,15 @@ struct ColumnCheckPage: View {
     }
 
     private var importButton: some View {
-        Button { Task { if await model.confirm() { close() } } } label: { Text("Import") }
+        Button(action: model.canContinue ? goOn : importNow) { Text(model.canContinue ? "Continue" : "Import").wrapsInButton() }
             .buttonStyle(FormButtonStyle(accent: nil))
-            .disabled(!model.canImport)
+            .disabled(!model.canImport && !model.canContinue)
     }
+
+    /// The columns are changed right here.
+    private var choices: FileCheckChoices { FileCheckChoices(model.question, canChangeColumns: false) }
+
+    private func importNow() { Task { if await model.confirm() { close() } } }
 
     private func backButton(_ back: @escaping () -> Void) -> some View {
         Button(action: back) { Text("Back") }

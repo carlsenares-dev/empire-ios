@@ -7,6 +7,8 @@ nonisolated struct ImportNames: Sendable {
     private let sharedDays: Set<Date>
     /// The imports after the first in their minute: 2, 3, …
     private let numbers: [UUID: Int]
+    /// The file names that more than one import has.
+    private let sharedFiles: Set<String>
 
     init(_ records: [LedgerImport], timeZone: TimeZone = .current) {
         self.timeZone = timeZone
@@ -18,7 +20,9 @@ nonisolated struct ImportNames: Sendable {
         var perDay: [Date: Int] = [:]
         var perMinute: [DateComponents: Int] = [:]
         var numbers: [UUID: Int] = [:]
+        var perFile: [String: Int] = [:]
         for record in imports {
+            if let file = record.fileName { perFile[file, default: 0] += 1 }
             perDay[calendar.startOfDay(for: record.importedAt), default: 0] += 1
             // A name shows the day and, where the day is shared, the minute: the same minute is the same name (also in
             // the hour that repeats when the clocks go back).
@@ -29,6 +33,12 @@ nonisolated struct ImportNames: Sendable {
         }
         sharedDays = Set(perDay.filter { $0.value > 1 }.keys)
         self.numbers = numbers
+        sharedFiles = Set(perFile.filter { $0.value > 1 }.keys)
+    }
+
+    /// The import by its file's name; its own name where another import's file is called the same.
+    func file(_ record: LedgerImport, language: AppLanguage = .current) -> String {
+        record.fileName.flatMap { sharedFiles.contains($0) ? nil : $0 } ?? title(record, language: language)
     }
 
     func title(_ record: LedgerImport, language: AppLanguage = .current) -> String {
@@ -199,7 +209,8 @@ nonisolated enum ImportPresentation {
         var facts = [(label: language.string("Account"), value: bookingPart(entry.accountName))]
         if let range = range(entry, language: language) { facts.append((language.string("Period"), range)) }
         if !entry.record.earlier {
-            facts.append((language.string("Payments"), counts(entry.record, language: language)))
+            let lines = [counts(entry.record, language: language)] + ImportWording.leftOut(entry.record.leftOutPayments ?? [], language: language)
+            facts.append((language.string("Payments"), lines.joined(separator: "\n")))
         }
         return facts
     }
@@ -334,15 +345,27 @@ nonisolated enum ImportPresentation {
             : language.string("\(count) payments will stay in the numbers: \(names) have them too.")
     }
 
+    /// Payments that other files left out, as this import's account has them: which files bring them back afterwards.
+    private static func missed(_ count: Int, by imports: [LedgerImport], names: ImportNames, language: AppLanguage) -> String {
+        let quoted = imports.prefix(2).map { language.string("“\(names.file($0, language: language))”") }
+        guard quoted.count > 1 else {
+            return language.string("\(count) payments were left out of \(quoted[0]) because they are here. Import that file again afterwards.")
+        }
+        let files = imports.count == 2 ? language.string("\(quoted[0]) and \(quoted[1])")
+            : language.string("\(quoted[0]), \(quoted[1]) and \(imports.count - 2) more files")
+        return language.string("\(count) payments were left out of \(files) because they are here. Import those files again afterwards.")
+    }
+
     /// `names`: the whole history's, as its list shows them.
     static func deletion(_ plan: ImportDeletionPlan, earlier: Bool, names: ImportNames? = nil,
                          language: AppLanguage = .current) -> Deletion {
+        // A left-out import keeps nothing in the numbers.
+        let others = plan.retainedIn.filter { !$0.isLeftOut }
+        let names = names ?? ImportNames(plan.missedBy + others)
         var lines: [String] = []
+        if !plan.missedBy.isEmpty { lines.append(missed(plan.missedCount, by: plan.missedBy, names: names, language: language)) }
         let staying = plan.retainedCounted.count
         if staying > 0 {
-            // A left-out import keeps nothing in the numbers.
-            let others = plan.retainedIn.filter { !$0.isLeftOut }
-            let names = names ?? ImportNames(others)
             lines.append(Self.staying(staying, in: others.map { names.title($0, language: language) }, language: language))
         }
         // Every kept payment that only left-out imports have; those of them that count now are named below.

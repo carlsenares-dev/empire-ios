@@ -128,11 +128,12 @@ struct PaybackRestoreTests {
 
     // MARK: restoring
 
-    @Test(arguments: 7...13)
+    @Test(arguments: 7...14)
     func linksOverAPaymentAndOverAPurchaseRestoreFromEverySchema(schema: Int) async throws {
         let source = try await oldStore(overLimit)
         var backup = try await source.export()
-        #expect(backup.schema == 13)
+        #expect(backup.schema == LedgerExport.currentSchema)
+        if schema < 14 { backup = backup.beforeFileAccounts(schema: schema) }
         if schema < 13 { backup = backup.beforeHomeCurrency(schema: schema) }
         if schema < 11 { backup = backup.beforeImportHistory(schema: schema) }
         if schema == 11 {

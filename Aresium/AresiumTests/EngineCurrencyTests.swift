@@ -363,8 +363,11 @@ struct EngineCurrencyTests {
          "Eine Gebühr in dieser Datei passt nicht zu ihrer Buchung. Nichts wurde importiert."),
         ("unknown", .componentAmount, "A fee in this file can’t be added to its payment. Nothing was imported.",
          "Eine Gebühr in dieser Datei passt nicht zu ihrer Buchung. Nichts wurde importiert."),
-        ("zipAccounts", .accountCurrency, "This file names two currencies for one account. Nothing was imported.",
-         "Diese Datei nennt zwei Währungen für ein Konto. Nichts wurde importiert."),
+        ("zipAccounts", .accountCurrency,
+         "Aresium can’t tell that all files in this ZIP are from one account in one currency. Nothing was imported. Unzip it and import them one by one.",
+         "Aresium kann nicht erkennen, dass alle Dateien in dieser ZIP-Datei von einem Konto in einer Währung sind. Nichts wurde importiert. Entpacke sie und importiere die Dateien einzeln."),
+        ("unknown", .accountCurrency, "This file has payments from several accounts. Nothing was imported. Export one account at a time.",
+         "Diese Datei enthält Buchungen von mehreren Konten. Nichts wurde importiert. Exportiere ein Konto nach dem anderen."),
         ("unknown", .duplicateBooking, "Two files in this archive disagree about the same payment. Import them one by one.",
          "Zwei Dateien in diesem Archiv widersprechen sich bei einer Buchung. Importiere sie einzeln."),
         // A reason the app does not know leaves the code's words.
@@ -376,6 +379,44 @@ struct EngineCurrencyTests {
         let error = EngineError.bankFile(code: code, message: "the engine's own text", details: details)
         #expect(error.description(language: .english) == english)
         #expect(error.description(language: .german) == german)
+    }
+
+    /// The row is the one a spreadsheet shows, and a ZIP's file is named where the refusal is about one of several.
+    @Test(arguments: [
+        (.paypalShortLayout,
+         "b.csv: This is PayPal’s short file, without transaction IDs or net amounts. Get the full one as CSV: “How do I get my file?” → PayPal.",
+         "b.csv: Das ist PayPals kurze Datei, ohne Transaktionscodes oder Nettobeträge. Hol dir die vollständige als CSV: „Wie komme ich an meine Datei?“ → PayPal."),
+        (.paypalDate,
+         "b.csv: The date in row 4 (“Datum”) can’t be read or doesn’t fit the others. Nothing was imported. Download the file from PayPal again.",
+         "b.csv: Das Datum in Zeile 4 („Datum“) ist nicht lesbar oder passt nicht zu den anderen. Nichts wurde importiert. Lade die Datei bei PayPal neu herunter."),
+        (.paypalAmount,
+         "b.csv: The amount in row 4 (“Datum”) can’t be read. Nothing was imported. Download the file from PayPal again.",
+         "b.csv: Der Betrag in Zeile 4 („Datum“) ist nicht lesbar. Nichts wurde importiert. Lade die Datei bei PayPal neu herunter."),
+        (.mixedArchive, "This ZIP file holds PayPal’s file and a bank’s. Unzip it and import them one by one.",
+         "Diese ZIP-Datei enthält die Datei von PayPal und die einer Bank. Entpacke sie und importiere beide einzeln."),
+        (.severalFormats, "This ZIP file has files in different formats. Nothing was imported. Unzip it and import the files one by one.",
+         "In dieser ZIP-Datei sind Dateien in verschiedenen Formaten. Nichts wurde importiert. Entpacke sie und importiere die Dateien einzeln."),
+        (.paypalDateInArchive,
+         "The dates in “b.csv” can be read in two ways. Unzip this file and import that one on its own.",
+         "Die Daten in „b.csv“ lassen sich auf zwei Arten lesen. Entpacke die ZIP-Datei und importiere diese Datei einzeln."),
+        (.severalSheets,
+         "This Excel file has payments on several sheets. Save each sheet as its own file and import them one by one.",
+         "Diese Excel-Datei hat Buchungen auf mehreren Blättern. Speichere jedes Blatt als eigene Datei und importiere sie einzeln."),
+    ] as [(RefusalDetails.Reason, String, String)])
+    func aRefusalOfPaypalsFileSaysWhere(reason: RefusalDetails.Reason, english: String, german: String) {
+        let details = RefusalDetails(reason: reason, column: "Datum", row: 3, booking: "FICTIONAL", member: "b.csv")
+        let error = EngineError.bankFile(code: "unknown", message: "the engine's own text", details: details)
+        #expect(error.description(language: .english) == english)
+        #expect(error.description(language: .german) == german)
+    }
+
+    /// Without the place it is about, a sentence with a gap would come out: the code's words then.
+    @Test(arguments: [RefusalDetails.Reason.paypalDate, .paypalAmount, .paypalDateInArchive])
+    func aRefusalWithoutItsPlaceHasTheCodesWords(reason: RefusalDetails.Reason) {
+        for language in [AppLanguage.english, .german] {
+            #expect(EngineError.bankFile(code: "zipLayout", message: "", details: RefusalDetails(reason: reason)).description(language: language)
+                    == EngineError.bankFile(code: "zipLayout", message: "").description(language: language))
+        }
     }
 
     @Test func detailsFromANewerEngineLeaveTheCode() async throws {

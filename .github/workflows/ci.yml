@@ -32,11 +32,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Aresium's bundle runs in three parts, each on its own machine (scripts/test-unit.sh --shard).
+        # Aresium's bundle runs in four parts, each on its own machine (scripts/test-unit.sh --shard).
         include:
-          - { app: Aresium, shard: 1, shards: 3 }
-          - { app: Aresium, shard: 2, shards: 3 }
-          - { app: Aresium, shard: 3, shards: 3 }
+          - { app: Aresium, shard: 1, shards: 4 }
+          - { app: Aresium, shard: 2, shards: 4 }
+          - { app: Aresium, shard: 3, shards: 4 }
+          - { app: Aresium, shard: 4, shards: 4 }
           - { app: Empire }
           - { app: Arestemis }
     steps:

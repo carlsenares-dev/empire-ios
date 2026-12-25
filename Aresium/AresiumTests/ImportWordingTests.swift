@@ -118,6 +118,43 @@ struct ImportWordingTests {
         #expect(line(0, [a]) == nil)
     }
 
+    @Test func theLineAboutPaymentsLeftOutNamesTheirFiles() {
+        func line(_ count: Int, _ files: [String], _ language: AppLanguage = .english) -> String? {
+            var plan = Self.plan(deleted: ["a"])
+            plan.missedCount = count
+            plan.missedBy = files.enumerated().map { index, file in
+                LedgerImport(id: UUID(), account: "fictional-bank", fileName: file,
+                             importedAt: Date(timeIntervalSince1970: 1_760_000_000 - Double(index) * 86_400), earlier: false,
+                             newCount: 1, alreadyCount: 0, markedCount: 0)
+            }
+            return ImportPresentation.deletion(plan, earlier: false, language: language).items.first
+                .map { $0.replacingOccurrences(of: "\u{a0}", with: " ") }
+        }
+        let files = ["june.csv", "may.csv", "april.csv", "march.csv"]
+        #expect(line(1, ["march.csv"]) == "1 payment was left out of “march.csv” because it is here. Import that file again afterwards.")
+        #expect(line(60, ["march.csv"]) == "60 payments were left out of “march.csv” because they are here. Import that file again afterwards.")
+        #expect(line(60, Array(files.prefix(2)))
+            == "60 payments were left out of “june.csv” and “may.csv” because they are here. Import those files again afterwards.")
+        #expect(line(60, Array(files.prefix(3)))
+            == "60 payments were left out of “june.csv”, “may.csv” and 1 more file because they are here. Import those files again afterwards.")
+        #expect(line(60, files)
+            == "60 payments were left out of “june.csv”, “may.csv” and 2 more files because they are here. Import those files again afterwards.")
+        #expect(line(1, ["march.csv"], .german)
+            == "1 Buchung wurde aus „march.csv“ weggelassen, weil sie hier steht. Importiere diese Datei danach noch einmal.")
+        #expect(line(60, ["march.csv"], .german)
+            == "60 Buchungen wurden aus „march.csv“ weggelassen, weil sie hier stehen. Importiere diese Datei danach noch einmal.")
+        #expect(line(60, Array(files.prefix(2)), .german)
+            == "60 Buchungen wurden aus „june.csv“ und „may.csv“ weggelassen, weil sie hier stehen. Importiere diese Dateien danach noch einmal.")
+        #expect(line(60, Array(files.prefix(3)), .german)
+            == "60 Buchungen wurden aus „june.csv“, „may.csv“ und 1 weiteren Datei weggelassen, weil sie hier stehen. Importiere diese Dateien danach noch einmal.")
+        #expect(line(60, files, .german)
+            == "60 Buchungen wurden aus „june.csv“, „may.csv“ und 2 weiteren Dateien weggelassen, weil sie hier stehen. Importiere diese Dateien danach noch einmal.")
+        // A bank that gives every file the same name: their imports' names tell them apart.
+        #expect(line(60, ["export.csv", "export.csv"])
+            == "60 payments were left out of “Import 9 Oct 2025” and “Import 8 Oct 2025” because they are here. Import those files again afterwards.")
+        #expect(line(0, []) == nil)
+    }
+
     // MARK: - the result
 
     @Test func theResultSaysWhatDiffersAndNothingElse() {
@@ -128,13 +165,18 @@ struct ImportWordingTests {
         #expect(ImportBanner(success: true, results: [result(0, 0, 0)]).differences(language: .german).isEmpty)
         #expect(ImportWording.differences([result(1, 1, 1)], language: .english)
             == ["1 already there in another currency", "1 has a twin in another currency on the same day",
-                "1 already there with another amount"])
+                "1 already there with another day or amount"])
         // Over all files of the import.
         #expect(ImportWording.differences([result(1, 2, 0), result(2, 0, 3)], language: .english)
             == ["3 already there in another currency", "2 have a twin in another currency on the same day",
-                "3 already there with another amount"])
+                "3 already there with another day or amount"])
         #expect(ImportWording.differences([result(3, 2, 1)], language: .german)
-            == ["3 schon da, in anderer Währung", "2 mit Zwilling in anderer Währung am selben Tag", "1 schon da, mit anderem Betrag"])
+            == ["3 schon da, in anderer Währung", "2 mit Zwilling in anderer Währung am selben Tag", "1 schon da, mit anderem Datum oder Betrag"])
+        #expect(ImportWording.differences([PhoneImportResult(name: "a.csv", added: 2, newOnImportedDays: 1),
+                                           PhoneImportResult(name: "b.csv", added: 1, newOnImportedDays: 1)], language: .english)
+            == ["2 new on days you had already imported"])
+        #expect(ImportWording.differences([PhoneImportResult(name: "a.csv", added: 2, newOnImportedDays: 2)], language: .german)
+            == ["2 neu an Tagen, die du schon importiert hattest"])
         #expect(ImportWording.differences([result(0, 1, 0)], language: .german) == ["1 mit Zwilling in anderer Währung am selben Tag"])
         // The counts leave the summary as it was.
         #expect(ImportWording.summary([result(3, 2, 1)], language: .english) == "1 new, 0 already there, 0 sorted, 0 not sorted")

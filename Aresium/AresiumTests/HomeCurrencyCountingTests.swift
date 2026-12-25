@@ -346,7 +346,7 @@ struct HomeCurrencyCountingTests {
                                          T.row("euros", "EUR", amount: "-30.00"),
                                          T.row("euros in", "EUR", name: "Fictional Friend", day: "2025-10-13", amount: "15.00")],
                                         home: T.pounds)
-            _ = try await phone.importFiles([Self.paypal])
+            _ = try await phone.importConfirmed([Self.paypal], in: "GBP")
             let names = Dictionary(uniqueKeysWithValues: try await phone.ledger.payments().map { ($0.id, $0.externalId) })
             func offered() async throws -> [String] {
                 try await phone.paybackCandidates().compactMap { names[$0.transaction.id] }.sorted()
@@ -417,12 +417,12 @@ struct HomeCurrencyCountingTests {
         }
         try await T.open {
             let phone = try await PhoneCountingTests.backend()
-            _ = try await phone.importFiles([file("one.csv", """
+            _ = try await phone.importConfirmed([file("one.csv", """
                 03.10.2025,Fictional Isle Shop,Website-Zahlung,Abgeschlossen,GBP,"-20,00","-20,00",FICT-OUT,,Soll
                 03.10.2025,,Allgemeine Währungsumrechnung,Abgeschlossen,GBP,"20,00","20,00",FICT-OUT-1,FICT-OUT,Haben
                 04.10.2025,Fictional Friend,Zahlung,Abgeschlossen,GBP,"20,00","20,00",FICT-IN,,Haben
                 04.10.2025,,Allgemeine Währungsumrechnung,Abgeschlossen,GBP,"-20,00","-20,00",FICT-IN-1,FICT-IN,Soll
-                """)])
+                """)], in: "GBP")
             _ = try await phone.setHomeCurrency(T.pounds)
             let out = try await id("FICT-OUT", in: phone), back = try await id("FICT-IN", in: phone)
             _ = try await phone.setPayback(from: back, to: out, amount: 10)

@@ -2657,11 +2657,98 @@ private extension LedgerSchemaV11 {
     }
 }
 
+/// Version 12 only adds to what an import keeps; every other model is version 11's.
+nonisolated enum LedgerSchemaV12: VersionedSchema {
+    static let versionIdentifier = Schema.Version(12, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        [LedgerSchemaV11.Account.self, LedgerSchemaV11.Payment.self, LedgerSchemaV11.Chosen.self, LedgerSchemaV11.Rule.self,
+         LedgerSchemaV11.Layout.self, LedgerSchemaV11.Receipt.self, LedgerSchemaV11.ShopName.self, LedgerSchemaV11.PaymentName.self,
+         LedgerSchemaV11.FixedCostExclusion.self, ImportRecord.self, LedgerSchemaV11.DeletedImport.self,
+         LedgerSchemaV11.PendingFollowUp.self, LedgerSchemaV11.DeletedBookingSpan.self, LedgerSchemaV11.LedgerSettings.self]
+    }
+
+    @Model final class ImportRecord {
+        @Attribute(.unique) var id: UUID
+        var account: String
+        var fileName: String?
+        var importedAt: Date
+        var earlier: Bool
+        var newCount: Int
+        var alreadyCount: Int
+        var markedCount: Int
+        var isLeftOut: Bool = false
+        var balanceBreakFirstDay: String?
+        var balanceBreakLastDay: String?
+        var skippedBookedCount: Int?
+
+        /// The breaks of other currencies than the euro, as `[CurrencyBreak]`; nil: none.
+        var balanceBreaksData: Data? = nil
+        /// The tables it was read from, as `[FileTable]`; nil: none, or not known.
+        var tablesData: Data? = nil
+        /// What its result said about payments that differ (`AddedPayments`); nil: not kept.
+        var keptOtherCurrency: Int? = nil
+        var sameDayOtherCurrency: Int? = nil
+        var changedAmount: Int? = nil
+        /// How many of its new payments are on days the account had already imported; nil: not counted.
+        var newOnImportedDays: Int? = nil
+        /// Schema 12: the account id its file gets by itself; nil: from before that was kept.
+        var fileAccount: String? = nil
+        /// Schema 12: the file's payments that were left out because other accounts have them, as `[LeftOutPayments]`; nil: none.
+        var leftOutPaymentsData: Data? = nil
+
+        var decodedBalanceBreaks: [CurrencyBreak]? {
+            balanceBreaksData.flatMap { try? JSONDecoder().decode([CurrencyBreak].self, from: $0) }
+        }
+
+        var hasMalformedBalanceBreaks: Bool { balanceBreaksData != nil && decodedBalanceBreaks == nil }
+
+        var leftOutPayments: [LeftOutPayments]? {
+            get { leftOutPaymentsData.flatMap { try? JSONDecoder().decode([LeftOutPayments].self, from: $0) } }
+            set { leftOutPaymentsData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+        }
+
+        init(_ record: LedgerImport) {
+            id = record.id
+            account = record.account
+            fileName = record.fileName
+            importedAt = record.importedAt
+            earlier = record.earlier
+            newCount = record.newCount
+            alreadyCount = record.alreadyCount
+            markedCount = record.markedCount
+            isLeftOut = record.isLeftOut
+            balanceBreakFirstDay = record.balanceBreakFirstDay
+            balanceBreakLastDay = record.balanceBreakLastDay
+            skippedBookedCount = record.skippedBookedCount
+            balanceBreaksData = record.balanceBreaks.flatMap { try? JSONEncoder().encode($0) }
+            tablesData = record.tables.flatMap { try? JSONEncoder().encode($0) }
+            keptOtherCurrency = record.keptOtherCurrency
+            sameDayOtherCurrency = record.sameDayOtherCurrency
+            changedAmount = record.changedAmount
+            newOnImportedDays = record.newOnImportedDays
+            fileAccount = record.fileAccount
+            leftOutPayments = record.leftOutPayments
+        }
+
+        var value: LedgerImport {
+            LedgerImport(id: id, account: account, fileName: fileName, importedAt: importedAt, earlier: earlier,
+                         newCount: newCount, alreadyCount: alreadyCount, markedCount: markedCount, isLeftOut: isLeftOut,
+                         balanceBreakFirstDay: balanceBreakFirstDay, balanceBreakLastDay: balanceBreakLastDay,
+                         skippedBookedCount: skippedBookedCount, balanceBreaks: decodedBalanceBreaks,
+                         tables: tablesData.flatMap { try? JSONDecoder().decode([FileTable].self, from: $0) },
+                         keptOtherCurrency: keptOtherCurrency, sameDayOtherCurrency: sameDayOtherCurrency,
+                         changedAmount: changedAmount, newOnImportedDays: newOnImportedDays, fileAccount: fileAccount,
+                         leftOutPayments: leftOutPayments)
+        }
+    }
+}
+
 nonisolated enum LedgerMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [LedgerSchemaV1.self, LedgerSchemaV2.self, LedgerSchemaV3.self, LedgerSchemaV4.self, LedgerSchemaV5.self, LedgerSchemaV6.self, LedgerSchemaV7.self, LedgerSchemaV8.self, LedgerSchemaV9.self, LedgerSchemaV10.self, LedgerSchemaV11.self]
+        [LedgerSchemaV1.self, LedgerSchemaV2.self, LedgerSchemaV3.self, LedgerSchemaV4.self, LedgerSchemaV5.self, LedgerSchemaV6.self, LedgerSchemaV7.self, LedgerSchemaV8.self, LedgerSchemaV9.self, LedgerSchemaV10.self, LedgerSchemaV11.self,
+         LedgerSchemaV12.self]
     }
-    /// Earlier stages are lightweight. Versions 2 and 8 only add a model; versions 3–7 add attributes with defaults (3 and 5 also a model): SwiftData moves the
+    /// Earlier stages are lightweight. Versions 2 and 8 only add a model; versions 3–7 and 12 add attributes with defaults (3 and 5 also a model): SwiftData moves the
     /// store on by itself, one stage after the other. Version 4's looks are chosen when the store is opened
     /// (`PhoneLedger.giveOwnCategoriesLooks`), since a lightweight stage cannot compute them.
     static var stages: [MigrationStage] {
@@ -2690,12 +2777,13 @@ nonisolated enum LedgerMigrationPlan: SchemaMigrationPlan {
          .custom(fromVersion: LedgerSchemaV10.self, toVersion: LedgerSchemaV11.self, willMigrate: nil,
                  didMigrate: { context in
              try LedgerSchemaV11.settleEuro(in: context)
-         })]
+         }),
+         .lightweight(fromVersion: LedgerSchemaV11.self, toVersion: LedgerSchemaV12.self)]
     }
 }
 
 /// The version the app opens its store with; tests that make a store use it too, so a new version needs no change there.
-typealias LedgerSchemaCurrent = LedgerSchemaV11
+typealias LedgerSchemaCurrent = LedgerSchemaV12
 typealias StoredAccount = LedgerSchemaV11.Account
 typealias StoredPayment = LedgerSchemaV11.Payment
 typealias StoredChosen = LedgerSchemaV11.Chosen
@@ -2705,7 +2793,7 @@ typealias StoredReceipt = LedgerSchemaV11.Receipt
 typealias StoredShopName = LedgerSchemaV11.ShopName
 typealias StoredPaymentName = LedgerSchemaV11.PaymentName
 typealias StoredFixedCostExclusion = LedgerSchemaV11.FixedCostExclusion
-typealias StoredImport = LedgerSchemaV11.ImportRecord
+typealias StoredImport = LedgerSchemaV12.ImportRecord
 typealias StoredDeletedImport = LedgerSchemaV11.DeletedImport
 typealias StoredFollowUp = LedgerSchemaV11.PendingFollowUp
 

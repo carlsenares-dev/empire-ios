@@ -78,7 +78,7 @@ struct PaybackRestoreOutsideTests {
     private func exportForSchema(_ schema: Int, from source: PhoneBackend) async throws -> LedgerExport {
         let exported = try await source.export()
         return schema < 11 ? exported.beforeImportHistory(schema: schema)
-            : schema < 13 ? exported.beforeHomeCurrency(schema: schema) : exported
+            : schema < 13 ? exported.beforeHomeCurrency(schema: schema) : schema < 14 ? exported.beforeFileAccounts() : exported
     }
 
     private func restored(_ backup: LedgerExport, engine: AresiumEngine? = nil) async throws -> PhoneBackend {
@@ -108,7 +108,7 @@ struct PaybackRestoreOutsideTests {
         let exported = try await phone.export()
         // Earlier schemas recorded neither import membership nor the home currency. Compare the fields their backups carry.
         var comparable = schema < 11 ? exported.beforeImportHistory(schema: schema)
-            : schema < 13 ? exported.beforeHomeCurrency(schema: schema) : exported
+            : schema < 13 ? exported.beforeHomeCurrency(schema: schema) : schema < 14 ? exported.beforeFileAccounts() : exported
         comparable.exported = backup.exported
         #expect(comparable == backup)
     }

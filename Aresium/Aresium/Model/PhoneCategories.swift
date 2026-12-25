@@ -204,7 +204,8 @@ nonisolated struct CategoryGroup: Identifiable, Equatable, Sendable {
 }
 
 /// Which account a file's payments belong to: its IBAN when the file names one, PayPal for PayPal's export, else the
-/// bank the engine recognised, else the table's own header (a layout the person confirmed).
+/// bank the engine recognised, else the table's own header (a layout the person confirmed), or how many columns it has where
+/// it has none. It is the file's kind, which its import keeps whichever account it goes to.
 nonisolated enum AccountKey {
     /// Begins the id of an account known only by its table's columns.
     static let layoutPrefix = "layout:"
@@ -220,7 +221,8 @@ nonisolated enum AccountKey {
         else if file.source == "paypal" { id = "paypal" }
         else if let bank = file.bank?.id ?? bankProfile { id = "bank:" + bank + (named.map { ":" + $0 } ?? "") }
         else if let table = layout ?? file.layout {
-            id = layoutPrefix + ([table.separator] + table.header).joined(separator: "|")
+            let width = table.header.isEmpty ? table.columnCount.map { ["#\($0)"] } ?? [] : []
+            id = layoutPrefix + ([table.separator] + table.header + width).joined(separator: "|")
         } else { id = "file:" + file.format + (named.map { ":" + $0 } ?? "") }
         // A file with payments in several currencies: its last payment's is kept, whichever most of them have.
         let isMixed = (file.currencyCheck?.votes.count ?? 0) > 1

@@ -135,7 +135,7 @@ private struct ImportToast: View {
             ForEach(Array(banner.files(language: language).enumerated()), id: \.offset) { _, result in
                 Text(result).font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.ink2)
             }
-            ForEach(banner.differences(language: language), id: \.self) { line in
+            ForEach(banner.differences(language: language) + [banner.untold(language: language)].compactMap(\.self), id: \.self) { line in
                 Text(verbatim: line).font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }

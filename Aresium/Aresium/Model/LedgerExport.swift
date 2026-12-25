@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated struct LedgerExport: Codable, Equatable, Sendable {
-    static let currentSchema = 13
+    static let currentSchema = 14
     /// The versions `decode` reads.
     static let readableSchemas = 1...currentSchema
     static let appName = "Aresium"
@@ -63,6 +63,10 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             guard !container.contains(.homeCurrency), !rows.contains(where: \.isThere)
             else { throw LedgerError.invalidExport("schema 13 fields in schema \(schema)") }
         }
+        if schema < 14 {
+            let imports = try container.decodeIfPresent([Schema14Fields].self, forKey: .imports) ?? []
+            guard !imports.contains(where: \.isThere) else { throw LedgerError.invalidExport("schema 14 fields in schema \(schema)") }
+        }
         exported = try container.decode(String.self, forKey: .exported)
         accounts = try container.decode([LedgerAccount].self, forKey: .accounts)
         payments = try container.decode([LedgerPayment].self, forKey: .payments)
@@ -93,6 +97,17 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             case homeAtImport, homeAmountCurrency, balanceBreaks
             case tables, keptOtherCurrency, sameDayOtherCurrency, changedAmount, newOnImportedDays
         }
+
+        init(from decoder: Decoder) throws {
+            isThere = try !decoder.container(keyedBy: CodingKeys.self).allKeys.isEmpty
+        }
+    }
+
+    /// The same for what schema 14 added to an import.
+    private struct Schema14Fields: Decodable {
+        let isThere: Bool
+
+        private enum CodingKeys: CodingKey { case fileAccount, leftOutPayments }
 
         init(from decoder: Decoder) throws {
             isThere = try !decoder.container(keyedBy: CodingKeys.self).allKeys.isEmpty
@@ -369,6 +384,8 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             }) else { throw LedgerError.invalidExport("import history before schema 11") }
             return
         }
+        guard schema >= 14 || imports.allSatisfy({ $0.fileAccount == nil && $0.leftOutPayments == nil })
+        else { throw LedgerError.invalidExport("schema 14 fields in schema \(schema)") }
         let accountIDs = Set(accounts.map(\.id))
         var byImport: [UUID: LedgerImport] = [:]
         var earlierAccounts = Set<String>()
@@ -382,6 +399,10 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             if let count = record.skippedBookedCount, count < 0 {
                 throw LedgerError.invalidExport("skipped booking count")
             }
+            // The accounts and payments named here may be gone.
+            guard record.fileAccount?.isEmpty != true,
+                  (record.leftOutPayments ?? []).allSatisfy({ !$0.payments.isEmpty && !$0.payments.contains("") && !$0.account.isEmpty })
+            else { throw LedgerError.invalidExport("import source") }
             if record.balanceBreakFirstDay != nil || record.balanceBreakLastDay != nil {
                 guard let first = record.balanceBreakFirstDay, let last = record.balanceBreakLastDay,
                       Self.isDay(first), Self.isDay(last), first <= last

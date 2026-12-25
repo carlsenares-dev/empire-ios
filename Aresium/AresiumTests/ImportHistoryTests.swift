@@ -484,7 +484,7 @@ struct ImportHistoryTests {
                                                   account: account, fileName: "fictional.csv")
         #expect(repeated.already == 2 && repeated.added == 0 && repeated.marked == 0)
         let exported = try await phone.export()
-        #expect(exported.schema == 13)
+        #expect(exported.schema == LedgerExport.currentSchema)
         let restored = try await PhoneCountingTests.backend()
         try await restored.restore(exported.encoded())
         #expect(try await restored.export() == exported)
@@ -783,7 +783,7 @@ struct ImportHistoryTests {
                                payments: [payment("one"), payment("two", account: other.id, sequence: 2)], categories: [], learned: [], layouts: [])
         try await phone.restore(old.encoded())
         let restored = try await phone.export()
-        #expect(restored.schema == 13 && restored.imports.count == 2 && restored.imports.allSatisfy(\.earlier))
+        #expect(restored.schema == LedgerExport.currentSchema && restored.imports.count == 2 && restored.imports.allSatisfy(\.earlier))
         #expect(restored.payments.allSatisfy { $0.keyImports == [$0.key: $0.importIDs ?? []] })
         let decoded = try LedgerExport.decode(restored.encoded())
         #expect(decoded.imports == restored.imports)
@@ -919,7 +919,7 @@ extension ImportHistoryTests {
         object["schema"] = 11
         object.removeValue(forKey: "homeCurrency")
         object["payments"] = try #require(object["payments"] as? [[String: Any]]).map { $0.filter { $0.key != "homeAtImport" } }
-        let result = ["tables", "keptOtherCurrency", "sameDayOtherCurrency", "changedAmount"]
+        let result = ["tables", "keptOtherCurrency", "sameDayOtherCurrency", "changedAmount", "fileAccount"]
         object["imports"] = imports.map { $0.filter { !result.contains($0.key) } }
         let legacy = try LedgerExport.decode(JSONSerialization.data(withJSONObject: object))
         #expect(legacy.imports.first?.isLeftOut == false)

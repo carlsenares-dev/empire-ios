@@ -38,7 +38,7 @@ struct FileCheckTests {
 
     @Test func yesOnTheFirstReadingSavesItAndImports() async throws {
         let (phone, imports, model) = try await check(Self.cardFile)
-        #expect(await model.yes())
+        #expect(await model.confirms())
         #expect(imports.layoutRequest == nil)
         await imports.importAndWait()
         // Saved with the payments, and the currency they were confirmed in.
@@ -60,7 +60,7 @@ struct FileCheckTests {
         #expect(model.payments.map(\.amount) == ["-12.00", "-3.50", "-9.00"])
 
         // Yes on the third: that reading is the one saved, and the file reads with it.
-        #expect(await model.yes())
+        #expect(await model.confirms())
         await imports.importAndWait()
         var layout = model.readings[2].layout
         layout.currency = "EUR"
@@ -70,7 +70,7 @@ struct FileCheckTests {
 
     @Test func noAfterTheLastReadingOpensTheColumnCheck() async throws {
         let (phone, imports, model) = try await check(Self.cardFile)
-        for _ in model.readings { model.no() }
+        for _ in model.readings { model.no(); await model.settled() }
         #expect(model.step == .columns && model.reading == nil && model.change == nil)
         let columns = try #require(model.columns)
         // The column check starts from the engine's guess and can import it.
@@ -94,7 +94,7 @@ struct FileCheckTests {
 
     @Test func theColumnCheckAsksPlainQuestions() async throws {
         let (_, _, model) = try await check(try PhoneTest.fixture("unknown-fiktivbank.csv"))
-        for _ in model.readings { model.no() }
+        for _ in model.readings { model.no(); await model.settled() }
         let columns = try #require(model.columns)
         // The guess reads money out and money in from two columns.
         #expect(columns.draft.amountInTwoColumns)
@@ -128,14 +128,14 @@ struct FileCheckTests {
             .invertSign: "Money in and out swapped", .counterpartyText: "Name and payment text swapped",
             .sign: "Money in and out read another way", .amount: "Other amounts", .counterparty: "Other names",
             .valueDate: "The file’s other date", .currency: "Another currency column",
-            .numberFormat: "Amounts read another way",
+            .numberFormat: "Decimal point and comma swapped",
         ]
         let german: [ReadingReason: String] = [
             .dateFormat: "Tag und Monat getauscht", .debitCredit: "Einnahmen und Ausgaben getauscht",
             .invertSign: "Einnahmen und Ausgaben getauscht", .counterpartyText: "Name und Verwendungszweck getauscht",
             .sign: "Einnahmen und Ausgaben anders gelesen", .amount: "Andere Beträge", .counterparty: "Andere Namen",
             .valueDate: "Das andere Datum der Datei", .currency: "Andere Währungsspalte",
-            .numberFormat: "Beträge anders gelesen",
+            .numberFormat: "Dezimalpunkt und Komma vertauscht",
         ]
         for reason in ReadingReason.allCases where reason != .other {
             #expect(FileCheckWording.change(reason, language: .english) == english[reason], "\(reason)")

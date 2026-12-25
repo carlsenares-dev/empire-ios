@@ -76,7 +76,7 @@ struct BankFormatTests {
         imports.debugImport([try PhoneTest.fixture("unknown-fiktivbank.csv")])
         await imports.importAndWait()
         let check = FileCheckModel(request: try #require(imports.layoutRequest), phone: phone, imports: imports)
-        #expect(await check.yes())
+        #expect(await check.confirms())
         await imports.importAndWait()
         let card = try #require(imports.banner?.share)
         #expect(card.shown == .asking && !card.canSend)              // nothing typed yet

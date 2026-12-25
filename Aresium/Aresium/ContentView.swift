@@ -340,6 +340,7 @@ struct ContentView: View {
             .task { await outbox.sendWaiting() }
             #if DEBUG
             .task { await startPhoneSample() }
+            .task { await imports.receive(DebugLaunch.importFiles()) }
             #endif
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { cover.appLeft(store) }
@@ -415,7 +416,7 @@ struct ContentView: View {
                 if let phone = holder.phone {
                     switch asked.window {
                     case let .fileCheck(question):
-                        FileCheckSheet(model: FileCheckModel(asked: question, phone: phone, imports: imports), palette: palette)
+                        FileCheckSheet(model: imports.window(for: question, phone: phone), palette: palette)
                     case .categories:
                         NavigationStack {
                             CategoryPickerScreen(model: CategoryPickerModel(phone: phone) {
@@ -702,7 +703,7 @@ struct ContentView: View {
     /// What the app has to ask and wasn't answered yet, in this order.
     private var ownWindows: [OwnWindow] {
         guard let phone = holder.phone else { return [] }
-        return [imports.layoutQueue.first.map(OwnWindow.fileCheck)].compactMap(\.self)
+        return [imports.question.map(OwnWindow.fileCheck)].compactMap(\.self)
             + (imports.asksForCategories || cover.places.any(\.choosesCategories) ? [.categories] : [])
             + (imports.wantsPaymentReview ? [.importReview] : [])
             + phone.receiptQuestions.map(OwnWindow.receipt)
@@ -816,9 +817,9 @@ struct ContentView: View {
         let arguments = LaunchArguments.current
         do {
             var (phone, storage) = try await PhoneSample.backend(empty: arguments.contains("-samplePhoneEmpty"))
-            if arguments.contains("-sampleForeign") { _ = try await phone.importFiles([ForeignCurrencySample.file(now: .now)]) }
+            if arguments.contains("-sampleForeign") { try await phone.importMadeUp([ForeignCurrencySample.file(now: .now)]) }
             if arguments.contains("-sampleImportChecks") {
-                _ = try await phone.importFiles([
+                try await phone.importMadeUp([
                     PhoneSample.importCheckOriginal(includeCounterparty: !arguments.contains("-sampleMergeCheck"))
                 ])
             }
@@ -965,8 +966,8 @@ struct ContentView: View {
     /// `-formatFocus` the keyboard on the name.
     private func showSampleFormat(_ phone: PhoneBackend) async {
         guard let file = PhoneSample.unknownBankFile(),
-              let layout = try? await phone.engine.readings(file.data, layouts: []).first?.layout else { return }
-        imports.debugImport([file], choice: ImportChoice(rows: SampleHome.written.code, layout: layout))
+              let layout = try? await phone.engine.readings(file.data, layouts: [], options: ReadBasis().options()).first?.layout else { return }
+        await imports.debugImport(file, confirming: ImportChoice(rows: SampleHome.written.code, layout: layout))
         for _ in 0..<50 where imports.banner?.share == nil { try? await Task.sleep(for: .milliseconds(100)) }
         guard let card = imports.banner?.share else { return }
         if let bank = LaunchArguments.value("-formatBank") { card.bank = bank }

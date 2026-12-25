@@ -229,7 +229,7 @@ struct WindowComfortTests {
         // Yes after going back keeps the reading shown.
         model.no()
         model.back()
-        #expect(await model.yes())
+        #expect(await model.confirms())
         #expect(try await phone.ledger.layouts().isEmpty, "it is saved with the payments")
         await imports.importAndWait()
         var layout = model.readings[0].layout
@@ -240,7 +240,7 @@ struct WindowComfortTests {
     /// From the column check, Back returns to the last reading; No goes there again with the answers kept.
     @Test func backFromTheColumnCheckReturnsToTheLastReading() async throws {
         let (_, model, _) = try await fileCheck()
-        for _ in model.readings { model.no() }
+        for _ in model.readings { model.no(); await model.settled() }
         #expect(model.step == .columns && model.canGoBack)
         let columns = try #require(model.columns)
         columns.choose(.counterparty, column: nil)

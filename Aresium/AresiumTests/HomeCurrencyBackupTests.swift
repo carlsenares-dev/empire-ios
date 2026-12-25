@@ -52,7 +52,7 @@ struct HomeCurrencyBackupTests {
         try await T.open {
             let source = try await full()
             let backup = try await source.export()
-            #expect(backup.schema == 13 && backup.homeCurrency == "GBP")
+            #expect(backup.schema == LedgerExport.currentSchema && backup.homeCurrency == "GBP")
             #expect(backup.payments.map(\.homeAtImport) == ["GBP"] && backup.receipts.map(\.homeAmountCurrency) == ["GBP"])
             #expect(backup.imports.first?.balanceBreaks == [CurrencyBreak(currency: "GBP", firstDay: T.day, lastDay: T.day)])
             #expect(backup.accounts.first?.typedBalance?.currency == "GBP")
@@ -246,7 +246,7 @@ struct HomeCurrencyBackupTests {
         try await first.restore(five.encoded())
         #expect(try await names(first) == [" Trip "])
         let backup = try await first.export()
-        #expect(backup.schema == 13)
+        #expect(backup.schema == LedgerExport.currentSchema)
         let second = try await PhoneCountingTests.backend(engine: first.engine)
         try await second.restore(backup.encoded())
         #expect(try await names(second) == [" Trip "])

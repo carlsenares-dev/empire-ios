@@ -135,7 +135,7 @@ struct HomeCurrencyStoreOutsideTests {
         let wrongCurrency = Fixtures.row("market", "-99.45", "EUR", balance: "800.00")
         let overlap = try await Fixtures.add([wrongCurrency, refund], to: phone, as: "second.csv", id: second, order: 2)
         #expect(overlap.already == 2 && overlap.added == 0)
-        #expect(overlap.keptOtherCurrency == 1 && overlap.changedAmount == 0)
+        #expect(overlap.keptOtherCurrency == 1 && overlap.changedAmount == 1)
         #expect(try await phone.dashboard().total.expense == 0)
 
         let restored = try await PhoneCountingTests.backend(engine: phone.engine)

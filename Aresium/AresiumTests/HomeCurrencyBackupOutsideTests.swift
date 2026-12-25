@@ -30,7 +30,7 @@ struct HomeCurrencyBackupOutsideTests {
             let input = oldBackup(schema: schema)
             try await phone.restore(input.encoded())
             let current = try await phone.export()
-            #expect(current.schema == 13 && current.homeCurrency == "EUR")
+            #expect(current.schema == LedgerExport.currentSchema && current.homeCurrency == "EUR")
             #expect(current.accounts == input.accounts && current.imports == input.imports)
             #expect(current.payments.allSatisfy { $0.homeAtImport == nil })
             #expect(current.payments.count == input.payments.count)

@@ -114,10 +114,17 @@ final class PhoneWork {
 }
 
 extension LedgerExport {
-    /// Gives a fixture the fields available before the home currency was kept.
-    func beforeHomeCurrency(schema: Int) -> LedgerExport {
+    /// Gives a fixture the fields available before an import kept which account its file was for.
+    func beforeFileAccounts(schema: Int = 13) -> LedgerExport {
         var old = self
         old.schema = schema
+        for index in old.imports.indices { (old.imports[index].fileAccount, old.imports[index].leftOutPayments) = (nil, nil) }
+        return old
+    }
+
+    /// Gives a fixture the fields available before the home currency was kept.
+    func beforeHomeCurrency(schema: Int) -> LedgerExport {
+        var old = beforeFileAccounts(schema: schema)
         old.homeCurrency = nil
         for index in old.payments.indices { old.payments[index].homeAtImport = nil }
         for index in old.receipts.indices { old.receipts[index].homeAmountCurrency = nil }

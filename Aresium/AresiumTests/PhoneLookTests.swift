@@ -50,7 +50,8 @@ struct PhoneLookTests {
 
     @Test func formatsAreShownAsExamples() {
         #expect(LayoutDraft.dateFormats.map(LayoutDraft.example(of:))
-                == ["31.12.2026", "31.12.26", "2026-12-31", "31/12/2026", "12/31/2026", "31-12-2026", "20261231"])
+                == ["31.12.2026", "31.12.26", "2026-12-31", "31/12/2026", "12/31/2026", "31-12-2026", "20261231",
+                    "31 Dec 2026"])
         #expect(LayoutDraft.numberFormats.map(LayoutDraft.example(ofNumberFormat:)) == ["1.234,56", "1,234.56"])
     }
 

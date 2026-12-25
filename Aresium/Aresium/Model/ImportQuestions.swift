@@ -4,34 +4,46 @@ import Foundation
 // stored until its currency is confirmed, whoever wrote the file.
 
 /// The person's answers for one file. They stay with its attempt through Retry, an interruption and every further
-/// question.
+/// question, until the person gives others.
 nonisolated struct ImportChoice: Equatable, Sendable {
     /// The currency of the payments whose currency the file leaves open; nil: not asked yet.
     var rows: String?
     /// "Add up in", for the file that decides what a new store adds up in.
     var home: HomeCurrency?
+    /// How the dates of PayPal's file read, where they don't say it.
+    var dates: DateOrder?
     /// Exactly the layout the person confirmed: the file is read with this one only.
     var layout: CsvLayout?
-    /// The account the file's first reading named. Read with a confirmed layout, the engine no longer names the bank.
+    /// The account the file's first reading named, a hint and no answer. Read with a confirmed layout, the engine no longer names the bank.
     var account: LedgerAccount?
+    /// The account the person picked for the file, or named for it.
+    var goesTo: AccountPick?
+    /// What the person said about payments that an account has already.
+    var answers: ImportAnswers?
+    /// What the window showed when the person said Yes: only exactly that is saved. Nil: not confirmed.
+    var yes: ImportContent?
 
-    /// An answer adds to the ones given before: what it leaves out stays as it was.
+    /// An answer adds to the ones given before: what it leaves out stays as it was. A Yes is only ever its own.
     func adding(to earlier: ImportChoice) -> ImportChoice {
-        ImportChoice(rows: rows ?? earlier.rows, home: home ?? earlier.home, layout: layout ?? earlier.layout,
-                     account: account ?? earlier.account)
+        ImportChoice(rows: rows ?? earlier.rows, home: home ?? earlier.home, dates: dates ?? earlier.dates, layout: layout ?? earlier.layout,
+                     account: account ?? earlier.account, goesTo: goesTo ?? earlier.goesTo, answers: answers ?? earlier.answers, yes: yes)
     }
 
-    /// The account to store the file's payments under: the first reading's bank. An account that is only named after
-    /// the table's columns gives way to the one the confirmed layout finds.
+    /// The Yes doesn't hold any more, and neither does what was said about stored payments: both are asked again.
+    mutating func withdrawYes() { (yes, answers) = (nil, nil) }
+
+    /// The account a file read with the confirmed layout belongs to: the first reading's bank. An account that is only named
+    /// after the table's columns gives way to the one the layout finds, and any gives way to an account number.
     func account(for read: LedgerAccount) -> LedgerAccount {
-        guard let account, !account.id.hasPrefix(AccountKey.layoutPrefix) else { return read }
-        return LedgerAccount(id: account.id, name: account.name, iban: account.iban ?? read.iban,
+        guard layout != nil, let account, !account.id.hasPrefix(AccountKey.layoutPrefix) else { return read }
+        return LedgerAccount(id: account.iban == nil && read.iban != nil ? read.id : account.id, name: account.name, iban: account.iban ?? read.iban,
                              bank: account.bank ?? read.bank, currency: read.currency)
     }
 }
 
-/// What a file says about its currencies, for the person to confirm the open ones, and, in a new store, what to add up in.
-nonisolated struct CurrencyQuestion: Equatable, Sendable {
+/// What a window shows of a file read one way: what it says about its currencies, for the person to confirm the open ones,
+/// and, in a new store, what to add up in; and what saving it would do.
+nonisolated struct FileQuestion: Equatable, Sendable {
     /// How many of its first payments a window can show.
     static let shownPayments = 5
 
@@ -45,6 +57,24 @@ nonisolated struct CurrencyQuestion: Equatable, Sendable {
     let counted: HomeCurrency
     /// The layout the file was read with; nil for a bank's own and a file without one.
     let layout: CsvLayout?
+    /// What a Yes to it says; nil: it can't be confirmed, as it is refused or not judged yet.
+    var content: ImportContent?
+    /// The line about its account; nil: nothing to ask, or not judged yet.
+    var account: AccountQuestion?
+    /// The account that has payments of the file already, asked about before the line about its account; nil: none.
+    var overlap: ImportOverlap?
+    /// The kinds of payment nobody knows, for the person to say Yes to.
+    var unknownTypes: [PaypalRowReport.UnknownType] = []
+    /// Why it can't be imported with these answers.
+    var refusal: ImportRefusal?
+    /// Why it doesn't fit what its account has; nil: it does, or it isn't judged yet.
+    var stop: ImportStop?
+    /// Its columns as it was read, to change them where it doesn't fit; nil: it has none that can be changed.
+    var columns: LayoutGuess?
+    /// What earlier files of its table were read with, where that was something else.
+    var earlier: EarlierReading?
+    /// How many of its bookings can't be read, so that they would be missing. 0 where the file is refused: that says why.
+    var unread = 0
 
     /// `basis`: what the file was read with.
     init(check: CurrencyCheck, codes: [String: Int], preview: [BankTxn], basis: ReadBasis, layout: CsvLayout? = nil) {
@@ -64,6 +94,21 @@ nonisolated struct CurrencyQuestion: Equatable, Sendable {
         self.init(check: check, codes: codes, preview: preview, basis: basis)
     }
 
+    /// The whole file as it was read and judged.
+    init(_ read: ReadFile, proposal: ImportProposal? = nil, refusal: ImportRefusal? = nil) {
+        self.init(check: read.check, codes: read.file.currencyCodes, preview: read.file.transactions, basis: read.basis,
+                  layout: read.isBanksOwn ? nil : read.file.layout)
+        content = proposal?.content
+        account = proposal?.account
+        overlap = proposal?.overlap
+        unknownTypes = read.unknownTypes
+        self.refusal = refusal
+        stop = proposal?.stop
+        earlier = proposal?.earlier
+        unread = refusal == nil ? read.file.skippedBookedCount ?? 0 : 0
+        columns = stop == nil ? nil : LayoutGuess(asRead: read.file)
+    }
+
     var payments: Int { codes.values.reduce(0, +) }
 
     /// The currency its open payments get; nil when every payment says its own.
@@ -76,14 +121,31 @@ nonisolated struct CurrencyQuestion: Equatable, Sendable {
     var homeChoices: [HomeCurrency] { if case let .ask(among, _)? = home { among } else { [] } }
 }
 
+/// PayPal's file read in one of the two orders its dates allow.
+nonisolated struct DateReading: Equatable, Sendable {
+    let order: DateOrder
+    let question: FileQuestion
+    let firstDay: String
+    let lastDay: String
+
+    init(_ read: ReadFile, order: DateOrder) {
+        self.order = order
+        question = FileQuestion(read)
+        let days = read.file.transactions.map(\.day)
+        (firstDay, lastDay) = (days.min() ?? "", days.max() ?? "")
+    }
+}
+
 /// What a file that asks says when it is read again (`PhoneBackend.answer`).
 nonisolated enum ReadAnswer: Equatable, Sendable {
     /// It can be confirmed as it reads now.
-    case question(CurrencyQuestion)
+    case question(FileQuestion)
+    /// Its dates read both ways.
+    case dates([DateReading])
     /// Read this way its columns or amounts are unclear.
     case layout(LayoutGuess, [FileReading])
-    /// Read this way it can't be imported.
-    case refused(EngineError)
+    /// Read this way it can't be imported, for this reason in words.
+    case refused(String)
 }
 
 /// What a new store's first file says about the currency to add up in.
@@ -98,6 +160,12 @@ nonisolated enum FirstHome: Equatable, Sendable {
         case let .decided(home): home
         case let .ask(_, preset): preset
         }
+    }
+
+    /// The person's pick, where the file leaves the choice and it is among it; else what nobody has to answer.
+    func chosen(_ pick: HomeCurrency?) -> HomeCurrency {
+        guard case let .ask(among, preset) = self else { return preset }
+        return pick.flatMap { among.contains($0) ? $0 : nil } ?? preset
     }
 
     /// The first that applies: the file's own currency; the one its open payments get; the one most of its payments are
@@ -122,20 +190,33 @@ nonisolated enum FirstHome: Equatable, Sendable {
 
 /// A file of the import queue that waits for the person.
 enum ImportQuestion: Identifiable {
-    case layout(LayoutRequest), currency(CurrencyRequest)
+    /// Its columns are unclear.
+    case layout(LayoutRequest)
+    /// PayPal's file, whose dates read both ways.
+    case dates(DatesRequest)
+    /// It can be read; what is left are lines on one short window.
+    case confirm(ConfirmRequest)
 
     var id: UUID {
         switch self {
         case let .layout(request): request.id
-        case let .currency(request): request.id
+        case let .dates(request): request.id
+        case let .confirm(request): request.id
         }
     }
 }
 
-struct CurrencyRequest: Identifiable {
+struct DatesRequest: Identifiable {
     let id = UUID()
     let attempt: ImportAttempt
-    let question: CurrencyQuestion
+    /// The one the region writes first.
+    let readings: [DateReading]
+}
+
+struct ConfirmRequest: Identifiable {
+    let id = UUID()
+    let attempt: ImportAttempt
+    let question: FileQuestion
 }
 
 extension BankFile {

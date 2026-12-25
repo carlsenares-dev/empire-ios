@@ -407,7 +407,7 @@ struct HomeCurrencyChangeTests {
             }
             if after == .cancelled { work.intercept[.dashboard] = { throw CancellationError() } }
             let imports = ImportStore(dashboard: store, background: PhoneActivity())
-            imports.debugImport([PhoneTest.vrBank([("02.10.2025", "Fictional Kiosk", "Purchase", -500)])])
+            imports.debugImport([ImportQuestionTests.camt([("A", "EUR")])])
             await imports.importAndWait()
 
             #expect(try await phone.ledger.payments().count == 4, "both files are saved")

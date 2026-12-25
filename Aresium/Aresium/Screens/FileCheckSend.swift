@@ -89,16 +89,13 @@ struct BankFormatCardView: View {
             .disabled(card.shown == .sending)
     }
 
-    /// The bank's name, in the look of the login's fields: the keyboard's Send sends.
+    /// The bank's name: the keyboard's Send sends.
     private var field: some View {
         TextField("", text: $card.bank, prompt: Text("Name of the bank").foregroundStyle(AresiumColor.muted))
-            .font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
             .textContentType(.organizationName).textInputAutocapitalization(.words).autocorrectionDisabled()
             .submitLabel(.send).onSubmit(send)
             .focused($typing)
-            .padding(.horizontal, 14).frame(minHeight: 50)
-            .background(AresiumColor.fill, in: RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous).strokeBorder(AresiumColor.rowLine))
+            .lookField()
             .accessibilityLabel(Text("Name of the bank"))
     }
 
@@ -138,7 +135,7 @@ struct SharedFormatSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    FormNote(text: String(localized: "Only how your bank’s file is laid out: its column names, what each one holds and how dates and amounts are written. Never a payment, an amount, an IBAN or a name."))
+                    SettingsNote(text: String(localized: "Only how your bank’s file is laid out: its column names, what each one holds and how dates and amounts are written. Never a payment, an amount, an IBAN or a name."))
                         .padding(.top, 16)
                     SettingsSection(String(localized: "Bank")) {
                         line(Text("Name"), value: shared.bank.isEmpty ? Text("Not typed yet") : Text(verbatim: shared.bank),

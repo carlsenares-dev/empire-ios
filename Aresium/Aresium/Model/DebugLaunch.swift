@@ -6,6 +6,11 @@ nonisolated enum DebugLaunch {
         NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
             || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
+
+    /// `-importFile <path>`, once per file: files imported at launch as if picked, in the person's own store too.
+    static func importFiles(_ arguments: [String] = LaunchArguments.current) -> [URL] {
+        zip(arguments, arguments.dropFirst()).filter { $0.0 == "-importFile" }.map { URL(filePath: $0.1) }
+    }
 }
 
 /// The arguments a made-up store is filled by: the launch's, or a test's own.

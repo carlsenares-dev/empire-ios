@@ -44,6 +44,9 @@ struct ImportQuestionTests {
             + "Betrag;Währung;Soll/Haben;Saldo nach Buchung", name: name)
     }
 
+    /// Its open payments are dinars like the stated one, or nobody can say whether `1,200` is 1.2 or 1,200.
+    static let unclearInEuros = bank([("1,200", ""), ("13,00", ""), ("4,00", "KWD")])
+
     nonisolated static func camt(_ entries: [(id: String, currency: String?)]) -> ImportFile {
         let bookings = entries.map { entry in
             """
@@ -84,9 +87,14 @@ struct ImportQuestionTests {
         try await phone.ledger.payments().sorted { ($0.bookingDate, $0.sequence) < ($1.bookingDate, $1.sequence) }.map(\.currency)
     }
 
-    /// Imports one attempt and gives its result.
+    /// Imports one attempt and gives its result. Answers that leave nothing open are confirmed as in its window.
     private func take(_ attempt: ImportAttempt, _ phone: PhoneBackend) async throws -> PhoneImportResult {
-        try #require(try await phone.importFiles(attempts: [attempt]).first)
+        var attempt = attempt
+        if attempt.choice != ImportChoice() {
+            let confirmed = try await phone.confirming(attempt)
+            if attempt.choice.rows != nil || confirmed.choice.yes?.openCurrency == nil { attempt = confirmed }
+        }
+        return try #require(try await phone.importFiles(attempts: [attempt]).first)
     }
 
     private func attempt(_ file: ImportFile, _ choice: ImportChoice = ImportChoice()) -> ImportAttempt {
@@ -129,7 +137,7 @@ struct ImportQuestionTests {
         }
         var attempt = attempt(file)
         let asked = try await take(attempt, phone)
-        let question = try #require(asked.currencyQuestion)
+        let question = try #require(asked.question)
         #expect(asked.asks && !asked.failed && asked.added == 0 && asked.accountID == nil && asked.layoutGuess == nil)
         #expect(question.check.proposedRows == stored.count { $0 == "USD" } && question.payments == stored.count)
         #expect(question.preview.count == stored.count)
@@ -141,7 +149,7 @@ struct ImportQuestionTests {
 
         attempt.choice.rows = "USD"
         let saved = try await take(attempt, phone)
-        #expect(saved.currencyQuestion == nil && saved.added == stored.count)
+        #expect(saved.question == nil && saved.added == stored.count)
         #expect(try await currencies(phone) == stored)
         // Recorded now: the same attempt is replayed, also without its answer.
         attempt.choice = ImportChoice()
@@ -217,11 +225,11 @@ struct ImportQuestionTests {
             #expect(try await phone.ledger.homeCurrency() == nil, "a layout decides nothing")
             var attempt = attempt(Self.open)
             let asked = try await take(attempt, phone)
-            #expect(asked.currencyQuestion?.home == .decided(T.pounds) && asked.holdsLaterFiles)
+            #expect(asked.question?.home == .decided(T.pounds) && asked.asks)
             #expect(try await phone.ledger.homeCurrency() == nil)
             attempt.choice.rows = "GBP"
             let saved = try await take(attempt, phone)
-            #expect(saved.added == 2 && saved.homeQuestion == nil && !saved.holdsLaterFiles)
+            #expect(saved.added == 2 && saved.homeQuestion == nil && !saved.asks)
             #expect(try await phone.ledger.homeCurrency() == T.pounds)
             #expect(try await phone.ledger.payments().allSatisfy { $0.homeAtImport == "GBP" })
         }
@@ -294,20 +302,20 @@ struct ImportQuestionTests {
         try await T.open {
             let phone = try await PhoneTest.backend()
             let result = try await take(attempt(ImportFile(name: "leer.csv", data: Data())), phone)
-            #expect(result.failed && !result.holdsLaterFiles)
+            #expect(result.failed && !result.asks)
             #expect(try await phone.ledger.homeCurrency() == nil)
         }
     }
 
-    @Test func whileNothingIsDecidedTheFilesAfterAQuestionAreNotRead() async throws {
+    @Test func theFilesAfterAQuestionAreNotRead() async throws {
         let phone = try await PhoneTest.backend()
         try await phone.saveLayout(Self.german)
         let first = attempt(Self.bank([("12,00", "EUR")])), asking = attempt(Self.open), last = attempt(Self.bank([("7,00", "EUR")]))
         #expect(try await phone.importFiles(attempts: [asking, first, last]).map(\.attemptID) == [asking.id])
         #expect(try await phone.ledger.payments().isEmpty)
-        // The first one decides it: the others go on while one waits.
-        #expect(try await phone.importFiles(attempts: [first, asking, last]).map(\.attemptID) == [first.id, asking.id, last.id])
-        #expect(phone.summary.payments == 2)
+        // Nor once the first one decided what the store adds up in.
+        #expect(try await phone.importFiles(attempts: [first, asking, last]).map(\.attemptID) == [first.id, asking.id])
+        #expect(phone.summary.payments == 1)
     }
 
     // MARK: layouts
@@ -318,7 +326,7 @@ struct ImportQuestionTests {
         let layout = try #require(first.readings.first?.layout)
         // The layout alone answers only half of it.
         let half = try await take(attempt(Self.open, ImportChoice(layout: layout)), phone)
-        #expect(half.layoutGuess == nil && half.currencyQuestion != nil)
+        #expect(half.layoutGuess == nil && half.question != nil)
         #expect(try await phone.ledger.layouts().isEmpty)
         let saved = try await take(attempt(Self.open, ImportChoice(rows: "SEK", layout: layout)), phone)
         #expect(saved.added == 2)
@@ -329,7 +337,7 @@ struct ImportQuestionTests {
         // The bank's next file asks again, with that currency as its proposal, and remembers another answer.
         let next = Self.table(["09.10.2025;Fiktiv Laden;Neun;-9,00"], name: "next.csv")
         let asked = try await take(attempt(next), phone)
-        #expect(asked.currencyQuestion?.check.proposed == "SEK" && asked.currencyQuestion?.check.proposedFrom == .layout)
+        #expect(asked.question?.check.proposed == "SEK" && asked.question?.check.proposedFrom == .layout)
         #expect(try await take(attempt(next, ImportChoice(rows: "NOK")), phone).added == 1)
         kept.currency = "NOK"
         #expect(try await phone.ledger.layouts() == [kept])
@@ -349,7 +357,7 @@ struct ImportQuestionTests {
         let phone = try await PhoneTest.backend()
         let layout = Self.english(["Fee", "Fee currency"]) { $0.columns.fees = [4] }
         let file = Self.table(["2025-10-01;Fictional Shop;One;-12.00;0.50;EUR"], header: layout.header.joined(separator: ";"))
-        #expect(try await take(attempt(file, ImportChoice(layout: layout)), phone).currencyQuestion != nil)
+        #expect(try await take(attempt(file, ImportChoice(layout: layout)), phone).question != nil)
         guard case .refused = try await phone.answer(for: attempt(file), assuming: "GBP", layout: layout)
         else { throw EngineError.invalidAnswer("not refused") }
         let failed = try await take(attempt(file, ImportChoice(rows: "GBP", layout: layout)), phone)
@@ -358,18 +366,17 @@ struct ImportQuestionTests {
         #expect(try await phone.ledger.layouts().isEmpty)
     }
 
-    /// `1,200` is 1.2 euros, but could be 1,200 yen.
+    /// `1,200` is 1.2 dinars, but could be 1,200 euros.
     @Test func anotherCurrencyCanMakeAFileUnclearAndBack() async throws {
         let phone = try await PhoneTest.backend()
-        let file = Self.bank([("1,200", ""), ("13,00", "")])
-        let attempt = attempt(file)
-        #expect(try await take(attempt, phone).currencyQuestion?.codes == ["EUR": 2])
-        guard case let .layout(guess, readings) = try await phone.answer(for: attempt, assuming: "JPY", layout: nil)
+        let attempt = attempt(Self.unclearInEuros)
+        #expect(try await take(attempt, phone).question?.codes == ["KWD": 3])
+        guard case let .layout(guess, readings) = try await phone.answer(for: attempt, assuming: "EUR", layout: nil)
         else { throw EngineError.invalidAnswer("no layout question") }
-        #expect(guess.unsure == ["numberFormat"] && readings.count > 1)
-        guard case let .question(back) = try await phone.answer(for: attempt, assuming: "GBP", layout: nil)
+        #expect(guess.unsure == ["numberFormat"] && !readings.isEmpty)
+        guard case let .question(back) = try await phone.answer(for: attempt, assuming: "BHD", layout: nil)
         else { throw EngineError.invalidAnswer("no question") }
-        #expect(back.codes == ["GBP": 2] && back.preview.map(\.amount) == ["-1.20", "-13.00"])
+        #expect(back.codes == ["BHD": 2, "KWD": 1] && back.preview.map(\.amount) == ["-1.20", "-13.00", "-4.00"])
         #expect(try await phone.ledger.payments().isEmpty)
         #expect(try await phone.ledger.layouts().isEmpty)
     }
@@ -377,31 +384,31 @@ struct ImportQuestionTests {
     @Test func aRecognisedBanksFileKeepsItsAccountThroughTheColumnCheck() async throws {
         let phone = try await PhoneTest.backend()
         let before = try await take(attempt(Self.bank([("4,00", "EUR")], name: "before.csv")), phone)
-        // Read in yen its amounts are unclear, so its columns are asked about.
-        let file = Self.bank([("1,200", ""), ("13,00", "")])
-        let asked = try await take(attempt(file, ImportChoice(rows: "JPY")), phone)
+        // Read in euros its amounts are unclear, so its columns are asked about.
+        let file = Self.unclearInEuros
+        let asked = try await take(attempt(file, ImportChoice(rows: "EUR")), phone)
         let layout = try #require(asked.readings.first?.layout)
         #expect(layout.profile != nil && asked.askedAccount?.id == before.accountID)
         for account in [asked.askedAccount, nil] {
-            let choice = ImportChoice(rows: "JPY", layout: layout, account: account)
+            let choice = ImportChoice(rows: "EUR", layout: layout, account: account)
             let saved = try await take(attempt(file, choice), phone)
-            #expect(!saved.asks && !saved.failed && saved.added + saved.already == 2)
+            #expect(!saved.asks && !saved.failed && saved.added + saved.already == 3)
             #expect(saved.accountID == before.accountID && saved.bankFormat == nil)
         }
         #expect(try await phone.ledger.accounts().map(\.id) == [before.accountID])
         #expect(try await phone.ledger.layouts().isEmpty, "the bank's own layout is not frozen")
-        #expect(try await phone.ledger.payments().filter { $0.currency == "JPY" }.map(\.amount).sorted() == ["-1200.00", "-13.00"])
+        #expect(try await phone.ledger.payments().filter { $0.currency == "EUR" }.map(\.amount).sorted() == ["-1.20", "-13.00", "-4.00"])
         // Its next file reads as always.
         #expect(try await take(attempt(Self.bank([("4,00", "EUR")])), phone).already == 1)
     }
 
-    /// A file of a saved layout that names two currency columns, and one with commas that read two ways.
+    /// A file of a saved layout that names two currency columns, and one with a point that reads two ways.
     @Test(arguments: [0, 1]) func anUnclearSavedLayoutIsCheckedOnce(kind: Int) async throws {
         let phone = try await PhoneTest.backend()
         let layout = kind == 0 ? Self.english(["Currency", "Transaction currency"])
             : Self.english(["Currency", "Fee"]) { $0.columns.currency = 4; $0.columns.fees = [5] }
         let rows = kind == 0 ? ["2025-10-01;Fictional Shop;One;-12.00;EUR;GBP", "2025-10-02;Fictional Shop;Two;-12.50;EUR;EUR"]
-            : ["2025-10-01;Fictional Shop;One;-1,200;JPY;5", "2025-10-02;Fictional Shop;Two;-12.50;EUR;0.50"]
+            : ["2025-10-01;Fictional Shop;One;-1.200;EUR;5", "2025-10-02;Fictional Shop;Two;-12.50;EUR;0.50"]
         try await phone.saveLayout(layout)
         let file = Self.table(rows, header: layout.header.joined(separator: ";"))
         let asked = try await take(attempt(file), phone)
@@ -413,7 +420,7 @@ struct ImportQuestionTests {
         let saved = try await take(attempt(file, ImportChoice(layout: checked)), phone)
         #expect(!saved.asks && saved.added == 2)
         #expect(try await phone.ledger.layouts() == [checked])
-        #expect(try await phone.ledger.payments().map(\.amount).sorted() == (kind == 0 ? ["-12.00", "-12.50"] : ["-1205.00", "-13.00"]))
+        #expect(try await phone.ledger.payments().map(\.amount).sorted() == (kind == 0 ? ["-12.00", "-12.50"] : ["-13.00", "-6.20"]))
         #expect(try await take(attempt(file), phone).already == 2, "the next file asks nothing")
     }
 
@@ -431,7 +438,7 @@ struct ImportQuestionTests {
         try await phone.saveLayout(Self.labelled)
         let rows = (1...40).map { "0\($0 % 9 + 1).10.2025;Fiktiv Laden \($0);Einkauf;-\($0),00;\($0 < 6 ? "" : $0 == 6 ? "SEK" : "EUR")" }
         let asked = try await take(attempt(Self.table(rows, header: "Datum;Name;Zweck;Betrag;Währung")), phone)
-        let question = try #require(asked.currencyQuestion)
+        let question = try #require(asked.question)
         #expect(question.codes == ["EUR": 39, "SEK": 1] && question.payments == 40 && question.outside(.euro) == 1)
         #expect(question.preview.count == 5 && question.preview.allSatisfy { $0.currency == "EUR" })
         #expect(question.check.proposedRows == 5)
@@ -502,30 +509,86 @@ struct ImportQuestionTests {
         #expect(draft.layout == expected)
     }
 
+    /// "Two columns" and back to one: the column that marks money in and out still counts, so the payments read as before.
+    @Test func theMarkComesBackWithTheOneAmountColumn() async throws {
+        let marked = Self.english(["Mark", "Paid in"]) { $0.columns.sign = 4 }
+        let file = Self.table(["2025-10-01;Fictional Shop;One;12.34;S;", "2025-10-02;Fictional Shop;Two;4.56;H;"], header: marked.header.joined(separator: ";"))
+        let engine = try AresiumEngine.bundled()
+        var draft = LayoutDraft(guess: guess(marked))
+        draft.useTwoAmountColumns()
+        draft.choose(.credit, column: 5)
+        #expect(draft.layout?.columns.debit == 3 && draft.layout?.columns.credit == 5 && draft.layout?.columns.sign == nil)
+        draft.choose(.amount, column: 3)
+        #expect(draft.layout == marked)
+        let read = try await engine.readBankFile(file.data, layouts: [try #require(draft.layout)])
+        #expect(read.transactions.map(\.amount) == ["-12.34", "4.56"])
+    }
+
+    /// Reversed signs belong to one amount column. Money out and money in read as they are called, and back in one column the signs
+    /// are reversed as before.
+    @Test func twoAmountColumnsAreNeverReversed() async throws {
+        let reversed = Self.english(["Paid in"]) { $0.invertSign = true }
+        let file = Self.table(["2025-10-01;Fictional Shop;One;12.34;", "2025-10-02;Fictional Shop;Two;;4.56"], header: reversed.header.joined(separator: ";"))
+        var draft = LayoutDraft(guess: guess(reversed))
+        draft.useTwoAmountColumns()
+        draft.choose(.credit, column: 4)
+        let read = try await AresiumEngine.bundled().readBankFile(file.data, layouts: [try #require(draft.layout)])
+        #expect(read.transactions.map(\.amount) == ["-12.34", "4.56"])
+        draft.choose(.amount, column: 3)
+        #expect(draft.layout == reversed)
+    }
+
+    /// The labels inside a bank's text say nothing about another column.
+    @Test func anotherTextColumnHasNoLabels() {
+        let labelled = Self.english(["Details"]) { $0.labelledText = .init(labels: ["Ref"], counterparty: [], text: ["Ref"]) }
+        var draft = LayoutDraft(guess: guess(labelled))
+        draft.choose(.counterparty, column: 4)
+        #expect(draft.layout?.labelledText == labelled.labelledText)
+        draft.choose(.text, column: 1)
+        #expect(draft.layout?.labelledText == nil)
+        draft.choose(.text, column: 2)
+        #expect(draft.layout?.labelledText == labelled.labelledText)
+    }
+
     @Test func anotherNumberFormatKeepsTheIdsFormat() async throws {
         var draft = LayoutDraft(guess: guess(Self.rich))
         draft.numberFormat = "de"
         var expected = Self.rich
         expected.numberFormat = "de"
-        expected.commaGrouping = "format"
+        expected.commaGrouping = "currency"
         expected.idNumberFormat = "en"
         #expect(draft.layout == expected)
 
-        // A file whose commas read two ways isn't asked about again, and its payments keep their ids.
+        // Nothing named a format before.
+        var unnamed = guess(Self.rich)
+        unnamed.layout = nil
+        draft = LayoutDraft(guess: unnamed)
+        draft.choose(.date, column: 0)
+        draft.choose(.amount, column: 3)
+        #expect(draft.layout?.numberFormat == "de" && draft.layout?.commaGrouping == nil)
+        draft.numberFormat = "en"
+        #expect(draft.layout?.numberFormat == "en" && draft.layout?.commaGrouping == "currency" && draft.layout?.idNumberFormat == nil)
+    }
+
+    /// A file whose commas read two ways isn't asked about again once the person named the format, whatever its payments
+    /// show, and its payments keep their ids. `mixed`: one of them shows the other format.
+    @Test(arguments: [true, false]) func aNumberFormatPickedByHandIsAskedOnce(mixed: Bool) async throws {
         let phone = try await PhoneTest.backend()
         let layout = Self.english(["Currency"]) { $0.columns.currency = 4; $0.numberFormat = "de" }
         try await phone.saveLayout(layout)
-        let file = Self.table(["2025-10-01;Fictional Shop;One;-1,200;JPY", "2025-10-02;Fictional Shop;Two;-12,50;EUR",
-                               "2025-10-03;Fictional Shop;Three;-2,500;JPY"], header: layout.header.joined(separator: ";"))
+        let rows = ["2025-10-01;Fictional Shop;One;-1,200;EUR", "2025-10-03;Fictional Shop;Three;-2,500;EUR"]
+        let file = Self.table(rows + (mixed ? ["2025-10-05;Fictional Shop;Two;-12,50;EUR"] : []), header: layout.header.joined(separator: ";"))
         let asked = try #require(try await take(attempt(file), phone).layoutGuess)
-        #expect(asked.unsure.contains("numberFormat"))
-        draft = LayoutDraft(guess: asked)
-        draft.numberFormat = "en"
+        #expect(asked.unsure == ["numberFormat"] && asked.layout?.numberFormat == (mixed ? "de" : "en"))
+        var draft = LayoutDraft(guess: asked)
+        draft.numberFormat = mixed ? "en" : "de"
         let saved = try await take(attempt(file, ImportChoice(layout: draft.layout)), phone)
         #expect(!saved.asks && saved.added == 2)
         let payments = try await phone.ledger.payments()
-        #expect(payments.map(\.amount) == ["-1200.00", "-2500.00"])
-        #expect(payments.map(\.externalId) == [0, 2].map { asked.preview[$0].externalId })
+        #expect(payments.map(\.amount) == (mixed ? ["-1200.00", "-2500.00"] : ["-1.20", "-2.50"]))
+        #expect(payments.map(\.externalId) == [0, 1].map { asked.preview[$0].externalId })
+        let again = try await take(attempt(file), phone)
+        #expect(!again.asks && again.already == 2, "the next file asks nothing")
     }
 
     /// The account's own currency is kept as it always was: the last payment's.
