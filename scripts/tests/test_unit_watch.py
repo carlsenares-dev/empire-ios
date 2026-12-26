@@ -404,7 +404,7 @@ class OrderTests(Folder):
 class SimulatorTests(Folder):
     """Which simulator the tests run in (test-unit-simulator.py)."""
 
-    def choose(self, github, simulators=SIMULATORS, sdk="27.2"):
+    def choose(self, github, simulators=SIMULATORS, sdk="27.2", major=None):
         chooser, self.created = load("test-unit-simulator.py"), []
         def output(*command):
             if command[1] == "create":
@@ -412,7 +412,7 @@ class SimulatorTests(Folder):
             return {"list": json.dumps(simulators), "create": UDID, "iphonesimulator": sdk}[command[1]] + "\n"
         chooser.output = output
         with mock.patch("sys.stderr", io.StringIO()) as said:
-            chosen = chooser.choose(github)
+            chosen = chooser.choose(github, major)
         return chosen, said.getvalue()
 
     def test_on_github_it_is_the_image_s_own_for_the_selected_xcode(self):
@@ -436,6 +436,17 @@ class SimulatorTests(Folder):
     def test_without_the_runtime_it_needs_a_mac_run_stops(self):
         with self.assertRaisesRegex(SystemExit, "27.0 simulator runtime is required"):
             self.choose(False, {"runtimes": [runtime("27.2")], "devices": {}})
+
+    def test_a_named_ios_gets_a_new_one_with_its_newest_version_anywhere(self):
+        simulators = {"runtimes": [runtime("27.2"), runtime("26.4"), runtime("26.10"), runtime("26.5")], "devices": {}}
+        for github in (True, False):
+            self.assertEqual(self.choose(github, simulators, major="26")[0], (UDID, 1, "iPhone 17, iOS 26.10"))
+            self.assertEqual(self.created, [("iPhone 17", "iOS-26.10")])
+
+    def test_without_the_named_ios_a_run_stops(self):
+        for github in (True, False):
+            with self.assertRaisesRegex(SystemExit, "iOS 26 simulator runtime is required"):
+                self.choose(github, major="26")
 
     def test_the_image_s_simulator_runs_the_tests_and_is_not_deleted(self):
         repo = Repo(self.folder)

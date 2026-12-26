@@ -440,7 +440,8 @@ struct ContentView: View {
                 }
             }
             .background {
-                // Import data's file picker, on a view of its own (one file picker per view; the restore's is below).
+                // The file pickers of Import data and of the restore, each on a view of its own, side by side: on iOS 26 one
+                // that has another around it never opens.
                 Color.clear
                     .fileImporter(isPresented: $picksFiles, allowedContentTypes: importTypes,
                                   allowsMultipleSelection: true) { result in
@@ -449,12 +450,13 @@ struct ContentView: View {
                         case let .failure(error): imports.show(error.localizedDescription, success: false)
                         }
                     }
+                Color.clear
+                    .fileImporter(isPresented: $restoringExport, allowedContentTypes: [.json]) { result in
+                        if case let .success(url) = result { Task { await phoneData.restore(from: url) } }
+                    }
             }
             .receiptCapture(receipts, palette: palette)
             .cashEntry($cashEntry, saved: cashEntrySaved)
-            .fileImporter(isPresented: $restoringExport, allowedContentTypes: [.json]) { result in
-                if case let .success(url) = result { Task { await phoneData.restore(from: url) } }
-            }
         }
         .onChange(of: taps.openedURL, initial: true) { _, _ in
             if let url = taps.take() { route(url) }

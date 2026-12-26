@@ -31,6 +31,8 @@ The first command runs correctness tests with ad hoc simulator signing. The seco
 
 String sync runs Xcode's extraction and edits the catalogs. Review removals and fill new translations before running the check. The check validates translations and placeholders. Pull requests and pushes to main run both the check and the CI unit suite in one job.
 
+`TEST_UNIT_IOS=26 bash scripts/test-unit.sh Aresium` runs the tests on the newest installed iOS 26 simulator, the oldest iOS the apps support. Run it before a release.
+
 ## Test data and UI checks
 
 Use fictional examples that you can explain and reproduce. Never attach a real statement, receipt, export or screen capture to an issue. In Aresium the Debug argument `-sampleData` opens the read-only widget gallery fixture. For editable data, use `-samplePhone` to import the tour and test files into a temporary ledger. Use `-samplePhoneEmpty` to start empty. With either, `-homeCurrency GBP` puts the made-up data in another home currency, and `-sampleFormerHome` (with `-samplePhone`) adds entries, balances and an account from a former one.
