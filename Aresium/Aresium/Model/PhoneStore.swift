@@ -2648,15 +2648,6 @@ nonisolated enum LedgerSchemaV11: VersionedSchema {
     }
 }
 
-private extension LedgerSchemaV11 {
-    /// Every store from before the home currency was kept counts in euros, an empty one too.
-    static func settleEuro(in context: ModelContext) throws {
-        guard try context.fetch(FetchDescriptor<LedgerSettings>()).isEmpty else { return }
-        context.insert(LedgerSettings(homeCurrency: "EUR"))
-        try context.save()
-    }
-}
-
 /// Version 12 only adds to what an import keeps; every other model is version 11's.
 nonisolated enum LedgerSchemaV12: VersionedSchema {
     static let versionIdentifier = Schema.Version(12, 0, 0)
@@ -2774,10 +2765,8 @@ nonisolated enum LedgerMigrationPlan: SchemaMigrationPlan {
                  didMigrate: { context in
              try LedgerSchemaV10.migrateImportsAndBalances(in: context)
          }),
-         .custom(fromVersion: LedgerSchemaV10.self, toVersion: LedgerSchemaV11.self, willMigrate: nil,
-                 didMigrate: { context in
-             try LedgerSchemaV11.settleEuro(in: context)
-         }),
+         // Its euros come with the opening (`PhoneLedger.giveAmountsTheirHome`): a store without amounts stays undecided.
+         .lightweight(fromVersion: LedgerSchemaV10.self, toVersion: LedgerSchemaV11.self),
          .lightweight(fromVersion: LedgerSchemaV11.self, toVersion: LedgerSchemaV12.self)]
     }
 }

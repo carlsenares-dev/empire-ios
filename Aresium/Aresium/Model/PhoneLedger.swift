@@ -366,7 +366,7 @@ actor PhoneLedger: ModelActor {
     // MARK: home currency
 
     /// What this store adds up in; nil while nothing has decided it. A value that cannot be read is damage: the store
-    /// counts in euros and the row stays as it is. Amounts without a row (an upgrade that was cut off) are euros too.
+    /// counts in euros and the row stays as it is. Amounts without a row (from before it was kept) are euros too.
     func homeCurrency() throws -> HomeCurrency? {
         guard let settings = try storedSettings() else { return try Self.holdsAmounts(in: modelContext) ? .euro : nil }
         if let currency = HomeCurrency(settings.homeCurrency) { return currency }
@@ -415,8 +415,9 @@ actor PhoneLedger: ModelActor {
 
     private func storedSettings() throws -> StoredSettings? { try fetch(FetchDescriptor<StoredSettings>()).first }
 
-    /// Before the store is exposed: amounts without a row (an upgrade that was cut off) are in euros, and stay so when
-    /// the last of them is deleted. A store without amounts stays undecided.
+    /// Before the store is exposed: amounts without a row are from before the home currency was kept, so in euros, and
+    /// stay so when the last of them is deleted. A store without amounts stays undecided, an upgraded one too: its first
+    /// file decides, as in a new one.
     nonisolated static func giveAmountsTheirHome(in context: ModelContext) throws {
         guard try context.fetchCount(FetchDescriptor<StoredSettings>()) == 0, try holdsAmounts(in: context) else { return }
         context.insert(StoredSettings(homeCurrency: HomeCurrency.euro.code))

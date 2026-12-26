@@ -100,7 +100,7 @@ struct HomeCurrencyStoreTests {
 
     enum Old: CaseIterable { case empty, onlyALayout, onlyACategory, payment }
 
-    @Test(arguments: Old.allCases) func everyUpgradedStoreIsInEuros(kind: Old) async throws {
+    @Test(arguments: Old.allCases) func anUpgradedStoreIsInEurosOnceItHoldsAmounts(kind: Old) async throws {
         let storage = PhoneTest.storage()
         defer { try? FileManager.default.removeItem(at: storage.root) }
         let layout = BankFormatTests.layout, id = UUID()
@@ -125,11 +125,29 @@ struct HomeCurrencyStoreTests {
         try await T.open {
             for _ in 0..<2 {
                 let ledger = try await T.opened(storage)
-                #expect(try await ledger.settingsForTest() == ["EUR"])
-                #expect(try await ledger.homeCurrency() == .euro)
+                #expect(try await ledger.settingsForTest() == (kind == .payment ? ["EUR"] : []))
+                #expect(try await ledger.homeCurrency() == (kind == .payment ? .euro : nil))
                 #expect(try await ledger.allStoredPayments() == (kind == .payment ? [payment] : []))
                 #expect(try await ledger.layouts() == (kind == .onlyALayout ? [layout] : []))
             }
+        }
+    }
+
+    /// Installed before the home currency was kept, never filled, then updated: the first file counts, as in a new store.
+    @Test(arguments: ["GBP", "USD", "EUR"])
+    func anEmptyUpgradedStoreTakesTheCurrencyOfItsFirstFile(code: String) async throws {
+        let file = try #require(HomeCurrency(code)), storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        try await T.writeV10(storage)
+        try await T.open {
+            // Opened once and closed again before the first file.
+            #expect(try await T.opened(storage).settingsForTest().isEmpty)
+            let ledger = try await T.opened(storage)
+            #expect(try await ledger.countedHome() == T.pounds, "the region's until then")
+            let added = try await ledger.add(T.file([T.row("a", file.code)]), account: T.account, fileName: "a.csv", home: file)
+            #expect(added.firstHome == file && added.added == 1)
+            #expect(try await ledger.stamps() == ["a": file.code])
+            #expect(try await T.opened(storage).settingsForTest() == [file.code])
         }
     }
 
@@ -275,6 +293,17 @@ struct HomeCurrencyStoreTests {
             let phone = try await undecided()
             try await T.open(region) { try await enter(entry, in: phone) }
             #expect(try await phone.ledger.settingsForTest() == [code])
+        }
+    }
+
+    @Test(arguments: [Entry.cash, .receipt]) func theFirstEntryByHandDecidesInAnEmptyUpgradedStoreToo(entry: Entry) async throws {
+        let storage = PhoneTest.storage()
+        defer { try? FileManager.default.removeItem(at: storage.root) }
+        try await T.writeV10(storage)
+        try await T.open {
+            let phone = try await PhoneTest.backend(storage: storage)
+            try await enter(entry, in: phone)
+            #expect(try await phone.ledger.settingsForTest() == ["GBP"])
         }
     }
 
