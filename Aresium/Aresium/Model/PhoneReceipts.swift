@@ -175,6 +175,7 @@ extension PhoneBackend {
         var after = draft.receipt(id: id, created: before.created)
         after.direction = before.direction
         after.kind = before.kind
+        after.categorySource = CategorySource.stored(after.categorySource, with: after.category, after: before.categorySource.rawValue)
         let teaching = draft.categorySource == .manual && after.category != before.category ? after.category : nil
         let matching = ReceiptEdit.matchesAgain(before, after)
         after.paymentID = matching ? nil : before.paymentID

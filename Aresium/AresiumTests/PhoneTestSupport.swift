@@ -186,3 +186,9 @@ extension PhoneLedger {
         try enginePhoneLedger(counted: counted, stored: stored, accounts: accounts, admission: admission, home: .euro)
     }
 }
+
+extension PaymentList {
+    /// The days of a list that is one part, as every list but Not sorted's is.
+    var headsDays: Bool { parts.allSatisfy(\.headsDays) }
+    var dayTotals: [String: Double]? { parts.isEmpty ? [:] : parts.first?.dayTotals }
+}

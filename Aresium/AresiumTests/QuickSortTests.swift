@@ -140,7 +140,7 @@ struct QuickSortTests {
         let keys = try await phone.engine.merchantKeys(erika.map { $0.sorting(raw: false) })
         let learned = try await phone.ledger.learned()
         #expect(!keys.isEmpty && keys.allSatisfy { !$0.isEmpty && learned[$0] == "selling-things" }, "the name learned")
-        #expect(flow.position == 1 && flow.sortedPayments == 3 && flow.lastSorted == 0 && flow.canUndo)
+        #expect(flow.position == 1 && flow.sortedPayments == 3 && flow.lastSaved == 0 && flow.canUndo)
         #expect(flow.card?.group.name == "Fiktiv Kiosk" && flow.progress == "2 of 2, 3 sorted")
         #expect(store.quickSortGroups.map(\.name) == ["Fiktiv Kiosk"], "the dashboard built again, its groups with it")
 
@@ -482,12 +482,12 @@ struct QuickSortTests {
         #expect(QuickSortWording.summaryTitle(sorted: 84, language: .german) == "84 Buchungen sortiert")
         #expect(QuickSortWording.summaryTitle(sorted: 0) == "Nothing sorted")
         #expect(QuickSortWording.summaryTitle(sorted: 0, language: .german) == "Nichts sortiert")
-        #expect(QuickSortWording.summaryLine(names: 9, skipped: 3, left: 20) == "From 9 names, 3 skipped")
-        #expect(QuickSortWording.summaryLine(names: 9, skipped: 3, left: 20, language: .german)
+        #expect(QuickSortWording.summaryLine(names: 9, skipped: 3, rest: .toSort) == "From 9 names, 3 skipped")
+        #expect(QuickSortWording.summaryLine(names: 9, skipped: 3, rest: .toSort, language: .german)
                 == "Von 9 Namen, 3 übersprungen")
-        #expect(QuickSortWording.summaryLine(names: 9, skipped: 0, left: 0, language: .german)
+        #expect(QuickSortWording.summaryLine(names: 9, skipped: 0, rest: .nothing, language: .german)
                 == "Von 9 Namen. Alles ist sortiert.")
-        #expect(QuickSortWording.summaryLine(names: 0, skipped: 2, left: 5) == "2 skipped")
+        #expect(QuickSortWording.summaryLine(names: 0, skipped: 2, rest: .toSort) == "2 skipped")
     }
 
     @Test func voiceOverReadsACardAsOne() async throws {

@@ -119,18 +119,21 @@ final class PaymentSums {
 struct SummedPayments: Identifiable {
     /// The name's `nameKey`.
     let key: String
+    /// It adds up the name's payments left unsorted (`PaymentList.Part`): the same name can have a row in both parts.
+    let leftUnsorted: Bool
     /// Its payments in the list's order (oldest first, as the list), shown below the row when it is open.
     let rows: [TransactionRow]
     /// The net sum in cents (integer cents, as the name's page counts, so no floating point errors add up).
     let cents: Int
 
-    init(key: String, rows: [TransactionRow]) {
+    init(key: String, rows: [TransactionRow], leftUnsorted: Bool = false) {
         self.key = key
+        self.leftUnsorted = leftUnsorted
         self.rows = rows
         cents = rows.reduce(0) { $0 + Int(($1.transaction.countedAmount * 100).rounded()) }
     }
 
-    var id: String { "sum:" + key }
+    var id: String { (leftUnsorted ? "sum-left:" : "sum:") + key }
     var count: Int { rows.count }
     var total: Double { Double(cents) / 100 }
     /// The newest payment: the summed row stands where it would, and shows its name.
@@ -166,44 +169,79 @@ enum PaymentListEntry: Identifiable {
 /// (`sums`, the choices) is one row where its newest payment would be; a name with one payment, a payment without a name
 /// and a withdrawal's covered row stay single. Built once per change of the dashboard or the choices
 /// (`DashboardStore.paymentList`), never per row or per `body`.
+///
+/// Not sorted's list has two parts, what is still to sort and what was left unsorted (`dividesLeft`); every other list is
+/// one. Names add up within a part, and each part has its own days and day totals.
 struct PaymentList {
+    struct Part: Identifiable {
+        let leftUnsorted: Bool
+        let rows: [TransactionRow]
+        let entries: [PaymentListEntry]
+        /// The names with two or more payments in the part, in its order.
+        let sumKeys: [String]
+        /// Every such name shows as one row.
+        let allSummed: Bool
+        var id: Bool { leftUnsorted }
+
+        init(rows: [TransactionRow], leftUnsorted: Bool = false, offered: Bool, sums: (String) -> Bool) {
+            self.rows = rows
+            self.leftUnsorted = leftUnsorted
+            var positions: [String: [Int]] = [:]
+            for (index, row) in rows.enumerated() where offered {
+                if let key = PaymentList.nameKey(row.transaction) { positions[key, default: []].append(index) }
+            }
+            let several = positions.filter { $0.value.count > 1 }
+            let summed = Set(several.keys.filter(sums))
+            var entries: [PaymentListEntry] = []
+            for (index, row) in rows.enumerated() {
+                guard let key = PaymentList.nameKey(row.transaction), let members = several[key] else {
+                    entries.append(.payment(row, addsUp: false))
+                    continue
+                }
+                guard summed.contains(key) else {
+                    entries.append(.payment(row, addsUp: true))
+                    continue
+                }
+                if index == members.last {
+                    entries.append(.summed(SummedPayments(key: key, rows: members.map { rows[$0] }, leftUnsorted: leftUnsorted)))
+                }
+            }
+            self.entries = entries
+            var seen = Set<String>()
+            sumKeys = rows.compactMap { row in
+                guard let key = PaymentList.nameKey(row.transaction), several[key] != nil,
+                      seen.insert(key).inserted else { return nil }
+                return key
+            }
+            allSummed = summed.count == several.count
+        }
+    }
+
+    /// What is to sort, then what was left unsorted; only parts with payments.
+    let parts: [Part]
+    /// Every part's, in the order the page shows them.
     let rows: [TransactionRow]
     let entries: [PaymentListEntry]
-    /// The names with two or more payments here, in the list's order: what the category's icon adds up or separates.
+    /// The names with two or more payments in a part, in the list's order: what the category's icon adds up or separates.
     let sumKeys: [String]
     /// Some name has two or more payments here: the category's icon shows.
     var canSum: Bool { !sumKeys.isEmpty }
     /// Every such name shows as one row: the category's icon shows on.
     let allSummed: Bool
 
-    /// `offered: false` when adding up is unavailable: every row single, no Add up.
-    init(rows: [TransactionRow], offered: Bool = true, sums: (String) -> Bool) {
-        self.rows = rows
-        var positions: [String: [Int]] = [:]
-        for (index, row) in rows.enumerated() where offered {
-            if let key = Self.nameKey(row.transaction) { positions[key, default: []].append(index) }
-        }
-        let several = positions.filter { $0.value.count > 1 }
-        let summed = Set(several.keys.filter(sums))
-        var entries: [PaymentListEntry] = []
-        for (index, row) in rows.enumerated() {
-            guard let key = Self.nameKey(row.transaction), let members = several[key] else {
-                entries.append(.payment(row, addsUp: false))
-                continue
-            }
-            guard summed.contains(key) else {
-                entries.append(.payment(row, addsUp: true))
-                continue
-            }
-            if index == members.last { entries.append(.summed(SummedPayments(key: key, rows: members.map { rows[$0] }))) }
-        }
-        self.entries = entries
+    /// `offered: false` when adding up is unavailable: every row single, no Add up. `dividesLeft`: the payments left
+    /// unsorted are a part of their own.
+    init(rows: [TransactionRow], offered: Bool = true, dividesLeft: Bool = false, sums: (String) -> Bool) {
+        let left = dividesLeft ? rows.filter { $0.transaction.leftUnsorted == true } : []
+        let others = left.isEmpty ? rows : rows.filter { $0.transaction.leftUnsorted != true }
+        let parts = [Part(rows: others, offered: offered, sums: sums),
+                     Part(rows: left, leftUnsorted: true, offered: offered, sums: sums)].filter { !$0.rows.isEmpty }
+        self.parts = parts
+        self.rows = parts.flatMap(\.rows)
+        entries = parts.flatMap(\.entries)
         var seen = Set<String>()
-        sumKeys = rows.compactMap { row in
-            guard let key = Self.nameKey(row.transaction), several[key] != nil, seen.insert(key).inserted else { return nil }
-            return key
-        }
-        allSummed = !several.isEmpty && summed.count == several.count
+        sumKeys = parts.flatMap(\.sumKeys).filter { seen.insert($0).inserted }
+        allSummed = !sumKeys.isEmpty && parts.allSatisfy(\.allSummed)
     }
 
     static let empty = PaymentList(rows: [], sums: { _ in false })
@@ -214,7 +252,7 @@ struct PaymentList {
         transaction.coveredBy == nil ? transaction.nameKey : nil
     }
 
-    /// The summed row of this name, if the name is summed here.
+    /// The summed row of this name, if the name is summed here (of the first part that has one).
     func summed(_ key: String) -> SummedPayments? {
         for case let .summed(sum) in entries where sum.key == key { return sum }
         return nil
@@ -242,7 +280,8 @@ extension DashboardStore {
         cachedList(PaymentListKey(category: category, month: month, side: side)) {
             let categoryKey = sumCategoryKey(category)
             let choices = sums.choices
-            return PaymentList(rows: transactions(category: category, month: month, side: side), offered: offersSums) {
+            return PaymentList(rows: transactions(category: category, month: month, side: side), offered: offersSums,
+                               dividesLeft: category == CategoryName.uncategorised) {
                 choices.sums(name: $0, category: categoryKey)
             }
         }

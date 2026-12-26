@@ -17,7 +17,7 @@ struct ImportFileAccountTests {
         defer { try? FileManager.default.removeItem(at: storage.root) }
         for _ in 0..<2 {
             let ledger = try await HomeTest.opened(storage), export = try await ledger.export()
-            #expect(export.schema == 14 && export.homeCurrency == "EUR")
+            #expect(export.schema == 15 && export.homeCurrency == "EUR")
             #expect(export.imports.count == 6 && export.imports.allSatisfy { $0.fileAccount == nil && $0.leftOutPayments == nil })
             let expected = [Old.Bank.n26.bookings(1...3), Old.Bank.vr.bookings(1...6), Old.Bank.vr.bookings(3...6),
                             Old.Bank.c24.bookings(1...6), Old.Bank.bare.bookings(1...1)].joined()

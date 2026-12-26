@@ -184,6 +184,9 @@ nonisolated struct Transaction: Codable, Identifiable {
     var fixedCostKey: String? = nil
     /// It names only a payment service, no shop (`ShopIdentities.namesOnlyService`): Quick Sort gives it a card of its own.
     var namesOnlyService: Bool? = nil
+    /// Not sorted because the person left it so (`CategorySource.left`): quick sort leaves it out, and the list of what is
+    /// not sorted has it under its own heading.
+    var leftUnsorted: Bool? = nil
     var accountName: String? = nil
     var paypalTopUp: Bool? = nil
     var uncountedCurrency: CurrencyMark? = nil

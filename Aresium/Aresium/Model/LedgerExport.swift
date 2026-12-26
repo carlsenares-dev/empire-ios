@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated struct LedgerExport: Codable, Equatable, Sendable {
-    static let currentSchema = 14
+    static let currentSchema = 15
     /// The versions `decode` reads.
     static let readableSchemas = 1...currentSchema
     static let appName = "Aresium"
@@ -192,6 +192,9 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         guard schema >= 9 || (!payments.contains { $0.categorySource == .single }
             && !receipts.contains { $0.categorySource == .single })
         else { throw LedgerError.invalidExport("single category source before schema 9") }
+        guard schema >= 15 || (!payments.contains { $0.categorySource == .left }
+            && !receipts.contains { $0.categorySource == .left })
+        else { throw LedgerError.invalidExport("left category source before schema 15") }
     }
 
     /// Store days use the local time zone and the Gregorian calendar.
@@ -263,7 +266,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
                 guard paymentCategories.contains(category) else { throw fail("payment category \(category)") }
             }
             guard payment.extraCategories.allSatisfy(listedIDs.contains) else { throw fail("payment extra category") }
-            guard (payment.category == nil) == (payment.categorySource == .none) else { throw fail("category source") }
+            guard (payment.category == nil) == CategorySource.isUnsorted(payment.categorySource) else { throw fail("category source") }
         }
         guard schema >= 4 || (nameRules.isEmpty && !payments.contains { $0.ownName != nil })
         else { throw fail("names before schema 4") }
@@ -304,7 +307,7 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
             if let category = receipt.category {
                 guard paymentCategories.contains(category) else { throw fail("receipt category \(category)") }
             }
-            guard (receipt.category == nil) == (receipt.categorySource == .none) else { throw fail("receipt category source") }
+            guard (receipt.category == nil) == CategorySource.isUnsorted(receipt.categorySource) else { throw fail("receipt category source") }
             if let payment = receipt.paymentID {
                 guard receipt.method == .card, receipt.direction == .out, ids.contains(payment),
                       joined.insert(payment).inserted

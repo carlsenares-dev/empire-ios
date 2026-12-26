@@ -81,6 +81,70 @@ struct QuickSortSuggestionTests {
         #expect(phone.summary.chosen.contains { $0.id == "drugstore" }, "it was ticked before, so it stays")
     }
 
+    /// Its name typed as a new category is the same choice, in either language and whether its tile shows or not.
+    @Test(arguments: ["Pets", "haustiere"], [true, false])
+    func itsNameTypedIsTheSameAsItsTile(_ typed: String, itsTileShows: Bool) async throws {
+        let (phone, store) = try await setup()
+        let before = try await phone.ledger.batchSnapshot()
+        if !itsTileShows { phone.beforeWork = { work in if work == .suggestions { throw BatchChangeError.changed } } }
+        let flow = QuickSortFlow(store: store)
+        await flow.prepare()
+        let card = try #require(flow.card)
+        try #require(card.suggested == (itsTileShows ? "Pets" : nil) && card.ids.count == 3)
+        let observer = await phone.ledger.batchObserver()
+        let revision = observer.token.revision
+        card.beginNewCategory()
+        card.newCategory.name = typed
+        await card.createAndSort()
+        #expect(observer.token.revision == revision + 1, "ticked and sorted in one save")
+        #expect(flow.problem == nil && card.saveError == nil && card.newCategory.problem == nil)
+        #expect(flow.outcomes == [.sorted(payments: 3)] && flow.canUndo && flow.progress == "2 of 3, 3 sorted")
+        #expect(phone.summary.chosen.map(\.id) == ["groceries", "salary", "pets"])
+        let sorted = try await phone.ledger.payments().filter { $0.category == "pets" }
+        #expect(Set(sorted.map(\.id)) == card.ids && sorted.allSatisfy { $0.categorySource == .manual })
+
+        await flow.undo()
+        #expect(flow.problem == nil && flow.position == 0 && flow.card?.ids == card.ids)
+        #expect(try await phone.ledger.batchSnapshot() == before, "the payments, the learned name and the tick")
+        #expect(phone.summary.chosen.map(\.id) == ["groceries", "salary"])
+    }
+
+    /// The name of one that belongs to the other direction: offered for this one in the same save, and taken back with it.
+    @Test func theNameOfOneFromTheOtherSideTicksAndOffersItInOneSave() async throws {
+        let (phone, store) = try await setup(chosen: ["groceries"])
+        let before = try await phone.ledger.batchSnapshot()
+        let flow = QuickSortFlow(store: store)
+        await flow.prepare()
+        let card = try #require(flow.card)
+        try #require(card.group.side == .spend)
+        card.beginNewCategory()
+        card.newCategory.name = try #require(phone.catalog?.category("salary")?.name.en)
+        await card.createAndSort()
+        #expect(flow.problem == nil && card.saveError == nil && flow.outcomes == [.sorted(payments: 3)])
+        let list = try await phone.categories()
+        #expect(list.isChosen("salary") && list.hasOtherSide("salary"))
+        #expect(try await phone.paymentCount(in: "salary") == 3)
+        await flow.undo()
+        #expect(flow.problem == nil && flow.position == 0)
+        #expect(try await phone.ledger.batchSnapshot() == before)
+    }
+
+    /// One of Aresium's own unticked between the look at the typed name and its making: made for the card, it is ticked again and
+    /// sorts no other shop's payments.
+    @Test func makingACategoryOnACardSortsNothingElse() async throws {
+        let (phone, store) = try await setup()
+        let flow = QuickSortFlow(store: store)
+        await flow.prepare()
+        flow.skip(); flow.skip()
+        let card = try #require(flow.card)
+        try #require(card.title == "Fiktiva Muster")
+        card.beginNewCategory()
+        card.newCategory.name = "Pets"
+        #expect(await card.createCategory(sorting: false) == "Pets")
+        #expect(try await phone.categories().isChosen("pets"))
+        #expect(try await phone.paymentCount(in: "pets") == 0)
+    }
+
     /// Another tile than the suggestion ticks nothing.
     @Test func anotherTileLeavesTheSuggestionUnticked() async throws {
         let (phone, store) = try await setup()
@@ -189,6 +253,61 @@ struct QuickSortSuggestionTests {
         flow.skip()
         #expect(flow.card?.suggested == "Drugstore")
         #expect(QuickSortFlow(store: DashboardStore()).card == nil)
+    }
+
+    @Test func leaveUnsortedWaitsForThemAsTheTilesDo() async throws {
+        let (phone, store) = try await setup()
+        let before = try await phone.ledger.batchSnapshot()
+        let flow = QuickSortFlow(store: store)
+        #expect(flow.canSkip && !flow.canLeave && !flow.canUseTiles)
+        await flow.leave()
+        #expect(flow.outcomes.isEmpty && flow.problem == nil)
+        #expect(try await phone.ledger.batchSnapshot() == before, "nothing is saved")
+        await flow.prepare()
+        #expect(flow.canLeave && flow.canUseTiles)
+        await flow.leave()
+        #expect(flow.outcomes == [.left(payments: 3)] && flow.card?.suggested == "Drugstore")
+    }
+
+    /// A card left while the dry run still works makes that run useless: it starts over, for the cards to come.
+    @Test func aCardLeftMeanwhileCostsNoSuggestions() async throws {
+        let (phone, store) = try await setup()
+        let flow = QuickSortFlow(store: store)
+        let running = TestSuspension()
+        var runs = 0
+        phone.beforeWork = { work in
+            guard work == .suggestions else { return }
+            runs += 1
+            guard runs == 1 else { return }
+            try await running.sleep()
+            throw BatchChangeError.changed
+        }
+        let preparing = Task { await flow.prepare(patience: .zero) }
+        await running.entered()
+        while !flow.isPrepared { await Task.yield() }
+        await flow.leave()
+        #expect(flow.outcomes == [.left(payments: 3)] && flow.card?.suggested == nil)
+        running.release()
+        await preparing.value
+        #expect(runs == 2)
+        await flow.undo()
+        #expect(flow.card?.suggested == "Pets")
+        flow.skip()
+        #expect(flow.card?.suggested == "Drugstore")
+    }
+
+    @Test func theDryRunGivesUpWhenEverythingKeepsChanging() async throws {
+        let (phone, store) = try await setup()
+        let flow = QuickSortFlow(store: store)
+        var runs = 0
+        phone.beforeWork = { work in
+            guard work == .suggestions else { return }
+            runs += 1
+            throw BatchChangeError.changed
+        }
+        await flow.prepare()
+        #expect(runs == 4 && flow.isPrepared && flow.canLeave)
+        #expect(flow.card?.suggested == nil)
     }
 
     // MARK: the picker

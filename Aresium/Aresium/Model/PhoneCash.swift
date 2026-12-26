@@ -30,7 +30,8 @@ extension PhoneBackend {
     @discardableResult
     func updateCashEntry(_ id: String, with draft: CashEntryDraft) async throws -> LedgerReceipt {
         guard let before = try await ledger.receipt(id), before.kind == .manual else { throw LedgerError.receiptNotFound }
-        let after = draft.receipt(id: id, created: before.created)
+        var after = draft.receipt(id: id, created: before.created)
+        after.categorySource = CategorySource.stored(after.categorySource, with: after.category, after: before.categorySource.rawValue)
         let token = after.paidFrom == before.paidFrom ? nil : try await cashSourceRevision(after.paidFrom, for: after)
         try await ledger.updateReceipt(after, admissionRevision: token)
         try await refresh()

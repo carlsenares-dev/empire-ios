@@ -11,7 +11,7 @@ struct ButtonElementTests {
     /// Income | Expenses (`SwitchTabs`, also on History, Cash and the bank guide): each column chooses its side.
     @Test func aSwitchColumnChoosesItsSideThroughVoiceOver() async throws {
         let chosen = Chosen()
-        let shown = try Shown(SwitchHost(chosen: chosen))
+        let shown = try ShownView(SwitchHost(chosen: chosen))
         defer { shown.close() }
         try await shown.wait("the columns") { shown.control(id: "side-income") != nil }
         let income = try #require(shown.control(id: "side-income"))
@@ -40,7 +40,7 @@ private struct SwitchHost: View {
 
 /// A view alone in a window, its controls found by identifier as VoiceOver and a UI test find them.
 @MainActor
-private final class Shown {
+final class ShownView {
     let window: UIWindow
 
     init(_ view: some View) throws {

@@ -121,6 +121,8 @@ final class DashboardStore {
     private(set) var homeChanges = 0
     /// What the store adds up in (nil: nothing has decided it), as last read, and whether the person just chose it.
     @ObservationIgnored var onHomeSettled: ((HomeCurrency?, _ chosen: Bool) -> Void)?
+    /// Whether files are being read or imported into this store (`ImportStore.isBusy`).
+    @ObservationIgnored var isImporting: () -> Bool = { false }
     /// The widgets' numbers could not be removed: older ones may still be there.
     @ObservationIgnored private var widgetIsStale = false
     /// Nil until the phone's store opens, and in the bundled sample.
@@ -384,6 +386,13 @@ final class DashboardStore {
         fetchGeneration += 1
         isLoading = false
         await reload(language: language)
+    }
+
+    /// The shown dashboard's ledger revision, after building it again if anything was saved since.
+    func caughtUpRevision() async -> LedgerRevision? {
+        guard let phone else { return nil }
+        if await phone.ledger.batchObserver().token != currentLedgerRevision { await reloadAfterTransactionChange() }
+        return currentLedgerRevision
     }
 
     func reloadIfCategoriesChanged() async {

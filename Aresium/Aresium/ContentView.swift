@@ -889,8 +889,16 @@ struct ContentView: View {
 
     private func startQuickSortSample(_ arguments: [String]) async {
         if arguments.contains("-sampleQuickSortOffer") { imports.debugOfferQuickSort() }
-        guard arguments.contains("-openQuickSort") else { return }
+        let left = LaunchArguments.value("-sampleLeftUnsorted")
+        guard left != nil || arguments.contains("-openQuickSort") else { return }
         for _ in 0..<100 where store.dashboard == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        // `-sampleLeftUnsorted name`: all but the newest three payments on that name's cards were left unsorted before.
+        for group in store.quickSortGroups where left.map({ group.name.localizedCaseInsensitiveContains($0) }) == true {
+            let rows = (store.dashboard?.transactions ?? []).filter { group.ids.contains($0.id) }.sorted { $0.date < $1.date }
+            guard rows.count > 3 else { continue }
+            _ = try? await store.leaveUnsorted(ids: Set(rows.dropLast(3).map(\.id)))
+        }
+        guard arguments.contains("-openQuickSort") else { return }
         try? await Task.sleep(for: .milliseconds(400))
         let flow = QuickSortFlow(store: store)
         place.quickSort = flow
@@ -900,6 +908,8 @@ struct ContentView: View {
             try? await Task.sleep(for: .milliseconds(500))
             await flow.card?.sort(name)
         }
+        for _ in 0..<30 where !flow.isPrepared { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<(LaunchArguments.value("-quickSortLeave").flatMap(Int.init) ?? 0) { await flow.leave() }
         if arguments.contains("-quickSortFinish") {
             while flow.card != nil { flow.skip() }
         }

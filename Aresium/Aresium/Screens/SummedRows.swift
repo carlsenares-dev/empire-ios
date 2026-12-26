@@ -41,7 +41,7 @@ struct SummedPaymentGroup: View {
     let open: (Transaction) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isOpen: Bool { selection == nil && menu.openSums.contains(sum.key) }
+    private var isOpen: Bool { selection == nil && menu.openSums.contains(sum.id) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,7 +66,7 @@ struct SummedPaymentGroup: View {
 
     private func toggle() {
         withAnimation(SumMotion.animation(reduceMotion: reduceMotion)) {
-            if isOpen { menu.openSums.remove(sum.key) } else { menu.openSums.insert(sum.key) }
+            if isOpen { menu.openSums.remove(sum.id) } else { menu.openSums.insert(sum.id) }
         }
     }
 }

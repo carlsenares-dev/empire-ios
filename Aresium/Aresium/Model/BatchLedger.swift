@@ -108,8 +108,10 @@ extension PhoneLedger {
 
     func batchSnapshot() throws -> LedgerExport { try ledgerExport(on: Date(timeIntervalSince1970: 0)) }
 
-    func changeBatch(ids: Set<String>, action: BatchLedgerAction, engine: AresiumEngine, catalog: CategoryCatalog,
-                     language: AppLanguage = .current, span: BatchSpan = .oneMonth,
+    /// `bringing`: payments left unsorted that a Switch takes along (quick sort: those of the card's name). They get the
+    /// category in the same save and teach nothing. One that is no longer left unsorted stays as it is.
+    func changeBatch(ids: Set<String>, bringing: Set<String> = [], action: BatchLedgerAction, engine: AresiumEngine,
+                     catalog: CategoryCatalog, language: AppLanguage = .current, span: BatchSpan = .oneMonth,
                      learnImmediately: Bool = false, ticking: String? = nil,
                      expectedRevision: LedgerRevision? = nil, offerOnOtherSide: Set<String> = []) async throws -> BatchLedgerResult {
         assert(!Thread.isMainThread)
@@ -170,6 +172,7 @@ extension PhoneLedger {
             }
         } else { switchingPayments = []; switchingReceipts = [] }
         let switching = Set(switchingPayments.map(\.id) + switchingReceipts.map(\.id))
+        let brought = try target.map { try broughtAlong(bringing, by: selected, to: $0, from: before) } ?? []
         var choice: CategoryChoice?
         var snapshot: ShopSnapshot?
         if !switching.isEmpty, let target {
@@ -177,7 +180,7 @@ extension PhoneLedger {
             corrections += switchingReceipts.filter { $0.teachesShop && $0.category != target }.map(\.sorting)
             let taught = Set(try await engine.learn(corrections, categoryID: target).keys)
             let shops = try await shopSnapshot(engine: engine, including: Array(taught))
-            choice = shops.choice(of: target, madeFor: taught, besides: ids, changing: Set(switchingPayments.map(\.id)))
+            choice = shops.choice(of: target, madeFor: taught, besides: ids.union(brought), changing: Set(switchingPayments.map(\.id)))
             snapshot = shops
         } else {
             switch action {
@@ -189,7 +192,6 @@ extension PhoneLedger {
         guard observer.value == revision else { throw BatchChangeError.changed }
         let payments = try fetch(FetchDescriptor<StoredPayment>())
         let receipts = try fetch(FetchDescriptor<StoredReceipt>())
-        let byID = Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) })
         var changed = BatchCounts(), skipped = BatchCounts()
         var followUp = choice?.question(category: action.category ?? "",
                                         switching: switching.subtracting(snapshot?.serviceOnly ?? []), atOnce: learnImmediately)
@@ -211,16 +213,16 @@ extension PhoneLedger {
                 payment.extraCategories.removeAll { $0 == target }
                 changed.bankPayments += 1
             }
-            for receipt in receipts where switching.contains(receipt.id) {
-                receipt.category = target
-                receipt.categorySource = source(receipt.id).rawValue
+            for payment in payments where brought.contains(payment.id) {
+                payment.category = target
+                payment.categorySource = CategorySource.single.rawValue
+                payment.extraCategories.removeAll { $0 == target }
+                changed.bankPayments += 1
+            }
+            for receipt in receipts where switching.contains(receipt.id) || brought.contains(receipt.id) {
+                setCategory(of: receipt, to: target, source: brought.contains(receipt.id) ? .single : source(receipt.id))
                 if receipt.kind == ReceiptKind.manual.rawValue { changed.cashEntries += 1 }
                 else { changed.receipts += 1 }
-                if let paymentID = receipt.paymentID, let payment = byID[paymentID],
-                   payment.categorySource == CategorySource.receipt.rawValue {
-                    payment.category = target
-                    payment.extraCategories.removeAll { $0 == target }
-                }
             }
             if teaches, let choice { try updateRules(choice.chosenRules) }
             if let choice { try endRules(choice.ended) }
@@ -295,13 +297,69 @@ extension PhoneLedger {
                                  followUp: followUp)
     }
 
-    private func batchSelected(_ ids: Set<String>, from snapshot: LedgerExport, span: BatchSpan = .oneMonth) throws
-        -> (payments: [LedgerPayment], receipts: [LedgerReceipt]) {
+    /// Of `ids`, what a Switch to `target` takes along: counted rows still left unsorted, in the selection's direction. A
+    /// payment with a link of money paid back never goes into a category outside the totals this way, as sorting never
+    /// puts it there.
+    private func broughtAlong(_ ids: Set<String>, by selected: (payments: [LedgerPayment], receipts: [LedgerReceipt]),
+                              to target: String, from snapshot: LedgerExport) throws -> Set<String> {
+        guard !ids.isEmpty else { return [] }
+        let chosen = Set(selected.payments.map(\.id) + selected.receipts.map(\.id))
+        let income = (selected.payments.first.map { $0.amountValue > 0 } ?? selected.receipts.first.map { $0.direction == .in }) == true
+        let counted = countedIDs(in: snapshot)
+        let linked = transferCategoryIDs.contains(target) ? Self.linkedPayments(try fetch(FetchDescriptor<StoredPayment>())) : []
+        let payments = snapshot.payments.filter {
+            ids.contains($0.id) && counted.contains($0.id) && $0.categorySource == .left
+                && ($0.amountValue > 0) == income && !linked.contains($0.id)
+        }
+        let receipts = snapshot.receipts.filter {
+            ids.contains($0.id) && $0.paymentID == nil && $0.categorySource == .left && ($0.direction == .in) == income
+        }
+        return Set(payments.map(\.id) + receipts.map(\.id)).subtracting(chosen)
+    }
+
+    /// The person leaves these rows unsorted: none may have a category, except the payments in `shownUnsorted` (own
+    /// transfers of a PayPal import that is left out, which the dashboard shows as not sorted). One save, one undo.
+    func leaveUnsorted(_ ids: Set<String>, shownUnsorted: Set<String> = [],
+                       expectedRevision: LedgerRevision? = nil) throws -> BatchLedgerResult {
+        assert(!Thread.isMainThread)
+        let observer = batchObserver()
+        if let expectedRevision, expectedRevision != observer.token { throw BatchChangeError.changed }
+        let before = try batchSnapshot()
+        let selected = try batchSelected(ids, from: before, span: .allMonths)
+        guard selected.payments.allSatisfy({ $0.category == nil || shownUnsorted.contains($0.id) }),
+              selected.receipts.allSatisfy({ $0.category == nil }) else { throw BatchChangeError.changed }
+        do {
+            for payment in try fetch(FetchDescriptor<StoredPayment>()) where ids.contains(payment.id) {
+                payment.category = nil
+                payment.categorySource = CategorySource.left.rawValue
+            }
+            for receipt in try fetch(FetchDescriptor<StoredReceipt>()) where ids.contains(receipt.id) {
+                receipt.categorySource = CategorySource.left.rawValue
+            }
+            try saveChanges()
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+        let entries = selected.receipts.count { $0.kind == .manual }
+        return BatchLedgerResult(changed: BatchCounts(bankPayments: selected.payments.count,
+                                                      receipts: selected.receipts.count - entries, cashEntries: entries),
+                                 skipped: BatchCounts(),
+                                 undo: BatchLedgerUndo(ledger: observer.id, revision: observer.value, before: before,
+                                                       after: try batchSnapshot()))
+    }
+
+    private func countedIDs(in snapshot: LedgerExport) -> Set<String> {
         let admission = PaymentAdmission(snapshot.imports)
-        let counted = Set(snapshot.payments.compactMap { payment -> String? in
+        return Set(snapshot.payments.compactMap { payment -> String? in
             guard let membership = admission.membership(payment), admission.includes(membership) else { return nil }
             return payment.id
         })
+    }
+
+    private func batchSelected(_ ids: Set<String>, from snapshot: LedgerExport, span: BatchSpan = .oneMonth) throws
+        -> (payments: [LedgerPayment], receipts: [LedgerReceipt]) {
+        let counted = countedIDs(in: snapshot)
         let payments = snapshot.payments.filter { ids.contains($0.id) && counted.contains($0.id) }
         let receipts = snapshot.receipts.filter { ids.contains($0.id) && ($0.paymentID.map(counted.contains) ?? true) }
         guard !ids.isEmpty else { throw BatchChangeError.invalidSelection }

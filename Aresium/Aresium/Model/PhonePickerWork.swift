@@ -153,6 +153,7 @@ extension PhoneLedger {
         PickerTiming.measure("names.groups") {
             // First: the names' groups keep copies of the rows.
             PhoneDashboard.addBankDetails(to: &dashboard, payments: payments, accounts: accounts)
+            PhoneDashboard.markLeftUnsorted(in: &dashboard, payments: payments, receipts: receipts)
             PaymentNames.apply(to: &dashboard, payments: payments, paymentKeys: snapshot.paymentKeys,
                                bankLineIdentities: snapshot.bankLineIdentities, receipts: snapshot.receipts,
                                receiptKeys: snapshot.receiptKeys, rules: snapshot.shops.names(snapshot.names),
