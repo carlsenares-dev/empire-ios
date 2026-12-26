@@ -369,6 +369,11 @@ final class TransactionDetailStore: CategoryWindow {
         Task { await finish(followUp, answer: answer) }
     }
 
+    func leaveQuestion(_ id: UUID) {
+        guard question?.id == id else { return }
+        if removeCurrentQuestion != nil { removeCurrentQuestion = nil } else { answer(.onlySelected) }
+    }
+
     func answerFollowUp(_ answer: CategoryFollowUpAnswer) async {
         guard let followUp else { return }
         self.followUp = nil

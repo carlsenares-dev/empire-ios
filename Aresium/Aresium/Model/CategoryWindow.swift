@@ -44,6 +44,9 @@ protocol CategoryWindow: AnyObject, Observable {
     func answerRemoveCurrent(remove: Bool) async
     /// The answer to the shop's other payments, taken at once (a dismissal that follows answers nothing twice).
     func answer(_ answer: CategoryFollowUpAnswer)
+    /// The question closed without an answer (iOS took it away): it does not come back. The shop's other payments stay as
+    /// they are; the one asked before saving saves nothing, and what is picked stays for another Save.
+    func leaveQuestion(_ id: UUID)
     /// A change the grid makes at once (taking back an offer from the other side): busy meanwhile, its error shown.
     func working(_ work: () async throws -> Void) async
     func checkCategoryOptionsRevision() async throws

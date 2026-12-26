@@ -82,13 +82,13 @@ final class CategoryPickerModel {
 
     func cancelRemoval() { removal = nil }
 
-    func remove() async {
-        guard let removal else { return }
-        self.removal = nil
+    /// Remove or Delete: the question hands back what it asked about, as closing it has cleared `removal` by then.
+    func remove(_ asked: CategoryRemoval) async {
+        removal = nil
         await work {
             self.problem = nil
             self.notice = nil
-            try await self.phone.unchoose(removal.id, moveTo: nil, sorting: false)
+            try await self.phone.unchoose(asked.id, moveTo: nil, sorting: false)
             try await self.selectionChanged()
             try await self.flushPending()
         }

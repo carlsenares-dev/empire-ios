@@ -63,7 +63,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
             }
             .background { Wall(palette: palette) }
             .sheetTitle(String(localized: "Recategorise"))
-            .newCategoryAlert(window.newCategory, tint: palette.ink) { await window.createCategory() }
+            .newCategoryAlert(window.newCategory) { await window.createCategory() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: { Text("Cancel").foregroundStyle(AresiumColor.ink) }
@@ -92,12 +92,15 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
         .tint(palette.ink)
         .interactiveDismissDisabled(window.isSaving || window.question != nil || window.newCategory.isMaking)
         .alert(Text(verbatim: window.question?.title ?? ""),
-               isPresented: Binding(get: { window.question != nil }, set: { _ in }),
+               isPresented: Binding(get: { window.question != nil }, set: { [asked = window.question?.id] shown in
+                   // A button's action takes its question at once; what is still asked after it closed without an answer.
+                   if !shown, let asked { Task { window.leaveQuestion(asked) } }
+               }),
                presenting: window.question) { question in
             switch question {
             case let .remove(question):
-                Button(question.removeTitle()) { Task { await window.answerRemoveCurrent(remove: true) } }
-                Button(question.keepTitle(), role: .cancel) { Task { await window.answerRemoveCurrent(remove: false) } }
+                Button(question.removeTitle()) { Task.immediate { await window.answerRemoveCurrent(remove: true) } }
+                Button(question.keepTitle(), role: .cancel) { Task.immediate { await window.answerRemoveCurrent(remove: false) } }
             case let .merchant(_, wording):
                 if wording.count > 0 {
                     Button(wording.allTitle()) { window.answer(.all) }

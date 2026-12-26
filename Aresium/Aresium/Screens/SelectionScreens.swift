@@ -326,10 +326,13 @@ private struct SelectionRenameAlerts: ViewModifier {
                 if let line = SelectionWording.keepShop(renaming?.skipped ?? 0) { Text(verbatim: line) }
             }
             .alert(Text(verbatim: renaming?.question?.title() ?? ""),
-                   isPresented: Binding(get: { renaming?.question != nil }, set: { _ in }),
+                   isPresented: Binding(get: { renaming?.question != nil }, set: { shown in
+                       // A button's action takes its question at once; one closed without an answer ends as Cancel does.
+                       if !shown { Task { if renaming?.question != nil { renaming = nil } } }
+                   }),
                    presenting: renaming?.question) { question in
-                Button(question.allTitle()) { Task { await renaming?.answer(all: true) } }
-                Button(question.onlyTitle(), role: .cancel) { Task { await renaming?.answer(all: false) } }
+                Button(question.allTitle()) { Task.immediate { await renaming?.answer(all: true) } }
+                Button(question.onlyTitle(), role: .cancel) { Task.immediate { await renaming?.answer(all: false) } }
             } message: { question in
                 Text(verbatim: question.message())
             }

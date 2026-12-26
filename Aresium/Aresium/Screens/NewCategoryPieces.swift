@@ -10,9 +10,8 @@ extension View {
         modifier(UseFittingAlert(model: model, closed: closed))
     }
 
-    func newCategoryAlert(_ model: NewCategoryModel, tint: Color = FormButtonStyle.ink,
-                          create: @escaping () async -> Void) -> some View {
-        modifier(NewCategoryAlert(model: model, tint: tint, create: create))
+    func newCategoryAlert(_ model: NewCategoryModel, create: @escaping () async -> Void) -> some View {
+        modifier(NewCategoryAlert(model: model, create: create))
     }
 }
 
@@ -58,7 +57,6 @@ private struct RenameCategoryAlert: ViewModifier {
 
 private struct NewCategoryAlert: ViewModifier {
     @Bindable var model: NewCategoryModel
-    let tint: Color
     let create: () async -> Void
 
     func body(content: Content) -> some View {
@@ -75,7 +73,7 @@ private struct NewCategoryAlert: ViewModifier {
                 Button("Create") { Task { await create() } }
                     .disabled(!model.canCreate)
             }
-            .tint(tint)
+            .tint(AresiumColor.ink)
     }
 }
 

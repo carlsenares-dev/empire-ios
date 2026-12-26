@@ -189,8 +189,10 @@ struct CategoryEditingTests {
         try await phone.ledger.addReceipt(receipt)
         let model = CategoryPickerModel(phone: phone, settle: .seconds(60), changed: {})
         await model.load(); await model.askToRemove(id)
-        #expect(model.removal?.count == payments.count - 1)
-        await model.remove()
+        let asked = try #require(model.removal)
+        #expect(asked.count == payments.count - 1)
+        model.cancelRemoval()                                                           // the question closes before its answer runs
+        await model.remove(asked)
         #expect(model.problem == nil && model.removal == nil && model.list?.isChosen(id) == false)
         var place = DashboardPlace()
         place.open(DashboardRoute(category: "Removed", side: .expenses, categoryID: id))

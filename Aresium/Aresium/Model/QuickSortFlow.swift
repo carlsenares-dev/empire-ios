@@ -252,6 +252,7 @@ final class QuickSortCard: CategoryWindow, Identifiable {
     var canSave: Bool { !isSaving && !newCategory.isMaking && target != nil && !ids.isEmpty }
     var question: RecategorisationQuestion? { nil }
     func answerRemoveCurrent(remove: Bool) async {}
+    func leaveQuestion(_ id: UUID) {}
     func answer(_ answer: CategoryFollowUpAnswer) {}
 
     func working(_ work: () async throws -> Void) async {
