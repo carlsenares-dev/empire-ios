@@ -193,6 +193,44 @@ struct WidgetTests {
         #expect(dashboard.error == nil)
     }
 
+    @Test func theLookChosenInTheAppWinsOverTheHomeScreens() {
+        for homeScreen in [ColorScheme.light, .dark] {
+            #expect(WidgetLook(appearance: .light).theme(homeScreen: homeScreen) == .light)
+            #expect(WidgetLook(appearance: .dark).theme(homeScreen: homeScreen) == .dark)
+            for appearance in Appearance.allCases {
+                #expect(WidgetLook(red: true, appearance: appearance).theme(homeScreen: homeScreen) == .red)
+            }
+        }
+        #expect(WidgetLook().theme(homeScreen: .light) == .light)       // like the iPhone
+        #expect(WidgetLook().theme(homeScreen: .dark) == .dark)
+    }
+
+    @Test func aNewAppearanceReachesTheWidgetsAndReloadsThemOnce() throws {
+        let root = try directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = "WidgetTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let files = WidgetSnapshotStore(directory: root)
+        let app = ExtensionAppearance(defaults: defaults, app: "de.example.app")
+        var reloads = 0
+        func choose(_ choice: Appearance) { app.publish(choice, reload: { reloads += 1 }) }
+
+        #expect(WidgetLook.chosen(in: files, appearance: app) == WidgetLook())
+        choose(.iPhone)                                 // nothing chosen yet: nothing to reload
+        #expect(reloads == 0)
+        choose(.dark)
+        choose(.dark)
+        #expect(WidgetLook.chosen(in: files, appearance: app) == WidgetLook(appearance: .dark))
+        #expect(reloads == 1)
+        choose(.light)
+        #expect(WidgetLook.chosen(in: files, appearance: app) == WidgetLook(appearance: .light))
+        #expect(reloads == 2)
+        choose(.iPhone)
+        #expect(WidgetLook.chosen(in: files, appearance: app) == WidgetLook())
+        #expect(reloads == 3)
+    }
+
     @Test func absentOrCorruptSnapshotShowsEmptyStateWithoutRedMode() throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -321,26 +359,26 @@ struct WidgetTests {
             #expect(data.count > 1000)
             try data.write(to: root.appendingPathComponent(name + ".png"))
         }
-        try render(SpendingWidgetView(snapshot: sample, theme: .dark, date: sampleDate), name: "05-medium", width: 364)
+        try render(SpendingWidgetView(snapshot: sample, theme: .dark, date: sampleDate), name: "widget-medium", width: 364)
         try render(CategoriesWidgetView(snapshot: sample, firstCategory: nil, secondCategory: nil, theme: .dark, date: sampleDate),
-                   name: "05-small", width: 170)
+                   name: "widget-small", width: 170)
         try render(CategoriesWidgetView(snapshot: nil, firstCategory: nil, secondCategory: nil, theme: .dark, date: sampleDate),
-                   name: "05-empty", width: 170)
+                   name: "widget-empty", width: 170)
         try render(SpendingWidgetView(snapshot: noteSnapshot, theme: .dark, date: noteDate, calendar: WidgetFormatting.calendar),
-                   name: "07-medium-note", width: 364)
+                   name: "widget-medium-note", width: 364)
         try render(CategoriesWidgetView(snapshot: noteSnapshot, firstCategory: nil, secondCategory: nil, theme: .dark,
-                                        date: noteDate, calendar: WidgetFormatting.calendar), name: "07-small-note", width: 170)
+                                        date: noteDate, calendar: WidgetFormatting.calendar), name: "widget-small-note", width: 170)
         for theme in [AppTheme.dark, .light] {
             try render(SpendingWidgetView(snapshot: nil, theme: theme, date: sampleDate, locked: true),
-                       name: "22-widget-locked-medium-" + theme.rawValue, width: 364, theme: theme)
+                       name: "widget-locked-medium-" + theme.rawValue, width: 364, theme: theme)
             try render(CategoriesWidgetView(snapshot: nil, firstCategory: nil, secondCategory: nil, theme: theme,
                                             date: sampleDate, locked: true),
-                       name: "22-widget-locked-small-" + theme.rawValue, width: 170, theme: theme)
+                       name: "widget-locked-small-" + theme.rawValue, width: 170, theme: theme)
         }
         for theme in [AppTheme.light, .red] {
-            try render(SpendingWidgetView(snapshot: sample, theme: theme, date: sampleDate), name: "05-medium-" + theme.rawValue, width: 364, theme: theme)
+            try render(SpendingWidgetView(snapshot: sample, theme: theme, date: sampleDate), name: "widget-medium-" + theme.rawValue, width: 364, theme: theme)
             try render(CategoriesWidgetView(snapshot: sample, firstCategory: "Uncategorised", secondCategory: "Dining", theme: theme, date: sampleDate),
-                       name: "05-small-" + theme.rawValue, width: 170, theme: theme)
+                       name: "widget-small-" + theme.rawValue, width: 170, theme: theme)
         }
     }
 }

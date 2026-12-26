@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import WidgetKit
 
 nonisolated enum Appearance: String, CaseIterable, Sendable {
     case iPhone, light, dark
@@ -59,9 +60,11 @@ nonisolated struct ExtensionAppearance {
     /// The app's choice, as the extension reads it; like the iPhone when the app has published none.
     var choice: Appearance { Appearance(saved: defaults?.string(forKey: key)) }
 
-    /// The app: tells the extension its choice ("like the iPhone" removes it). Writes only when it changed.
-    func publish(_ choice: Appearance) {
+    /// The app: tells the extension its choice ("like the iPhone" removes it). Writes, and reloads the app's widgets, only
+    /// when it changed.
+    func publish(_ choice: Appearance, reload: () -> Void = { WidgetCenter.shared.reloadAllTimelines() }) {
         guard let defaults, self.choice != choice else { return }
         if choice == .iPhone { defaults.removeObject(forKey: key) } else { defaults.set(choice.rawValue, forKey: key) }
+        reload()
     }
 }

@@ -11,3 +11,10 @@ extension WidgetLanguage {
         WidgetLanguage(defaults: UserDefaults(suiteName: AppGroup.identifier), app: "de.ares-empire.aresium")
     }
 }
+
+extension ExtensionAppearance {
+    /// Where the Aresium widgets read the light or dark chosen for the app (Settings → Appearance).
+    nonisolated static var aresium: ExtensionAppearance {
+        ExtensionAppearance(defaults: UserDefaults(suiteName: AppGroup.identifier), app: "de.ares-empire.aresium")
+    }
+}

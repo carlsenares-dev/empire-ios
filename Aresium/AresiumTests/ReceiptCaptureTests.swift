@@ -199,6 +199,6 @@ struct ReceiptCaptureTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let png = ReceiptSample.png()
         #expect(UIImage(data: png) != nil)
-        try png.write(to: folder.appending(path: "31-made-up-receipt.png"))
+        try png.write(to: folder.appending(path: "made-up-receipt.png"))
     }
 }
