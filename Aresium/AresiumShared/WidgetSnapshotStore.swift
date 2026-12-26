@@ -85,8 +85,8 @@ nonisolated struct WidgetSnapshotStore {
         return (try? FilePresence.exists(url)) ?? true
     }
 
-    /// Whether the app is in red mode; the widgets then show red, otherwise the home screen's light or dark
-    /// (`AresiumWidgetLook`). Off when nothing is saved.
+    /// Whether the app is in red mode; the widgets then show red, otherwise the light or dark chosen in the app
+    /// (`WidgetLook`). Off when nothing is saved.
     var redMode: Bool {
         guard let url = try? file("widget-red-mode.json"), let data = try? Data(contentsOf: url),
               let red = try? JSONDecoder().decode(Bool.self, from: data) else { return false }

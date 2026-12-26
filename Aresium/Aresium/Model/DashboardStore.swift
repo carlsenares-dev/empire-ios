@@ -369,7 +369,7 @@ final class DashboardStore {
         if clearWidget { self.clearWidget() }
     }
 
-    /// Tells the widgets whether red mode is on (otherwise they follow the home screen's light or dark).
+    /// Tells the widgets whether red mode is on (otherwise they show the light or dark chosen in the app, `WidgetLook`).
     func setWidgetRedMode(_ red: Bool) {
         do { try widgetPublisher.setRedMode(red) } catch { self.error = error.localizedDescription }
     }

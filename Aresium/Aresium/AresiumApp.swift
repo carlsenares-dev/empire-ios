@@ -21,7 +21,7 @@ struct AresiumApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AppRoot(identity: identity, widget: .aresium, cover: .aresium) {
+            AppRoot(identity: identity, widget: .aresium, extensionLook: .aresium, cover: .aresium) {
                 ContentView(lockWindow: lockWindow)
                     .followsChromeChoices()                     // the chrome for the window's look and the person's choices
             }

@@ -14,7 +14,7 @@ struct AresiumWidgetBundle: WidgetBundle {
 struct MonthlySpendingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AresiumMonthlySpending", provider: SpendingProvider()) { entry in
-            AresiumWidgetLook(red: entry.red) { theme in
+            AresiumWidgetLook(look: entry.look) { theme in
                 SpendingWidgetView(snapshot: entry.snapshot, theme: theme, date: entry.date, locked: entry.locked)
             }
             .environment(\.locale, AppLanguage.current.locale)          // the app's language (`WidgetLanguage`)
@@ -29,7 +29,7 @@ struct SpendingCategoriesWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "AresiumSpendingCategories", intent: SpendingCategoriesIntent.self,
                                provider: CategoriesProvider()) { entry in
-            AresiumWidgetLook(red: entry.red) { theme in
+            AresiumWidgetLook(look: entry.look) { theme in
                 CategoriesWidgetView(snapshot: entry.snapshot, firstCategory: entry.firstCategory,
                                      secondCategory: entry.secondCategory, theme: theme, date: entry.date,
                                      locked: entry.locked)
@@ -42,15 +42,14 @@ struct SpendingCategoriesWidget: Widget {
     }
 }
 
-/// A widget's look: red while the app is in red mode, otherwise the home screen's light or dark, like the widgets
-/// around it (not the app's own Appearance choice).
+/// A widget in the look chosen in the app (`WidgetLook`).
 struct AresiumWidgetLook<Content: View>: View {
-    let red: Bool
+    let look: WidgetLook
     @ViewBuilder let content: (AppTheme) -> Content
     @Environment(\.colorScheme) private var homeScreen
 
     var body: some View {
-        let theme: AppTheme = red ? .red : homeScreen == .light ? .light : .dark
+        let theme = look.theme(homeScreen: homeScreen)
         content(theme)
             .containerBackground(for: .widget) { Wall(palette: Palette(theme: theme)) }
             .environment(\.colorScheme, theme == .light ? .light : .dark)
@@ -60,23 +59,23 @@ struct AresiumWidgetLook<Content: View>: View {
 #Preview("Monthly spending", as: .systemMedium) {
     MonthlySpendingWidget()
 } timeline: {
-    SpendingEntry(date: .now, snapshot: .sample, red: false)
+    SpendingEntry(date: .now, snapshot: .sample, look: WidgetLook())
 }
 
 #Preview("Spending categories", as: .systemSmall) {
     SpendingCategoriesWidget()
 } timeline: {
-    CategoriesEntry(date: .now, snapshot: .sample, red: false, firstCategory: nil, secondCategory: nil)
+    CategoriesEntry(date: .now, snapshot: .sample, look: WidgetLook(), firstCategory: nil, secondCategory: nil)
 }
 
 #Preview("Open Aresium", as: .systemSmall) {
     SpendingCategoriesWidget()
 } timeline: {
-    CategoriesEntry(date: .now, snapshot: nil, red: false, firstCategory: nil, secondCategory: nil)
+    CategoriesEntry(date: .now, snapshot: nil, look: WidgetLook(), firstCategory: nil, secondCategory: nil)
 }
 
 #Preview("Locked", as: .systemMedium) {
     MonthlySpendingWidget()
 } timeline: {
-    SpendingEntry(date: .now, snapshot: nil, red: false, locked: true)
+    SpendingEntry(date: .now, snapshot: nil, look: WidgetLook(), locked: true)
 }
