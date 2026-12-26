@@ -578,9 +578,11 @@ actor PhoneLedger: ModelActor {
         return CategoryLook(icon: icon, color: color)
     }
 
-    /// How many payments are in a category (as their category; extra "Add" categories not counted).
+    /// How many payments are in a category (as their category; extra "Add" categories not counted), cash entries and
+    /// receipts still without their payment among them: unticking it takes it off all of them.
     func paymentCount(in category: String) throws -> Int {
         try fetchCount(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.category == category }))
+            + fetchCount(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.category == category && $0.paymentID == nil }))
     }
 
     /// How many payments have a category only as an extra "Add" one: unticking it takes it off them.
@@ -594,6 +596,9 @@ actor PhoneLedger: ModelActor {
             var counts: [String: Int] = [:]
             for payment in try countedPayments().rows {
                 if let category = payment.category { counts[category, default: 0] += 1 }
+            }
+            for receipt in try fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.paymentID == nil })) {
+                if let category = receipt.category { counts[category, default: 0] += 1 }
             }
             return counts
         }

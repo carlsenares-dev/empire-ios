@@ -190,7 +190,7 @@ struct CategoryEditingTests {
         let model = CategoryPickerModel(phone: phone, settle: .seconds(60), changed: {})
         await model.load(); await model.askToRemove(id)
         let asked = try #require(model.removal)
-        #expect(asked.count == payments.count - 1 && asked.extraCount == 1)
+        #expect(asked.count == payments.count - 1 + 3 && asked.extraCount == 1, "the two cash entries and the receipt count too")
         model.cancelRemoval()                                                           // the question closes before its answer runs
         await model.remove(asked)
         #expect(model.problem == nil && model.removal == nil && model.list?.isChosen(id) == false)
@@ -254,6 +254,30 @@ struct CategoryEditingTests {
             #expect(model.removal == nil && model.untick == nil && model.list?.isChosen(id) == false, "without payments it goes at once")
         }
         #expect(await model.flush())
+    }
+
+    /// Cash entries and receipts still without their payment lose the category too, so they count like payments.
+    @Test(arguments: [ReceiptMethod.cash, .card])
+    func untickingWhatOnlyCashOrReceiptsHaveAsksFirst(method: ReceiptMethod) async throws {
+        let phone = try await PhoneTest.backend(chosen: ["groceries", "friends"])
+        try await phone.ledger.addReceipt(LedgerReceipt(id: "entry", date: "2025-10-03", time: nil, shop: "Fictional Cafe", total: "4.00",
+                                                        currency: "EUR", euroAmount: nil, method: method, category: "friends",
+                                                        categorySource: .manual, rows: [], from: "text", paymentID: nil,
+                                                        created: Date(timeIntervalSince1970: 1)))
+        let model = CategoryPickerModel(phone: phone, settle: .seconds(60), changed: {})
+        await model.load()
+        #expect(model.count(of: "friends") == 1)
+        await model.askToRemove("friends")
+        #expect(model.removal?.count == 1)
+        model.cancelRemoval()
+
+        await model.toggle("friends")
+        #expect(model.untick?.count == 1 && model.list?.isChosen("friends") == true)
+        #expect(try await phone.ledger.receipts().map(\.category) == ["friends"], "nothing goes before the answer")
+        await model.resolveUntick(moveTo: "groceries")
+        #expect(await model.flush())
+        #expect(model.problem == nil && model.list?.isChosen("friends") == false && model.count(of: "groceries") == 1)
+        #expect(try await phone.ledger.receipts().map(\.category) == ["groceries"])
     }
 
     /// The answer about one category leaves the question about another, which came up meanwhile.
