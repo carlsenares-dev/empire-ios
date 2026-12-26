@@ -5,7 +5,8 @@
 On a Mac: a new iPhone 17 with iOS 27.0, so nobody's own simulator is touched.
 On GitHub: the iPhone 17 the machine's image already has for the selected Xcode's own iOS version. With iOS 27.0 the hosted
 machines did not get through the simulator's first start in time. Without such a device, a new one with the newest
-runtime there is."""
+runtime there is.
+With TEST_UNIT_IOS=26, on either: a new iPhone 17 with the newest iOS 26 there is, for the oldest iOS the apps support."""
 import json
 import os
 import subprocess
@@ -38,9 +39,14 @@ def create(runtime):
     return udid, 1, f"{DEVICE}, iOS {runtime['version']}"
 
 
-def choose(github):
+def choose(github, major=None):
     found = json.loads(output("simctl", "list", "-j"))
     usable = runtimes(found)
+    if major:
+        for runtime in usable:
+            if version(runtime["version"])[0] == int(major):
+                return create(runtime)
+        sys.exit(f"An available iOS {major} simulator runtime is required.")
     if not github:
         for runtime in usable:
             if version(runtime["version"]) == LOCAL_VERSION:
@@ -60,4 +66,4 @@ def choose(github):
 
 
 if __name__ == "__main__":
-    print(*choose(os.environ.get("GITHUB_ACTIONS") == "true"), sep="|")
+    print(*choose(os.environ.get("GITHUB_ACTIONS") == "true", os.environ.get("TEST_UNIT_IOS")), sep="|")
