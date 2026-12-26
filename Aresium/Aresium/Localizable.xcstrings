@@ -1631,6 +1631,46 @@
         }
       }
     },
+    "%lld payments are also in it and keep only their other categories." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Eine Buchung, die auch darin ist, behält nur ihre andere Kategorie."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Buchungen, die auch darin sind, behalten nur ihre anderen Kategorien."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld payment is also in it and keeps only its other category."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld payments are also in it and keep only their other categories."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld payments are outside the numbers: which imports they came from can’t be read." : {
       "localizations" : {
         "de" : {

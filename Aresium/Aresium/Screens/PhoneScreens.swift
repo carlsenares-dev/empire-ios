@@ -502,7 +502,13 @@ private struct UntickSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: untick.name).font(Font.system(.body, weight: .semibold))
                                 .foregroundStyle(AresiumColor.ink)
-                            Text("\(untick.count) payments").font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted)
+                            Group {
+                                Text("\(untick.count) payments")
+                                if let extra = CategoryRemoval.extraLine(untick.extraCount) {
+                                    Text(verbatim: extra).fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted)
                         }
                     }
                     .accessibilityElement(children: .combine)

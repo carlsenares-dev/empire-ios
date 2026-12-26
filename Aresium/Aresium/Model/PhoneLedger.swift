@@ -583,6 +583,11 @@ actor PhoneLedger: ModelActor {
         try fetchCount(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.category == category }))
     }
 
+    /// How many payments have a category only as an extra "Add" one: unticking it takes it off them.
+    func extraPaymentCount(in category: String) throws -> Int {
+        try fetch(FetchDescriptor<StoredPayment>()).count { $0.category != category && $0.extraCategories.contains(category) }
+    }
+
     /// `paymentCount(in:)` for every category that has payments, by id.
     func paymentCounts() throws -> [String: Int] {
         try PickerTiming.measure("ledger.paymentCounts") {

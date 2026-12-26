@@ -39,7 +39,7 @@ protocol CategoryWindow: AnyObject, Observable {
     var canRetrySave: Bool { get }
     func save() async
     func retrySave() async
-    /// The question Save asks now, in one alert: remove from the current category, or the shop's other payments.
+    /// The question Save asks now: remove from the current category, or the shop's other payments.
     var question: RecategorisationQuestion? { get }
     func answerRemoveCurrent(remove: Bool) async
     /// The answer to the shop's other payments, taken at once (a dismissal that follows answers nothing twice).

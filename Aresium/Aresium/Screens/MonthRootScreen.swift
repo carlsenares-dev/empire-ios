@@ -516,7 +516,7 @@ struct MonthList: View {
         .background(alignment: .topLeading) { capsule }
         .overlay(alignment: .topLeading) { handle }
         .coordinateSpace(.named(Self.space))
-        .sensoryFeedback(.selection, trigger: held?.key) { old, new in old != nil && new != nil }
+        .sensoryFeedback(.selection, trigger: liveHeld?.key) { old, new in old != nil && new != nil }
         .onChange(of: held == nil) { _, free in if !free { heldKeys = months.map(\.key) } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)

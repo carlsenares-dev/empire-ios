@@ -1082,6 +1082,7 @@ final class PhoneBackend {
     }
 
     func paymentCount(in id: String) async throws -> Int { try await ledger.paymentCount(in: id) }
+    func extraPaymentCount(in id: String) async throws -> Int { try await ledger.extraPaymentCount(in: id) }
 
     /// The picker's numbers, category id → payments (no entry for none): a ticked category, or one's own, the payments in
     /// it now; a default category not ticked, how many of the payments waiting as Not sorted the engine would sort into

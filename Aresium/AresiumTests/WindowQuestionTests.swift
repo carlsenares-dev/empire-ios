@@ -133,13 +133,14 @@ struct WindowQuestionTests {
     @Test func theSecondQuestionFollowsTheAnsweredOne() async throws {
         let app = try await app()
         defer { app.close() }
-        app.cover.place.path = [.dayPage("2025-09-05")]
-        try await app.hold(nimboRow, then: "Change category")
-        try await app.wait("the window") { app.windows.count == 1 && app.rests && app.control("Eating out") != nil }
+        try await openPage(from: .day, in: app)
+        try await app.tap("Change category")
+        try await app.wait("the window") { app.windows.count == 2 && app.rests && app.control("Eating out") != nil }
         try await app.tap("Add")
+        try await app.wait("Add's mode") { app.control("Add")?.accessibilityTraits.contains(.selected) == true }
         try await pick("Eating out", in: app)
         try await app.tap("Save")
-        let first = try await question(over: 1, in: app)
+        let first = try await question(over: 2, in: app)
         let title = first.title
         try await app.tap("Keep both")
         try await app.wait("the first question closed") { app.windows.last !== first }
@@ -152,22 +153,44 @@ struct WindowQuestionTests {
         #expect(!cameAgain, "an answered question does not come up again")
         #expect(try await stays(app), "the second question stays")
         #expect(try await extras(in: app) == [["eating-out"], []], "the first answer is saved")
-        try await app.tap("Only this one")
-        try await app.wait("the window closed") { app.windows.isEmpty && app.rests }
-        #expect(try await extras(in: app) == [["eating-out"], []])
+        let second = try #require(app.windows.last as? UIAlertController)
+        try await app.tap(try #require(second.actions.compactMap(\.title).first { $0.hasPrefix("All") }))
+        try await app.wait("the window closed") { app.windows.count == 1 && app.rests }
+        #expect(try await extras(in: app) == [["eating-out"], ["eating-out"]], "the second answer reaches the other payment")
         #expect(try await categories(in: app) == ["groceries", "groceries"])
+    }
+
+    /// The second question comes up and stays also where it is there in the moment the first one is answered.
+    @Test func theSecondQuestionComesUpWhereItIsThereAtOnce() async throws {
+        let app = try await app()
+        defer { app.close() }
+        let asking = AsksAtOnce(store: app.store)
+        app.window.rootViewController?.present(UIHostingController(rootView: RecategoriseSheet(window: asking, palette: Palette(theme: .light))),
+                                               animated: false)
+        try await app.wait("the window") { app.windows.count == 1 && app.rests }
+        asking.question = .remove(RemoveCurrentQuestion(category: "Groceries", categories: ["Eating out"]))
+        try await question(over: 1, in: app)
+        try await app.tap("Keep both")
+        try await app.wait("the second question") {
+            (app.windows.last as? UIAlertController)?.actions.contains { $0.title == "Only this one" } == true && app.rests
+        }
+        #expect(try await stays(app))
+        #expect(asking.answers.isEmpty)
+        try await app.tap("Only this one")
+        try await app.wait("the question closed") { app.windows.count == 1 && app.rests }
+        #expect(asking.answers == [.onlySelected])
     }
 
     /// Closed without an answer, the question about the others leaves them as they are, and does not come back.
     @Test func theOthersStayWhenTheirQuestionIsTakenAway() async throws {
         let app = try await app()
         defer { app.close() }
-        app.cover.place.path = [.dayPage("2025-09-05")]
-        try await app.hold(nimboRow, then: "Change category")
+        try await openPage(from: .day, in: app)
+        try await app.tap("Change category")
         try await pick("Eating out", in: app)
         try await app.tap("Save")
-        takeAway(try await question(over: 1, in: app))
-        try await app.wait("the window closed", seconds: 5) { app.windows.isEmpty && app.rests }
+        takeAway(try await question(over: 2, in: app))
+        try await app.wait("the window closed") { app.windows.count == 1 && app.rests }
         #expect(try await stays(app), "it does not come back")
         #expect(try await categories(in: app) == ["eating-out", "groceries"])
     }
@@ -176,19 +199,20 @@ struct WindowQuestionTests {
     @Test func nothingIsSavedWhenTheQuestionBeforeItIsTakenAway() async throws {
         let app = try await app()
         defer { app.close() }
-        app.cover.place.path = [.dayPage("2025-09-05")]
-        try await app.hold(nimboRow, then: "Change category")
-        try await app.wait("the window") { app.windows.count == 1 && app.rests && app.control("Eating out") != nil }
+        try await openPage(from: .day, in: app)
+        try await app.tap("Change category")
+        try await app.wait("the window") { app.windows.count == 2 && app.rests && app.control("Eating out") != nil }
         try await app.tap("Add")
+        try await app.wait("Add's mode") { app.control("Add")?.accessibilityTraits.contains(.selected) == true }
         try await pick("Eating out", in: app)
         try await app.tap("Save")
-        takeAway(try await question(over: 1, in: app))
-        try await app.wait("the question gone") { app.windows.count == 1 && app.rests }
+        takeAway(try await question(over: 2, in: app))
+        try await app.wait("the question gone") { app.windows.count == 2 && app.rests }
         #expect(try await stays(app), "it does not come back")
         #expect(try await extras(in: app) == [[], []])
         #expect(app.control("Eating out")?.accessibilityTraits.contains(.selected) == true)
         try await app.tap("Save")
-        try await question(over: 1, in: app)
+        try await question(over: 2, in: app)
     }
 
     // MARK: Settings
@@ -200,14 +224,19 @@ struct WindowQuestionTests {
         app.cover.showsSettings = true
         try await app.tap("Categories")
         try await app.wait("the categories") { app.rests && app.control("Eating out") != nil }
-        for isAnswered in [false, true] {
-            try await app.hold("Eating out", then: "Remove")
-            let asked = try await question(over: 1, in: app)
-            if isAnswered { try await app.tap("Remove") } else { takeAway(asked) }
-            try await app.wait("the question closed") { app.windows.count == 1 && app.rests }
-            try await Task.sleep(for: .milliseconds(600))
-            #expect(app.phone.summary.chosen.map(\.id).contains("eating-out") == !isAnswered)
-        }
+        func isChosen(_ id: String) -> Bool { app.phone.summary.chosen.contains { $0.id == id } }
+        try await app.hold("Eating out", then: "Remove")
+        takeAway(try await question(over: 1, in: app))
+        try await app.wait("the question closed") { app.windows.count == 1 && app.rests }
+        // The changes are made one after the other: once this tick is stored, a removal before it would be too.
+        try await app.tap("Coffee & snacks")
+        try await app.wait("the tick stored") { isChosen("coffee-snacks") }
+        #expect(isChosen("eating-out"))
+        try await app.hold("Eating out", then: "Remove")
+        try await question(over: 1, in: app)
+        try await app.tap("Remove")
+        try await app.wait("the category removed") { !isChosen("eating-out") }
+        try await app.wait("the question closed") { app.windows.count == 1 && app.rests }
     }
 
     // MARK: how they look
@@ -272,4 +301,39 @@ struct WindowQuestionTests {
         let other = zip(dashboard, settings).count { $0 != $1 }
         #expect(other == 0, "\(other) of \(dashboard.count) pixels differ over Settings")
     }
+}
+
+/// A category window whose second question is there in the moment the first is answered, faster than any save.
+@MainActor @Observable
+private final class AsksAtOnce: CategoryWindow {
+    let picks = CategoryPicks()
+    let dashboardStore: DashboardStore
+    var question: RecategorisationQuestion?
+    private(set) var answers: [CategoryFollowUpAnswer] = []
+
+    init(store: DashboardStore) { dashboardStore = store }
+
+    func answerRemoveCurrent(remove: Bool) async {
+        question = .merchant(id: UUID(), wording: CategoryQuestionWording(count: 1, selectedCount: 1, shopCount: 1, shop: "NIMBO",
+                                                                          category: "Eating out", added: ["Eating out"]))
+    }
+    func answer(_ answer: CategoryFollowUpAnswer) {
+        question = nil
+        answers.append(answer)
+    }
+    func leaveQuestion(_ id: UUID) { if question?.id == id { answer(.onlySelected) } }
+
+    var heading: CategoryWindowHeading? { nil }
+    var loadError: String? { nil }
+    var offered: [Aresium.Category] { [] }
+    var paymentSide: CategorySide? { nil }
+    var currentCategory: String? { nil }
+    var isSample: Bool { false }
+    var isSaving: Bool { false }
+    var saveError: String? { nil }
+    var canSave: Bool { false }
+    func retryLoad() async {}
+    func save() async {}
+    func retrySave() async {}
+    func working(_ work: () async throws -> Void) async {}
 }

@@ -190,7 +190,7 @@ struct CategoryEditingTests {
         let model = CategoryPickerModel(phone: phone, settle: .seconds(60), changed: {})
         await model.load(); await model.askToRemove(id)
         let asked = try #require(model.removal)
-        #expect(asked.count == payments.count - 1)
+        #expect(asked.count == payments.count - 1 && asked.extraCount == 1)
         model.cancelRemoval()                                                           // the question closes before its answer runs
         await model.remove(asked)
         #expect(model.problem == nil && model.removal == nil && model.list?.isChosen(id) == false)
@@ -210,6 +210,63 @@ struct CategoryEditingTests {
             #expect(try await phone.ledger.learned()["fictional-learned"] == id)
         }
         await #expect(throws: LedgerError.notFound) { try await phone.unchoose(CategoryCatalog.ownTransfers, moveTo: nil) }
+        #expect(await model.flush())
+    }
+
+    /// Taken off a payment, an extra category does not come back with the tick: unticking one asks first, as Remove does.
+    @Test(arguments: [false, true])
+    func untickingWhatPaymentsHaveOnlyAsAnExtraAsksFirst(custom: Bool) async throws {
+        let phone = try await PhoneTest.backend(chosen: ["groceries", "friends"])
+        let id = custom ? try await phone.addCustom(named: "Fictional hobby", side: .spend) : "friends"
+        _ = try await phone.importFiles([CategoryCountsTests.bankFile])
+        let payments = try await phone.ledger.payments()
+        let tagged = payments.filter { $0.place.contains("NIMBO") }.map(\.id), own = try #require(payments.last { !tagged.contains($0.id) }?.id)
+        #expect(tagged.count == 2)
+        for payment in tagged { try await phone.ledger.setCategory(payment, category: "groceries", extras: [id], source: .manual) }
+        let extras = { try await phone.ledger.payments().filter { $0.extraCategories.contains(id) }.count }
+        let model = CategoryPickerModel(phone: phone, settle: .seconds(60), changed: {})
+        await model.load()
+
+        await model.toggle(id)
+        let asked = try #require(model.removal)
+        #expect(asked == CategoryRemoval(id: id, name: custom ? "Fictional hobby" : "Friends", count: 0, extraCount: 2))
+        #expect(model.untick == nil && model.list?.isChosen(id) == true)
+        #expect(try await extras() == 2)
+        model.cancelRemoval()
+        await model.askToRemove(id)
+        #expect(model.removal == asked, "Remove asks the same")
+        model.cancelRemoval()
+
+        // With a payment of its own it asks where that one goes, and says the same of the others.
+        try await phone.ledger.setCategory(own, category: id, source: .manual)
+        await model.toggle(id)
+        #expect(model.untick?.count == 1 && model.untick?.extraCount == 2 && model.removal == nil)
+        model.cancelUntick()
+        try await phone.ledger.setCategory(own, category: "groceries", source: .manual)
+
+        await model.remove(asked)
+        #expect(model.problem == nil && model.list?.isChosen(id) == false)
+        #expect(try await extras() == 0)
+        #expect(try await phone.ledger.payments().filter { tagged.contains($0.id) }.allSatisfy { $0.category == "groceries" })
+        if !custom {
+            await model.toggle(id)
+            await model.toggle(id)
+            #expect(model.removal == nil && model.untick == nil && model.list?.isChosen(id) == false, "without payments it goes at once")
+        }
+        #expect(await model.flush())
+    }
+
+    /// The answer about one category leaves the question about another, which came up meanwhile.
+    @Test func anAnsweredRemovalLeavesTheNextQuestion() async throws {
+        let phone = try await PhoneTest.backend(chosen: ["groceries", "friends"])
+        let model = CategoryPickerModel(phone: phone, settle: .seconds(60), changed: {})
+        await model.load()
+        await model.askToRemove("friends")
+        let first = try #require(model.removal)
+        await model.askToRemove("groceries")
+        await model.remove(first)
+        #expect(model.list?.isChosen("friends") == false && model.list?.isChosen("groceries") == true)
+        #expect(model.removal?.id == "groceries")
         #expect(await model.flush())
     }
 
@@ -320,16 +377,30 @@ struct CategoryEditingTests {
     }
 
     @Test func confirmationWordsHavePluralsAndEmptyCases() {
-        let own = CategoryRemoval(id: "custom-fake", name: "Hobby", count: 1)
+        let own = CategoryRemoval(id: "custom-fake", name: "Hobby", count: 1, extraCount: 0)
         #expect(own.title(language: .english) == "Delete Hobby?")
         #expect(own.title(language: .german) == "Hobby löschen?")
         #expect(own.message(language: .english) == "Its 1 payment is sorted again. Those Aresium can’t sort go to Not sorted.")
         #expect(own.message(language: .german) == "Die Buchung darin wird neu sortiert. Was Aresium nicht sortieren kann, kommt zu Nicht sortiert.")
-        let standard = CategoryRemoval(id: "friends", name: "Freunde", count: 12)
+        let standard = CategoryRemoval(id: "friends", name: "Freunde", count: 12, extraCount: 0)
         #expect(standard.title(language: .german) == "Freunde entfernen?")
         #expect(standard.message(language: .german).hasPrefix("Die 12 Buchungen darin werden neu sortiert."))
         #expect(standard.message(language: .german).hasSuffix("Du kannst die Kategorie jederzeit wieder anhaken."))
-        #expect(CategoryRemoval(id: "custom-fake", name: "Hobby", count: 0).message(language: .english).isEmpty)
-        #expect(CategoryRemoval(id: "friends", name: "Friends", count: 0).message(language: .english) == "You can tick it again any time.")
+        #expect(CategoryRemoval(id: "custom-fake", name: "Hobby", count: 0, extraCount: 0).message(language: .english).isEmpty)
+        #expect(CategoryRemoval(id: "friends", name: "Friends", count: 0, extraCount: 0).message(language: .english) == "You can tick it again any time.")
+    }
+
+    @Test func confirmationNamesThePaymentsThatHaveItOnlyAsAnExtra() {
+        let one = "1 payment is also in it and keeps only its other category.", two = "2 payments are also in it and keep only their other categories."
+        #expect(CategoryRemoval.extraLine(0, language: .english) == nil)
+        #expect(CategoryRemoval(id: "custom-fake", name: "Hobby", count: 0, extraCount: 1).message(language: .english) == one)
+        #expect(CategoryRemoval(id: "friends", name: "Friends", count: 0, extraCount: 2).message(language: .english)
+            == two + " You can tick it again any time.")
+        #expect(CategoryRemoval(id: "friends", name: "Friends", count: 3, extraCount: 2).message(language: .english)
+            == "Its 3 payments are sorted again. Those Aresium can’t sort go to Not sorted. " + two + " You can tick it again any time.")
+        #expect(CategoryRemoval(id: "custom-fake", name: "Hobby", count: 0, extraCount: 1).message(language: .german)
+            == "Eine Buchung, die auch darin ist, behält nur ihre andere Kategorie.")
+        #expect(CategoryRemoval(id: "friends", name: "Freunde", count: 0, extraCount: 2).message(language: .german)
+            == "2 Buchungen, die auch darin sind, behalten nur ihre anderen Kategorien. Du kannst die Kategorie jederzeit wieder anhaken.")
     }
 }

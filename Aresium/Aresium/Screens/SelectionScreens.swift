@@ -304,6 +304,13 @@ extension View {
     }
 }
 
+extension Binding<SelectionRename?> {
+    /// The question of `asked` closed, unanswered if it still has it: that rename ends. Another one begun since stays.
+    @MainActor func leaveQuestion(of asked: SelectionRename?) {
+        if wrappedValue === asked, asked?.question != nil { wrappedValue = nil }
+    }
+}
+
 private struct SelectionRenameAlerts: ViewModifier {
     @Binding var renaming: SelectionRename?
     let palette: Palette
@@ -326,9 +333,9 @@ private struct SelectionRenameAlerts: ViewModifier {
                 if let line = SelectionWording.keepShop(renaming?.skipped ?? 0) { Text(verbatim: line) }
             }
             .alert(Text(verbatim: renaming?.question?.title() ?? ""),
-                   isPresented: Binding(get: { renaming?.question != nil }, set: { shown in
+                   isPresented: Binding(get: { renaming?.question != nil }, set: { [asked = renaming] shown in
                        // A button's action takes its question at once; one closed without an answer ends as Cancel does.
-                       if !shown { Task { if renaming?.question != nil { renaming = nil } } }
+                       if !shown { Task { $renaming.leaveQuestion(of: asked) } }
                    }),
                    presenting: renaming?.question) { question in
                 Button(question.allTitle()) { Task.immediate { await renaming?.answer(all: true) } }
