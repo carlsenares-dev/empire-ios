@@ -38,8 +38,9 @@ final class NewCategoryModel {
 
     /// Create (or the keyboard's Return): the category is made from the typed name, then `offer` puts it among the
     /// window's choices and picks it, given its id and its name as the windows show it; `offer` answers why it could not,
-    /// or nil. A name problem (empty, built-in or reserved) makes nothing and keeps the typed name.
-    func create(in phone: PhoneBackend, side: CategorySide, beforeUse: () async throws -> Void = {},
+    /// or nil. A name problem (empty, built-in or reserved) makes nothing and keeps the typed name. `sorting`: a default
+    /// ticked by its name also sorts the payments waiting for it.
+    func create(in phone: PhoneBackend, side: CategorySide, sorting: Bool = true, beforeUse: () async throws -> Void = {},
                 handleError: (any Error) -> Bool = { _ in false },
                 offer: (_ id: String, _ name: String) async -> String?) async {
         guard !isMaking else { return }
@@ -52,7 +53,7 @@ final class NewCategoryModel {
             await DebugLaunch.holdWork()
             #endif
             try await beforeUse()
-            let result = try await phone.useCategory(named: typed, side: side)
+            let result = try await phone.useCategory(named: typed, side: side, sorting: sorting)
             let id = result.id
             name = ""
             let shown = try await phone.categories().name(of: id) ?? typed.trimmingCharacters(in: .whitespacesAndNewlines)

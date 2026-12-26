@@ -178,6 +178,7 @@ final class ImportStore {
         self.background = background
         self.outbox = outbox
         dashboard.onHomeSettled = { [weak self] in self?.homeSettled(as: $0, chosen: $1) }
+        dashboard.isImporting = { [weak self] in self?.isBusy ?? false }
     }
 
     var phone: PhoneBackend? { dashboard.phone }

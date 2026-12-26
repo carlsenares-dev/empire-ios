@@ -192,7 +192,6 @@ extension PhoneLedger {
         guard observer.value == revision else { throw BatchChangeError.changed }
         let payments = try fetch(FetchDescriptor<StoredPayment>())
         let receipts = try fetch(FetchDescriptor<StoredReceipt>())
-        let byID = Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) })
         var changed = BatchCounts(), skipped = BatchCounts()
         var followUp = choice?.question(category: action.category ?? "",
                                         switching: switching.subtracting(snapshot?.serviceOnly ?? []), atOnce: learnImmediately)
@@ -221,15 +220,9 @@ extension PhoneLedger {
                 changed.bankPayments += 1
             }
             for receipt in receipts where switching.contains(receipt.id) || brought.contains(receipt.id) {
-                receipt.category = target
-                receipt.categorySource = (brought.contains(receipt.id) ? CategorySource.single : source(receipt.id)).rawValue
+                setCategory(of: receipt, to: target, source: brought.contains(receipt.id) ? .single : source(receipt.id))
                 if receipt.kind == ReceiptKind.manual.rawValue { changed.cashEntries += 1 }
                 else { changed.receipts += 1 }
-                if let paymentID = receipt.paymentID, let payment = byID[paymentID],
-                   payment.categorySource == CategorySource.receipt.rawValue {
-                    payment.category = target
-                    payment.extraCategories.removeAll { $0 == target }
-                }
             }
             if teaches, let choice { try updateRules(choice.chosenRules) }
             if let choice { try endRules(choice.ended) }

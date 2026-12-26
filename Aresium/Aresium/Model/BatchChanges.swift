@@ -77,7 +77,7 @@ final class BatchUndo {
         guard let token else { return .unavailable }
         self.token = nil
         guard try await phone.ledger.undoBatch(token) else { return .unavailable }
-        try await phone.refresh()
+        try await phone.refreshAfterSave()
         await afterChange?()
         return .undone
     }
@@ -124,7 +124,7 @@ final class BatchMerchantFollowUp {
         applied = true
         let saved = try await phone.ledger.applyBatchFollowUp(plan, answer: answer, undo: token)
         undo.token = saved.undo
-        try await phone.refresh()
+        try await phone.refreshAfterSave()
         await undo.afterChange?()
         return BatchChangeResult(action: plan.changesExtras ? .addCategory : .switchCategory, category: category, changed: saved.changed,
                                  skipped: saved.skipped, undo: undo, followUp: nil)
@@ -361,7 +361,7 @@ extension PhoneBackend {
         let saved = try await ledger.changeBatch(ids: ids, bringing: bringing, action: action, engine: engine, catalog: catalog, span: span,
                                                  learnImmediately: learnImmediately, ticking: ticking, expectedRevision: expectedRevision,
                                                  offerOnOtherSide: offerOnOtherSide)
-        try await refresh()
+        try await refreshAfterSave()
         let undo = BatchUndo(token: saved.undo, phone: self)
         let followUp = saved.followUp.map { BatchMerchantFollowUp(plan: $0, phone: self, undo: undo) }
         return BatchChangeResult(action: action.kind, category: action.category, changed: saved.changed,
@@ -371,7 +371,7 @@ extension PhoneBackend {
     func leaveUnsorted(ids: Set<String>, shownUnsorted: Set<String> = [],
                        expectedRevision: LedgerRevision? = nil) async throws -> BatchChangeResult {
         let saved = try await ledger.leaveUnsorted(ids, shownUnsorted: shownUnsorted, expectedRevision: expectedRevision)
-        try await refresh()
+        try await refreshAfterSave()
         return BatchChangeResult(action: .leaveUnsorted, category: nil, changed: saved.changed, skipped: saved.skipped,
                                  undo: BatchUndo(token: saved.undo, phone: self), followUp: nil)
     }

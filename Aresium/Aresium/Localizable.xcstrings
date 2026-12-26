@@ -10666,6 +10666,16 @@
         }
       }
     },
+    "The payments changed meanwhile." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Buchungen haben sich inzwischen geändert."
+          }
+        }
+      }
+    },
     "The payments changed meanwhile. Try again." : {
       "localizations" : {
         "de" : {

@@ -908,6 +908,7 @@ struct ContentView: View {
             try? await Task.sleep(for: .milliseconds(500))
             await flow.card?.sort(name)
         }
+        for _ in 0..<30 where !flow.isPrepared { try? await Task.sleep(for: .milliseconds(100)) }
         for _ in 0..<(LaunchArguments.value("-quickSortLeave").flatMap(Int.init) ?? 0) { await flow.leave() }
         if arguments.contains("-quickSortFinish") {
             while flow.card != nil { flow.skip() }

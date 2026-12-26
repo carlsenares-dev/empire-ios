@@ -470,6 +470,9 @@ final class PhoneBackend {
     func refresh() async throws {
         let interval = PickerTiming.begin("refresh")
         defer { interval.end() }
+        #if DEBUG
+        try await beforeRefresh?()
+        #endif
         let observer = await ledger.batchObserver()
         for _ in 0..<3 {
             let token = observer.token
@@ -484,6 +487,15 @@ final class PhoneBackend {
         throw BatchChangeError.changed
     }
 
+    /// The numbers after a change that is saved already. When they can't be read now (the store kept changing), the change
+    /// still counts and keeps its undo; the next refresh brings the numbers. Only a store that has ended ends the work.
+    func refreshAfterSave() async throws {
+        do { try await refresh() } catch {
+            if error as? LedgerError == .ended { throw error }
+            Self.storageLog.error("could not refresh after a saved change: \(String(describing: error), privacy: .private)")
+        }
+    }
+
     /// The person's categories as the screens and the dashboard name them, in the app's language.
     func categories(language: AppLanguage = .current) async throws -> PhoneCategoryList {
         let catalog = try await catalogValue()
@@ -495,10 +507,11 @@ final class PhoneBackend {
     // MARK: AresiumBackend
 
     #if DEBUG
-    enum Work: Equatable { case dashboard, detail, change, importFiles, restore, restoreRefresh, saveReceipt, updateReceipt, answerReceipt, refreshReceiptAnswer, joinReceipt }
+    enum Work: Equatable { case dashboard, suggestions, detail, change, importFiles, restore, restoreRefresh, saveReceipt, updateReceipt, answerReceipt, refreshReceiptAnswer, joinReceipt }
     @ObservationIgnored var beforeWork: ((Work) async throws -> Void)?
     @ObservationIgnored var beforeReceiptJoin: ((LedgerReceipt, String) async throws -> Void)?
     @ObservationIgnored var beforeSort: (() async throws -> Void)?
+    @ObservationIgnored var beforeRefresh: (() async throws -> Void)?
     /// Between a file's reading and its storing.
     @ObservationIgnored var beforeStore: (() async throws -> Void)?
     @ObservationIgnored var accountsFailure: AccountsProjection?
@@ -1021,6 +1034,7 @@ final class PhoneBackend {
     }
 
     /// One path for every New category field: make, reuse, offer on this side, or tick a default and sort its waiting payments.
+    /// Only quick sort ticks a default with the card's own save instead (`QuickSortCard.createAndSort`).
     func useCategory(named typed: String, side: CategorySide, sorting: Bool = true) async throws -> CategoryUse {
         let list = try await categories()
         guard let id = try list.reusableID(named: typed) else {
@@ -1080,8 +1094,18 @@ final class PhoneBackend {
         return try await ledger.categoryCounts(engine: engine, catalog: catalogValue(), today: today())
     }
 
+    /// The quick sort's dry run. Something saved while it runs makes it run again, a few times at most.
     func sortingSuggestions() async throws -> (fits: [String: String], linked: Set<String>) {
-        try await ledger.sortingSuggestions(engine: engine, catalog: catalogValue(), today: today())
+        let catalog = try await catalogValue()
+        for _ in 0..<4 {
+            do {
+                #if DEBUG
+                try await beforeWork?(.suggestions)
+                #endif
+                return try await ledger.sortingSuggestions(engine: engine, catalog: catalog, today: today())
+            } catch BatchChangeError.changed { try checkActive() }
+        }
+        throw BatchChangeError.changed
     }
 
     /// Unticks a category (never one that is always there); its payments go to `target` (or Not sorted, then sorted again with the rest of the list).

@@ -32,6 +32,7 @@ struct LeaveUnsortedPersistenceOutsideTests {
             let new = try #require(rows.first { $0.id != old.id })
             #expect(new.category == nil && new.categorySource == CategorySource.none)
             let flow = QuickSortFlow(store: store)
+            await flow.prepare()
             let card = try #require(flow.card)
             #expect(card.ids == [new.id] && card.leftIDs == [old.id])
             await flow.leave()
@@ -226,10 +227,10 @@ struct LeaveUnsortedPersistenceOutsideTests {
         let partedBank = try #require(try await phone.ledger.allStoredPayment(payment.id))
         #expect(partedReceipt == saved)
         #expect(partedBank.category == payment.category)
-        if takesCategory {
-            #expect(partedBank.categorySource == .none)
-        } else {
-            #expect(partedBank.categorySource == joined.categorySource, "parted, both keep the mark")
+        switch (bank, receipt) {
+        case (.categorised, _): #expect(partedBank.categorySource == .single)
+        case (.left, .waiting): #expect(partedBank.categorySource == .left, "left on its own")
+        default: #expect(partedBank.categorySource == .none, "what the receipt has too goes with it")
         }
     }
 

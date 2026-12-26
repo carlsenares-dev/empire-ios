@@ -120,6 +120,7 @@ struct LeaveUnsortedDisplayOutsideTests {
             let skipped = try #require(groups.first { $0.ids == ["b1"] })
             let left = try #require(groups.first { $0.ids == ["c1", "c2"] })
             let flow = QuickSortFlow(store: store, groups: [sorted, skipped, left])
+            await flow.prepare()
             let card = try #require(flow.card)
             let groceries = try #require(try await phone.categories().name(of: "groceries"))
             await card.sort(groceries)

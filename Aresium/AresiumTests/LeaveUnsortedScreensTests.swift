@@ -15,6 +15,7 @@ struct LeaveUnsortedScreensTests {
         let (phone, store) = try await L.imported()
         let before = try await phone.export()
         let flow = QuickSortFlow(store: store)
+        await flow.prepare()
         let card = try #require(flow.card)
         #expect(card.group.name == L.shop && card.ids.count == 2 && card.leftIDs.isEmpty)
         await flow.leave()
@@ -37,6 +38,7 @@ struct LeaveUnsortedScreensTests {
     @Test func theLastCardLeftCanBeUndoneToo() async throws {
         let (phone, store) = try await L.imported()
         let flow = QuickSortFlow(store: store)
+        await flow.prepare()
         await flow.card?.sort(try await L.name("household", phone))
         await flow.leave()
         #expect(flow.isFinished && flow.card == nil && flow.canUndo && flow.lastSaved == 1)
@@ -85,6 +87,7 @@ struct LeaveUnsortedScreensTests {
             ("02.10.2025", paypal, "PP.1002.PP . Guthaben", -2_000),
         ])
         let flow = QuickSortFlow(store: store)
+        await flow.prepare()
         let first = try #require(flow.card)
         #expect(first.group.isAlone)
         await flow.leave()
@@ -98,6 +101,7 @@ struct LeaveUnsortedScreensTests {
     @Test func whatChangedMeanwhileIsNotLeft() async throws {
         let (phone, store) = try await L.imported()
         let flow = QuickSortFlow(store: store)
+        await flow.prepare()
         let card = try #require(flow.card), sorted = try #require(card.ids.first)
         try await phone.ledger.setCategory(sorted, category: "household", source: .manual)
         let before = try await phone.export()
@@ -114,6 +118,7 @@ struct LeaveUnsortedScreensTests {
     @Test func aCardLeftElsewherePasses() async throws {
         let (phone, store) = try await L.imported()
         let flow = QuickSortFlow(store: store), other = QuickSortFlow(store: store)
+        await flow.prepare()
         flow.skip()
         #expect(other.card?.group.name == L.shop)
         await flow.leave()
@@ -132,6 +137,25 @@ struct LeaveUnsortedScreensTests {
         #expect(!store.offersQuickSort(on: route) && store.quickSortGroups.isEmpty)
         #expect(store.paymentList(route).rows.count == 2, "they are all still there")
         #expect(QuickSortRest(tally: store.quickSortTally, dashboard: store.dashboard) == .unsorted)
+    }
+
+    /// As the offer after an import: what comes in is still being sorted.
+    @Test func theListsCardWaitsForAnImport() async throws {
+        let (phone, store) = try await L.imported()
+        let imports = ImportStore(dashboard: store, background: PhoneActivity(), bannerScheduler: ImportTestTimer().schedule)
+        let route = store.route(category: CategoryName.uncategorised, side: .expenses, scope: .month("2025-10"))
+        #expect(store.offersQuickSort(on: route))
+        let storing = TestSuspension()
+        phone.beforeStore = { try await storing.sleep() }
+        imports.debugImport([PhoneTest.vrBank([newcomer], name: "next.csv")])
+        let importing = Task { await imports.importAndWait() }
+        await storing.entered()
+        #expect(imports.isBusy && !store.offersQuickSort(on: route))
+        phone.beforeStore = nil
+        storing.release()
+        await importing.value
+        #expect(!imports.isBusy && store.offersQuickSort(on: route), "back once it is done")
+        #expect(store.quickSortGroups.first?.count == 3)
     }
 
     // MARK: the list

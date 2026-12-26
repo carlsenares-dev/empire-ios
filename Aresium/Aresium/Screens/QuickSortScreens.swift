@@ -40,7 +40,7 @@ struct QuickSortSheet: View {
                         .accessibilityIdentifier("quickSortUndo")
                         if let card = flow.card {
                             BarItem(symbol: "tray", title: Text(verbatim: QuickSortWording.leave()),
-                                    enabled: flow.canSkip, busy: flow.isLeaving, palette: palette) {
+                                    enabled: flow.canLeave, busy: flow.isLeaving, palette: palette) {
                                 Task { await flow.leave() }
                             }
                             .accessibilityLabel(Text(verbatim: QuickSortWording.spokenLeave(card.ids.count)))
@@ -135,9 +135,7 @@ private struct QuickSortCardPage: View {
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: flow.isPrepared)
                 }
                 ForEach([card.newCategory.problem, card.saveError, flow.problem].compactMap { $0 }, id: \.self) { line in
-                    Text(verbatim: line).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("quickSortProblem")
+                    QuickSortProblem(line: line)
                 }
             }
             .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 24)
@@ -185,8 +183,20 @@ private struct QuickSortCardView: View {
     }
 }
 
-/// The end: what was sorted, from how many names, how many were skipped or left unsorted (or that nothing is left), and
-/// Done.
+/// Why something could not be done: a line VoiceOver says as it comes.
+private struct QuickSortProblem: View {
+    let line: String
+
+    var body: some View {
+        Text(verbatim: line).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("quickSortProblem")
+            .onChange(of: line, initial: true) { _, line in AccessibilityNotification.Announcement(line).post() }
+    }
+}
+
+/// The end: what was sorted, from how many names, how many were skipped or left unsorted (or that nothing is left), why an
+/// undo could not be done, and Done.
 private struct QuickSortEnd: View {
     let flow: QuickSortFlow
     let palette: Palette
@@ -208,6 +218,9 @@ private struct QuickSortEnd: View {
                 if !line.isEmpty {
                     Text(verbatim: line).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                }
+                if let problem = flow.problem {
+                    QuickSortProblem(line: problem).multilineTextAlignment(.center).padding(.top, 14)
                 }
                 Button("Done", action: done)
                     .buttonStyle(FormButtonStyle(accent: nil))

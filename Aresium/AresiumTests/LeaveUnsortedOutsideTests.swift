@@ -78,11 +78,12 @@ struct LeaveUnsortedOutsideTests {
         let observer = await phone.ledger.batchObserver()
         let revision = observer.token.revision
         let flow = QuickSortFlow(store: store)
+        await flow.prepare()
         let card = try #require(flow.card)
         try #require(card.ids == ["p1", "p2"])
         let route = DashboardRoute(category: CategoryName.uncategorised, side: .expenses, month: "2025-10")
         #expect(store.offersQuickSort(on: route))
-        #expect(flow.canSkip)
+        #expect(flow.canSkip && flow.canLeave)
         await flow.leave()
 
         #expect(observer.token.revision == revision + 1)
@@ -90,7 +91,7 @@ struct LeaveUnsortedOutsideTests {
         #expect(flow.leftPayments == 2 && flow.sortedPayments == 0 && flow.skipped == 0)
         #expect(flow.canUndo && !flow.isBusy)
         #expect(!store.offersQuickSort(on: route))
-        #expect(QuickSort.live(card.group, in: store.dashboard).isEmpty)
+        #expect(QuickSort.live(card.group, among: store.quickSortGroups, in: store.dashboard) == nil)
         let ids = Set(store.quickSortGroups.flatMap(\.ids))
         #expect(ids == (lastCard ? [] : ["p3"]))
         #expect(flow.card?.ids == (lastCard ? nil : ["p3"]))

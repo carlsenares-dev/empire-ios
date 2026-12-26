@@ -71,6 +71,9 @@ final class CategoryPicks {
     /// The names made or picked from the other side in this opening, in their insertion order.
     private(set) var madeHere: [String] = []
     private(set) var pickedOtherSide: Set<String> = []
+    /// Of `madeHere`, Aresium's own categories that aren't ticked yet, by name: the dashboard doesn't have them, so they bring
+    /// their tile, and the save ticks the one picked.
+    private(set) var unticked: [String: (id: String, tile: Category)] = [:]
     /// The person's categories and their sides, once read from the store.
     var list: PhoneCategoryList?
     private(set) var query = ""
@@ -91,6 +94,7 @@ final class CategoryPicks {
         self.extras = extras
         madeHere = []
         pickedOtherSide = []
+        unticked = [:]
         query = ""
         switchOnlyCategory = nil
         newCategory.reset()
@@ -99,7 +103,7 @@ final class CategoryPicks {
     /// The grid's categories: those offered, with the ones made or picked here last (they may not be offered yet).
     func ordered(_ offered: [Category], in dashboard: Dashboard?) -> [Category] {
         guard !madeHere.isEmpty else { return offered }
-        let made = madeHere.compactMap { name in dashboard?.categories.first { $0.name == name } }
+        let made = madeHere.compactMap { name in dashboard?.categories.first { $0.name == name } ?? unticked[name]?.tile }
         return offered.filter { !madeHere.contains($0.name) } + made
     }
 
@@ -120,9 +124,16 @@ final class CategoryPicks {
         if !madeHere.contains(name) { madeHere.append(name) }
     }
 
+    /// One of Aresium's own that isn't ticked yet: shown like the others made here, with nothing stored before the save.
+    func cameHere(_ tile: Category, unticked id: String, fromOtherSide: Bool) {
+        unticked[tile.name] = (id, tile)
+        cameHere(tile.name, fromOtherSide: fromOtherSide)
+    }
+
     /// A category taken back: it leaves the window and is picked no more.
     func forget(_ name: String) {
         pickedOtherSide.remove(name)
+        unticked[name] = nil
         madeHere.removeAll { $0 == name }
         if target == name { target = nil }
         extras.removeAll { $0 == name }
@@ -130,15 +141,6 @@ final class CategoryPicks {
 
     /// What Save keeps: Switch's category, or Add's extras.
     var savedNames: [String] { mode == .switchCategory ? target.map { [$0] } ?? [] : extras }
-
-    func storeOtherSides(in phone: PhoneBackend) async throws {
-        let list = try await phone.categories()
-        for name in savedNames where pickedOtherSide.contains(name) {
-            guard let id = list.id(named: name) else { throw LedgerError.notFound }
-            try await phone.setOtherSide(true, for: id)
-        }
-        self.list = try await phone.categories()
-    }
 }
 
 extension CategoryWindow {
@@ -269,7 +271,7 @@ extension CategoryWindow {
     }
 
     @discardableResult
-    func createCategory() async -> String? {
+    func createCategory(sorting: Bool = true) async -> String? {
         guard offersNewCategory, let phone = dashboardStore.phone, let side = paymentSide, !isSaving else { return nil }
         if mode == .add, let list = picks.list {
             let typed = CategorySearch.typed(newCategory.name)
@@ -284,7 +286,7 @@ extension CategoryWindow {
         }
         var picked: String?
         picks.switchOnlyCategory = nil
-        await newCategory.create(in: phone, side: side, beforeUse: { try await checkCategoryOptionsRevision() },
+        await newCategory.create(in: phone, side: side, sorting: sorting, beforeUse: { try await checkCategoryOptionsRevision() },
                                  handleError: handleCategoryOptionsError) { id, name in
             // Transfers are already offered in Switch and must stay out of Add's new choices.
             if CategoryCatalog.alwaysThere.contains(id) {

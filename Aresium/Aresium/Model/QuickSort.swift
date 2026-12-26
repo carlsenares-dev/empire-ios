@@ -34,8 +34,30 @@ nonisolated struct QuickSortGroup: Identifiable, Equatable, Sendable {
 
     static func == (lhs: QuickSortGroup, rhs: QuickSortGroup) -> Bool {
         lhs.id == rhs.id && lhs.ids == rhs.ids && lhs.cents == rhs.cents && lhs.examples == rhs.examples
-            && lhs.name == rhs.name && lhs.teachesName == rhs.teachesName
+            && lhs.name == rhs.name && lhs.teachesName == rhs.teachesName && lhs.first == rhs.first && lhs.last == rhs.last
     }
+}
+
+/// What a card's choice is made for: its payments still to sort, each with its money, its day and its name, and the names of
+/// those left unsorted that go along. While this stays the same, the choice counts (`QuickSort.basis`).
+nonisolated struct QuickSortBasis: Equatable, Sendable {
+    /// A payment's name as the person gave it, else as its bank line has it.
+    struct Name: Equatable, Sendable {
+        let text: String
+        let isOwn: Bool
+
+        init(_ row: Transaction) {
+            isOwn = row.isOwnName == true
+            text = isOwn ? row.place : row.bankName ?? row.place
+        }
+    }
+    struct Payment: Equatable, Sendable {
+        let cents: Int
+        let day: String
+        let name: Name
+    }
+    let payments: [String: Payment]
+    let left: [String: Name]
 }
 
 nonisolated enum QuickSort {
@@ -47,9 +69,10 @@ nonisolated enum QuickSort {
         row.categoryName == CategoryName.uncategorised && row.coveredBy == nil && !row.isForeignCurrency
     }
 
-    static func groups(in dashboard: Dashboard) -> [QuickSortGroup] {
+    /// `ids`: only of these payments.
+    static func groups(in dashboard: Dashboard, of ids: Set<String>? = nil) -> [QuickSortGroup] {
         var grouped: [String: [(offset: Int, row: Transaction)]] = [:]
-        for (offset, row) in dashboard.transactions.enumerated() where isToSort(row) {
+        for (offset, row) in dashboard.transactions.enumerated() where ids?.contains(row.id) != false && isToSort(row) {
             guard let key = row.nameKey else { continue }
             let id = id(nameKey: key, side: CategorySide(amount: row.amount))
             grouped[row.namesOnlyService == true ? id + "\u{1F}" + row.id : id, default: []].append((offset, row))
@@ -96,7 +119,8 @@ nonisolated enum QuickSort {
     }
 
     /// Whether the shop's other payments a choice reaches may go along with the card: only when each of them would be on it
-    /// if it were made now (`groups`), so none in another currency.
+    /// if it were made now (`groups`), so none in another currency. A newcomer's spelling can count the card's own payments to
+    /// another shop than the card shows, or to two: then it doesn't go along and waits for a card of its own.
     static func takesFollowUp(_ ids: Set<String>, of group: QuickSortGroup, in dashboard: Dashboard?) -> Bool {
         guard !ids.isEmpty, let dashboard else { return false }
         let same = Set(dashboard.transactions.filter {
@@ -134,12 +158,26 @@ nonisolated enum QuickSort {
         return list.isListed(id) ? list.hasOtherSide(id) : ChosenCategory.startsWithOtherSide(id)
     }
 
-    /// What is still to sort of a group in this dashboard (a payment sorted or left unsorted meanwhile is left out).
-    static func live(_ group: QuickSortGroup, in dashboard: Dashboard?) -> Set<String> {
-        guard let dashboard else { return [] }
-        return Set(dashboard.transactions.filter {
-            group.ids.contains($0.id) && isToSort($0)
-        }.map(\.id))
+    /// A group as its payments are in this dashboard, for its card's turn: `groups` are the dashboard's. One whose payments all
+    /// have another name by now comes under that. Nil: nothing of it is to sort any more.
+    static func live(_ group: QuickSortGroup, among groups: [QuickSortGroup], in dashboard: Dashboard?) -> QuickSortGroup? {
+        groups.first { $0.id == group.id } ?? dashboard.flatMap { self.groups(in: $0, of: group.ids).first }
+    }
+
+    /// What a card with these payments, and these left unsorted going along, is about in this dashboard: a card still shows what
+    /// is there while it is as when the card was made. Only the card's own payments are looked at, by the names they have
+    /// themselves. The name a shop shows is its newest bank line's (`PaymentNames.bankNames`) and its grouping depends on every
+    /// spelling there is (`ShopIdentities`), so a payment that comes in with another one can change both for all of them.
+    static func basis(of ids: Set<String>, left: Set<String>, in dashboard: Dashboard?) -> QuickSortBasis {
+        var payments: [String: QuickSortBasis.Payment] = [:], leftNames: [String: QuickSortBasis.Name] = [:]
+        for row in dashboard?.transactions ?? [] where isUnsorted(row) {
+            if ids.contains(row.id), row.leftUnsorted != true {
+                payments[row.id] = .init(cents: Int((row.countedAmount * 100).rounded()), day: row.date, name: .init(row))
+            } else if left.contains(row.id), row.leftUnsorted == true {
+                leftNames[row.id] = .init(row)
+            }
+        }
+        return QuickSortBasis(payments: payments, left: leftNames)
     }
 
     private static func tidy(_ text: String) -> String {
@@ -197,9 +235,10 @@ extension DashboardStore {
 
     var quickSortTally: QuickSortTally { QuickSortTally(quickSortGroups) }
 
+    /// Not while an import runs, as the offer after one: its payments are still being sorted.
     func offersQuickSort(on route: DashboardRoute) -> Bool {
         guard phone != nil, route.isCategoryList, route.category == CategoryName.uncategorised,
-              !waitsForCategories else { return false }
+              !waitsForCategories, !isImporting() else { return false }
         return quickSortTally.hasRepeats
     }
 }

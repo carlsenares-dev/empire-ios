@@ -215,8 +215,9 @@ struct LeaveUnsortedTests {
 
     // MARK: receipts and cash
 
-    private func draft(_ category: String? = nil, total: Double = 27.65, method: ReceiptMethod = .card) -> ReceiptDraft {
-        ReceiptDraft(date: "2025-10-26", shop: "Fiktiv Glas", total: total, currency: "EUR", method: method,
+    private func draft(_ category: String? = nil, total: Double = 27.65, method: ReceiptMethod = .card,
+                       date: String = "2025-10-26") -> ReceiptDraft {
+        ReceiptDraft(date: date, shop: "Fiktiv Glas", total: total, currency: "EUR", method: method,
                      category: category, categorySource: category == nil ? .none : .starter, rows: [], from: "text")
     }
     private let booking = ("27.10.2025", "Fiktiv Glas", "Kartenzahlung", -2_765)
@@ -238,10 +239,105 @@ struct LeaveUnsortedTests {
         await store.reload()
         #expect(store.quickSortGroups.allSatisfy { !$0.ids.contains(payment) })
         try await phone.unjoin(receipt: joined.id)
-        #expect(try await L.sources([payment], in: phone) == [.left], "parted again, both keep it")
+        #expect(try await L.sources([payment], in: phone) == [.none], "nobody left the payment itself")
         #expect(try await receipt(phone).categorySource == .left)
         await store.reload()
-        #expect(store.quickSortGroups.allSatisfy { $0.ids.isDisjoint(with: [payment, joined.id]) }, "neither comes up again")
+        #expect(store.quickSortGroups.contains { $0.ids == [payment] }, "it comes up again")
+        #expect(store.quickSortGroups.allSatisfy { !$0.ids.contains(joined.id) }, "the receipt doesn't")
+    }
+
+    enum Parting: CaseIterable { case unjoined, receiptDeleted, amountCorrected, dateCorrected }
+
+    /// Whichever way a receipt and its payment part: the mark goes with the receipt that has it, and a payment left on its
+    /// own keeps it.
+    @Test(arguments: Parting.allCases, [true, false]) func partingTakesOnlyTheReceiptsMark(_ parting: Parting, receiptLeft: Bool) async throws {
+        let (phone, store) = try await L.imported(receiptLeft ? L.rows : [booking])
+        if receiptLeft {
+            _ = try await phone.saveReceipt(draft())
+            await store.reload()
+            _ = try await store.leaveUnsorted(ids: [try await receipt(phone).id])
+            _ = try await phone.importFiles([PhoneTest.vrBank([booking], name: "booking.csv")])
+        } else {
+            try await L.leave(booking.1, in: phone, store)
+            _ = try await phone.saveReceipt(draft())
+        }
+        let joined = try await receipt(phone), payment = try #require(joined.paymentID)
+        #expect(joined.categorySource == (receiptLeft ? .left : .none))
+        #expect(try await L.sources([payment], in: phone) == [.left])
+        switch parting {
+        case .unjoined: try await phone.unjoin(receipt: joined.id)
+        case .receiptDeleted: try await phone.deleteReceipt(joined.id)
+        case .amountCorrected: _ = try await phone.updateReceipt(joined.id, with: draft(total: 31.20))
+        case .dateCorrected: _ = try await phone.updateReceipt(joined.id, with: draft(date: "2025-08-01"))
+        }
+        #expect(try await L.sources([payment], in: phone) == [receiptLeft ? .none : .left])
+        let parted = try await phone.ledger.receipts()
+        #expect(parted.count == (parting == .receiptDeleted ? 0 : 1))
+        #expect(parted.allSatisfy { $0.paymentID == nil && $0.categorySource == joined.categorySource }, "the receipt keeps its own")
+        await store.reload()
+        #expect(store.quickSortGroups.contains { $0.ids == [payment] } == receiptLeft)
+    }
+
+    /// A left receipt gets a category, whichever way, and its payment no longer has the mark that came with the receipt: not
+    /// while they are joined, and not once they part. The bank's name is another one, so nothing learned sorts the payment.
+    @Test(arguments: Giving.allCases, Parting.allCases)
+    func aLeftReceiptsCategoryEndsItForItsPayment(_ giving: Giving, _ parting: Parting) async throws {
+        typealias F = LeaveUnsortedFixture
+        let shop = "Fiktiv Glas"
+        var waiting = F.receipt(shop: shop).receipt(id: "r1")
+        waiting.categorySource = .left
+        let (phone, store) = try await F.setup([F.payment("p1", "Fiktiv Keramik", amount: "-20.00")], receipts: [waiting])
+        _ = try await phone.join(receipt: try #require(try await phone.receipt("r1")), to: "p1")
+        try #require(try await phone.receipt("r1")?.paymentID == "p1")
+        try #require(try await L.sources(["p1"], in: phone) == [.left])
+
+        var edited = F.receipt(shop: shop, category: "household", source: .manual)
+        switch giving {
+        case .onItsPage: try await phone.setReceiptCategory("r1", to: "household")
+        case .inItsEditWindow: _ = try await phone.updateReceipt("r1", with: edited)
+        case .inASelection: _ = try await phone.switchCategory(ids: ["r1"], to: try await L.name("household", phone))
+        }
+        #expect(try await phone.receipt("r1")?.category == "household")
+        #expect(try await phone.receipt("r1")?.paymentID == "p1")
+        #expect(try await L.sources(["p1"], in: phone) == [.none], "at once")
+
+        switch parting {
+        case .unjoined: try await phone.unjoin(receipt: "r1")
+        case .receiptDeleted: try await phone.deleteReceipt("r1")
+        case .amountCorrected:
+            edited.total = 31.20
+            _ = try await phone.updateReceipt("r1", with: edited)
+        case .dateCorrected:
+            edited.date = "2025-08-01"
+            _ = try await phone.updateReceipt("r1", with: edited)
+        }
+        #expect(try await phone.receipt("r1")?.paymentID == nil)
+        #expect(try await L.sources(["p1"], in: phone) == [.none])
+        await store.reload()
+        #expect(store.quickSortGroups.contains { $0.ids == ["p1"] }, "it comes up again")
+    }
+
+    enum Giving: CaseIterable { case onItsPage, inItsEditWindow, inASelection }
+
+    /// A category that a joined receipt gets later, one that wasn't left itself, stays the receipt's own: the payment, left on
+    /// its own or never left, is as before until the next sort, which treats both alike.
+    @Test(arguments: [true, false]) func aReceiptsLaterCategoryTreatsALeftPaymentAsAnyOther(onItsPage: Bool) async throws {
+        var ends: [String?] = []
+        for leaves in [true, false] {
+            let (phone, store) = try await L.imported([booking])
+            let ids = try await L.ids(booking.1, in: phone)
+            if leaves { try await L.leave(booking.1, in: phone, store) }
+            _ = try await phone.saveReceipt(draft())
+            let joined = try await receipt(phone)
+            try #require(joined.paymentID == ids.first)
+            if onItsPage { try await phone.setReceiptCategory(joined.id, to: "household") }
+            else { _ = try await phone.updateReceipt(joined.id, with: draft("household")) }
+            #expect(try await receipt(phone).category == "household")
+            #expect(try await L.sources(ids, in: phone) == [leaves ? .left : .none])
+            try await phone.sort()
+            ends.append(try await phone.ledger.allStoredPayments().first?.category)
+        }
+        #expect(ends.count == 2 && ends.first == ends.last)
     }
 
     @Test(arguments: [nil, "household"]) func aReceiptJoinsALeftPayment(category: String?) async throws {
