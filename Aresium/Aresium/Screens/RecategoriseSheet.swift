@@ -63,7 +63,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
             }
             .background { Wall(palette: palette) }
             .sheetTitle(String(localized: "Recategorise"))
-            .newCategoryAlert(window.newCategory, tint: palette.ink) { await window.createCategory() }
+            .newCategoryAlert(window.newCategory) { await window.createCategory() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: { Text("Cancel").foregroundStyle(AresiumColor.ink) }
@@ -91,26 +91,43 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
         .tourCard()
         .tint(palette.ink)
         .interactiveDismissDisabled(window.isSaving || window.question != nil || window.newCategory.isMaking)
-        .alert(Text(verbatim: window.question?.title ?? ""),
-               isPresented: Binding(get: { window.question != nil }, set: { _ in }),
-               presenting: window.question) { question in
-            switch question {
-            case let .remove(question):
-                Button(question.removeTitle()) { Task { await window.answerRemoveCurrent(remove: true) } }
-                Button(question.keepTitle(), role: .cancel) { Task { await window.answerRemoveCurrent(remove: false) } }
-            case let .merchant(_, wording):
-                if wording.count > 0 {
-                    Button(wording.allTitle()) { window.answer(.all) }
-                }
-                if wording.offersNewPayments {
-                    Button(wording.newPaymentsTitle()) { window.answer(.newPayments) }
-                }
-                Button(wording.onlyTitle(), role: .cancel) { window.answer(.onlySelected) }
-            }
+        .alert(Text(verbatim: removal?.title() ?? ""), isPresented: isAsked { removal?.id }, presenting: removal) { question in
+            Button(question.removeTitle()) { Task.immediate { await window.answerRemoveCurrent(remove: true) } }
+            Button(question.keepTitle(), role: .cancel) { Task.immediate { await window.answerRemoveCurrent(remove: false) } }
         } message: { question in
-            if let message = question.message { Text(verbatim: message) }
+            Text(verbatim: question.message())
+        }
+        .alert(Text(verbatim: others?.wording.question() ?? ""), isPresented: isAsked { others?.id }, presenting: others) { question in
+            if question.wording.count > 0 {
+                Button(question.wording.allTitle()) { window.answer(.all) }
+            }
+            if question.wording.offersNewPayments {
+                Button(question.wording.newPaymentsTitle()) { window.answer(.newPayments) }
+            }
+            Button(question.wording.onlyTitle(), role: .cancel) { window.answer(.onlySelected) }
+        } message: { question in
+            if let message = question.wording.message() { Text(verbatim: message) }
         }
         .tint(palette.ink)      // the question's buttons in ink, as the sheet's
+    }
+
+    /// The question before saving, whether the payments also leave their category.
+    private var removal: RemoveCurrentQuestion? {
+        if case let .remove(question) = window.question { question } else { nil }
+    }
+
+    /// The question after saving, about the shop's other payments.
+    private var others: (id: UUID, wording: CategoryQuestionWording)? {
+        if case let .merchant(id, wording) = window.question { (id, wording) } else { nil }
+    }
+
+    /// Each question has an alert of its own, whose closing ends only that question: Add asks one after the other, and
+    /// nothing promises that the first alert's closing is written before the second question is there.
+    private func isAsked(_ id: @escaping () -> UUID?) -> Binding<Bool> {
+        Binding(get: { id() != nil }, set: { [asked = id()] shown in
+            // A button's action takes its question at once; what is still asked after it closed without an answer.
+            if !shown, let asked { Task { window.leaveQuestion(asked) } }
+        })
     }
 
     /// The grid, under its search field from 12 categories on, then what went wrong. While it searches it is as high as

@@ -400,13 +400,11 @@ private struct CategoryPickerRow: View, Equatable {
         .confirmationDialog(model.removal?.title() ?? "",
             isPresented: Binding(get: { model.removal?.id == item.id },
                                  set: { if !$0 && model.removal?.id == item.id { model.cancelRemoval() } }),
-            titleVisibility: .visible) {
-                if let removal = model.removal, removal.id == item.id {
-                    Button(removal.action(), role: .destructive) { Task { await model.remove() } }
-                    Button("Cancel", role: .cancel) { model.cancelRemoval() }
-                }
-            } message: {
-                if let removal = model.removal, !removal.message().isEmpty { Text(verbatim: removal.message()) }
+            titleVisibility: .visible, presenting: model.removal) { removal in
+                Button(removal.action(), role: .destructive) { Task { await model.remove(removal) } }
+                Button("Cancel", role: .cancel) {}
+            } message: { removal in
+                if !removal.message().isEmpty { Text(verbatim: removal.message()) }
             }
     }
 
@@ -504,7 +502,13 @@ private struct UntickSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: untick.name).font(Font.system(.body, weight: .semibold))
                                 .foregroundStyle(AresiumColor.ink)
-                            Text("\(untick.count) payments").font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted)
+                            Group {
+                                Text("\(untick.count) payments")
+                                if let extra = CategoryRemoval.extraLine(untick.extraCount) {
+                                    Text(verbatim: extra).fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted)
                         }
                     }
                     .accessibilityElement(children: .combine)

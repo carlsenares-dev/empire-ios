@@ -196,7 +196,8 @@ final class ShownApp {
         let show = NSSelectorFromString("_presentMenuAtLocation:")
         let menu = try #require(topView.map(menus)?.first { $0.responds(to: show) })
         typealias Show = @convention(c) (AnyObject, Selector, CGPoint) -> Void
-        unsafeBitCast(menu.method(for: show), to: Show.self)(menu, show, CGPoint(x: frame.midX, y: frame.midY))
+        let place = CGPoint(x: frame.midX, y: frame.midY)
+        unsafeBitCast(menu.method(for: show), to: Show.self)(menu, show, menu.view?.convert(place, from: window) ?? place)
         func shown(_ view: UIView) -> [UIMenu] {
             (view.responds(to: NSSelectorFromString("displayedMenu")) ? [view.value(forKey: "displayedMenu") as? UIMenu].compactMap(\.self) : [])
                 + view.subviews.flatMap(shown)

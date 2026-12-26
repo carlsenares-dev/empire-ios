@@ -368,6 +368,16 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
         }
     }
 
+    func leaveQuestion(_ id: UUID) {
+        guard let question, question.id == id else { return }
+        switch question {
+        case .remove:
+            self.question = nil
+            request = nil
+        case .merchant: answer(.onlySelected)
+        }
+    }
+
     private func received(_ result: BatchChangeResult) {
         if let asked = result.followUp {
             followUp = (result, asked)

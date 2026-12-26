@@ -28,7 +28,14 @@ nonisolated struct CategoryRemoval: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let count: Int
+    /// The payments that have it only as an extra category.
+    let extraCount: Int
     var isCustom: Bool { ChosenCategory.isCustom(id) }
+
+    /// What happens to the payments that have it only as an extra category; nil without any.
+    static func extraLine(_ count: Int, language: AppLanguage = .current) -> String? {
+        count > 0 ? language.string("\(count) payments are also in it and keep only their other categories.") : nil
+    }
 
     func action(language: AppLanguage = .current) -> String {
         isCustom ? language.string("Delete") : language.string("Remove")
@@ -37,11 +44,8 @@ nonisolated struct CategoryRemoval: Identifiable, Equatable, Sendable {
         isCustom ? language.string("Delete \(name)?") : language.string("Remove \(name)?")
     }
     func message(language: AppLanguage = .current) -> String {
-        var line = count > 0 ? language.string("Its \(count) payments are sorted again. Those Aresium can’t sort go to Not sorted.") : ""
-        if !isCustom {
-            if !line.isEmpty { line += " " }
-            line += language.string("You can tick it again any time.")
-        }
-        return line
+        [count > 0 ? language.string("Its \(count) payments are sorted again. Those Aresium can’t sort go to Not sorted.") : nil,
+         Self.extraLine(extraCount, language: language),
+         isCustom ? nil : language.string("You can tick it again any time.")].compactMap(\.self).joined(separator: " ")
     }
 }

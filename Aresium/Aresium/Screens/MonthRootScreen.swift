@@ -516,7 +516,7 @@ struct MonthList: View {
         .background(alignment: .topLeading) { capsule }
         .overlay(alignment: .topLeading) { handle }
         .coordinateSpace(.named(Self.space))
-        .sensoryFeedback(.selection, trigger: held?.key) { old, new in old != nil && new != nil }
+        .sensoryFeedback(.selection, trigger: liveHeld?.key) { old, new in old != nil && new != nil }
         .onChange(of: held == nil) { _, free in if !free { heldKeys = months.map(\.key) } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
@@ -528,9 +528,15 @@ struct MonthList: View {
         MonthDrag.isCurrent(keysAtStart: heldKeys, keysNow: months.map(\.key)) ? held : nil
     }
 
+    /// The chosen row's frame; nil while the list does not have the chosen month (`frames` still has its last place).
+    private var chosenFrame: CGRect? {
+        guard let chosen, months.contains(where: { $0.key == chosen }) else { return nil }
+        return frames[chosen]
+    }
+
     /// Where the capsule stands: on the chosen row, or centred on the finger while held.
     private var capsuleFrame: CGRect? {
-        guard let chosen, let row = frames[chosen] else { return nil }
+        guard let row = chosenFrame else { return nil }
         guard let held = liveHeld else { return row }
         return CGRect(x: row.minX, y: held.y - row.height / 2, width: row.width, height: row.height)
     }
@@ -558,7 +564,7 @@ struct MonthList: View {
 
     /// What a finger takes hold of: the chosen row's place (it stays there while the capsule follows the finger).
     @ViewBuilder private var handle: some View {
-        if let chosen, let frame = frames[chosen] {
+        if let chosen, let frame = chosenFrame {
             Color.clear
                 .frame(width: frame.width, height: frame.height)
                 .contentShape(Capsule())
@@ -587,7 +593,7 @@ struct MonthList: View {
 
     /// The held capsule for a finger moved by `moved` from the chosen row's middle.
     private func heldRow(moved: CGFloat) -> Held? {
-        guard let chosen, let start = frames[chosen] else { return nil }
+        guard let start = chosenFrame else { return nil }
         return nearestRow(to: start.midY + moved)
     }
 

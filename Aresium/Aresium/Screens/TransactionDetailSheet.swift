@@ -17,10 +17,6 @@ struct TransactionDetailSheet: View {
             PaymentDetailPage(store: store, palette: palette, namePage: namePage, month: month,
                               startsRenaming: startsRenaming,
                               openName: openName, isRoot: true, close: { dismiss() }, openLinked: openLinked)
-                .navigationDestination(for: String.self) { id in
-                    LinkedPaymentPage(id: id, dashboardStore: store.dashboardStore, palette: palette, openName: openName,
-                                      close: { dismiss() }, openLinked: openLinked)
-                }
         }
         .onChange(of: store.dashboardStore.phone?.importEdit) { _, edit in
             guard let edit else { return }
@@ -42,6 +38,29 @@ struct TransactionDetailSheet: View {
             linked = Array(linked.prefix(through: index))
         } else {
             linked.append(id)
+        }
+    }
+}
+
+/// The pages a payment's links open, named by the sheet's first page before its own windows (`.sheet`, `.alert`). Named
+/// after them, in a sheet that comes from a page of another stack, iOS 26 builds an open window's content again with every
+/// change and takes away what it asks (alerts, dialogs, menus) before it can be answered.
+private struct LinkedPages: ViewModifier {
+    let isRoot: Bool
+    let dashboardStore: DashboardStore
+    let palette: Palette
+    let openName: ((DashboardRoute) -> Void)?
+    let close: () -> Void
+    let openLinked: (String) -> Void
+
+    func body(content: Content) -> some View {
+        if isRoot {
+            content.navigationDestination(for: String.self) { id in
+                LinkedPaymentPage(id: id, dashboardStore: dashboardStore, palette: palette, openName: openName, close: close,
+                                  openLinked: openLinked)
+            }
+        } else {
+            content
         }
     }
 }
@@ -136,6 +155,8 @@ private struct PaymentDetailPage: View {
         .tourCard()
         .sheetTitle(String(localized: "Payment"))
         .toolbar { toolbar }
+        .modifier(LinkedPages(isRoot: isRoot, dashboardStore: store.dashboardStore, palette: palette, openName: openName,
+                              close: close, openLinked: openLinked))
         .sheet(isPresented: Binding(get: {
             store.receiptEditor.map { $0.editing != nil || $0.showsEditResult } ?? false
         }, set: { if !$0 { store.closeReceiptEditor() } })) {

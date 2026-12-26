@@ -30,7 +30,10 @@ private struct TourCardInset: ViewModifier {
 
     func body(content: Content) -> some View {
         if let tour, tour.guided, tour.phase == .running {
-            content.safeAreaInset(edge: .bottom, spacing: 0) { AresiumTourCard(tour: tour) }
+            content.safeAreaInset(edge: .bottom, spacing: 0) {
+                // Its panel also over Settings, whose rows have none (`settingsRowsOnWall()`).
+                AresiumTourCard(tour: tour).environment(\.appLook.surface, AppLook.aresium.surface)
+            }
         } else {
             content
         }

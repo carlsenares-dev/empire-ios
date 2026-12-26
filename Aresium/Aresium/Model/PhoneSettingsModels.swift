@@ -15,6 +15,8 @@ final class CategoryPickerModel {
         let name: String
         let look: CategoryLook
         let count: Int
+        /// The payments that have it only as an extra category, which they lose wherever its own go.
+        let extraCount: Int
         let targets: [Target]
         let notSortedName: String
         let notSortedLook: CategoryLook
@@ -76,19 +78,21 @@ final class CategoryPickerModel {
             try await self.flushPending()
             guard let list = self.list, !CategoryCatalog.alwaysThere.contains(id), list.isChosen(id),
                   let name = list.name(of: id) else { return }
-            self.removal = CategoryRemoval(id: id, name: name, count: try await self.phone.paymentCount(in: id))
+            self.removal = CategoryRemoval(id: id, name: name, count: try await self.phone.paymentCount(in: id),
+                                           extraCount: try await self.phone.extraPaymentCount(in: id))
         }
     }
 
     func cancelRemoval() { removal = nil }
 
-    func remove() async {
-        guard let removal else { return }
-        self.removal = nil
+    /// Remove or Delete: the question hands back what it asked about, as closing it has cleared `removal` by then, and
+    /// another category's question may be up.
+    func remove(_ asked: CategoryRemoval) async {
+        if removal == asked { removal = nil }
         await work {
             self.problem = nil
             self.notice = nil
-            try await self.phone.unchoose(removal.id, moveTo: nil, sorting: false)
+            try await self.phone.unchoose(asked.id, moveTo: nil, sorting: false)
             try await self.selectionChanged()
             try await self.flushPending()
         }
@@ -238,8 +242,8 @@ final class CategoryPickerModel {
 
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "categories")
 
-    /// Ticks or unticks a category. Unticking one with payments asks first (`untick`). Savings & investing is always
-    /// there: its tick stays.
+    /// Ticks or unticks a category. Unticking one with payments asks first where they go (`untick`), one that payments
+    /// have only as an extra category asks as Remove does (`removal`). Savings & investing is always there: its tick stays.
     func toggle(_ id: String) async {
         guard !CategoryCatalog.alwaysThere.contains(id) else { return }
         let interval = PickerTiming.begin("toggle")
@@ -258,15 +262,18 @@ final class CategoryPickerModel {
             // The count must include choices made in the preceding burst.
             try await self.flushPending()
             let count = try await self.phone.paymentCount(in: id)
-            if count == 0 {
+            let extraCount = try await self.phone.extraPaymentCount(in: id)
+            if count == 0, extraCount == 0 {
                 try await self.phone.unchoose(id, moveTo: nil, sorting: false)
                 try await self.selectionChanged()
+            } else if count == 0 {
+                self.removal = CategoryRemoval(id: id, name: list.name(of: id) ?? id, count: 0, extraCount: extraCount)
             } else {
                 let targets = list.listedIDs.filter { $0 != id }.compactMap { other in
                     list.name(of: other).map { Untick.Target(id: other, name: $0, look: list.look(of: other)) }
                 }
                 self.untick = Untick(id: id, name: list.name(of: id) ?? id, look: list.look(of: id), count: count,
-                                targets: targets, notSortedName: list.notSortedName,
+                                extraCount: extraCount, targets: targets, notSortedName: list.notSortedName,
                                 notSortedLook: list.look(of: CategoryCatalog.notSorted))
             }
         }

@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Testing
 @testable import Aresium
 
@@ -350,6 +350,27 @@ struct SelectionScreensTests {
             .allSatisfy { $0.place == "Corner shop" } == true, "the shop's other payment too")
         #expect(try await undo.perform() == .undone)
         #expect(store.dashboard?.transactions.first { $0.id == "p3" }?.place == "Fictional Shop")
+    }
+
+    /// The question's closing, which may come late, ends its own rename, never one begun since.
+    @Test func aClosedNamesQuestionEndsOnlyItsOwnRename() async throws {
+        let (_, store) = try await setup()
+        func asking() async throws -> SelectionRename {
+            let model = SelectionRename(ids: ["p1"], store: store) { _ in }
+            model.text = "Corner shop"
+            await model.rename()
+            try #require(model.question != nil)
+            return model
+        }
+        let first = try await asking(), next = try await asking()
+        @MainActor final class Shown { var rename: SelectionRename? }
+        let shown = Shown()
+        shown.rename = next
+        let renaming = Binding(get: { shown.rename }, set: { shown.rename = $0 })
+        renaming.leaveQuestion(of: first)
+        #expect(shown.rename === next)
+        renaming.leaveQuestion(of: next)
+        #expect(shown.rename == nil)
     }
 
     @Test func onlyTheseNamesTheSelectedAlone() async throws {

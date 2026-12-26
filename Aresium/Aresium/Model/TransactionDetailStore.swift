@@ -13,8 +13,8 @@ enum RecategorisationMode: String, CaseIterable {
     }
 }
 
-/// A single alert presenter prevents the first alert's dismissal from answering the next question. The shop's other
-/// payments are asked in the same words for one payment and a selection (`CategoryQuestionWording`).
+/// What the window asks, one question at a time: before saving, whether the payments also leave their category; after it,
+/// the shop's other payments, in the same words for one payment and a selection (`CategoryQuestionWording`).
 enum RecategorisationQuestion: Identifiable {
     case remove(RemoveCurrentQuestion)
     case merchant(id: UUID, wording: CategoryQuestionWording)
@@ -23,20 +23,6 @@ enum RecategorisationQuestion: Identifiable {
         switch self {
         case let .remove(question): question.id
         case let .merchant(id, _): id
-        }
-    }
-
-    var title: String {
-        switch self {
-        case let .remove(question): question.title()
-        case let .merchant(_, wording): wording.question()
-        }
-    }
-
-    var message: String? {
-        switch self {
-        case let .remove(question): question.message()
-        case let .merchant(_, wording): wording.message()
         }
     }
 }
@@ -367,6 +353,11 @@ final class TransactionDetailStore: CategoryWindow {
         guard let followUp else { return }
         self.followUp = nil
         Task { await finish(followUp, answer: answer) }
+    }
+
+    func leaveQuestion(_ id: UUID) {
+        guard question?.id == id else { return }
+        if removeCurrentQuestion != nil { removeCurrentQuestion = nil } else { answer(.onlySelected) }
     }
 
     func answerFollowUp(_ answer: CategoryFollowUpAnswer) async {
