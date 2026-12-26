@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The flow: a sheet at full height. The bar: "Not sorted" with the progress under it ("3 of 12, 41 sorted") and Done;
 /// a thin line shows how far through the cards. One card at a time: its name, money, months and example lines, then its
-/// side's tiles; a tap sorts and the next card slides in (Reduce Motion: a fade). Undo and Skip in the bar at the
-/// bottom. At the end, what was sorted and Done.
+/// side's tiles; a tap sorts and the next card slides in (Reduce Motion: a fade). Undo, Leave unsorted and Skip in the
+/// bar at the bottom. At the end, what was sorted and Done.
 struct QuickSortSheet: View {
     let flow: QuickSortFlow
     let palette: Palette
@@ -38,7 +38,13 @@ struct QuickSortSheet: View {
                             Task { await flow.undo() }
                         }
                         .accessibilityIdentifier("quickSortUndo")
-                        if flow.card != nil {
+                        if let card = flow.card {
+                            BarItem(symbol: "tray", title: Text(verbatim: QuickSortWording.leave()),
+                                    enabled: flow.canSkip, busy: flow.isLeaving, palette: palette) {
+                                Task { await flow.leave() }
+                            }
+                            .accessibilityLabel(Text(verbatim: QuickSortWording.spokenLeave(card.ids.count)))
+                            .accessibilityIdentifier("quickSortLeave")
                             BarItem(symbol: "arrow.forward", title: Text(verbatim: QuickSortWording.skip()),
                                     enabled: flow.canSkip, palette: palette) { flow.skip() }
                                 .accessibilityIdentifier("quickSortSkip")
@@ -62,16 +68,12 @@ struct QuickSortSheet: View {
         }
         .environment(\.font, nil)
         .task { await flow.prepare() }
-        // A light tap as a card is sorted (none for an undo).
-        .sensoryFeedback(.impact(weight: .light), trigger: flow.sortedPayments) { old, new in new > old }
+        // A light tap as a card is sorted or left unsorted (none for an undo).
+        .sensoryFeedback(.impact(weight: .light), trigger: flow.sortedPayments + flow.leftPayments) { old, new in new > old }
         .tourCard()
         .tint(AresiumColor.ink)
-        .interactiveDismissDisabled(isSaving)
-        .makesWay(!isSaving && flow.card?.newCategory.holdsName != true)
-    }
-
-    private var isSaving: Bool {
-        flow.isUndoing || flow.card?.isSaving == true || flow.card?.newCategory.isMaking == true
+        .interactiveDismissDisabled(flow.isBusy)
+        .makesWay(!flow.isBusy && flow.card?.newCategory.holdsName != true)
     }
 
     /// The next card slides in from the right (from the left when Undo brings one back) while the one before fades; with
@@ -112,7 +114,7 @@ private struct QuickSortCardPage: View {
             VStack(alignment: .leading, spacing: 18) {
                 QuickSortCardView(card: card, palette: palette)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(verbatim: QuickSortWording.tapLine(card.ids.count, alone: card.group.isAlone,
+                    Text(verbatim: QuickSortWording.tapLine(card.ids.count, left: card.leftIDs.count, alone: card.group.isAlone,
                                                               remembers: card.group.teachesName))
                         .font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -183,36 +185,41 @@ private struct QuickSortCardView: View {
     }
 }
 
-/// The end: what was sorted, from how many names, how many were skipped (or that nothing is left), and Done.
+/// The end: what was sorted, from how many names, how many were skipped or left unsorted (or that nothing is left), and
+/// Done.
 private struct QuickSortEnd: View {
     let flow: QuickSortFlow
     let palette: Palette
     let done: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            Image(systemName: flow.sortedPayments > 0 ? "checkmark" : "tray")
-                .scaledFont(26, weight: .medium).foregroundStyle(AresiumColor.ink2)
-                .frame(width: 64, height: 64)
-                .overlay(Circle().stroke(AresiumColor.rowLine))
-                .accessibilityHidden(true)
-            WholeWords(flow.summaryTitle).font(Font.system(.title2, weight: .bold)).foregroundStyle(AresiumColor.ink)
-                .multilineTextAlignment(.center).padding(.top, 18)
-                .accessibilityAddTraits(.isHeader)
-            let line = flow.summaryLine
-            if !line.isEmpty {
-                Text(verbatim: line).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2)
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+        // Scrolls only when it doesn't fit: at the largest text sizes the line is several lines long.
+        ScrollView {
+            VStack(spacing: 0) {
+                Image(systemName: flow.sortedPayments > 0 ? "checkmark" : "tray")
+                    .scaledFont(26, weight: .medium).foregroundStyle(AresiumColor.ink2)
+                    .frame(width: 64, height: 64)
+                    .overlay(Circle().stroke(AresiumColor.rowLine))
+                    .accessibilityHidden(true)
+                WholeWords(flow.summaryTitle).font(Font.system(.title2, weight: .bold)).foregroundStyle(AresiumColor.ink)
+                    .multilineTextAlignment(.center).padding(.top, 18)
+                    .accessibilityAddTraits(.isHeader)
+                let line = flow.summaryLine
+                if !line.isEmpty {
+                    Text(verbatim: line).font(Font.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink2)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                }
+                Button("Done", action: done)
+                    .buttonStyle(FormButtonStyle(accent: nil))
+                    .frame(maxWidth: 260)
+                    .padding(.top, 26)
+                    .accessibilityIdentifier("quickSortEndDone")
             }
-            Button("Done", action: done)
-                .buttonStyle(FormButtonStyle(accent: nil))
-                .frame(maxWidth: 260)
-                .padding(.top, 26)
-                .accessibilityIdentifier("quickSortEndDone")
+            .padding(.horizontal, 32)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 72).padding(.bottom, 20)
         }
-        .padding(.horizontal, 32)
-        .frame(maxWidth: .infinity)
-        .padding(.top, 72)
+        .scrollBounceBehavior(.basedOnSize)
     }
 }
 

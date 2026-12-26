@@ -283,9 +283,11 @@ struct BarItem: View {
                     else { Image(systemName: symbol).scaledFont(20) }
                 }
                 .frame(height: 24)
-                // Stops growing at the first accessibility size and gets smaller to fit its third, never cut.
+                // Stops growing at the first accessibility size and gets smaller to fit its third, never cut; a gap to
+                // the next item's word stays.
                 title.font(.system(.caption2, weight: .semibold)).lineLimit(1)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1).minimumScaleFactor(0.5).allowsTightening(true)
+                    .padding(.horizontal, 4)
             }
             .foregroundStyle(enabled ? AresiumColor.ink : AresiumColor.dim)
             .frame(maxWidth: .infinity, minHeight: 48)

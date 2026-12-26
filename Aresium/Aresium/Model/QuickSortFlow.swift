@@ -6,6 +6,8 @@ final class QuickSortFlow: Identifiable {
     /// What became of a card.
     enum Outcome: Equatable {
         case sorted(payments: Int)
+        /// Its payments stay Not sorted on purpose and don't come up again.
+        case left(payments: Int)
         case skipped
         /// Nothing of it was Not sorted any more when its turn came (sorted elsewhere meanwhile): passed by itself.
         case gone
@@ -19,10 +21,12 @@ final class QuickSortFlow: Identifiable {
     private(set) var outcomes: [Outcome] = []
     /// The card shown; nil at the end.
     private(set) var card: QuickSortCard?
-    private(set) var lastSorted: Int?
+    /// The last card saved, sorted or left unsorted: the one Undo brings back.
+    private(set) var lastSaved: Int?
     @ObservationIgnored private var lastUndo: BatchUndo?
     private(set) var isUndoing = false
-    /// Why an undo could not be done ("Cannot undo because the data changed."); goes with the next tap.
+    private(set) var isLeaving = false
+    /// Why an undo or Leave unsorted could not be done ("Cannot undo because the data changed."); goes with the next tap.
     private(set) var problem: String?
     /// The card came back with Undo: it slides in from the left, not the right.
     private(set) var cameBack = false
@@ -48,7 +52,7 @@ final class QuickSortFlow: Identifiable {
         suggestions = (try? await phone.sortingSuggestions()) ?? ([:], [])
         limit.cancel()
         guard !isPrepared else { return }
-        if card?.isSaving == false, card?.newCategory.isMaking == false { showCard() }
+        if card != nil, !isBusy { showCard() }
         isPrepared = true
     }
 
@@ -64,6 +68,12 @@ final class QuickSortFlow: Identifiable {
         Set(zip(groups, outcomes).filter { if case .sorted = $0.1 { true } else { false } }.map(\.0.nameID)).count
     }
     var skipped: Int { outcomes.filter { $0 == .skipped }.count }
+    var leftPayments: Int {
+        outcomes.reduce(0) { total, outcome in
+            if case let .left(payments) = outcome { return total + payments }
+            return total
+        }
+    }
     /// How far through the cards, 0 to 1.
     var fraction: Double { groups.isEmpty ? 1 : Double(position) / Double(groups.count) }
 
@@ -72,11 +82,14 @@ final class QuickSortFlow: Identifiable {
         QuickSortWording.progress(card: min(position + 1, max(groups.count, 1)), of: groups.count, sorted: sortedPayments)
     }
 
-    var canUseTiles: Bool { isPrepared && !isUndoing }
-    var canUndo: Bool { lastSorted != nil && !isUndoing && card?.isSaving != true && card?.newCategory.isMaking != true }
-    var canSkip: Bool { card != nil && !isUndoing && card?.isSaving != true && card?.newCategory.isMaking != true }
+    /// Something is being saved: no other tap counts, and the sheet stays.
+    var isBusy: Bool { isUndoing || isLeaving || card?.isSaving == true || card?.newCategory.isMaking == true }
+    var canUseTiles: Bool { isPrepared && !isUndoing && !isLeaving }
+    var canUndo: Bool { lastSaved != nil && !isBusy }
+    /// Skip and Leave unsorted.
+    var canSkip: Bool { card != nil && !isBusy }
 
-    /// Skip: this name stays Not sorted; the next card.
+    /// Skip: this name stays Not sorted and comes up again the next time; the next card.
     func skip() {
         guard canSkip else { return }
         problem = nil
@@ -85,14 +98,33 @@ final class QuickSortFlow: Identifiable {
         showCard()
     }
 
-    /// Undo: the last card sorted is Not sorted again (its learned name forgotten too) and shows again; the cards after
-    /// it come again in order. Refused when the data changed since: the line says so, and nothing is undone.
+    /// Leave unsorted: the card's payments stay Not sorted and don't come up here again; the next card. When they changed
+    /// meanwhile nothing is saved, and the card shows what is still to sort of it.
+    func leave() async {
+        guard canSkip, let card else { return }
+        isLeaving = true
+        problem = nil
+        defer { isLeaving = false }
+        do {
+            let result = try await store.leaveUnsorted(ids: card.ids)
+            saved(result.undo, as: .left(payments: result.changed.total))
+        } catch BatchChangeError.changed {
+            await store.reloadAfterTransactionChange()
+            showCard()
+            if self.card?.id == card.id { problem = String(localized: "The payments changed meanwhile. Try again.") }
+        } catch {
+            problem = error.ledgerFailureMessage
+        }
+    }
+
+    /// Undo: the last card sorted or left unsorted is as before (its learned name forgotten too) and shows again; the
+    /// cards after it come again in order. Refused when the data changed since: the line says so, and nothing is undone.
     func undo() async {
-        guard canUndo, let index = lastSorted, let undo = lastUndo else { return }
+        guard canUndo, let index = lastSaved, let undo = lastUndo else { return }
         isUndoing = true
         problem = nil
         defer { isUndoing = false }
-        lastSorted = nil
+        lastSaved = nil
         lastUndo = nil
         do {
             let outcome = try await undo.perform()
@@ -108,17 +140,17 @@ final class QuickSortFlow: Identifiable {
         }
     }
 
-    /// A card was sorted (`QuickSortCard.save`): counted, its undo kept, the next card.
-    fileprivate func sorted(_ result: BatchChangeResult, applied: BatchChangeResult?) {
+    /// A card was sorted (`QuickSortCard.save`) or left unsorted: counted, its undo kept, the next card.
+    private func saved(_ undo: BatchUndo, as outcome: Outcome) {
         problem = nil
         cameBack = false
-        lastSorted = position
-        lastUndo = result.undo
-        outcomes.append(.sorted(payments: result.changed.total + (applied?.changed.total ?? 0)))
+        lastSaved = position
+        lastUndo = undo
+        outcomes.append(outcome)
         showCard()
     }
 
-    /// The card at the current place, passing by itself any whose payments were all sorted meanwhile.
+    /// The card at the current place, passing by itself any with nothing to sort any more.
     private func showCard() {
         while position < groups.count {
             let group = groups[position]
@@ -126,7 +158,7 @@ final class QuickSortFlow: Identifiable {
             guard ids.isEmpty else {
                 card = QuickSortCard(group: group, ids: ids, store: store, fits: suggestions.fits,
                                      linked: suggestions.linked) { [weak self] result, applied in
-                    self?.sorted(result, applied: applied)
+                    self?.saved(result.undo, as: .sorted(payments: result.changed.total + (applied?.changed.total ?? 0)))
                 }
                 return
             }
@@ -135,18 +167,21 @@ final class QuickSortFlow: Identifiable {
         card = nil
     }
 
-    /// The end's words: "84 payments sorted", "From 9 names, 3 skipped".
+    /// The end's words: "84 payments sorted", "From 9 names, 3 skipped, 5 left unsorted".
     var summaryTitle: String { QuickSortWording.summaryTitle(sorted: sortedPayments) }
     var summaryLine: String {
-        QuickSortWording.summaryLine(names: sortedNames, skipped: skipped, left: store.quickSortTally.payments)
+        QuickSortWording.summaryLine(names: sortedNames, skipped: skipped, leftUnsorted: leftPayments,
+                                     rest: QuickSortRest(tally: store.quickSortTally, dashboard: store.dashboard))
     }
 }
 
 @MainActor @Observable
 final class QuickSortCard: CategoryWindow, Identifiable {
     let group: QuickSortGroup
-    /// The group's payments still Not sorted when the card showed.
+    /// The group's payments still to sort when the card showed.
     let ids: Set<String>
+    /// The name's payments left unsorted before, which go along with a tile (`QuickSort.left`).
+    let leftIDs: Set<String>
     let dashboardStore: DashboardStore
     let picks = CategoryPicks()
     /// Their side's categories, read once when the card shows: the grid keeps its tiles while the dashboard is built
@@ -163,6 +198,7 @@ final class QuickSortCard: CategoryWindow, Identifiable {
          done: @escaping (BatchChangeResult, BatchChangeResult?) -> Void) {
         self.group = group
         self.ids = ids
+        leftIDs = QuickSort.left(with: group, in: store.dashboard)
         dashboardStore = store
         self.done = done
         let choices = store.offeredCategories(for: ids)
@@ -213,8 +249,8 @@ final class QuickSortCard: CategoryWindow, Identifiable {
     }
 
     /// A tile: every payment of the card into it, by hand, and their names learned for new imports (not from a payment that
-    /// names only a payment service). A follow-up takes the name's newcomers along; Savings and Own transfers have none
-    /// (`CategoryChoice.question`).
+    /// names only a payment service). The name's payments left unsorted go along in the same save and teach nothing. A
+    /// follow-up takes the name's newcomers along; Savings and Own transfers have none (`CategoryChoice.question`).
     func sort(_ name: String) async {
         guard !isSaving, !newCategory.isMaking else { return }
         select(name)
@@ -237,7 +273,7 @@ final class QuickSortCard: CategoryWindow, Identifiable {
         guard canSave, let phone = dashboardStore.phone, let target else { return }
         await working {
             try await picks.storeOtherSides(in: phone)
-            let result = try await dashboardStore.switchCategory(ids: ids, to: target, span: .allMonths,
+            let result = try await dashboardStore.switchCategory(ids: ids, bringing: leftIDs, to: target, span: .allMonths,
                                                                  learnImmediately: true,
                                                                  ticking: target == suggested ? suggestedID : nil)
             var applied: BatchChangeResult?

@@ -131,7 +131,7 @@ final class BatchMerchantFollowUp {
     }
 }
 
-nonisolated enum BatchChangeKind: Sendable { case switchCategory, addCategory, rename }
+nonisolated enum BatchChangeKind: Sendable { case switchCategory, addCategory, rename, leaveUnsorted }
 
 @MainActor
 struct BatchChangeResult {
@@ -153,6 +153,7 @@ nonisolated enum BatchWording {
         case .switchCategory: line = language.string("\(count) payments moved to \(category ?? "")")
         case .addCategory: line = language.string("\(category ?? "") added to \(count) payments")
         case .rename: line = language.string("Name changed for \(count) payments")
+        case .leaveUnsorted: line = language.string("\(count) left unsorted")
         }
         guard skipped.total > 0 else { return line }
         return line + ", " + language.string("\(skipped.total) skipped")
@@ -238,15 +239,28 @@ extension DashboardStore {
         }
     }
 
-    func switchCategory(ids: Set<String>, to category: String, span: BatchSpan = .oneMonth,
+    /// `bringing`: payments left unsorted that go along (`PhoneLedger.changeBatch`).
+    func switchCategory(ids: Set<String>, bringing: Set<String> = [], to category: String, span: BatchSpan = .oneMonth,
                         learnImmediately: Bool = false, ticking: String? = nil, expectedRevision: LedgerRevision? = nil,
                         offerOnOtherSide: Set<String> = []) async throws -> BatchChangeResult {
         guard let phone else { throw BatchChangeError.unavailable }
         if let expectedRevision, expectedRevision != currentLedgerRevision { throw BatchChangeError.changed }
         try validateSelection(ids, span: span)
-        return await publishBatch(try await phone.batch(ids: ids, action: .switchCategory(category), span: span,
+        return await publishBatch(try await phone.batch(ids: ids, bringing: bringing, action: .switchCategory(category), span: span,
             learnImmediately: learnImmediately, ticking: ticking, expectedRevision: expectedRevision,
             offerOnOtherSide: offerOnOtherSide))
+    }
+
+    /// Leaves these payments unsorted on purpose (quick sort): each must still be Not sorted, in the dashboard shown and in
+    /// the ledger.
+    func leaveUnsorted(ids: Set<String>, expectedRevision: LedgerRevision? = nil) async throws -> BatchChangeResult {
+        guard let phone else { throw BatchChangeError.unavailable }
+        try validateSelection(ids, span: .allMonths)
+        guard let dashboard, let revision = currentLedgerRevision, expectedRevision == nil || expectedRevision == revision,
+              selectionRows(ids).allSatisfy({ $0.categoryName == CategoryName.uncategorised })
+        else { throw BatchChangeError.changed }
+        return await publishBatch(try await phone.leaveUnsorted(
+            ids: ids, shownUnsorted: dashboard.effectivelyUncategorisedPayments.intersection(ids), expectedRevision: revision))
     }
 
     func addCategory(ids: Set<String>, name: String, removingCurrent: String? = nil) async throws -> BatchChangeResult {
@@ -339,12 +353,12 @@ extension PhoneBackend {
         try await batch(ids: ids, action: .rename(name, scope))
     }
 
-    func batch(ids: Set<String>, action: BatchLedgerAction, span: BatchSpan = .oneMonth,
+    func batch(ids: Set<String>, bringing: Set<String> = [], action: BatchLedgerAction, span: BatchSpan = .oneMonth,
                learnImmediately: Bool = false, ticking: String? = nil,
                expectedRevision: LedgerRevision? = nil, offerOnOtherSide: Set<String> = []) async throws -> BatchChangeResult {
         // `load` normally fills this; querying the engine here also supports the tour's in-memory ledger.
         let catalog = try await engine.catalog()
-        let saved = try await ledger.changeBatch(ids: ids, action: action, engine: engine, catalog: catalog, span: span,
+        let saved = try await ledger.changeBatch(ids: ids, bringing: bringing, action: action, engine: engine, catalog: catalog, span: span,
                                                  learnImmediately: learnImmediately, ticking: ticking, expectedRevision: expectedRevision,
                                                  offerOnOtherSide: offerOnOtherSide)
         try await refresh()
@@ -352,5 +366,13 @@ extension PhoneBackend {
         let followUp = saved.followUp.map { BatchMerchantFollowUp(plan: $0, phone: self, undo: undo) }
         return BatchChangeResult(action: action.kind, category: action.category, changed: saved.changed,
                                  skipped: saved.skipped, undo: undo, followUp: followUp)
+    }
+
+    func leaveUnsorted(ids: Set<String>, shownUnsorted: Set<String> = [],
+                       expectedRevision: LedgerRevision? = nil) async throws -> BatchChangeResult {
+        let saved = try await ledger.leaveUnsorted(ids, shownUnsorted: shownUnsorted, expectedRevision: expectedRevision)
+        try await refresh()
+        return BatchChangeResult(action: .leaveUnsorted, category: nil, changed: saved.changed, skipped: saved.skipped,
+                                 undo: BatchUndo(token: saved.undo, phone: self), followUp: nil)
     }
 }

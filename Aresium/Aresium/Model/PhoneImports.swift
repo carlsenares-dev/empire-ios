@@ -407,7 +407,8 @@ extension PhoneLedger {
         return conflicts
     }
 
-    /// Clears a mark or merges into one of its live candidates. A merge never copies personal edits or references.
+    /// Clears a mark or merges into one of its live candidates. A merge never copies personal edits or references. Only
+    /// "left unsorted" goes over to a payment that has no category: the copy said it of the same payment.
     func answerImportMark(_ id: String, keeping candidateID: String?, plan: ImportMergePlan? = nil) throws -> Set<String> {
         if let plan {
             guard plan.copyID == id, plan.candidateID == candidateID, plan.effects.token == batchObserver().token
@@ -425,6 +426,7 @@ extension PhoneLedger {
             evidence: ImportBookingEvidence(booking), otherEvidence: ImportBookingEvidence(other))
         guard conflicts.isEmpty else { throw LedgerError.importMatchConflict(conflicts) }
         let memberships = Set(copy.importIDs)
+        let copyWasLeft = copy.categorySource == CategorySource.left.rawValue
         guard memberships.isDisjoint(with: candidate.importIDs) else { throw LedgerError.importsSharePayment }
         guard let plan else { throw BatchChangeError.changed }
         try withImportSave(affectsAdmission: true) {
@@ -449,6 +451,7 @@ extension PhoneLedger {
             try removeImportedPayments([id])
             try applySort(ids: plan.effects.sort.ids, results: plan.effects.sort.results, fresh: [],
                           token: plan.effects.token, saving: false)
+            if copyWasLeft, candidate.category == nil { candidate.categorySource = CategorySource.left.rawValue }
         }
         return [id]
     }

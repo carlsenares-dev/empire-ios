@@ -39,10 +39,17 @@ nonisolated struct QuickSortGroup: Identifiable, Equatable, Sendable {
 }
 
 nonisolated enum QuickSort {
+    /// A payment the cards go through: Not sorted, in the home currency, no cash a receipt accounts for, and not one the
+    /// person left unsorted.
+    static func isToSort(_ row: Transaction) -> Bool { isUnsorted(row) && row.leftUnsorted != true }
+
+    private static func isUnsorted(_ row: Transaction) -> Bool {
+        row.categoryName == CategoryName.uncategorised && row.coveredBy == nil && !row.isForeignCurrency
+    }
+
     static func groups(in dashboard: Dashboard) -> [QuickSortGroup] {
         var grouped: [String: [(offset: Int, row: Transaction)]] = [:]
-        for (offset, row) in dashboard.transactions.enumerated()
-            where row.categoryName == CategoryName.uncategorised && row.coveredBy == nil && !row.isForeignCurrency {
+        for (offset, row) in dashboard.transactions.enumerated() where isToSort(row) {
             guard let key = row.nameKey else { continue }
             let id = id(nameKey: key, side: CategorySide(amount: row.amount))
             grouped[row.namesOnlyService == true ? id + "\u{1F}" + row.id : id, default: []].append((offset, row))
@@ -93,10 +100,19 @@ nonisolated enum QuickSort {
     static func takesFollowUp(_ ids: Set<String>, of group: QuickSortGroup, in dashboard: Dashboard?) -> Bool {
         guard !ids.isEmpty, let dashboard else { return false }
         let same = Set(dashboard.transactions.filter {
-            $0.nameKey == group.nameKey && CategorySide(amount: $0.amount) == group.side
-                && $0.categoryName == CategoryName.uncategorised && $0.coveredBy == nil && !$0.isForeignCurrency
+            $0.nameKey == group.nameKey && CategorySide(amount: $0.amount) == group.side && isToSort($0)
         }.map(\.id))
         return ids.isSubset(of: same)
+    }
+
+    /// The payments of the card's name and direction that were left unsorted, over every month: sorting the card takes
+    /// them along. None for a payment on its own, and none that names only a payment service.
+    static func left(with group: QuickSortGroup, in dashboard: Dashboard?) -> Set<String> {
+        guard !group.isAlone, let dashboard else { return [] }
+        return Set(dashboard.transactions.filter {
+            $0.leftUnsorted == true && isUnsorted($0) && $0.namesOnlyService != true
+                && $0.nameKey == group.nameKey && CategorySide(amount: $0.amount) == group.side
+        }.map(\.id))
     }
 
     static func suggestion(for ids: Set<String>, side: CategorySide, fits: [String: String], list: PhoneCategoryList,
@@ -118,11 +134,11 @@ nonisolated enum QuickSort {
         return list.isListed(id) ? list.hasOtherSide(id) : ChosenCategory.startsWithOtherSide(id)
     }
 
-    /// What is still Not sorted of a group in this dashboard (a payment sorted meanwhile is left out).
+    /// What is still to sort of a group in this dashboard (a payment sorted or left unsorted meanwhile is left out).
     static func live(_ group: QuickSortGroup, in dashboard: Dashboard?) -> Set<String> {
         guard let dashboard else { return [] }
         return Set(dashboard.transactions.filter {
-            group.ids.contains($0.id) && $0.categoryName == CategoryName.uncategorised && $0.coveredBy == nil
+            group.ids.contains($0.id) && isToSort($0)
         }.map(\.id))
     }
 
@@ -135,7 +151,27 @@ nonisolated enum QuickSort {
     }
 }
 
-/// How much is Not sorted: the offer's and the card's numbers.
+/// What is still without a category once the cards are through.
+nonisolated enum QuickSortRest: Equatable, Sendable {
+    /// Payments the cards would show again (skipped ones, new ones).
+    case toSort
+    /// Only payments no card is about: those left unsorted, or in another currency.
+    case unsorted
+    case nothing
+
+    init(tally: QuickSortTally, dashboard: Dashboard?) {
+        if tally.payments > 0 {
+            self = .toSort
+        } else {
+            let unsorted = dashboard?.transactions.contains {
+                $0.categoryName == CategoryName.uncategorised && $0.coveredBy == nil
+            }
+            self = unsorted == true ? .unsorted : .nothing
+        }
+    }
+}
+
+/// How much there is to go through: the offer's and the card's numbers. Payments left unsorted are not in it.
 nonisolated struct QuickSortTally: Equatable, Sendable {
     /// Names, each direction counted on its own.
     let names: Int
@@ -185,7 +221,7 @@ nonisolated enum QuickSortOffer {
     nonisolated struct Moment: Equatable {
         /// An import added payments and its offer was not answered (`ImportStore.offersQuickSort`).
         var pending = false
-        /// What is Not sorted now.
+        /// What there is to go through now.
         var tally = QuickSortTally([])
         var tour = false
         var locked = false
@@ -205,7 +241,7 @@ nonisolated enum QuickSortOffer {
             && !moment.picker && !moment.result && !moment.window && !moment.categories
     }
 
-    /// The import left nothing Not sorted (or it was sorted since): the offer is over, so it never shows later for
+    /// The import left nothing to go through (or that was done since): the offer is over, so it never shows later for
     /// payments a later change left Not sorted without an import.
     static func expires(_ moment: Moment, dashboardShown: Bool) -> Bool {
         moment.pending && dashboardShown && moment.tally.payments == 0 && !moment.importing && !moment.picker
@@ -275,9 +311,15 @@ nonisolated enum QuickSortWording {
             + range(first: group.first, last: group.last, language: language)
     }
 
-    /// The line over the tiles: what one tap does. `alone`: only this payment. `remembers`: the name is remembered too.
-    static func tapLine(_ count: Int, alone: Bool, remembers: Bool, language: AppLanguage = .current) -> String {
+    /// The line over the tiles: what one tap does. `left`: the name's payments left unsorted that go along. `alone`: only
+    /// this payment. `remembers`: the name is remembered too.
+    static func tapLine(_ count: Int, left: Int = 0, alone: Bool, remembers: Bool, language: AppLanguage = .current) -> String {
         if alone { return language.string("Sort only this payment.") }
+        if left > 0 {
+            let others = language.string("the \(left) left unsorted")
+            return remembers ? language.string("Sort all \(count) and \(others), and remember the name.")
+                : language.string("Sort all \(count) and \(others).")
+        }
         return remembers ? language.string("Sort all \(count) and remember the name.")
             : language.string("Sort all \(count) payments.")
     }
@@ -298,19 +340,36 @@ nonisolated enum QuickSortWording {
     }
 
     static func skip(language: AppLanguage = .current) -> String { language.string("Skip") }
+    static func leave(language: AppLanguage = .current) -> String { language.string("Leave unsorted") }
+
+    /// VoiceOver says how many payments the button is about: "Leave unsorted, 3 payments".
+    static func spokenLeave(_ count: Int, language: AppLanguage = .current) -> String {
+        leave(language: language) + ", " + SelectionWording.payments(count, language: language)
+    }
+
+    /// The heading over the payments left unsorted on Not sorted's list.
+    static func leftHeading(language: AppLanguage = .current) -> String { language.string("Left unsorted") }
 
     /// The end's title: "84 payments sorted", or "Nothing sorted".
     static func summaryTitle(sorted payments: Int, language: AppLanguage = .current) -> String {
         payments == 0 ? language.string("Nothing sorted") : language.string("\(payments) payments sorted")
     }
 
-    /// The end's line: "From 9 names, 3 skipped"; "Everything is sorted." once nothing is left.
-    static func summaryLine(names: Int, skipped: Int, left: Int, language: AppLanguage = .current) -> String {
+    /// The end's line: "From 9 names, 3 skipped, 5 left unsorted" (the names and the skipped are cards, the left ones
+    /// payments), with a sentence once there is nothing more to go through.
+    static func summaryLine(names: Int, skipped: Int, leftUnsorted: Int = 0, rest: QuickSortRest,
+                            language: AppLanguage = .current) -> String {
         var parts: [String] = []
         if names > 0 { parts.append(from(names, language: language)) }
         if skipped > 0 { parts.append(language.string("\(skipped) skipped")) }
-        var line = parts.joined(separator: ", ")
-        if left == 0 { line += (line.isEmpty ? "" : ". ") + language.string("Everything is sorted.") }
-        return line
+        if leftUnsorted > 0 { parts.append(language.string("\(leftUnsorted) left unsorted")) }
+        let line = parts.joined(separator: ", ")
+        let sentence: String
+        switch rest {
+        case .toSort: return line
+        case .unsorted: sentence = language.string("Nothing more to go through.")
+        case .nothing: sentence = language.string("Everything is sorted.")
+        }
+        return line.isEmpty ? sentence : line + ". " + sentence
     }
 }

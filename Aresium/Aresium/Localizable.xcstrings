@@ -1271,6 +1271,16 @@
         }
       }
     },
+    "%lld left unsorted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld bewusst nicht sortiert"
+          }
+        }
+      }
+    },
     "%lld linked paybacks" : {
       "localizations" : {
         "de" : {
@@ -6810,6 +6820,16 @@
         }
       }
     },
+    "Leave unsorted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht sortieren"
+          }
+        }
+      }
+    },
     "Leaving it out takes %lld of its %lld payments out of the numbers. Other imports keep the rest in." : {
       "localizations" : {
         "de" : {
@@ -6872,6 +6892,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht dabei: %@."
+          }
+        }
+      }
+    },
+    "Left unsorted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewusst nicht sortiert"
           }
         }
       }
@@ -7928,6 +7958,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In der Nähe passt nichts. Such nach dem Namen."
+          }
+        }
+      }
+    },
+    "Nothing more to go through." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es gibt nichts mehr durchzugehen."
           }
         }
       }
@@ -9724,6 +9764,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sortieren"
+          }
+        }
+      }
+    },
+    "Sort all %lld and %@, and remember the name." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sortier diese Buchung und %2$@, und merk dir den Namen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sortier alle %1$lld und %2$@, und merk dir den Namen."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sort this payment and %2$@, and remember the name."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sort all %1$lld and %2$@, and remember the name."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Sort all %lld and %@." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sortier diese Buchung und %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sortier alle %1$lld und %2$@."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sort this payment and %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sort all %1$lld and %2$@."
+                }
+              }
+            }
           }
         }
       }
@@ -12654,6 +12774,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ausgegeben %@"
+          }
+        }
+      }
+    },
+    "the %lld left unsorted" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "die eine bewusst nicht sortierte"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "die %lld bewusst nicht sortierten"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "the one left unsorted"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "the %lld left unsorted"
+                }
+              }
+            }
           }
         }
       }

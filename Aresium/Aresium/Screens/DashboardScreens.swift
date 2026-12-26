@@ -564,38 +564,44 @@ struct TransactionsScreen: View {
                             .padding(.bottom, 8)
                             .transition(.opacity)
                     }
-                    let days = list.entries.map(\.listDay)
-                    let totals = list.dayTotals
-                    ForEach(Array(list.entries.enumerated()), id: \.element.id) { index, entry in
-                        // The day over its first row, as the month's list of payments groups them, and its total on a
-                        // day of two or more payments; none while a row adds up payments of several days: then each
-                        // row shows its own day (`PaymentList.headsDays`).
-                        if list.headsDays, let day = PaymentDays.heading(at: index, days: days) {
-                            // While selecting, a plain heading: neither a tap nor VoiceOver opens the day's page.
-                            PaymentDayHeading(date: day, total: totals?[day].map { PaymentDays.totalText($0) },
-                                              open: ticking == nil ? { pick(.dayPage(day)) } : nil)
-                            .padding(.top, index == 0 ? 0 : PaymentDayHeading.gap)
+                    ForEach(list.parts) { part in
+                        if part.leftUnsorted {
+                            LookSectionHead(QuickSortWording.leftHeading())
+                                .padding(.top, list.parts.count > 1 ? 28 : 0).padding(.bottom, 4)
                         }
-                        let mark = ticking.map { SelectionMark(ticked: $0.isTicked(entry, in: store), palette: palette) }
-                        switch entry {
-                        case let .payment(row, addsUp):
-                            PaymentRow(row: row, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
-                                       allFrom: pick, addUp: addsUp && store.offersSums ? { addUp(row) } : nil,
-                                       shownAt: swiped?.id == row.id ? swiped?.points : nil, selection: mark,
-                                       dated: !list.headsDays, showsCategory: showsCategory) {
-                                if ticking != nil { tick(entry) } else { selection = $0 }
+                        let days = part.entries.map(\.listDay)
+                        let totals = part.dayTotals
+                        ForEach(Array(part.entries.enumerated()), id: \.element.id) { index, entry in
+                            // The day over its first row, as the month's list of payments groups them, and its total on a
+                            // day of two or more payments; none while a row adds up payments of several days: then each
+                            // row shows its own day (`PaymentList.Part.headsDays`).
+                            if part.headsDays, let day = PaymentDays.heading(at: index, days: days) {
+                                // While selecting, a plain heading: neither a tap nor VoiceOver opens the day's page.
+                                PaymentDayHeading(date: day, total: totals?[day].map { PaymentDays.totalText($0) },
+                                                  open: ticking == nil ? { pick(.dayPage(day)) } : nil)
+                                .padding(.top, index == 0 ? 0 : PaymentDayHeading.gap)
                             }
-                            .slideRow(entry.id, in: slide)
-                            .transition(.opacity)
-                        case let .summed(sum):
-                            SummedPaymentGroup(sum: sum, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
-                                               separate: { separate(sum) }, allFrom: pick,
-                                               shownAt: swiped?.id == sum.id ? swiped?.points : nil,
-                                               selection: mark, showsCategory: showsCategory, select: { tick(entry) }) {
-                                selection = $0
+                            let mark = ticking.map { SelectionMark(ticked: $0.isTicked(entry, in: store), palette: palette) }
+                            switch entry {
+                            case let .payment(row, addsUp):
+                                PaymentRow(row: row, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
+                                           allFrom: pick, addUp: addsUp && store.offersSums ? { addUp(row) } : nil,
+                                           shownAt: swiped?.id == row.id ? swiped?.points : nil, selection: mark,
+                                           dated: !part.headsDays, showsCategory: showsCategory) {
+                                    if ticking != nil { tick(entry) } else { selection = $0 }
+                                }
+                                .slideRow(entry.id, in: slide)
+                                .transition(.opacity)
+                            case let .summed(sum):
+                                SummedPaymentGroup(sum: sum, store: store, palette: palette, menu: menu, shortcuts: shortcuts,
+                                                   separate: { separate(sum) }, allFrom: pick,
+                                                   shownAt: swiped?.id == sum.id ? swiped?.points : nil,
+                                                   selection: mark, showsCategory: showsCategory, select: { tick(entry) }) {
+                                    selection = $0
+                                }
+                                .slideRow(entry.id, in: slide)
+                                .transition(.opacity)
                             }
-                            .slideRow(entry.id, in: slide)
-                            .transition(.opacity)
                         }
                     }
                     if list.rows.isEmpty {
@@ -697,7 +703,7 @@ struct TransactionsScreen: View {
                 }
                 let list = store.paymentList(route)
                 for case let .summed(sum) in list.entries where sum.title.localizedCaseInsensitiveContains(text) {
-                    withAnimation(SumMotion.animation(reduceMotion: reduceMotion)) { _ = menu.openSums.insert(sum.key) }
+                    withAnimation(SumMotion.animation(reduceMotion: reduceMotion)) { _ = menu.openSums.insert(sum.id) }
                     break
                 }
             }
@@ -884,7 +890,7 @@ struct TransactionsScreen: View {
     private func separate(_ sum: SummedPayments) {
         let category = store.sumCategoryKey(route.category)
         withAnimation(SumMotion.animation(reduceMotion: reduceMotion)) {
-            menu.openSums.remove(sum.key)
+            menu.openSums.remove(sum.id)
             store.sums.setName(sum.key, in: category, sums: false)
         }
     }

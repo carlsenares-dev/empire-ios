@@ -15,6 +15,7 @@ final class PaymentRowMenu {
     var pendingName: DashboardRoute?
     /// The row whose page, change sheet or Edit window is open (or was, until it closed).
     var lastOpened: String?
+    /// The summed rows that show their payments (`SummedPayments.id`).
     var openSums: Set<String> = []
 
     /// Change category: the change sheet at once; it fills as the payment loads, and its Save and the shop question work

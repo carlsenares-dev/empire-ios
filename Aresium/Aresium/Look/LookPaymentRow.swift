@@ -222,8 +222,8 @@ extension PaymentListEntry {
     }
 }
 
-extension PaymentList {
-    /// Whether the list names each day over its first row: not while a row adds up a name's payments, which spans
+extension PaymentList.Part {
+    /// Whether the part names each day over its first row: not while a row adds up a name's payments, which spans
     /// several days and stands at its newest one, so a single day over it would say less than the row; then every row
     /// carries its own day, a summed row its days.
     var headsDays: Bool { !entries.contains { if case .summed = $0 { true } else { false } } }

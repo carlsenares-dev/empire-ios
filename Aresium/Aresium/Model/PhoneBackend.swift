@@ -1224,6 +1224,20 @@ nonisolated enum PhoneDashboard {
         }
     }
 
+    /// Marks the rows the person left unsorted, where they show as Not sorted. The row for a withdrawal's cash that
+    /// receipts account for goes with its withdrawal.
+    static func markLeftUnsorted(in dashboard: inout Dashboard, payments: [LedgerPayment], receipts: [LedgerReceipt]) {
+        var left = Set(payments.lazy.filter { $0.categorySource == .left }.map(\.id))
+        left.formUnion(receipts.lazy.filter { $0.categorySource == .left }.map(\.id))
+        guard !left.isEmpty else { return }
+        for index in dashboard.transactions.indices {
+            let row = dashboard.transactions[index]
+            guard row.categoryName == CategoryName.uncategorised else { continue }
+            let id = row.coveredBy == nil ? row.id : String(row.id.dropLast(":covered".count))
+            if left.contains(id) { dashboard.transactions[index].leftUnsorted = true }
+        }
+    }
+
     static func detail(_ payment: LedgerPayment, account: LedgerAccount?, list: PhoneCategoryList) -> TransactionDetail {
         let category = payment.category.flatMap { list.name(of: $0) }
         return TransactionDetail(

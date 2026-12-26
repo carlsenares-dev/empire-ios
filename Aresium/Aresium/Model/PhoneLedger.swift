@@ -15,8 +15,21 @@ nonisolated enum CategorySource: String, Codable, Sendable, CaseIterable {
     /// A hand-set category that does not teach a merchant rule.
     case single
     case receipt
+    /// Not sorted on purpose: the person left it unsorted, so quick sort doesn't bring it up again. It has no category,
+    /// as `none`.
+    case left
     /// Nothing yet: not sorted.
     case none
+
+    /// A payment has no category exactly when its source is one of these two.
+    static func isUnsorted(_ source: Self) -> Bool { source == left || source == none }
+
+    /// The source to store with `category`, after `previous`: a category ends "left unsorted", a write that leaves the
+    /// payment without one keeps it, and taking a category away gives `none`.
+    static func stored(_ source: Self, with category: String?, after previous: String) -> Self {
+        guard category == nil else { return source }
+        return previous == left.rawValue ? .left : .none
+    }
 
     /// The source after an unticked category's payments moved to `target`. A target outside the totals (`leavesTotals`) teaches
     /// a rule only from what the person had sorted by hand (`PhoneLedger.rebuildMerchantRules`).
@@ -840,7 +853,8 @@ actor PhoneLedger: ModelActor {
 
     func sortSource(for payment: StoredPayment, result: SortResult, linked: Set<String>) -> CategorySource? {
         guard !CategorySource.keeps(payment.categorySource) else { return nil }
-        let source = result.categoryId == nil ? CategorySource.none : CategorySource(rawValue: result.source ?? "") ?? .none
+        let source = CategorySource.stored(CategorySource(rawValue: result.source ?? "") ?? .none, with: result.categoryId,
+                                           after: payment.categorySource)
         let wasStructural = payment.categorySource == CategorySource.structural.rawValue
         guard payment.category == nil || wasStructural != (source == .structural) else { return nil }
         let structuralTransfer = source == .structural && result.categoryId == CategoryCatalog.ownTransfers
@@ -854,7 +868,7 @@ actor PhoneLedger: ModelActor {
         guard let payment = try fetch(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.id == id })).first
         else { throw LedgerError.notFound }
         payment.category = category
-        payment.categorySource = (category == nil ? CategorySource.none : source).rawValue
+        payment.categorySource = CategorySource.stored(source, with: category, after: payment.categorySource).rawValue
         var kept: [String] = []
         for extra in extras ?? payment.extraCategories where extra != category && !kept.contains(extra) { kept.append(extra) }
         payment.extraCategories = kept
@@ -966,6 +980,8 @@ actor PhoneLedger: ModelActor {
                 payment.category = category
                 payment.categorySource = CategorySource.receipt.rawValue
                 payment.extraCategories.removeAll { $0 == category }
+            } else if payment.category == nil, receipt.category == nil, receipt.categorySource == CategorySource.left.rawValue {
+                payment.categorySource = CategorySource.left.rawValue
             }
         }
         return .joined(Self.value(payment), gaveCategory: gaveCategory)
@@ -1015,7 +1031,7 @@ actor PhoneLedger: ModelActor {
     }
 
     /// Unjoins a receipt: it waits for its bank payment again, and a category the payment took from it goes (the
-    /// payment is sorted again with the others not sorted).
+    /// payment is sorted again with the others not sorted). "Left unsorted" stays with both.
     func unjoin(_ receiptID: String) throws {
         guard let receipt = try storedReceipt(receiptID) else { throw LedgerError.receiptNotFound }
         if let paymentID = receipt.paymentID {
@@ -1049,7 +1065,7 @@ actor PhoneLedger: ModelActor {
         try saveReceiptChanges(learning: learning) {
             guard let receipt = try storedReceipt(receiptID) else { throw LedgerError.receiptNotFound }
             receipt.category = category
-            receipt.categorySource = (category == nil ? CategorySource.none : source).rawValue
+            receipt.categorySource = CategorySource.stored(source, with: category, after: receipt.categorySource).rawValue
             followCategory(of: receipt)
             try removeTransferPaybacks()
         }
@@ -1078,7 +1094,9 @@ actor PhoneLedger: ModelActor {
             receipt.homeAmountCurrency = value.homeAmountCurrency
             receipt.method = value.method.rawValue
             receipt.category = value.category
-            receipt.categorySource = (value.category == nil ? CategorySource.none : value.categorySource).rawValue
+            // The stored receipt says whether it was left unsorted: the values corrected on its page don't know it.
+            receipt.categorySource = CategorySource.stored(value.categorySource, with: value.category,
+                                                           after: before.categorySource.rawValue).rawValue
             receipt.direction = value.direction.rawValue
             if value.method != .cash || value.direction != .out {
                 receipt.paidFrom = nil
@@ -1130,7 +1148,7 @@ actor PhoneLedger: ModelActor {
         guard let paymentID = receipt.paymentID, let payment = try? storedPayment(paymentID),
               payment.categorySource == CategorySource.receipt.rawValue else { return }
         payment.category = receipt.category
-        payment.categorySource = (receipt.category == nil ? CategorySource.none : .receipt).rawValue
+        payment.categorySource = CategorySource.stored(.receipt, with: receipt.category, after: payment.categorySource).rawValue
         if let category = receipt.category { payment.extraCategories.removeAll { $0 == category } }
     }
 
@@ -1165,6 +1183,8 @@ actor PhoneLedger: ModelActor {
             .map { ShopNameCorrection(read: $0.read, name: $0.name) }
     }
 
+    /// A payment and its receipt part: the category it took from the receipt goes. "Left unsorted" stays, also where the
+    /// receipt brought it: the person gave up on this purchase, whichever of the two stands for it.
     private func takeBackCategory(of paymentID: String) {
         guard let payment = try? storedPayment(paymentID),
               payment.categorySource == CategorySource.receipt.rawValue else { return }
