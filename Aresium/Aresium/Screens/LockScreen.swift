@@ -106,8 +106,8 @@ extension CodeKeypad where Corner == Color {
 // MARK: - the lock screen
 
 /// What shows while Aresium is locked: the app switcher cover's wall and band, then either the code (dots, keypad with
-/// a Face ID key when Face ID is on, "Forgot the code?") or, with Face ID alone, one Face ID button. Calm: no slogans,
-/// nothing of the data.
+/// a Face ID key when Face ID is on, "Forgot the code?") or, with Face ID alone, one Face ID button; while iOS has Face ID
+/// off for Aresium, no key and a plain "Unlock" (`LockUnlockButton`). Calm: no slogans, nothing of the data.
 struct LockScreen: View {
     let lock: AppLock
     /// Deletes Aresium's data on this iPhone and the lock (`ContentView`).
@@ -206,16 +206,16 @@ struct LockScreen: View {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     CodeKeypad(disabled: lock.remainingWait() > 0 || lock.isChecking || forgetting || lock.isRecovering,
                                type: type, delete: { entry.delete() }) {
-                        if lock.faceID {
+                        if let button = lock.unlockButton {
                             Button { Task { await lock.unlockWithBiometrics() } } label: {
-                                Image(systemName: biometrySymbol).scaledFont(24, cap: 1.25)
+                                Image(systemName: button.symbol).scaledFont(24, cap: 1.25)
                                     .foregroundStyle(AresiumColor.ink2)
                                     .frame(width: CodeKeypad<Color>.keyWidth, height: CodeKeypad<Color>.keyHeight)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .disabled(lock.isRecovering)
-                            .accessibilityLabel(Text(unlockWithBiometry))
+                            .accessibilityLabel(Text(verbatim: button.title()))
                         } else {
                             Color.clear
                         }
@@ -292,9 +292,9 @@ struct LockScreen: View {
             mark(width: width)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { markHeight = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if lock.faceID {
+            if let button = lock.unlockButton {
                 Button { Task { await lock.unlockWithBiometrics() } } label: {
-                    Label { Text(unlockWithBiometry) } icon: { Image(systemName: biometrySymbol) }
+                    Label { Text(verbatim: button.title()) } icon: { Image(systemName: button.symbol) }
                         .font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                         .padding(.horizontal, 22).frame(minHeight: 48)
                         .contentShape(Rectangle())
@@ -314,26 +314,6 @@ struct LockScreen: View {
         ChromeLetters(width: width).followsChromeChoices()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: "Aresium"))
-    }
-
-    // MARK: words and marks
-
-    private var biometrySymbol: String {
-        switch lock.biometry {
-        case .touchID: "touchid"
-        case .opticID: "opticid"
-        case .faceID: "faceid"
-        case .none: "lock.open"
-        }
-    }
-
-    private var unlockWithBiometry: String {
-        switch lock.biometry {
-        case .touchID: String(localized: "Unlock with Touch ID")
-        case .opticID: String(localized: "Unlock with Optic ID")
-        case .faceID: String(localized: "Unlock with Face ID")
-        case .none: String(localized: "Unlock")
-        }
     }
 }
 

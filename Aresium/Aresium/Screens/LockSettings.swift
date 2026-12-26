@@ -1,11 +1,14 @@
 import SwiftUI
+import UIKit
 
-// Settings → Lock (Aresium's own section): Face ID as a switch, the own code as a page, and a line on
-// what the lock does. Built from the Settings pieces (`SettingsSection`, `SettingsRow`, `SettingsNote`, the account pages'
-// frame) and the lock screen's code pad; ink only. The logic is `AppLock` and `LockCodeChange`.
+// Settings → Lock (Aresium's own section): Face ID as a switch (with the way to iOS's settings while iOS has it off), the
+// own code as a page, and a line on what the lock does. Built from the Settings pieces (`SettingsSection`, `SettingsRow`,
+// `SettingsNote`, the account pages' frame) and the lock screen's code pad; ink only. The logic is `AppLock` and
+// `LockCodeChange`, the words `LockWording`.
 
 struct LockSettingsSection: View {
     let lock: AppLock
+    @Environment(\.openURL) private var openURL
     /// The switch's value while Face ID is being asked (it follows the lock once the answer is in).
     @State private var pending: Bool?
     #if DEBUG
@@ -21,14 +24,18 @@ struct LockSettingsSection: View {
                 Toggle(isOn: Binding(get: { pending ?? lock.faceID }, set: setFaceID)) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(lockWithBiometry).font(.system(.subheadline, weight: .medium)).foregroundStyle(AresiumColor.ink)
-                        if let faceIDLine {
-                            Text(faceIDLine).font(.system(.caption)).foregroundStyle(AresiumColor.muted)
-                        }
+                        Text(verbatim: faceIDLine).font(.system(.caption))
+                            .foregroundStyle(lock.isFaceIDOffInIOS ? AnyShapeStyle(FormProblem.ink)
+                                                                   : AnyShapeStyle(AresiumColor.muted))
                     }
                 }
                 .disabled(lock.isAuthenticating || (!lock.faceID && !lock.canUseFaceID))
                 .settingsSymbol("faceid")
-                .padding(.horizontal, 16).frame(minHeight: faceIDLine == nil ? 50 : 58)
+                .padding(.horizontal, 16).padding(.vertical, 9).frame(minHeight: 58)
+                if lock.isFaceIDOffInIOS {
+                    SettingsDivider()
+                    iOSSettingsRow
+                }
                 SettingsDivider()
                 Button { showsCode = true } label: {
                     SettingsRow(symbol: "lock", title: String(localized: "Own code"),
@@ -59,10 +66,19 @@ struct LockSettingsSection: View {
         }
     }
 
-    /// What else opens Aresium with the switch on, or why it cannot be turned on.
-    private var faceIDLine: String? {
-        if !lock.faceID && !lock.canUseFaceID { return String(localized: "Needs an iPhone code") }
-        return lock.hasCode ? String(localized: "Or own code") : String(localized: "Or iPhone code")
+    private var faceIDLine: String {
+        LockWording.faceIDLine(faceID: lock.faceID, hasCode: lock.hasCode, availability: lock.availability)
+    }
+
+    /// iOS has Face ID off for Aresium: the way to its page in iOS Settings, as Settings → Messages has it. The switch
+    /// keeps what was chosen; coming back to the app asks iOS again (`AppLock.becameActive`).
+    private var iOSSettingsRow: some View {
+        Button {
+            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+        } label: {
+            SettingsRow(symbol: "gear", title: String(localized: "Allow in iOS Settings"), trailing: .external)
+        }
+        .buttonStyle(SettingsRowStyle())
     }
 }
 
