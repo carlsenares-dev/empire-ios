@@ -26742,11 +26742,26 @@ ${line}`;
   function isCashWithdrawal(p) {
     return withdrawal(p);
   }
-  function withdrawal(p, cashCategory) {
+  function sameLine(p) {
+    const words2 = (text3) => (text3 ?? "").normalize("NFKC").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !/\p{N}/u.test(w)).join(" ");
+    const text2 = words2(p.description).replace(/^no description$/, "");
+    return text2 && `${words2(p.counterparty)}
+${text2}`;
+  }
+  var chosenByHand = (p) => p.categorySource === "manual" || p.categorySource === "single";
+  function chosenCash(payments, category) {
+    if (category === void 0) return void 0;
+    const chosen = payments.filter((p) => p.amount < 0 && p.category === category && chosenByHand(p));
+    return { category, lines: new Set(chosen.map(sameLine).filter((line) => line !== "")) };
+  }
+  function withdrawal(p, chosen) {
     if (p.amount >= 0) return false;
     const text2 = cashText({ counterparty: p.counterparty, description: p.description, amount: p.amount });
     if (text2 !== "unknown") return text2 === "withdrawal";
-    return cashCategory !== void 0 && p.category === cashCategory && (p.categorySource === "manual" || p.categorySource === "single") || findShop({ counterparty: p.counterparty, description: p.description, amount: p.amount })?.categoryId === "cash";
+    const shop = findShop({ counterparty: p.counterparty, description: p.description, amount: p.amount })?.categoryId;
+    if (shop === "cash") return true;
+    if (chosen === void 0 || p.category !== chosen.category) return false;
+    return chosenByHand(p) || p.categorySource === "learned" && shop === void 0 && chosen.lines.has(sameLine(p));
   }
   function countReceipts(payments, receipts, paymentIds, live, home, cashCategory) {
     const rows = [];
@@ -26777,8 +26792,9 @@ ${line}`;
         spent.push(r);
       }
     }
+    const chosen = chosenCash(payments, cashCategory);
     const number = (date2) => dayNumber(parseDay(date2));
-    const withdrawals = payments.filter((p) => withdrawal(p, cashCategory));
+    const withdrawals = payments.filter((p) => withdrawal(p, chosen));
     const source = (kind, id, date2, euros, place, category, payment) => ({ kind, id, date: day(date2), day: number(date2), place, category, amount: cents3(euros), left: cents3(euros), by: [], payment });
     const sources = [
       ...withdrawals.map((p) => source("withdrawal", p.id, p.date, -p.amount, p.counterparty || p.description, p.category, p)),
@@ -26798,8 +26814,8 @@ ${line}`;
         s.by.push(r.id);
         from2.push(s.id);
       };
-      const chosen = r.paidFrom != null ? named.get(r.paidFrom) : void 0;
-      if (chosen && chosen.day <= on && chosen.left > 0) take(chosen);
+      const chosen2 = r.paidFrom != null ? named.get(r.paidFrom) : void 0;
+      if (chosen2 && chosen2.day <= on && chosen2.left > 0) take(chosen2);
       for (const s of latestFirst) {
         if (need === 0) break;
         if (s.left === 0 || s.day > on || on - s.day > CASH_LOOKBACK_DAYS) continue;

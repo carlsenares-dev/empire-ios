@@ -5,9 +5,9 @@ nonisolated enum TypedBalanceAmount {
     /// The ledger's limit for a typed balance (`TypedBalance.validate`).
     static let limit = 9_007_199_254_740_991
 
-    /// The spaces a number may group its thousands with: a plain one, a no-break one, a narrow no-break one.
-    private static let spaces: Set<Character> = [" ", "\u{a0}", "\u{202f}"]
-    private static let apostrophes: Set<Character> = ["'", "’"]
+    /// The spaces a number may group its thousands with: a plain, a no-break, a narrow no-break, a thin, a figure one.
+    private static let spaces: Set<Character> = [" ", "\u{a0}", "\u{202f}", "\u{2009}", "\u{2007}"]
+    private static let apostrophes: Set<Character> = ["'", "’", "′"]
     private static let signs: Set<Character> = ["-", "−", "+"]
 
     /// What a typed balance says (`read`).
@@ -81,7 +81,39 @@ nonisolated enum TypedBalanceAmount {
         }
     }
 
-    private static func grouped(_ whole: Substring, decimal: Character?) -> String? {
+    /// The one number in a text: its digits and separators, every space as " " and every apostrophe as "'" (left out beside
+    /// a "," or "."). What stands before and after it is passed over ("Fr. 12.–", "12, 50 €"); nil when anything else stands
+    /// between its digits ("12 EUR 50", "31/12/26"), or without a digit.
+    static func number(in text: String) -> String? {
+        guard var first = text.firstIndex(where: \.isNumber), let last = text.lastIndex(where: \.isNumber) else { return nil }
+        // ",5" is a half; the "." of "Fr. 12" belongs to the word.
+        if let mark = text[..<first].lastIndex(where: { !spaces.contains($0) }), text[mark] == "," || text[mark] == ".",
+           text[..<mark].last?.isLetter != true {
+            first = mark
+        }
+        var kept = ""
+        for character in text[first...last] {
+            if character.isNumber {
+                kept.append(character)
+            } else if character == "," || character == "." {
+                if kept.last == " " || kept.last == "'" { kept.removeLast() }
+                kept.append(character)
+            } else if spaces.contains(character) || apostrophes.contains(character) {
+                if kept.last?.isNumber == true { kept.append(spaces.contains(character) ? " " : "'") }
+            } else {
+                return nil
+            }
+        }
+        // "1,234." is a whole amount: in a currency with three decimals "1,234" alone would be 1.234.
+        if let end = text[last...].dropFirst().first, end == "," || end == ".",
+           let group = kept.lastIndex(where: { $0 == "," || $0 == "." }), kept[group] != end, kept[group...].count == 4 {
+            kept.append(end)
+        }
+        return kept
+    }
+
+    /// The digits before the decimal separator: one kind of separator, not the decimal one, before every three digits.
+    static func grouped(_ whole: Substring, decimal: Character?) -> String? {
         let separators = Set(whole.filter { !$0.isNumber })
         guard !separators.isEmpty else { return String(whole) }
         guard separators.count == 1, let separator = separators.first, separator != decimal else { return nil }
