@@ -1,8 +1,8 @@
 import Foundation
 import SwiftData
 
-// PayPal's file beside what is stored. The bank's side of a PayPal payment is matched elsewhere; this is about PayPal's own
-// payments stored before, from its full file or, by columns the person confirmed, from its short one.
+// PayPal's file beside what is stored. Admission checks PayPal's own payments. The result also checks the bank
+// payments that still count after sorting.
 
 extension PhoneLedger {
     /// The headings of every import that isn't PayPal's own, as they are stored: `ReadFile.shortHeadings` says of each
@@ -96,4 +96,77 @@ extension PhoneLedger {
 nonisolated extension ImportTables {
     /// All headings that are known of it.
     var headings: [[String]] { tables.map(\.header).filter { !$0.isEmpty } + rowHeadings.sorted { $0.joined() < $1.joined() } }
+}
+
+extension PhoneLedger {
+    /// The bank debits among `payments` that go to PayPal, whatever days its files have: the one with a purchase can come
+    /// later, and a shop rule made from its debit would hide it.
+    func debitsToPaypal(among payments: [LedgerPayment], engine: AresiumEngine) async -> Set<String> {
+        let bank = payments.filter { $0.source == "bank" }
+        guard let first = bank.map(\.bookingDate).min(), let last = bank.map(\.bookingDate).max() else { return [] }
+        // The engine names the debits on days that PayPal's file covers: ask as if one covered them all.
+        let everyDay = EngineImportSpan(accountId: "paypal", source: "paypal", firstDay: first, lastDay: last, isIncluded: true)
+        do {
+            let debits = try await engine.paypalTopUps(bank.map { $0.sorting() },
+                                                       phoneCoverage: EnginePhoneCoverage(today: last, importSpans: [everyDay]))
+            return Set(bank.indices.compactMap { debits[$0] ? bank[$0].id : nil })
+        } catch {
+            // Without an answer each selected bank payment changes alone. A shop rule could hide real purchases.
+            return Set(bank.map(\.id))
+        }
+    }
+
+    func sortedPaypalPayments(engine: AresiumEngine, catalog: CategoryCatalog, today: String,
+                              preferences: DashboardPreferences) async throws -> Set<String> {
+        var paypal = FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.source == "paypal" })
+        paypal.fetchLimit = 1
+        guard try !fetch(paypal).isEmpty else { return [] }
+
+        let stored = try allStoredPayments()
+        let admission = PaymentAdmission(try importRecords())
+        let counted = countedPayments(in: stored, admission: admission)
+        let transfers = catalog.transferIDs
+        var candidates = Set<String>()
+        for row in counted.rows {
+            guard row.source == "bank", row.categorySource == .manual || row.categorySource == .single,
+                  let category = row.category, !transfers.contains(category) else { continue }
+            candidates.insert(row.id)
+        }
+        guard !candidates.isEmpty else { return [] }
+
+        // Even a repayment in a file left out of the totals still holds its link.
+        for row in stored {
+            for link in row.paysBack ?? [] {
+                candidates.remove(row.id)
+                candidates.remove(link.payment)
+            }
+        }
+        candidates.subtract(try takenPayments(besides: nil))
+        guard !candidates.isEmpty else { return [] }
+
+        // All admitted rows compete for counterparts, including those ineligible for a notice.
+        let spans = importSpans(payments: stored, admission: admission).filter(\.isIncluded)
+        guard spans.contains(where: { $0.source == "paypal" }) else { return [] }
+        let payments = counted.rows.map { row in
+            var payment = row.sorting()
+            payment.id = row.id
+            payment.categorySource = row.categorySource
+            return payment
+        }
+        let coverage = EnginePhoneCoverage(today: today, importSpans: spans)
+        let matched = try await engine.matchedPaypalTopUps(payments, phoneCoverage: coverage)
+        guard counted.token == batchObserver().token else { throw BatchChangeError.changed }
+        candidates.formIntersection(matched)
+        guard !candidates.isEmpty else { return [] }
+
+        let dashboard = try await dashboard(engine: engine, catalog: catalog, language: .current, today: today,
+                                            preferences: preferences)
+        guard counted.token == dashboard.ledgerRevision else { throw BatchChangeError.changed }
+        for movement in dashboard.cash?.movements ?? [] where movement.kind == .receipt {
+            candidates.subtract(movement.paidFrom ?? [])
+        }
+        return Set(dashboard.transactions.compactMap { row in
+            candidates.contains(row.id) && PaypalNotice.stillCounts(row) ? row.id : nil
+        })
+    }
 }

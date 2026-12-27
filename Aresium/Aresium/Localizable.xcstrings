@@ -721,6 +721,46 @@
         }
       }
     },
+    "%lld bank payments to PayPal that you sorted yourself still count. If the purchases count in PayPal’s file too, they count twice." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Bankbuchung an PayPal, die du selbst einsortiert hast, zählt weiterhin. Zählt der Einkauf auch über die PayPal-Datei, zählt er doppelt."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Bankbuchungen an PayPal, die du selbst einsortiert hast, zählen weiterhin. Zählen die Einkäufe auch über die PayPal-Datei, zählen sie doppelt."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bank payment to PayPal that you sorted yourself still counts. If the purchase counts in PayPal’s file too, it counts twice."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bank payments to PayPal that you sorted yourself still count. If the purchases count in PayPal’s file too, they count twice."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld bookings couldn’t be read." : {
       "localizations" : {
         "de" : {
@@ -4277,6 +4317,16 @@
         }
       }
     },
+    "Bank payments to PayPal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahlungen an PayPal"
+          }
+        }
+      }
+    },
     "Bank’s name: %@" : {
       "localizations" : {
         "de" : {
@@ -6352,6 +6402,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "IBAN"
+          }
+        }
+      }
+    },
+    "If a purchase already counts in PayPal’s file, open the bank payment and change its category to Own transfers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zählt ein Einkauf schon über die PayPal-Datei, öffne die Bankbuchung und ändere ihre Kategorie in „Eigene Umbuchungen“."
           }
         }
       }

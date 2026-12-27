@@ -200,6 +200,24 @@ actor AresiumEngine {
         return results
     }
 
+    /// The bank's debits to PayPal on the days its file covers. No counterpart is needed.
+    func paypalTopUps(_ payments: [SortingPayment], phoneCoverage: EnginePhoneCoverage) throws -> [Bool] {
+        let input = PaypalInput(payments: payments, phoneCoverage: phoneCoverage)
+        let covered = try call("paypalTopUps", input, as: [Bool].self)
+        guard covered.count == payments.count else { throw EngineError.invalidAnswer("paypalTopUps: wrong count") }
+        return covered
+    }
+
+    /// The matcher checks coverage itself, then uses all admitted payments to find counterparts for the notice.
+    func matchedPaypalTopUps(_ payments: [SortingPayment], phoneCoverage: EnginePhoneCoverage) throws -> Set<String> {
+        let input = PaypalInput(payments: payments, phoneCoverage: phoneCoverage)
+        let matches = try call("paypalTopUpMatches", input, as: [PaypalMatch].self)
+        guard matches.count == payments.count else {
+            throw EngineError.invalidAnswer("paypalTopUpMatches: wrong count")
+        }
+        return Set(payments.indices.compactMap { matches[$0] == .matched ? payments[$0].id : nil })
+    }
+
     /// `learn` for one correction: the rule it makes (merchant key → category id); empty when the payment names no
     /// merchant the engine would learn.
     func learn(_ payment: SortingPayment, categoryID: String) throws -> [String: String] {
@@ -351,6 +369,8 @@ actor AresiumEngine {
         },
         fixedCostList: (input) => E.fixedCostList(input.entries, input.side),
         nextFixedDay: (input) => E.nextFixedDay(input.day, input.cadence),
+        paypalTopUps: (input) => E.paypalTopUps(input.payments, input.phoneCoverage),
+        paypalTopUpMatches: (input) => E.paypalTopUpMatches(input.payments, input.phoneCoverage),
         sortPayments: (input) => E.sortPayments(input.payments, {
           categories: input.categories, learned: input.learned,
           ...(input.localPlaces === true ? { localPlaces: true } : {}),
@@ -492,6 +512,11 @@ actor AresiumEngine {
     private nonisolated struct Empty: Encodable {}
     private nonisolated struct PersonalCheck: Decodable { let reason: String? }
     private nonisolated struct CategoryID: Encodable { let id: String }
+    private nonisolated struct PaypalInput: Encodable {
+        let payments: [SortingPayment]
+        let phoneCoverage: EnginePhoneCoverage
+    }
+    private nonisolated enum PaypalMatch: String, Decodable { case notCovered, unmatched, matched }
     private nonisolated struct SortInput: Encodable {
         let payments: [SortingPayment]
         let categories: [CategoryID]
