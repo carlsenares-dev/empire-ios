@@ -42,6 +42,9 @@ struct ImportBanner: Identifiable {
     /// The import results `message` sums up (empty for other lines), so it can be counted again after the category
     /// picker sorted the payments (`ImportStore.categoriesClosed`).
     var results: [PhoneImportResult] = []
+    var paypalNotices: [PaypalNotice] = []
+    /// Undo can restore a debit while this result is open. Only visible notices pass to the next result.
+    var paypalBeforeCorrection: [PaypalNotice]?
 }
 
 /// "Add up in GBP", with Change, in an import's result.
@@ -133,6 +136,8 @@ final class ImportStore {
     private var batchScheduled = false
     @ObservationIgnored private var batchTask: Task<Void, Never>?
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
+    /// Only a result that would otherwise time out can do so once its last listed debit stops counting.
+    @ObservationIgnored private var dismissAfterPaypal: UUID?
     @ObservationIgnored private var uploadTask: Task<Void, Never>?
     /// The file that asks the person something, which every other one waits for: its answer can decide what the store adds
     /// up in, and what the next files are read with. It is answered, skipped, or read again.
@@ -148,6 +153,8 @@ final class ImportStore {
     /// What the import under way brought so far, those confirmed in the file check window too: the last result of each of its
     /// files, in the order they were first read.
     @ObservationIgnored private var resultsSoFar: [PhoneImportResult] = []
+    @ObservationIgnored private var paypalComparison: PaypalComparison?
+    var openPaypalNotice: PaypalNotice?
     private var generation = 0
     private var uploadID: UUID?
     private let dashboard: DashboardStore
@@ -160,6 +167,28 @@ final class ImportStore {
 
     func reviewPayments() { wantsPaymentReview = paymentsToCheck > 0 }
     func closePaymentReview() { wantsPaymentReview = false }
+
+    /// A correction on the payment's page also takes it out of the notice behind the list.
+    func visiblePaypalNotices(_ result: ImportBanner) -> [PaypalNotice] {
+        guard !result.paypalNotices.isEmpty, !isBusy, let current = dashboard.dashboard else { return result.paypalNotices }
+        return result.paypalNotices.compactMap { $0.remaining(in: current) }
+    }
+
+    /// The new result can arrive before its dashboard. Keep its IDs until that dashboard or a correction is published.
+    private func refreshPaypalNotices(in current: Dashboard) {
+        guard let shown = banner else { return }
+        let original = shown.paypalBeforeCorrection ?? shown.paypalNotices
+        guard !original.isEmpty else { return }
+        let remaining = original.compactMap { $0.remaining(in: current) }
+        guard remaining != shown.paypalNotices else { return }
+        banner?.paypalBeforeCorrection = original
+        banner?.paypalNotices = remaining
+        if remaining.isEmpty, dismissAfterPaypal == shown.id, !asksForCategories {
+            dismissLater(shown.id)
+        } else if shown.paypalNotices.isEmpty, !remaining.isEmpty {
+            bannerTask?.cancel()
+        }
+    }
 
     var isBusy: Bool { readingCount > 0 || isImporting || batchScheduled || !unread.isEmpty }
     var waitingCount: Int { pending.count + attempted.count + failed.count }
@@ -178,6 +207,7 @@ final class ImportStore {
         self.background = background
         self.outbox = outbox
         dashboard.onHomeSettled = { [weak self] in self?.homeSettled(as: $0, chosen: $1) }
+        dashboard.onDashboardPublished = { [weak self] in self?.refreshPaypalNotices(in: $0) }
         dashboard.isImporting = { [weak self] in self?.isBusy ?? false }
     }
 
@@ -191,10 +221,13 @@ final class ImportStore {
     }
 
     func show(_ message: String, success: Bool, files: [String] = [], share: BankFormatCard? = nil, home: HomeOffer? = nil,
-              results: [PhoneImportResult] = [], pdfNames: [String] = []) {
+              results: [PhoneImportResult] = [], pdfNames: [String] = [], paypalNotices: [PaypalNotice] = []) {
         bannerTask?.cancel()
+        dismissAfterPaypal = nil
+        let carried = self.banner.map { visiblePaypalNotices($0) } ?? []
+        let notices = PaypalNotice.combined(carried + paypalNotices)
         let banner = ImportBanner(notice: message, success: success, noticeFiles: files, pdfNames: pdfNames,
-                                  share: share, home: homeOffer(or: home), results: results)
+                                  share: share, home: homeOffer(or: home), results: results, paypalNotices: notices)
         self.banner = banner
         // With the send card the result waits for an answer; once answered it goes after the same pause. (Only the id
         // is captured: the banner holds the card, so capturing it would keep both alive.)
@@ -211,7 +244,7 @@ final class ImportStore {
         let results = others.compactMap(\.result) + resultsSoFar
         show("", success: failed.isEmpty && !results.contains(where: \.failed), files: others.filter { $0.result == nil }.map(\.line),
              share: outbox?.card(for: latest.compactMap(\.bankFormat)), home: HomeOffer(latest), results: results,
-             pdfNames: takePendingPDFs())
+             pdfNames: takePendingPDFs(), paypalNotices: paypalComparison?.notices ?? [])
     }
 
     /// The offer a new result makes: the one still open in the result before it, else its own files'. It names what the
@@ -223,15 +256,20 @@ final class ImportStore {
     }
 
     private func dismissLater(_ id: UUID) {
-        // An offer to change what the store adds up in can't be made again: the result waits for Close.
-        guard banner?.pdfNames.isEmpty == true, banner?.home == nil else { return }
+        // Keep one-time offers and the way to the PayPal payments on screen until Close.
+        guard let banner, banner.id == id, banner.pdfNames.isEmpty, banner.home == nil else { return }
+        guard banner.paypalNotices.isEmpty else { dismissAfterPaypal = id; return }
         bannerTask?.cancel()
         bannerTask = bannerScheduler(.milliseconds(4500)) { [weak self] in
-            if self?.banner?.id == id { self?.banner = nil }
+            if self?.banner?.id == id, self?.banner?.paypalNotices.isEmpty == true { self?.dismiss() }
         }
     }
 
-    func dismiss() { bannerTask?.cancel(); banner = nil }
+    func dismiss() {
+        bannerTask?.cancel()
+        dismissAfterPaypal = nil
+        banner = nil
+    }
 
     /// Another currency for the new store to add up in, chosen in the result. Nothing is imported again.
     func changeHome(to home: HomeCurrency) async {
@@ -262,6 +300,7 @@ final class ImportStore {
     /// The person closes the result: a send card not answered yet counts as "Not now" (never asked again for that
     /// layout).
     func close() {
+        paypalComparison?.close()
         banner?.share?.notNow()
         dismiss()
     }
@@ -304,6 +343,7 @@ final class ImportStore {
 
     func storeDeleted() {
         resultsSoFar.removeAll()
+        openPaypalNotice = nil
         asksForCategories = false
         offersQuickSort = false
         decidedHome = nil
@@ -400,6 +440,15 @@ final class ImportStore {
         let current = { generation == self.generation && phone === self.phone }
         do {
             try Task.checkCancellation()
+            // Files that failed earlier can wait ahead of the interrupted ones.
+            if paypalComparison == nil { paypalComparison = attempted.compactMap { $0.saved.interruptedComparison }.first }
+            if paypalComparison == nil {
+                let today = phone.today()
+                let before = await phone.sortedPaypalPayments(today: today)
+                guard current() else { return }
+                paypalComparison = PaypalComparison(today: today, before: before)
+            }
+            try Task.checkCancellation()
             let results = try await phone.importFiles(attempts: attempted)
             await dashboard.homeSettled()
             guard current() else { return }
@@ -412,6 +461,12 @@ final class ImportStore {
                 guard current() else { return }
                 resultsSoFar = recounted
             }
+            if let comparison = paypalComparison, comparison.before != nil,
+               results.contains(where: { $0.accountID != nil && !$0.failed && !$0.asks }) {
+                let after = await phone.sortedPaypalPayments(today: comparison.today)
+                guard current() else { return }
+                paypalComparison?.finish(with: after)
+            }
             keep(results)
             if results.contains(where: { $0.marked > 0 }) { reviewPayments() }
             putAway(results)
@@ -423,6 +478,7 @@ final class ImportStore {
             guard current() else { return }
             let message = error is CancellationError
                 ? String(localized: "Import interrupted. Retry when you return to Aresium.") : error.localizedDescription
+            for attempt in attempted { attempt.saved.interruptedComparison = paypalComparison }
             let stopped = Set(attempted.map(\.id))
             resultsSoFar.removeAll { $0.attemptID.map(stopped.contains) ?? false }
             failed += attempted.map { FailedFile(attempt: $0, message: message) }
@@ -559,6 +615,7 @@ final class ImportStore {
         guard pending.isEmpty, question == nil else { return }
         let hasAdded = resultsSoFar.contains { $0.added > 0 }
         resultsSoFar.removeAll()
+        paypalComparison = nil
         guard hasAdded else { return }
         offersQuickSort = true
         guard phone?.waitsForCategories == true else { return }
@@ -585,8 +642,10 @@ final class ImportStore {
             guard banner?.id == shown.id else { return }        // a newer result is showing
             banner?.results = results
         } catch {
-            // The numbers could not be read again: the line goes rather than claim old ones.
-            if banner?.id == shown.id { dismiss() }
+            // Drop the stale numbers, keeping the way to any outstanding bank payments.
+            guard let current = banner, current.id == shown.id else { return }
+            if visiblePaypalNotices(current).isEmpty { dismiss() }
+            else { show(error.ledgerFailureMessage ?? error.localizedDescription, success: false) }
             return
         }
         if shown.success, shown.share == nil { dismissLater(shown.id) }

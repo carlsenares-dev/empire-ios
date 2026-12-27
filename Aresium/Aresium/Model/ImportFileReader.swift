@@ -44,6 +44,8 @@ nonisolated struct ImportAttempt: Identifiable, Sendable {
 @MainActor
 final class SavedAttempt {
     var homeQuestion: FirstHome?
+    /// What counted before the first try. Retry goes on from it: some of the files may be saved already.
+    var interruptedComparison: PaypalComparison?
 
     nonisolated init() {}
 }

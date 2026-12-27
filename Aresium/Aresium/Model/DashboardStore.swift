@@ -121,6 +121,8 @@ final class DashboardStore {
     private(set) var homeChanges = 0
     /// What the store adds up in (nil: nothing has decided it), as last read, and whether the person just chose it.
     @ObservationIgnored var onHomeSettled: ((HomeCurrency?, _ chosen: Bool) -> Void)?
+    /// An open import result can drop payments that no longer count.
+    @ObservationIgnored var onDashboardPublished: ((Dashboard) -> Void)?
     /// Whether files are being read or imported into this store (`ImportStore.isBusy`).
     @ObservationIgnored var isImporting: () -> Bool = { false }
     /// The widgets' numbers could not be removed: older ones may still be there.
@@ -244,6 +246,7 @@ final class DashboardStore {
                 } else {
                     publish()
                 }
+                onDashboardPublished?(loaded)
                 messages?.dashboardBuilt(loaded)
                 return
             }

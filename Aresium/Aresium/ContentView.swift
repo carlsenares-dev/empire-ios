@@ -67,13 +67,14 @@ struct ContentView: View {
     private var palette: Palette { Palette(theme: shownTheme) }
 
     private enum OwnWindow: Identifiable {
-        case fileCheck(ImportQuestion), categories, receipt(ReceiptQuestion), importReview
+        case fileCheck(ImportQuestion), categories, receipt(ReceiptQuestion), importReview, paypal(PaypalNotice)
 
         var id: String {
             switch self {
             case let .fileCheck(question): question.id.uuidString
             case .categories: "categories"
             case .importReview: "importReview"
+            case .paypal: "paypal"
             case let .receipt(question): question.presentationID.uuidString
             }
         }
@@ -447,6 +448,11 @@ struct ContentView: View {
                             }
                         }
                         .presentationBackground(AresiumColor.ground)
+                    case let .paypal(notice):
+                        NavigationStack {
+                            PaypalNoticeScreen(notice: notice, store: store, palette: palette)
+                        }
+                        .presentationBackground(AresiumColor.ground)
                     case let .receipt(question):
                         ReceiptQuestionSheet(question: question, phone: phone, palette: palette) { result in
                             if case .refused(_, nil) = result { imports.showReceiptResult(result.line) }
@@ -740,10 +746,12 @@ struct ContentView: View {
     /// What the app has to ask and wasn't answered yet, in this order.
     private var ownWindows: [OwnWindow] {
         guard let phone = holder.phone else { return [] }
-        return [imports.question.map(OwnWindow.fileCheck)].compactMap(\.self)
-            + (imports.asksForCategories || cover.places.any(\.choosesCategories) ? [.categories] : [])
-            + (imports.wantsPaymentReview ? [.importReview] : [])
-            + phone.receiptQuestions.map(OwnWindow.receipt)
+        var windows: [OwnWindow] = []
+        if let question = imports.question { windows.append(.fileCheck(question)) }
+        if imports.asksForCategories || cover.places.any(\.choosesCategories) { windows.append(.categories) }
+        if imports.wantsPaymentReview { windows.append(.importReview) }
+        if let notice = imports.openPaypalNotice { windows.append(.paypal(notice)) }
+        return windows + phone.receiptQuestions.map(OwnWindow.receipt)
     }
 
     /// The one open. It stays until it is answered, whatever comes in meanwhile.
@@ -757,6 +765,7 @@ struct ContentView: View {
         if imports.isBusy {
             if case .receipt = next { return nil }
             if case .importReview = next { return nil }
+            if case .paypal = next { return nil }
         }
         return next
     }
@@ -767,6 +776,7 @@ struct ContentView: View {
         case .categories: categoryListClosed()
         case let .receipt(question): holder.phone?.dismissQuestion(question)
         case .importReview: imports.closePaymentReview()
+        case .paypal: imports.openPaypalNotice = nil
         case .fileCheck, nil: break
         }
     }
@@ -835,6 +845,7 @@ struct ContentView: View {
         cashEntry = nil
         ownWindow = nil
         imports.closePaymentReview()
+        imports.openPaypalNotice = nil
         pickedInGuide = []
         showsGuide = false
         cover.closeAll()

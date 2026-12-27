@@ -25,6 +25,16 @@ If an import is interrupted and would do something else by the time you retry, t
 
 Review the import result for skipped and duplicate payments. When you pick several files, the result covers all of them, also after a window in between. In Settings, the imports list shows what each file contributed. Check the removal preview before deleting an import, especially if several files cover the same period.
 
+### Bank payments to PayPal
+
+If you sorted a bank payment to PayPal yourself, Aresium keeps your category when you import PayPal’s file. The bank payment can then count alongside the purchase. The import result flags newly found cases where a purchase or funding entry in PayPal’s file has the same amount and currency. It skips payments outside the totals and those linked to a receipt or a repayment. Payments that already counted twice before Aresium introduced this notice aren’t listed.
+
+Tap the notice to see the bank payments. Check each one against your PayPal activity, especially on a shared account where two people can spend the same amount. If the purchase already counts, open the bank payment and change its category to **Own transfers** to take it out of the totals. This changes only that payment. The shop’s other and future payments stay as they are.
+
+The notice carries over to later results. Even if you remove the PayPal import or link a receipt afterwards, a bank payment that still counts stays listed until you close or discard the result or quit the app.
+
+An instalment, a Pay Later debit or the bank’s share of a purchase paid partly from your PayPal balance may have no corresponding entry for the same amount. The notice can miss these. If PayPal already shows the full purchase, the bank debit should stay out of spending.
+
 ## Currency
 
 Aresium adds up in one currency. Totals, averages, balances and the widget count only the payments in it. Payments in other currencies are listed on the month's page under **Foreign currency** and count in no total. Nothing is converted.

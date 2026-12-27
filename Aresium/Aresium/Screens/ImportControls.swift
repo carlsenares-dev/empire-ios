@@ -139,6 +139,20 @@ private struct ImportToast: View {
                 Text(verbatim: line).font(Font.system(.caption, weight: .medium)).foregroundStyle(AresiumColor.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            ForEach(store.visiblePaypalNotices(banner)) { notice in
+                Button { store.openPaypalNotice = notice } label: {
+                    HStack(spacing: 9) {
+                        Text(verbatim: notice.message(language: language))
+                            .font(Font.system(.footnote, weight: .semibold)).foregroundStyle(AresiumColor.ink)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").scaledFont(11, weight: .medium)
+                            .foregroundStyle(AresiumColor.muted).accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
             if let home = banner.home {
                 // What a new store adds up in, where its first file could not say.
                 CurrencyLine(text: FileCheckWording.addUp(in: home.chosen.code, language: language), code: home.chosen.code,
