@@ -208,14 +208,19 @@ actor AresiumEngine {
         return covered
     }
 
-    /// The matcher checks coverage itself, then uses all admitted payments to find counterparts for the notice.
-    func matchedPaypalTopUps(_ payments: [SortingPayment], phoneCoverage: EnginePhoneCoverage) throws -> Set<String> {
+    /// For each bank debit on the days PayPal's file covers, whether the file has a row of its amount near that day. The
+    /// matcher checks the coverage itself and lets all admitted payments compete for the rows. Other payments get no answer.
+    func paypalMatches(_ payments: [SortingPayment], phoneCoverage: EnginePhoneCoverage) throws -> [String: Bool] {
         let input = PaypalInput(payments: payments, phoneCoverage: phoneCoverage)
         let matches = try call("paypalTopUpMatches", input, as: [PaypalMatch].self)
         guard matches.count == payments.count else {
             throw EngineError.invalidAnswer("paypalTopUpMatches: wrong count")
         }
-        return Set(payments.indices.compactMap { matches[$0] == .matched ? payments[$0].id : nil })
+        var answers: [String: Bool] = [:]
+        for (payment, match) in zip(payments, matches) where match != .notCovered {
+            if let id = payment.id { answers[id] = match == .matched }
+        }
+        return answers
     }
 
     /// `learn` for one correction: the rule it makes (merchant key → category id); empty when the payment names no

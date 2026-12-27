@@ -116,21 +116,44 @@ extension PhoneLedger {
         }
     }
 
-    func sortedPaypalPayments(engine: AresiumEngine, catalog: CategoryCatalog, today: String,
-                              preferences: DashboardPreferences) async throws -> Set<String> {
+    /// The bank debits to PayPal each kind of notice would name as the ledger is now.
+    func paypalPayments(engine: AresiumEngine, catalog: CategoryCatalog, today: String,
+                        preferences: DashboardPreferences) async throws -> [PaypalNotice.Kind: Set<String>] {
         var paypal = FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.source == "paypal" })
         paypal.fetchLimit = 1
-        guard try !fetch(paypal).isEmpty else { return [] }
+        guard try !fetch(paypal).isEmpty else { return [:] }
 
         let stored = try allStoredPayments()
         let admission = PaymentAdmission(try importRecords())
         let counted = countedPayments(in: stored, admission: admission)
-        let transfers = catalog.transferIDs
+        let byHand = counted.rows.filter { $0.categorySource == .manual || $0.categorySource == .single }
+        var sorted = try sortedByHand(byHand, stored: stored, transfers: catalog.transferIDs)
+        let dashboard = try await dashboard(engine: engine, catalog: catalog, language: .current, today: today,
+                                            preferences: preferences)
+        guard counted.token == dashboard.ledgerRevision else { throw BatchChangeError.changed }
+        // Empty sets would say that nothing was affected, and the next answer would name old payments as new ones.
+        guard !dashboard.paypalMatchesMissing else { throw BatchChangeError.unavailable }
+        for movement in dashboard.cash?.movements ?? [] where movement.kind == .receipt {
+            sorted.subtract(movement.paidFrom ?? [])
+        }
+        // Whoever put a payment into Own transfers by hand has decided that it doesn't count.
+        let decided = Set(byHand.map(\.id))
+        var named: [PaypalNotice.Kind: Set<String>] = [:]
+        for row in dashboard.transactions {
+            if sorted.contains(row.id), row.paypalMatched == true, PaypalNotice.Kind.sortedByHand.applies(to: row) {
+                named[.sortedByHand, default: []].insert(row.id)
+            } else if !decided.contains(row.id), PaypalNotice.Kind.leftOut.applies(to: row) {
+                named[.leftOut, default: []].insert(row.id)
+            }
+        }
+        return named
+    }
+
+    /// The bank's debits that the person gave a category which counts, without those linked to a receipt or a repayment.
+    private func sortedByHand(_ byHand: [LedgerPayment], stored: [LedgerPayment], transfers: Set<String>) throws -> Set<String> {
         var candidates = Set<String>()
-        for row in counted.rows {
-            guard row.source == "bank", row.categorySource == .manual || row.categorySource == .single,
-                  let category = row.category, !transfers.contains(category) else { continue }
-            candidates.insert(row.id)
+        for row in byHand where row.source == "bank" {
+            if let category = row.category, !transfers.contains(category) { candidates.insert(row.id) }
         }
         guard !candidates.isEmpty else { return [] }
 
@@ -141,32 +164,6 @@ extension PhoneLedger {
                 candidates.remove(link.payment)
             }
         }
-        candidates.subtract(try takenPayments(besides: nil))
-        guard !candidates.isEmpty else { return [] }
-
-        // All admitted rows compete for counterparts, including those ineligible for a notice.
-        let spans = importSpans(payments: stored, admission: admission).filter(\.isIncluded)
-        guard spans.contains(where: { $0.source == "paypal" }) else { return [] }
-        let payments = counted.rows.map { row in
-            var payment = row.sorting()
-            payment.id = row.id
-            payment.categorySource = row.categorySource
-            return payment
-        }
-        let coverage = EnginePhoneCoverage(today: today, importSpans: spans)
-        let matched = try await engine.matchedPaypalTopUps(payments, phoneCoverage: coverage)
-        guard counted.token == batchObserver().token else { throw BatchChangeError.changed }
-        candidates.formIntersection(matched)
-        guard !candidates.isEmpty else { return [] }
-
-        let dashboard = try await dashboard(engine: engine, catalog: catalog, language: .current, today: today,
-                                            preferences: preferences)
-        guard counted.token == dashboard.ledgerRevision else { throw BatchChangeError.changed }
-        for movement in dashboard.cash?.movements ?? [] where movement.kind == .receipt {
-            candidates.subtract(movement.paidFrom ?? [])
-        }
-        return Set(dashboard.transactions.compactMap { row in
-            candidates.contains(row.id) && PaypalNotice.stillCounts(row) ? row.id : nil
-        })
+        return candidates.subtracting(try takenPayments(besides: nil))
     }
 }

@@ -444,7 +444,7 @@ final class ImportStore {
             if paypalComparison == nil { paypalComparison = attempted.compactMap { $0.saved.interruptedComparison }.first }
             if paypalComparison == nil {
                 let today = phone.today()
-                let before = await phone.sortedPaypalPayments(today: today)
+                let before = await phone.paypalPayments(today: today)
                 guard current() else { return }
                 paypalComparison = PaypalComparison(today: today, before: before)
             }
@@ -463,7 +463,7 @@ final class ImportStore {
             }
             if let comparison = paypalComparison, comparison.before != nil,
                results.contains(where: { $0.accountID != nil && !$0.failed && !$0.asks }) {
-                let after = await phone.sortedPaypalPayments(today: comparison.today)
+                let after = await phone.paypalPayments(today: comparison.today)
                 guard current() else { return }
                 paypalComparison?.finish(with: after)
             }
