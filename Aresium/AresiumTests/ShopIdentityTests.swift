@@ -323,6 +323,7 @@ struct ShopIdentityTests {
             counted.transactions[index].fixedCostKey = nil
             counted.transactions[index].purpose = nil
             counted.transactions[index].accountName = nil
+            counted.transactions[index].paypalMatched = nil
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
