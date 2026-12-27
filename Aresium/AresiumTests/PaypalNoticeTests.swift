@@ -5,14 +5,14 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct PaypalNoticeTests {
-    @MainActor private struct Desk {
+    @MainActor struct Desk {
         let phone: PhoneBackend
         let store: DashboardStore
         let imports: ImportStore
         let timer = ImportTestTimer()
 
-        init() async throws {
-            let backend = try await PhoneCountingTests.backend(chosen: ["groceries"])
+        init(engine: AresiumEngine? = nil) async throws {
+            let backend = try await PhoneCountingTests.backend(chosen: ["groceries"], engine: engine)
             phone = backend
             let dashboard = DashboardStore(phone: backend, showsCurrency: false)
             store = dashboard
@@ -46,7 +46,7 @@ struct PaypalNoticeTests {
     }
 
     /// A purchase (negative) or a deposit from the bank (positive), in whole units.
-    private func paypal(_ rows: [(String, Int)], name: String = "fictional.csv", currency: String = "EUR",
+    func paypal(_ rows: [(String, Int)], name: String = "fictional.csv", currency: String = "EUR",
                         shop: String = "Fictional Shop") -> ImportFile {
         var lines = ["Datum,Name,Typ,Währung,Brutto,Netto,Transaktionscode,Auswirkung auf Guthaben"]
         for (index, row) in rows.enumerated() {

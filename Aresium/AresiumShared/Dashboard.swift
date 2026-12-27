@@ -39,6 +39,8 @@ nonisolated struct Dashboard: Codable {
     var homeCurrency = HomeCurrency.euro
     /// PayPal purchases whose conversion is only partly in the numbers (never with the euro as home). Not part of its JSON.
     var splitPaypalPurchaseIds: Set<String> = []
+    /// The engine didn't say which bank debits PayPal's file matches: no row has `paypalMatched`. Not part of its JSON.
+    var paypalMatchesMissing = false
     /// Rows whose name teaches nothing when they are sorted: no shop is known for them, or they are cash entered by hand
     /// (`PaymentNames.apply`). Not part of its JSON.
     var teachesNothingIds: Set<String> = []
@@ -191,6 +193,8 @@ nonisolated struct Transaction: Codable, Identifiable {
     var leftUnsorted: Bool? = nil
     var accountName: String? = nil
     var paypalTopUp: Bool? = nil
+    /// Of a bank debit to PayPal on the days its file covers: whether the file has a purchase or funding row for it.
+    var paypalMatched: Bool? = nil
     var uncountedCurrency: CurrencyMark? = nil
 
     /// A card receipt counted on its own until its bank payment comes.

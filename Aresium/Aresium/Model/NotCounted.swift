@@ -61,7 +61,10 @@ nonisolated struct NotCountedPayment: Identifiable {
     func day(language: AppLanguage = .current) -> String { ReceiptPageWording.shortDate(transaction.date, language: language) }
 
     func line(language: AppLanguage = .current) -> String {
-        if transaction.paypalTopUp == true { return language.string("PayPal top-up: the purchase counts") }
+        if transaction.paypalTopUp == true, let matched = transaction.paypalMatched {
+            return matched ? language.string("PayPal top-up: the purchase counts")
+                : language.string("No match in PayPal’s file: doesn’t count")
+        }
         return [CategoryName.shown(category.name, language: language), transaction.accountName].compactMap { $0 }
             .joined(separator: ", ")
     }

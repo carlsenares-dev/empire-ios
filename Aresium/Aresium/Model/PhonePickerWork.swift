@@ -150,6 +150,22 @@ extension PhoneLedger {
                 .debug("Engine ignored a payback: \(ignored.reason, privacy: .public)")
         }
         #endif
+        let paypalSpans = context.importSpans.filter { $0.source == "paypal" && $0.isIncluded }
+        if !paypalSpans.isEmpty {
+            // The answer only words rows and an import's notices: without one the rows keep their ordinary line.
+            do {
+                let matches = try await engine.paypalMatches(counted.rows.map { row in
+                    var payment = row.sorting()
+                    payment.id = row.id
+                    return payment
+                }, phoneCoverage: EnginePhoneCoverage(today: today, importSpans: paypalSpans))
+                for index in dashboard.transactions.indices where !matches.isEmpty {
+                    dashboard.transactions[index].paypalMatched = matches[dashboard.transactions[index].id]
+                }
+            } catch {
+                dashboard.paypalMatchesMissing = true
+            }
+        }
         PickerTiming.measure("names.groups") {
             // First: the names' groups keep copies of the rows.
             PhoneDashboard.addBankDetails(to: &dashboard, payments: payments, accounts: accounts)

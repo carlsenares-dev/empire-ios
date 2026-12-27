@@ -33,7 +33,11 @@ Tap the notice to see the bank payments. Check each one against your PayPal acti
 
 The notice carries over to later results. Even if you remove the PayPal import or link a receipt afterwards, a bank payment that still counts stays listed until you close or discard the result or quit the app.
 
-An instalment, a Pay Later debit or the bank’s share of a purchase paid partly from your PayPal balance may have no corresponding entry for the same amount. The notice can miss these. If PayPal already shows the full purchase, the bank debit should stay out of spending.
+An instalment, a Pay Later debit or the bank’s share of a purchase paid partly from your PayPal balance may have no corresponding entry for the same amount. The notice can miss these. If the full purchase already counts, the bank debit should stay out of spending.
+
+A second notice names bank payments to PayPal that don’t count although PayPal’s file has no match for them. On the days a PayPal file covers, and three days on both sides, Aresium leaves every bank payment to PayPal that you haven’t sorted yourself out of the totals, because the purchases count from the file. A purchase can be missing there: another PayPal account paid for it, it is from before the file’s first day or after its last, or a month is missing inside a ZIP. The payment then counts nowhere. Tap the notice and check the payments in PayPal. If PayPal has a file with the missing days, import it. Otherwise open the payment and choose its category: it counts from then on and leaves the list. Should a later file bring the purchase after all, the first notice names the payment if the two match (below) and it has no receipt. Leave instalments, Pay Later debits and part payments as they are when the full purchase already counts, or it counts twice.
+
+A match is a purchase or funding entry of the same amount and currency from 45 days before the bank payment to three days after it, and each entry matches one bank payment. If two people paid the same amount and the file has one purchase, one of the two payments is named; it can be either. On a shop’s page the payments under **Not counted** say which they are: **PayPal top-up: the purchase counts** or **No match in PayPal’s file: doesn’t count**. Payments you put into Own transfers or Savings & investing yourself aren’t named, and neither are those that were left out before Aresium had this notice.
 
 ## Currency
 

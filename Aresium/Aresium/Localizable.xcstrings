@@ -721,6 +721,46 @@
         }
       }
     },
+    "%lld bank payments to PayPal don’t count: PayPal’s file has no match for them." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Bankbuchung an PayPal zählt nicht: In der PayPal-Datei steht nichts Passendes dazu."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Bankbuchungen an PayPal zählen nicht: In der PayPal-Datei steht nichts Passendes dazu."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bank payment to PayPal doesn’t count: PayPal’s file has no match for it."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bank payments to PayPal don’t count: PayPal’s file has no match for them."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld bank payments to PayPal that you sorted yourself still count. If the purchases count in PayPal’s file too, they count twice." : {
       "localizations" : {
         "de" : {
@@ -4741,6 +4781,16 @@
         }
       }
     },
+    "Check them in PayPal. If a purchase is missing from your PayPal files, for example because another PayPal account paid for it, open the payment and choose its category: then it counts. If the whole purchase already counts, as with instalments, Pay Later or a part paid from your balance, leave the payment as it is." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sieh in PayPal nach. Fehlt ein Einkauf in deinen PayPal-Dateien, zum Beispiel weil er über ein anderes PayPal-Konto lief, öffne die Buchung und wähle ihre Kategorie: Dann zählt sie. Zählt der ganze Einkauf schon, etwa bei Raten, „Später bezahlen“ oder einem Teil aus deinem Guthaben, lass die Buchung so."
+          }
+        }
+      }
+    },
     "Choose" : {
       "localizations" : {
         "de" : {
@@ -7724,6 +7774,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine Einnahmen in diesem Monat."
+          }
+        }
+      }
+    },
+    "No match in PayPal’s file: doesn’t count" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Treffer in der PayPal-Datei: zählt nicht"
           }
         }
       }
