@@ -31,7 +31,8 @@ final class ShownApp {
     /// - Parameter payments: the bank file's made-up payments (day, name, text, cents).
     /// - Parameter defaults: where red mode's flag is kept: the test's own suite, never the app's.
     init(chosen: [String] = ["groceries", "salary"], opened: Bool = true,
-         code: String? = nil, arguments: [String] = [], payments: [(String, String, String, Int)] = ShownApp.payments,
+         code: String? = nil, lockMarker: LockInstallMarker? = nil,
+         arguments: [String] = [], payments: [(String, String, String, Int)] = ShownApp.payments,
          defaults: UserDefaults = .standard, lockClock: @escaping () -> Date = Date.init) async throws {
         phone = try await PhoneTest.backend(storage: storage, chosen: chosen)
         if !payments.isEmpty { _ = try await phone.importFiles([PhoneTest.vrBank(payments)]) }
@@ -39,7 +40,7 @@ final class ShownApp {
                                          outbox: .sample())
         cover = DashboardCover()
         lock = AppLock(storage: MemoryLockStorage(code.map { LockState(faceID: false, code: LockCodeHash.make($0, rounds: 1_000)) }),
-                       marker: nil, authenticator: SampleAuthenticator(available: false, answer: .success), widget: nil,
+                       marker: lockMarker, authenticator: SampleAuthenticator(available: false, answer: .success), widget: nil,
                        rounds: 1_000, now: lockClock)
         Accessibility.turnOn
         window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
@@ -49,7 +50,8 @@ final class ShownApp {
             self?.currentTour = tour
         }
         window.rootViewController = UIHostingController(rootView: content
-            .environment(\.appLook, AresiumLaunchLook.identity(arguments: arguments).look))
+            .environment(\.appLook, AresiumLaunchLook.identity(arguments: arguments).look)
+            .environment(\.scenePhase, .active))                                        // a bare window knows no scene
         window.layer.speed = 4                                                          // the motions, for a quick test
         window.makeKeyAndVisible()
         if opened { try await open() }

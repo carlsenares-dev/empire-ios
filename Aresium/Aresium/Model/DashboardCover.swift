@@ -16,6 +16,7 @@ final class DashboardCover {
     /// Every tab's place, for what the data changes on their pages.
     var everyPlace: EveryPlace { EveryPlace { [self] change in places.changeEach(change) } }
     var showsSettings = false
+    var showsLockNotice = false
     /// The slot: where something from outside leads, not followed yet.
     private(set) var link: AresiumURL?
     /// How many links followed led to Month's root (`start`, a month's `review`): the Month screen shows its top for each,
@@ -86,6 +87,7 @@ final class DashboardCover {
         places = DashboardPlaces()
         tab = .month
         showsSettings = false
+        showsLockNotice = false
         link = nil
     }
 

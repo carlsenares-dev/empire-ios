@@ -94,6 +94,7 @@ struct CategoryPickerScreen: View {
     }
 
     var body: some View {
+        let question = model.untick
         list
         // Its rows on the wall without cards, wherever it opens (Settings, after an import, the tour), as Settings has them.
         .settingsRowsOnWall()
@@ -120,8 +121,10 @@ struct CategoryPickerScreen: View {
         .tint(AresiumColor.ink)
         .renameCategoryAlert(model)
         .useFittingAlert(model) { done?() }
-        .sheet(item: Binding(get: { model.untick }, set: { if $0 == nil { model.cancelUntick() } })) { untick in
-            UntickSheet(untick: untick) { model.resolve(moveTo: $0) }
+        .sheet(item: Binding(get: { model.untick }, set: {
+            if $0 == nil, model.untick?.id == question?.id { model.cancelUntick() }
+        })) { untick in
+            UntickSheet(untick: untick) { _ = model.resolve(untick, moveTo: $0) }
         }
     }
 
@@ -366,6 +369,7 @@ private struct CategoryPickerRow: View, Equatable {
     }
 
     var body: some View {
+        let question = model.removal
         Group {
             if item.isAlwaysThere {
                 // No button: there is nothing to take off (its long press still renames it).
@@ -399,9 +403,11 @@ private struct CategoryPickerRow: View, Equatable {
         .sideMenu(item, model: model)
         .confirmationDialog(model.removal?.title() ?? "",
             isPresented: Binding(get: { model.removal?.id == item.id },
-                                 set: { if !$0 && model.removal?.id == item.id { model.cancelRemoval() } }),
+                                 set: { if !$0, question?.id == item.id, model.removal?.questionID == question?.questionID {
+                                     model.removalClosed()
+                                 } }),
             titleVisibility: .visible, presenting: model.removal) { removal in
-                Button(removal.action(), role: .destructive) { Task { await model.remove(removal) } }
+                Button(removal.action(), role: .destructive) { _ = model.confirmRemoval(removal) }
                 Button("Cancel", role: .cancel) {}
             } message: { removal in
                 if !removal.message().isEmpty { Text(verbatim: removal.message()) }
@@ -504,6 +510,12 @@ private struct UntickSheet: View {
                                 .foregroundStyle(AresiumColor.ink)
                             Group {
                                 Text("\(untick.count) payments")
+                                if untick.isCustom {
+                                    Text(verbatim: CategoryRemoval.deletionLine()).fixedSize(horizontal: false, vertical: true)
+                                    if untick.hasJoinedReceipts {
+                                        Text("Receipts joined to payments move too.").fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
                                 if let extra = CategoryRemoval.extraLine(untick.extraCount) {
                                     Text(verbatim: extra).fixedSize(horizontal: false, vertical: true)
                                 }
@@ -515,10 +527,13 @@ private struct UntickSheet: View {
                     .padding(.horizontal, 4).padding(.top, 16)
                     SettingsSection(String(localized: "Move its payments to")) {
                         target(untick.notSortedName, look: untick.notSortedLook, id: nil,
-                               detail: Text("Aresium sorts them again"))
+                               detail: untick.isCustom ? Text("Aresium sorts bank payments again. Cash entries and receipts stay unsorted.")
+                                   : Text("Aresium sorts them again"))
                         ForEach(untick.targets) { target in
                             TileRowDivider()
-                            self.target(target.name, look: target.look, id: target.id)
+                            self.target(target.name, look: target.look, id: target.id,
+                                        detail: untick.isCustom && target.id == CategoryCatalog.savings
+                                            ? Text("Payments moved here lose their repayment links.") : nil)
                         }
                     }
                 }
@@ -526,7 +541,7 @@ private struct UntickSheet: View {
             }
             .scrollIndicators(.hidden)
             .background { Rectangle().fill(AresiumColor.ground).ignoresSafeArea() }
-            .navigationTitle(Text("Untick \(untick.name)?"))
+            .navigationTitle(Text(verbatim: untick.title()))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }.sharedBackgroundVisibility(.hidden)

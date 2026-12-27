@@ -161,6 +161,13 @@ extension PhoneLedger {
         }
         dashboard.homeCurrency = home
         dashboard.ledgerRevision = counted.token
+        if let cutoff = dashboard.accounts?.latest.asOf {
+            for row in counted.rows where row.bookingDate <= cutoff && home.counts(row.currency) {
+                if row.bookingDate > dashboard.lastBookingDays[row.account, default: ""] {
+                    dashboard.lastBookingDays[row.account] = row.bookingDate
+                }
+            }
+        }
         dashboard.typedBalanceAccounts = Set(accounts.filter { $0.typedBalance(in: home) != nil }.map(\.id))
         // Under the euro the pages stay as they were: such an account is missing there without a word.
         if home != .euro { dashboard.otherCurrencyAccounts = counted.accounts(without: home, today: today) }

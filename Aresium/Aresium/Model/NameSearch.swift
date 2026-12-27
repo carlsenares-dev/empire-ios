@@ -33,6 +33,22 @@ nonisolated enum NameSearch {
         Index(groups: groups).results(for: query)
     }
 
+    struct Matches {
+        let rows: [NameSearchResult]
+        let count: Int
+        let total: ListTotal?
+
+        init(_ all: [NameSearchResult]) {
+            rows = Array(all.prefix(50))
+            count = all.count
+            total = NameSearch.total(all, shown: rows.count)
+        }
+
+        func limitLine(language: AppLanguage = .current) -> String? {
+            count > rows.count ? language.string("\(rows.count) of \(count) names shown") : nil
+        }
+    }
+
     /// Fold once per dashboard; keystrokes only compare already folded names. No dependency on a store or a view.
     struct Index {
         private struct Name {
@@ -73,10 +89,12 @@ nonisolated enum NameSearch {
             }
         }
 
-        func results(for query: String) -> [NameSearchResult] {
+        func results(for query: String) -> [NameSearchResult] { matches(for: query).rows }
+
+        func matches(for query: String) -> Matches {
             let folded = NameSearch.fold(query)
             let typed = NameSearch.typed(query)
-            guard !typed.isEmpty else { return [] }
+            guard !typed.isEmpty else { return Matches([]) }
             // Letters and digits match as words, with spelling slack; what else was typed (emoji, punctuation) matches
             // as typed, so a name of only emoji or punctuation is found too.
             let hasWords = !folded.isEmpty
@@ -117,7 +135,7 @@ nonisolated enum NameSearch {
                 if $0.result.newestDate != $1.result.newestDate { return $0.result.newestDate > $1.result.newestDate }
                 return $0.result.key < $1.result.key
             }
-            return hits.prefix(50).map(\.result)
+            return Matches(hits.map(\.result))
         }
     }
 
@@ -201,10 +219,14 @@ struct NameSearchCache {
 extension DashboardStore {
     /// Phone mode only. The index is rebuilt on the first search after a new dashboard, then reused per keystroke.
     func searchNames(_ query: String) -> [NameSearchResult] {
-        guard let groups = dashboard?.nameGroups else { return [] }
+        searchMatches(query).rows
+    }
+
+    func searchMatches(_ query: String) -> NameSearch.Matches {
+        guard let groups = dashboard?.nameGroups else { return NameSearch.Matches([]) }
         if builtNameSearch.revision != revision {
             builtNameSearch = NameSearchCache(revision: revision, index: NameSearch.Index(groups: groups))
         }
-        return builtNameSearch.index.results(for: query)
+        return builtNameSearch.index.matches(for: query)
     }
 }

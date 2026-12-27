@@ -224,8 +224,8 @@ extension PhoneBackend {
     }
 
     /// Saves once; the dashboard store publishes the rebuilt dashboard and widget once.
-    func setPayback(from: String, to: String, amount: Double) async throws -> BatchUndo {
-        let token = try await ledger.changePayback(from: from, to: to, amount: amount, engine: engine,
+    func setPayback(from: String, to: String, amount: Double, adding: Bool = false) async throws -> BatchUndo {
+        let token = try await ledger.changePayback(from: from, to: to, amount: amount, adding: adding, engine: engine,
                                                    catalog: engine.catalog(), today: today(), preferences: dashboardPreferences)
         return BatchUndo(token: token, phone: self)
     }
@@ -252,9 +252,9 @@ extension DashboardStore {
     func paybackSuggestions(for id: String) async throws -> [PaybackSuggestion] { try await phone?.paybackSuggestions(for: id) ?? [] }
     func paybackSearch(_ query: String, for id: String) async throws -> [PaybackSuggestion] { try await phone?.paybackSearch(query, for: id) ?? [] }
 
-    func setPayback(from: String, to: String, amount: Double) async throws -> BatchUndo {
+    func setPayback(from: String, to: String, amount: Double, adding: Bool = false) async throws -> BatchUndo {
         guard let phone else { throw BatchChangeError.unavailable }
-        let undo = try await phone.setPayback(from: from, to: to, amount: amount)
+        let undo = try await phone.setPayback(from: from, to: to, amount: amount, adding: adding)
         undo.afterChange = { [weak self] in await self?.reloadAfterTransactionChange() }
         await reloadAfterTransactionChange()
         return undo

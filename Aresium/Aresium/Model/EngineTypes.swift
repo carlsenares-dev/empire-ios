@@ -447,6 +447,7 @@ nonisolated struct SortingPayment: Codable, Equatable, Sendable {
     /// which the own-transfer rules then leave out as the dashboard does.
     var externalId: String? = nil
     var id: String? = nil
+    var categorySource: CategorySource? = nil
     var paysBack: [PaymentLink]? = nil
     /// The home currency when the payment was imported: with GBP or USD the engine also knows shops from there.
     var homeAtImport: String? = nil

@@ -391,7 +391,7 @@ final class EuroPathCollector {
         let key = "\(language.code).accounts"
         guard let page = store.accountsPage(language: language), let tab = store.accountsTab(language: language)
         else { return put(key, nil) }
-        put(key, [tab.total, tab.known, tab.day].map { $0 ?? "nil" }.joined(separator: " | "))
+        put(key, [tab.total, tab.known, tab.day ?? tab.caption].map { $0 ?? "nil" }.joined(separator: " | "))
         put(key + ".rows", tab.rows.map { "\($0.id) | \($0.name) | \($0.balance ?? "nil") | \($0.spoken)" }.joined(separator: "\n"))
         put(key + ".graph", graph: tab.graph, language)
         put(key + ".header", "\(page.header.amount ?? "nil") \(page.header.caption ?? "nil")")

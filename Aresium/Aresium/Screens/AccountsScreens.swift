@@ -46,7 +46,7 @@ struct AccountsScreen: View {
     @ViewBuilder private func content(_ tab: AccountsTab) -> some View {
         VStack(spacing: 6) {
             if let total = tab.total {
-                Text("Today on your accounts").font(.system(.subheadline, weight: .medium))
+                Text(verbatim: tab.caption).font(.system(.subheadline, weight: .medium))
                     .foregroundStyle(AresiumColor.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .wrapsBetweenWords()
@@ -63,7 +63,7 @@ struct AccountsScreen: View {
         .accessibilityElement(children: .ignore)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .accessibilityLabel(Text("Today on your accounts"))
+        .accessibilityLabel(Text(verbatim: tab.caption))
         .accessibilityValue(Text(verbatim: [tab.total ?? tab.known ?? String(localized: "No balance"), tab.day]
                                     .compactMap { $0 }.joined(separator: ", ")))
         .accessibilityIdentifier("accountsTotal")

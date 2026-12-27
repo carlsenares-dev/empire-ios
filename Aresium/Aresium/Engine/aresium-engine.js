@@ -206,6 +206,7 @@ var __AresiumEngine = (() => {
     parsePaypalCsv: () => parsePaypalCsv2,
     parseVrBankCsv: () => parseVrBankCsv2,
     paybackChoices: () => paybackChoices,
+    paypalTopUpMatches: () => paypalTopUpMatches,
     paypalTopUps: () => paypalTopUps,
     planPaybacks: () => planPaybacks,
     quickSortGroups: () => quickSortGroups,
@@ -7756,10 +7757,10 @@ var __AresiumEngine = (() => {
     impact: ["Auswirkung auf Guthaben", "Balance Impact"],
     from: ["From Email Address", "Absender E-Mail-Adresse"]
   };
-  var SKIP_TYPES = /* @__PURE__ */ new Set([
+  var HOLDS = /* @__PURE__ */ new Set([
+    "Allgemeine Einbehaltung",
     "Einbehaltung f\xFCr offene Autorisierung",
     "R\xFCckbuchung allgemeiner Einbehaltung",
-    "General Authorization",
     "Reserve Hold",
     "Reserve Release"
   ]);
@@ -7773,8 +7774,12 @@ var __AresiumEngine = (() => {
   ]);
   var FUNDING_TYPE = /bankgutschrift auf paypal|bank deposit to pp account/i;
   function readPaypalRows(content, options) {
+    let hasType = false;
     const rows = parse(content, {
-      columns: true,
+      columns: (header) => {
+        hasType = COLS2.type.some((c) => header.includes(c));
+        return header;
+      },
       skip_empty_lines: true,
       bom: true,
       relax_column_count: true
@@ -7795,7 +7800,9 @@ var __AresiumEngine = (() => {
       const impact = pick(row, COLS2.impact) ?? "";
       const type = pick(row, COLS2.type) || "PayPal";
       if (impact === "Memo" || impact === "Memo Item") continue;
-      if (SKIP_TYPES.has(type) || options && ENGLISH_HOLDS.has(type.toLowerCase())) continue;
+      const hold = hasType ? type : pick(row, ["Beschreibung", "Description"]) ?? "";
+      if (type === "General Authorization" || HOLDS.has(hold)) continue;
+      if (options && ENGLISH_HOLDS.has(hold.toLowerCase())) continue;
       const id = pick(row, COLS2.id);
       if (!id) {
         withoutId.push(row);
@@ -8367,6 +8374,7 @@ var __AresiumEngine = (() => {
     const decimalMark = readerChoice(given.decimalMark, "hints.decimalMark", [",", "."]);
     return { ...dateOrder ? { dateOrder } : {}, ...decimalMark ? { decimalMark } : {} };
   }
+  var englishReader = (options) => options?.defaultCurrency === "GBP" || options?.defaultCurrency === "USD";
   function readerOptions(options) {
     if (options === void 0 || options === null) return void 0;
     const defaultCurrency = readerCurrency(options.defaultCurrency, "defaultCurrency");
@@ -8673,6 +8681,25 @@ var __AresiumEngine = (() => {
   var CONVERSION_TYPES = /* @__PURE__ */ new Set(["Allgemeine W\xE4hrungsumrechnung", "General Currency Conversion"]);
   var TYPE_KEYS = ["Typ", "Type"];
   var RELATED_KEYS = ["Zugeh\xF6riger Transaktionscode", "Reference Txn ID"];
+  var REFUNDS = /* @__PURE__ */ new Set([
+    "refund",
+    "payment refund",
+    "mass payment refund",
+    "payment refund referenced to an authorization transaction",
+    "reversal",
+    "payment reversal",
+    "mass payment reversal",
+    "reversal of debit card transaction",
+    "non-reference credit payment",
+    "r\xFCckzahlung",
+    "r\xFCckerstattung",
+    "r\xFCckbuchung",
+    "stornierung"
+  ]);
+  function isPaypalRefund(row) {
+    const type = field(row.raw, TYPE_KEYS) ?? field(row.raw, ["Beschreibung", "Description"]) ?? row.description;
+    return REFUNDS.has(plain(type));
+  }
   var FOLD_CURRENCY = "EUR";
   function field(raw, keys) {
     if (!raw || typeof raw !== "object") return void 0;
@@ -8683,7 +8710,8 @@ var __AresiumEngine = (() => {
     return void 0;
   }
   var isPaypalConversion = (row) => CONVERSION_TYPES.has(field(row.raw, TYPE_KEYS) ?? "");
-  var conversionReference = (row) => isPaypalConversion(row) ? field(row.raw, RELATED_KEYS) : void 0;
+  var paypalReference = (row) => field(row.raw, RELATED_KEYS);
+  var conversionReference = (row) => isPaypalConversion(row) ? paypalReference(row) : void 0;
   function conversionPlan(rows, scope = () => "") {
     const key = (row, id) => JSON.stringify([scope(row), id]);
     const eurLegByPurchase = /* @__PURE__ */ new Map();
@@ -10162,8 +10190,8 @@ var __AresiumEngine = (() => {
     if (signs2("debit").has("-") && filled("credit").length === 0) return null;
     for (const { index } of rest) {
       const cells = booked.map((row) => cell2(row, index));
-      const marks = cells.map(signMark);
-      if (hasBothMarks(cells) && marks.some((mark, i2) => mark === "debit" && amounts.credit[i2] || mark === "credit" && amounts.debit[i2])) return null;
+      const marks = cells.map((v) => signMark(v, wholeAmounts));
+      if (hasBothMarks(cells, wholeAmounts) && marks.some((mark, i2) => mark === "debit" && amounts.credit[i2] || mark === "credit" && amounts.debit[i2])) return null;
     }
     const units = { debit: /* @__PURE__ */ new Set(), credit: /* @__PURE__ */ new Set() };
     const currencyColumns = (side) => rest.filter((col) => (0, import_header_words2.wordScore)(col.header, "currency") > 0 && (0, import_header_words2.namedSides)(col.header).join() === side);
@@ -10209,20 +10237,24 @@ var __AresiumEngine = (() => {
   var AMOUNT_ROLES = ["amount", "debit", "credit"];
   var TEXT_ROLES = ["text", "counterparty", "kind", "reference", "status"];
   var SKIP_STATUS = ["vorgemerkt", "pending", "offen", "reverted", "declined", "failed", "storniert"];
+  var PARTNER_HEADER = /partner|empfaenger|zahlungsbeteiligter|auftraggeber(?!konto)|beguenstigter|gegenkonto|payee|counterparty|beneficiary/;
   var SIGN_VALUE = /^(s|h|soll|haben|d|c|db|cr|dbit|crdt|debit|credit|\+|-)$/i;
-  var hasDateAndAmountHeaders = (row) => row.some((value) => (0, import_header_words3.wordScore)(value, "date") > 0) && row.some((value) => AMOUNT_ROLES.some((role) => (0, import_header_words3.wordScore)(monetaryHeading(value), role) > 0));
-  function findHeader(rows, preferRoles, isDateLike) {
+  function dateScore(name, options) {
+    return englishReader(options) && (0, import_header_words.headerKey)(name) === "transdate" ? (0, import_header_words3.wordScore)("Transaction Date", "date") : (0, import_header_words3.wordScore)(name, "date");
+  }
+  var hasDateAndAmountHeaders = (row, options) => row.some((value) => dateScore(value, options) > 0) && row.some((value) => AMOUNT_ROLES.some((role) => (0, import_header_words3.wordScore)(monetaryHeading(value), role) > 0));
+  function findHeader(rows, options, isDateLike) {
     let first = -1;
     for (let i2 = 0; i2 < Math.min(rows.length, 60); i2++) {
       const cells = trimRow(rows[i2]);
       if (cells.some((v) => /^(plannedamount|forecastamount|budgetamount)/.test((0, import_header_words.headerKey)(v)))) continue;
       const filled = cells.filter(Boolean);
-      const recognised = preferRoles && hasDateAndAmountHeaders(cells);
+      const recognised = options && hasDateAndAmountHeaders(cells, options);
       if (filled.length < (recognised ? 2 : 3) || filled.length < cells.length * 0.6) continue;
       if (!filled.every((v) => hasLetter(v) && !isDateLike(v) && !DE_DECIMAL.test(v) && !EN_DECIMAL.test(v))) continue;
       const next = rows.slice(i2 + 1, i2 + 6).map(trimRow).filter((r) => r.length > 0);
       if (!next.some((r) => r.length >= cells.length - 2 && r.some(isDateLike))) continue;
-      if (!preferRoles || recognised) return i2;
+      if (!options || recognised) return i2;
       if (first < 0) first = i2;
     }
     return first;
@@ -10271,18 +10303,18 @@ var __AresiumEngine = (() => {
   }
   function findTableStart(rows, options) {
     const plain3 = tableStart(rows, DATE_FORMATS, options);
-    if (!options || dateUnderHeader(rows, plain3)) return plain3;
+    if (!options || dateUnderHeader(rows, plain3, options)) return plain3;
     const named = tableStart(rows, ALL_DATE_FORMATS, options);
-    return dateUnderHeader(rows, named) ? named : plain3 ?? named;
+    return dateUnderHeader(rows, named, options) ? named : plain3 ?? named;
   }
-  function dateUnderHeader(rows, table) {
+  function dateUnderHeader(rows, table, options) {
     const header = trimRow(rows[table?.headerRow ?? -1] ?? []);
-    if (!table || !hasDateAndAmountHeaders(header)) return false;
-    return rows.slice(table.headerRow + 1, table.headerRow + 6).some((row) => header.some((name, j) => (0, import_header_words3.wordScore)(name, "date") > 0 && isDateIn(table.formats)(row[j] ?? "")));
+    if (!table || !hasDateAndAmountHeaders(header, options)) return false;
+    return rows.slice(table.headerRow + 1, table.headerRow + 6).some((row) => header.some((name, j) => dateScore(name, options) > 0 && isDateIn(table.formats)(row[j] ?? "")));
   }
   function tableStart(rows, formats2, options) {
     const isDateLike = isDateIn(formats2);
-    const headerRow = findHeader(rows, options !== void 0, isDateLike);
+    const headerRow = findHeader(rows, options, isDateLike);
     if (headerRow >= 0) return { headerRow, width: trimRow(rows[headerRow]).length, formats: formats2 };
     const filled = rows.filter((r) => r.some((v) => v.trim() !== ""));
     const sample = filled.slice(0, 5);
@@ -10305,7 +10337,7 @@ var __AresiumEngine = (() => {
   function analyseCsvTable({ separator, rows }, options, inBookingOrder = false, labelledPair = true, monthNames = false) {
     const withCurrencies = options !== void 0;
     const wholeUnits = hasWholeCurrencyUnits(options?.assumedCurrency ?? options?.defaultCurrency);
-    const wholeAmounts = options?.defaultCurrency === "GBP" || options?.defaultCurrency === "USD";
+    const wholeAmounts = englishReader(options);
     const table = monthNames ? tableStart(rows, ALL_DATE_FORMATS, options) : findTableStart(rows, options);
     if (!table) throw new BankFileError("noTable", "No table with a header row and dates was found in this file.");
     const { headerRow, width, formats: formats2 } = table;
@@ -10315,7 +10347,13 @@ var __AresiumEngine = (() => {
     const data = rows.slice(headerRow + 1).map(trimRow).filter((r) => r.length >= Math.ceil(width / 2) && r.some(isDateLike));
     const column = (j) => data.map((r) => r[j] ?? "");
     const heading = (name, role) => withCurrencies && (role === "amount" || role === "debit" || role === "credit" || role === "balance") ? monetaryHeading(name) : name;
-    const score = (name, role) => (0, import_header_words3.wordScore)(heading(name, role), role);
+    const score = (name, role) => {
+      if (role === "date") return dateScore(name, options);
+      if (role === "valueDate" && englishReader(options) && /^(post|posting)date$/.test((0, import_header_words.headerKey)(name))) {
+        return (0, import_header_words3.wordScore)("Value Date", role);
+      }
+      return (0, import_header_words3.wordScore)(heading(name, role), role);
+    };
     const excluded2 = /* @__PURE__ */ new Set();
     const boundDate = options ? names2.findIndex((name, j) => score(name, "date") > 0 && data.some((row) => isDateLike(row[j] ?? ""))) : -1;
     const anyDate = boundDate >= 0 ? boundDate : options ? names2.findIndex((_, j) => data.some((row) => isDateLike(row[j] ?? ""))) : -1;
@@ -10433,7 +10471,7 @@ var __AresiumEngine = (() => {
         } else if (values.filter((v) => normalizeIban(v)).length / values.length >= 0.8) kind = "iban";
         else if (amounts >= 0.9 && (money2 >= 0.5 || labelledMoney)) kind = "amount";
         else if (withCurrencies && rolesMap?.labelColumns.has(j) && values.some((v) => decodeCurrencyCell(v).kind === "valid")) kind = "currency";
-        else if (values.every((v) => SIGN_VALUE.test(v)) && new Set(values.map((v) => v.toLowerCase())).size <= 4) kind = "sign";
+        else if (values.every((v) => SIGN_VALUE.test(v) || englishReader(options) && /^dr$/i.test(v)) && new Set(values.map((v) => v.toLowerCase())).size <= 4) kind = "sign";
         else if ((!withCurrencies || rolesMap?.excludedColumns.has(j)) && codes.every(Boolean) && new Set(codes).size <= 3 && !(0, import_header_words3.wordScore)(names2[j], "text") && !(0, import_header_words3.wordScore)(names2[j], "counterparty") && !(0, import_header_words3.wordScore)(names2[j], "kind") && !(0, import_header_words3.wordScore)(names2[j], "status")) kind = "currency";
         else if (values.every((v) => /^[\d\s/-]+$/.test(v))) kind = "number";
       }
@@ -10452,11 +10490,11 @@ var __AresiumEngine = (() => {
     if (options && !dates.length && formats2 === DATE_FORMATS && rows.some((row) => row.some(isDateIn(ALL_DATE_FORMATS.slice(DATE_FORMATS.length))))) {
       return analyseCsvTable({ separator, rows }, options, inBookingOrder, labelledPair, true);
     }
-    const booking = [...dates].sort((a, b) => (0, import_header_words3.wordScore)(b.header, "date") - (0, import_header_words3.wordScore)(b.header, "valueDate") - ((0, import_header_words3.wordScore)(a.header, "date") - (0, import_header_words3.wordScore)(a.header, "valueDate")) || a.index - b.index)[0];
+    const booking = [...dates].sort((a, b) => score(b.header, "date") - score(b.header, "valueDate") - (score(a.header, "date") - score(a.header, "valueDate")) || a.index - b.index)[0];
     if (booking) {
       take("date", booking.index);
-      if ((0, import_header_words3.wordScore)(booking.header, "date") === 0) unsure.add("date");
-      const value = dates.find((col) => col !== booking && (0, import_header_words3.wordScore)(col.header, "valueDate") > 0) ?? dates.find((col) => col !== booking);
+      if (score(booking.header, "date") === 0) unsure.add("date");
+      const value = dates.find((col) => col !== booking && score(col.header, "valueDate") > 0) ?? dates.find((col) => col !== booking);
       if (value) take("valueDate", value.index);
     }
     const amountCols = columns.filter((col) => col.kind === "amount");
@@ -10552,6 +10590,10 @@ var __AresiumEngine = (() => {
     if (sign && roles.amount !== void 0 && !anyNegative) taken.add(sign.index);
     else if (roles.amount !== void 0 && !anyNegative) unsure.add("sign");
     for (const col of columns.filter((c) => c.kind === "iban" && !taken.has(c.index))) {
+      if (PARTNER_HEADER.test((0, import_header_words.headerKey)(col.header)) && !/eigen/.test((0, import_header_words.headerKey)(col.header))) {
+        if (roles.iban === void 0) take("iban", col.index);
+        continue;
+      }
       const distinct = new Set(col.values.map(normalizeIban));
       if (distinct.size === 1 && !distinct.has(null) && data.length > 1 || (0, import_header_words3.wordScore)(col.header, "accountIban") > 0) {
         if (roles.accountIban === void 0) take("accountIban", col.index);
@@ -10780,12 +10822,12 @@ var __AresiumEngine = (() => {
   }
   var DEBIT_MARK = /^(s|soll|d|db|dbit|debit|belastung|lastschrift|-)$/i;
   var CREDIT_MARK = /^(h|haben|c|cr|crdt|credit|gutschrift|\+)$/i;
-  function signMark(value) {
+  function signMark(value, english2 = false) {
     const v = value.trim();
-    return DEBIT_MARK.test(v) ? "debit" : CREDIT_MARK.test(v) ? "credit" : null;
+    return DEBIT_MARK.test(v) || english2 && /^dr$/i.test(v) ? "debit" : CREDIT_MARK.test(v) ? "credit" : null;
   }
-  function hasBothMarks(values) {
-    const marks = values.filter((v) => v.trim() !== "").map(signMark);
+  function hasBothMarks(values, english2 = false) {
+    const marks = values.filter((v) => v.trim() !== "").map((v) => signMark(v, english2));
     return marks.every(Boolean) && marks.includes("debit") && marks.includes("credit");
   }
   var ACCOUNT_LINE = /(?:^|\s)(?:(?:end|anfangs|schluss|tages)?saldo(?:vortrag)?|(?:end|anfangs)bestand|(?:zwischen|gesamt)?summe|(?:sub)?total|balance|kontostand|(?:brought|carried) forward)\b/i;
@@ -10966,7 +11008,7 @@ var __AresiumEngine = (() => {
         continue;
       }
       const sign = cell(row, c.sign);
-      const mark = signMark(sign);
+      const mark = signMark(sign, !layout2.profile && englishReader(options));
       const signedBooking = (value) => {
         if (c.amount !== void 0) {
           if (vr ? /^(s|d|soll)/i.test(sign) : mark === "debit") value = negate(absolute(value));
@@ -13153,9 +13195,10 @@ ${line}`;
     }
     if (c.amount !== void 0 && c.sign === void 0) {
       for (const col of columns.filter((col2) => col2.index !== c.date && col2.index !== c.amount)) {
-        if (hasBothMarks(col.values)) offer("sign", withColumns(layout2, { sign: col.index }), unsure.has("sign"));
+        if (hasBothMarks(col.values, englishReader(options))) offer("sign", withColumns(layout2, { sign: col.index }), unsure.has("sign"));
       }
-      if (options || !balanceFitsDirection(layout2, guessed, guessed.map((t) => ({ amount: t.balance ?? null })))) {
+      const marked = englishReader(options) && (columns.some((col) => col.kind === "sign") || out.some((x2) => x2.reason === "sign"));
+      if (!marked && (options || !balanceFitsDirection(layout2, guessed, guessed.map((t) => ({ amount: t.balance ?? null }))))) {
         offer("invertSign", { ...layout2, invertSign: true }, unsure.has("sign"));
       }
     }
@@ -13303,11 +13346,17 @@ ${line}`;
       return bound.scopedColumns.has(layout2.columns.amount) ? make(layout2, "amount", bound) : [];
     });
     const extra = alternatives({ ...guess, layout: unbound }, columns, payments, options, labelsOnly, otherLayout).flatMap(({ layout: layout2, reason }) => make(layout2, reason, bind(layout2)));
-    return offerReadings(
-      [...primaryReadings, ...amountChanges, ...extra],
-      options,
-      inBookingOrder
-    );
+    const others = [...amountChanges, ...extra];
+    if (englishReader(options)) {
+      const rank = ({ reason }) => {
+        if (reason === "dateFormat" && guess.unsure.includes("dateFormat")) return 0;
+        if (reason === "numberFormat") return 1;
+        if (reason === "invertSign") return 2;
+        return 3;
+      };
+      others.sort((a, b) => rank(a) - rank(b));
+    }
+    return offerReadings([...primaryReadings, ...others], options, inBookingOrder);
   }
   function readingsOfUnknownFile(bytes, savedLayouts = [], options) {
     const checked4 = readerOptions(options);
@@ -20117,6 +20166,9 @@ ${line}`;
           "northumbrian water",
           "ovo energy",
           "pacific gas and electric",
+          "pepco des",
+          "pepco payment",
+          "pepco paymentus",
           "pg&e",
           "pgande",
           "pseg",
@@ -20161,6 +20213,9 @@ ${line}`;
           9,
           17,
           30,
+          42,
+          43,
+          44,
           28,
           29,
           36,
@@ -20523,6 +20578,7 @@ ${line}`;
           "firstbus",
           "lner",
           "mbta",
+          "mta nyct",
           "national rail",
           "nj transit",
           "septa",
@@ -20538,6 +20594,7 @@ ${line}`;
           12,
           4,
           8,
+          13,
           3,
           7,
           9,
@@ -20583,6 +20640,8 @@ ${line}`;
           "direct line",
           "geico",
           "hastings direct",
+          "humana inc",
+          "humana insurance",
           "liberty mutual",
           "progressive insurance",
           "state farm"
@@ -20597,6 +20656,8 @@ ${line}`;
           7,
           1,
           9,
+          12,
+          13,
           10,
           4,
           2
@@ -20842,6 +20903,7 @@ ${line}`;
           "fuel",
           "gas",
           "gasoline",
+          "pay at pump",
           "petrol",
           "pfs"
         ],
@@ -23785,18 +23847,69 @@ ${line}`;
     return counterparty.length ? counterparty : businessFieldWords((payment.description ?? payment.bookingText ?? "").split("	")[0]);
   }
   var namedAsPayee = (words2, name) => contains(words2, name.split(" ")) && !personWords.some((person) => contains(words2, person));
+  var feeWord = /(?:entgelte?|gebuehr(?:en)?)$|^kontofuehrung$/;
+  var mixedCash = /\b(?:cash\s*back|davon\s+bargeldauszahlung|of\s+which\s+cash\s+withdrawal)\b/i;
+  function cashText(payment) {
+    if (payment.amount === void 0 || !Number.isFinite(payment.amount) || payment.amount >= 0) return "unknown";
+    const fields2 = [payment.counterparty, payment.description, payment.bookingText];
+    if (fields2.some((s) => s && mixedCash.test(s))) return "mixed";
+    const parts = fields2.map((s) => shopWords(withoutShopReferences(s ?? "")));
+    const text2 = parts.flat().join(" ");
+    const withdrawal2 = /\b(?:bargeldauszahlung|bargeldabhebung|geldautomat(?:en)?|(?:atm|cash) withdrawal|cashpoint|ga nr\d+ blz\d{8})\b/;
+    const explicit = withdrawal2.test(text2) || fields2.some((s) => s && /^\s*lnk\b/i.test(s));
+    for (const words2 of parts) {
+      const first = words2.findIndex((w) => /^(?:atm|withdrawal|abhebung|bargeldauszahlung|bargeldabhebung|geldautomat(?:en)?|cashpoint)$/.test(w) || explicit && (w === "lnk" || w === "ga"));
+      const englishFee = (i2) => ["fee", "surcharge"].includes(words2[i2]) && words2[i2 + 1] !== "free";
+      if (words2.some((w, i2) => i2 < first && (feeWord.test(w) || englishFee(i2)) || (w === "atm" || w === "withdrawal") && englishFee(i2 + 1))) return "fee";
+    }
+    return explicit ? "withdrawal" : "unknown";
+  }
+  function listDecision(payment, categoryId) {
+    const ordinary2 = { categoryId, notAShop: false };
+    if (categoryId !== "savings-investing") return ordinary2;
+    const words2 = shopWords(withoutShopReferences([payment.counterparty, payment.description, payment.bookingText].join(" ")));
+    const bauspar = words2.some((w) => w.startsWith("bauspar"));
+    if ((payment.amount ?? 0) < 0) {
+      const saving = words2.some((w) => /sparplan|(?:sparbeitrag|sparrate|sparleistung|spareinlage|tilgungsbeitrag)$/.test(w));
+      if (saving) return ordinary2;
+      if (bauspar && words2.some((w) => /darlehen$|^(?:darlehens|annuitaet)|^(?:tilgung|tilgungsrate|kreditrate|baufinanzierung)$/.test(w))) {
+        return { categoryId: null, notAShop: true };
+      }
+      if (!words2.some((w) => w.endsWith("kauf") || w === "order" || w === "isin") && words2.some((w, i2) => feeWord.test(w) && !["inkl", "zzgl", "ohne"].includes(words2[i2 - 1]))) return { categoryId: "fees", notAShop: false };
+    }
+    if ((payment.amount ?? 0) > 0 && !bauspar && !words2.some((w) => /^(?:festgeld|sparbuch)|(?:rueckzahlung|faelligkeit|auszahlung|verkauf|kuendigung|uebertrag|zuteilung|guthaben|kapitalrueckfluss|aufloesung|rueckgabe|einloesung|tilgung|rueckbuchung)$/.test(w)) && words2.some((w) => /^(?:zinsgutschrift|habenzinsen|zinsertrag|dividende|dividenden|(?:ertrags)?ausschuettung|ertragsgutschrift|wertpapierertrag)$/.test(w))) {
+      return { categoryId: "interest-dividends", notAShop: false };
+    }
+    return ordinary2;
+  }
+  function englishSalaryWords(words2) {
+    return words2.some((word, i2) => ["payroll", "salary", "wages"].includes(word) || word === "net" && words2[i2 + 1] === "pay");
+  }
+  function shopWages(payment) {
+    if (!inEnglishScope(payment) || !Number.isFinite(payment.amount) || (payment.amount ?? 0) <= 0) return false;
+    const fields2 = [payment.counterparty, payment.description, payment.bookingText].map((s) => shopWords(withoutShopReferences(s ?? "")));
+    return fields2.some(englishSalaryWords) && !fields2.some((words2) => words2.some((w) => /^(?:refund|reimbursement|return|reversal)/.test(w)));
+  }
   function starterDecision(payment, towns) {
+    if (shopWages(payment)) return { categoryId: "salary", notAShop: false };
+    const cash = cashText(payment);
+    if (cash === "withdrawal" || cash === "fee") return { categoryId: cash === "fee" ? "fees" : "cash", notAShop: false };
+    if (cash === "mixed") {
+      payment = {
+        ...payment,
+        counterparty: payment.counterparty?.replace(mixedCash, " "),
+        description: payment.description?.replace(mixedCash, " "),
+        bookingText: payment.bookingText?.replace(mixedCash, " ")
+      };
+    }
     const purpose = paymentPurpose(payment);
     if (purpose !== null || !inEnglishScope(payment)) {
-      return {
-        categoryId: purpose ?? matcher.match(payment, towns) ?? cardVenuePurpose(payment) ?? associationPurpose(payment),
-        notAShop: false
-      };
+      return listDecision(payment, purpose ?? matcher.match(payment, towns) ?? cardVenuePurpose(payment) ?? associationPurpose(payment));
     }
     const payee = payeeWords(payment);
     const germanFound = payee.some((word) => leavingFirstWords.has(word)) ? matcher.find(payment, towns) : null;
     if (germanFound && LEAVES_TOTALS.includes(germanFound.categoryId) && namedAsPayee(payee, germanFound.name)) {
-      return { categoryId: germanFound.categoryId, notAShop: false };
+      return listDecision(payment, germanFound.categoryId);
     }
     const decision = shopMatcherFor(payment).decide(payment, towns);
     if (decision === NOT_A_SHOP) return { categoryId: null, notAShop: true };
@@ -24571,6 +24684,15 @@ ${line}`;
   function differentUnit(a, b) {
     return !!a && singleUnit([a, b]) === null;
   }
+  function foreignToDollar(line) {
+    const foreign = (code) => differentUnit("USD", code);
+    if (line.amounts.some((price) => [...unitCodes(price)].some(foreign))) return true;
+    if (CURRENCY_LABEL.test(line.text) && currencyFieldToken(line.text.replace(CURRENCY_LABEL, ""))?.codes.some(foreign)) return true;
+    return currencyTokens(line.text).some(({ start, end, codes }) => {
+      const token = line.text.slice(start, end);
+      return CURRENCY_SIGNS.some(([sign]) => sign === token) && codes.some(foreign);
+    });
+  }
   function oneCurrency(prices, label) {
     return prices.every((price) => !price.uncertain) && singleUnit([...prices.flatMap((price) => [...unitCodes(price)]), ...label ? [label] : []]) !== null;
   }
@@ -24776,8 +24898,9 @@ ${line}`;
         source = currency === null ? "ambiguous" : "inferred";
       }
     }
-    const monthFirst = currency === "USD" && source === "stated" || source === "symbol" && attached === "$";
     const conflictingPayment = payments.some(({ unit: unit2, price: price2 }) => unit2 === null || price2?.uncertain);
+    const domestic = assumed === "USD" && currency === "USD" && (source === "assumed" || source === "inferred") && !rates && !conflictingPayment && !fields2.some(foreignToDollar);
+    const monthFirst = currency === "USD" && source === "stated" || source === "symbol" && attached === "$" || domestic;
     const equivalent = laterRows.filter((line) => line.amounts.length === 1 && barePrice(line.text, true) && line.amounts[0].units.length);
     if (conversion) {
       const beforeComponent = totalBeforeComponent(candidate);
@@ -24946,6 +25069,18 @@ ${line}`;
     );
   }
   var registerCode = (input) => (input?.codes ?? []).map(readRegisterCode).find((c) => c !== null);
+  function cashDisagrees(payment, total, currency) {
+    if (total.amount === null || !currency || payment.some((line) => has(line, "change"))) return false;
+    const amount2 = cents(total.amount);
+    return payment.some((line, index) => {
+      if (!has(line, "cash", "given") || has(line, "card", ...TOTAL_KINDS)) return false;
+      const tender = withWholePrice(line).amounts.at(-1);
+      if (!tender || cents(tender.amount) === amount2) return false;
+      const change = cents(tender.amount) - amount2;
+      if (change > 0 && payment.slice(index + 1).some((later) => !has(later, "other", "tax") && withWholePrice(later).amounts.some((price) => cents(price.amount) === change))) return false;
+      return !currencyTokens(line.text).some(({ codes }) => codes.some((unit) => differentUnit(currency, unit)));
+    });
+  }
   function presentReceipt(rows, lines, total, currency, languageCurrency, code, currencySource) {
     const firstAmount = lines.findIndex((l) => l.amounts.length > 0);
     const itemsFrom = firstAmount < 0 ? lines.length : firstAmount;
@@ -24965,17 +25100,19 @@ ${line}`;
       language: languageOf(lines, languageCurrency),
       from: "text",
       rows,
-      sure: { shop: shop.sure, date: date2.sure, total: total.sure, method: method !== null }
+      sure: { shop: shop.sure, date: date2.sure, total: total.sure && !cashDisagrees(payment, total, currency), method: method !== null }
     };
     if (currencySource !== void 0) reading.currencySource = currencySource;
     if (!code) return reading;
     return {
       ...reading,
       from: "code",
+      // A return or a zero sale is not a purchase. Keep the code's date even beside positive printed prices.
+      total: code.total > 0 ? code.total : null,
       method: code.method ?? reading.method,
       date: code.date ?? reading.date,
       time: code.date ? code.time : reading.time,
-      sure: { shop: shop.sure, date: code.date ? true : date2.sure, total: total.sure, method: code.method !== null }
+      sure: { shop: shop.sure, date: code.date ? true : date2.sure, total: code.total > 0, method: code.method !== null }
     };
   }
   function finishedReceipt(reading) {
@@ -25855,6 +25992,89 @@ ${line}`;
     return identities;
   }
 
+  // src/engine/sorting/trade-republic.ts
+  var requiredColumns = [...TRADE_REPUBLIC_MATCH, "asset_class", "symbol"];
+  function tradeRepublicRow(raw) {
+    if (!raw || typeof raw !== "object") return void 0;
+    const cells = raw;
+    if (!requiredColumns.every((column) => Object.hasOwn(cells, column) && typeof cells[column] === "string")) return void 0;
+    if (!cells.category) return void 0;
+    if (Object.hasOwn(cells, "mcc_code") && typeof cells.mcc_code !== "string") return void 0;
+    return cells;
+  }
+  var salesAndPurchases = /* @__PURE__ */ new Set(["FINAL_MATURITY", "PRIVATE_MARKET_BUY", "PRIVATE_MARKET_SELL", "TILG"]);
+  var fees = /* @__PURE__ */ new Set(["CARD_ORDERING_FEE", "FEE"]);
+  var income = /* @__PURE__ */ new Set(["DISTRIBUTION", "DIVIDEND", "DIVIDEND_EQUIVALENT_PAYMENT", "INTEREST_PAYMENT"]);
+  var cards = /* @__PURE__ */ new Set([
+    "CARD_TRANSACTION",
+    "CARD_TRANSACTION_INTERNATIONAL",
+    "CARD_TRANSACTION_REFUND",
+    "CARD_TRANSACTION_REFUND_REVERSAL"
+  ]);
+  var transfers = /* @__PURE__ */ new Set([
+    "CUSTOMER_INBOUND",
+    "CUSTOMER_INPAYMENT",
+    "CUSTOMER_INPAYMENT_REVERSAL",
+    "CUSTOMER_OUTBOUND_REQUEST",
+    "GENERAL_INBOUND",
+    "MANUAL_CASH_TRANSFER",
+    "TRANSFER_DIRECT_DEBIT_INBOUND",
+    "TRANSFER_IN",
+    "TRANSFER_INBOUND",
+    "TRANSFER_INSTANT_INBOUND",
+    "TRANSFER_INSTANT_OUTBOUND",
+    "TRANSFER_OUT",
+    "TRANSFER_OUTBOUND",
+    "VIBAN_TRANSFER_INBOUND",
+    "VIBAN_TRANSFER_OUTBOUND"
+  ]);
+  function tradeRepublicCategory(row) {
+    if (!row) return void 0;
+    const { type } = row;
+    if (row.category === "TRADING") return type === "BUY" || type === "SELL" ? "savings-investing" : null;
+    if (row.category !== "CASH") return null;
+    if (salesAndPurchases.has(type)) return "savings-investing";
+    if (fees.has(type)) return "fees";
+    if (income.has(type)) return "interest-dividends";
+    if (cards.has(type) || transfers.has(type)) return void 0;
+    return row.asset_class.trim() || row.symbol.trim() ? null : void 0;
+  }
+  var merchantCategories = /* @__PURE__ */ new Map([
+    ["4112", "bus-train"],
+    // Passenger rail
+    ["4121", "taxi-sharing"],
+    // Taxis and ride-hailing
+    ["4131", "bus-train"],
+    // Bus lines
+    ["5045", "electronics"],
+    // Computers, peripherals and software
+    ["5411", "groceries"],
+    // Supermarkets and grocery stores
+    ["5541", "car-fuel"],
+    // Service stations
+    ["5542", "car-fuel"],
+    // Automatic fuel dispensers
+    ["5552", "car-fuel"],
+    // EV charging
+    ["5732", "electronics"],
+    // Electronics stores
+    ["5812", "eating-out"],
+    // Restaurants
+    ["5813", "going-out"],
+    // Bars and nightclubs
+    ["5912", "drugstore"],
+    // Drugstores and pharmacies
+    ["8011", "health"],
+    // Doctors
+    ["8021", "health"]
+    // Dentists and orthodontists
+  ]);
+  function tradeRepublicCardCategory(row) {
+    if (row?.category === "CASH" && cards.has(row.type) && Object.hasOwn(row, "mcc_code")) {
+      return merchantCategories.get(row.mcc_code ?? "");
+    }
+  }
+
   // src/engine/sorting/transfers.ts
   var OWN_TRANSFERS = "own-transfers";
   var TRANSFER_DAYS = 3;
@@ -25884,7 +26104,8 @@ ${line}`;
     const raw = payment.raw;
     if (!inEnglishScope(payment) || typeof raw !== "object" || raw === null || Array.isArray(raw)) return false;
     const names2 = Object.keys(raw);
-    return names2.length === MONZO_COLUMNS.length && MONZO_COLUMNS.every((name) => names2.includes(name)) && raw.Type === "Pot transfer";
+    const withBalance = names2.length === MONZO_COLUMNS.length + 2 && names2.includes("Balance") && names2.includes("Balance currency");
+    return (names2.length === MONZO_COLUMNS.length || withBalance) && MONZO_COLUMNS.every((name) => names2.includes(name)) && raw.Type === "Pot transfer";
   }
   function isPaypalBankLine(payment) {
     if (payment.source === "paypal" || isPotTransfer(payment)) return false;
@@ -25924,6 +26145,71 @@ ${line}`;
     const covered = coveredPaypalLines(payments, phoneCoverage);
     return payments.map((p, index) => typeof p.amount === "number" && p.amount < 0 && covered[index]);
   }
+  function paypalTopUpMatches(payments, phoneCoverage) {
+    const covered = paypalTopUps(payments, phoneCoverage);
+    const result = covered.map((yes) => yes ? "unmatched" : "notCovered");
+    if (!covered.includes(true)) return result;
+    const days = payments.map(dayOf2);
+    const cutoff = phoneCoverage ? dayOf2({ date: phoneCoverage.today }) : Infinity;
+    const spans = phoneCoverage?.importSpans.filter((s) => s.source === "paypal" && s.isIncluded).map((s) => ({ account: s.accountId, first: dayOf2({ date: s.firstDay }), last: dayOf2({ date: s.lastDay }) }));
+    const rows = payments.flatMap((p, i2) => p.source === "paypal" && p.account && Number.isFinite(p.amount) && days[i2] <= cutoff && (!spans || spans.some((s) => s.account === p.account && s.first <= days[i2] && days[i2] <= s.last)) ? [i2] : []);
+    const key = (i2, id) => JSON.stringify([payments[i2].account, id]);
+    const money2 = (p) => JSON.stringify([currencyCode(p.currency) ?? "EUR", Math.round(Math.abs(p.amount) * 100)]);
+    const stable = payments.map((p, i2) => covered[i2] || p.source === "paypal" ? JSON.stringify([p.account, p.id, p.externalId, p.counterparty, p.description, p.bookingText]) : "");
+    const order = (i2, j) => days[i2] - days[j] || (stable[i2] < stable[j] ? -1 : stable[i2] > stable[j] ? 1 : 0);
+    const converted = /* @__PURE__ */ new Map();
+    const funded = /* @__PURE__ */ new Set();
+    const deposits = [];
+    for (const i2 of rows.sort(order)) {
+      const p = payments[i2], ref = paypalReference(p);
+      if (isPaypalConversion(p)) {
+        if (ref && p.amount < 0) converted.set(key(i2, ref), p);
+      } else if (isPaypalFundingRow(p) && p.amount > 0) {
+        deposits.push(i2);
+        if (ref) funded.add(key(i2, ref));
+      }
+    }
+    const sameDay = (i2, amount2) => JSON.stringify([payments[i2].account, days[i2], amount2]);
+    const unlinked = /* @__PURE__ */ new Map();
+    for (const i2 of deposits) if (!paypalReference(payments[i2])) {
+      const slot = sameDay(i2, money2(payments[i2]));
+      unlinked.set(slot, (unlinked.get(slot) ?? 0) + 1);
+    }
+    const byAmount = /* @__PURE__ */ new Map();
+    const add = (i2, amount2) => {
+      const list2 = byAmount.get(amount2) ?? [];
+      list2.push(i2);
+      byAmount.set(amount2, list2);
+    };
+    for (const i2 of deposits) add(i2, money2(payments[i2]));
+    for (const i2 of rows) {
+      const p = payments[i2];
+      if (!(p.amount < 0) || isPaypalConversion(p) || isPaypalFundingRow(p) || isPaypalWithdrawalRow(p) || isPaypalRefund(p)) continue;
+      const purchase = p.externalId && key(i2, p.externalId);
+      if (purchase && funded.has(purchase)) continue;
+      const amount2 = money2(purchase && converted.get(purchase) || p);
+      const slot = sameDay(i2, amount2), count = unlinked.get(slot) ?? 0;
+      if (count) unlinked.set(slot, count - 1);
+      else add(i2, amount2);
+    }
+    const funding = new Set(deposits);
+    const pairs = [];
+    payments.forEach((p, bank) => {
+      if (!covered[bank] || !p.account || !Number.isFinite(p.amount)) return;
+      for (const row of byAmount.get(money2(p)) ?? []) {
+        const lag = days[bank] - days[row];
+        if (payments[row].account !== p.account && lag >= -3 && lag <= 45) pairs.push({ bank, row, distance: Math.abs(lag) });
+      }
+    });
+    pairs.sort((a, b) => Number(funding.has(b.row)) - Number(funding.has(a.row)) || a.distance - b.distance || order(a.bank, b.bank) || order(a.row, b.row));
+    const taken = /* @__PURE__ */ new Set();
+    for (const { bank, row } of pairs) {
+      if (result[bank] === "matched" || taken.has(row)) continue;
+      taken.add(row);
+      result[bank] = "matched";
+    }
+    return result;
+  }
   function isPaypalFundingRow(payment) {
     return payment.source === "paypal" && isPaypalBankFunding({ description: payment.description ?? "", raw: payment.raw });
   }
@@ -25942,7 +26228,34 @@ ${line}`;
     const account = ibanKey(payment.account);
     return IBAN_SHAPE.test(account) ? account : "";
   }
+  var PAYMENT2 = /\b(?:payment|pymt|pmt|autopay|epay|bill pay)\b/;
+  var CARD_BILL = /\b(?:credit (?:card|crd)|crcardpmt)\b/;
+  var CARD_COMPANY = /\b(?:american express|amex|barclaycard|mbna)\b/;
+  var PAID_CARD = /\b(?:card ending in|crd|capital one|chase card|citi|citicard|discover|apple ?card|synchrony|comenity)\b/;
+  var NO_BILL = /\b(?:loans?|mortgages?|fees?|interest|gift card)\b/;
+  var OTHER_BUSINESS = /\b(?:savings|travel|serve)\b/;
+  var ARRIVAL = /\b(?:thank you|thanks|automatic payment|autopay|mobile pymt|online payment|internet payment|direct debit payment|payment by direct debit|payment received|ach deposit internet transfer)\b/;
+  var ARRIVAL_WORDS = new Set("ach auto automatic autopay bank banking by card credit crd debit deposit direct e electronic epay internet mobile app online payment pmt pymt received thank thanks transfer web you your account acct checking chk ending from in ref reference id american express amex apple barclaycard capital chase citi citicard comenity discover mbna one synchrony".split(" "));
+  var PAYMENT_OR_TRANSFER = /\b(?:payment|pymt|pmt|autopay|transfer)\b/;
+  var ARRIVAL_TYPES = /* @__PURE__ */ new Set(["", "ach credit", "credit", "credits", "payment", "payments", "payment credit", "payments credits", "payments and credits"]);
+  function cardBillSide(p) {
+    if (!inEnglishScope(p) || isEuro(p.currency) || !p.amount || p.source === "paypal" || isPotTransfer(p) || isPaypalBankLine(p)) return false;
+    const words2 = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const text2 = words2([p.counterparty, p.description, p.bookingText].join(" "));
+    const types = p.raw && typeof p.raw === "object" ? Object.entries(p.raw).filter(([name]) => /^(?:(?:transaction|booking|payment)[ _-]?)?type$/i.test(name.trim())).map(([, value]) => value).filter((value) => typeof value === "string") : [];
+    const type = words2(types.join(" "));
+    if (p.amount < 0) {
+      if (NO_BILL.test(text2) || /\b(?:loan|mortgage)\b/.test(type) && !/\bchase card\b|\bcredit (?:card|crd)\b/.test(text2)) return false;
+      if (CARD_BILL.test(text2)) return true;
+      if (OTHER_BUSINESS.test(text2)) return false;
+      return PAYMENT2.test(text2) ? CARD_COMPANY.test(text2) || PAID_CARD.test(text2) : CARD_COMPANY.test(text2) && !/\btransfer\b/.test(text2);
+    }
+    return ARRIVAL.test(text2) && PAYMENT_OR_TRANSFER.test(text2) && ARRIVAL_TYPES.has(type) && text2.split(" ").every((word, i2, all) => /^x*\d+$/.test(word) || ARRIVAL_WORDS.has(word) || /\d/.test(word) && /^(?:ref|reference|id)$/.test(all[i2 - 1] ?? ""));
+  }
   function ownTransfers(payments, phoneCoverage) {
+    return resolveTransfers(payments, phoneCoverage);
+  }
+  function resolveTransfers(payments, phoneCoverage, admittedCardIds) {
     const result = payments.map(() => null);
     const accountsByIban = /* @__PURE__ */ new Map();
     const days = payments.map(dayOf2);
@@ -26012,6 +26325,42 @@ ${line}`;
       paired.add(a).add(b);
       result[a] = { rule: "accounts", pairedWith: b };
       result[b] = { rule: "accounts", pairedWith: a };
+    }
+    let bills;
+    const isCard = (account) => {
+      if (!bills) {
+        bills = /* @__PURE__ */ new Map();
+        for (const p of payments) {
+          if (!p.account || typeof p.amount !== "number" || !Number.isFinite(p.amount)) continue;
+          const bill = cardBillSide(p);
+          if (p.amount < 0 && !bill) continue;
+          const cents7 = Math.round(p.amount * 100);
+          bills.set(p.account, (bills.get(p.account) ?? 0) + (cents7 > 0 && !bill ? -cents7 : cents7));
+        }
+      }
+      return (bills.get(account) ?? 0) > 0;
+    };
+    const repaid = new Set(payments.flatMap((p) => p.paysBack?.map((link) => link.payment) ?? []));
+    const eligible = (side) => {
+      const p = payments[side.index];
+      return !result[side.index] && (!admittedCardIds || p.id !== void 0 && admittedCardIds.has(p.id)) && !isPaypalSide(side) && !p.paysBack?.length && !(p.id && repaid.has(p.id)) && !["manual", "single", "receipt"].includes(p.categorySource ?? "") && cardBillSide(p) && tradeRepublicCategory(tradeRepublicRow(p.raw)) === void 0;
+    };
+    for (const { out, in: incoming } of groups2.values()) {
+      if (!out.length || !incoming.length) continue;
+      const credits = incoming.filter(eligible);
+      if (!credits.length) continue;
+      const partners = /* @__PURE__ */ new Map();
+      const note = (a, b) => partners.set(a, partners.has(a) ? null : b);
+      for (const debit of out.filter(eligible)) for (const credit of credits) {
+        if (debit.account === credit.account || Math.abs(debit.day - credit.day) > 5 || !sameCurrency(debit.currency, credit.currency)) continue;
+        note(debit.index, credit.index);
+        note(credit.index, debit.index);
+      }
+      for (const [a, b] of partners) {
+        if (b === null || partners.get(b) !== a) continue;
+        const credit = payments[a].amount > 0 ? a : b;
+        if (isCard(payments[credit].account)) result[a] = { rule: "accounts", pairedWith: b };
+      }
     }
     if (accountsByIban.size) payments.forEach((p, index) => {
       const amount2 = p.amount;
@@ -26281,89 +26630,6 @@ ${line}`;
     return specific.length && new Set(specific.map((match) => match.categoryId)).size === 1 && specific[0].categoryId ? specific[0] : null;
   }
 
-  // src/engine/sorting/trade-republic.ts
-  var requiredColumns = [...TRADE_REPUBLIC_MATCH, "asset_class", "symbol"];
-  function tradeRepublicRow(raw) {
-    if (!raw || typeof raw !== "object") return void 0;
-    const cells = raw;
-    if (!requiredColumns.every((column) => Object.hasOwn(cells, column) && typeof cells[column] === "string")) return void 0;
-    if (!cells.category) return void 0;
-    if (Object.hasOwn(cells, "mcc_code") && typeof cells.mcc_code !== "string") return void 0;
-    return cells;
-  }
-  var salesAndPurchases = /* @__PURE__ */ new Set(["FINAL_MATURITY", "PRIVATE_MARKET_BUY", "PRIVATE_MARKET_SELL", "TILG"]);
-  var fees = /* @__PURE__ */ new Set(["CARD_ORDERING_FEE", "FEE"]);
-  var income = /* @__PURE__ */ new Set(["DISTRIBUTION", "DIVIDEND", "DIVIDEND_EQUIVALENT_PAYMENT", "INTEREST_PAYMENT"]);
-  var cards = /* @__PURE__ */ new Set([
-    "CARD_TRANSACTION",
-    "CARD_TRANSACTION_INTERNATIONAL",
-    "CARD_TRANSACTION_REFUND",
-    "CARD_TRANSACTION_REFUND_REVERSAL"
-  ]);
-  var transfers = /* @__PURE__ */ new Set([
-    "CUSTOMER_INBOUND",
-    "CUSTOMER_INPAYMENT",
-    "CUSTOMER_INPAYMENT_REVERSAL",
-    "CUSTOMER_OUTBOUND_REQUEST",
-    "GENERAL_INBOUND",
-    "MANUAL_CASH_TRANSFER",
-    "TRANSFER_DIRECT_DEBIT_INBOUND",
-    "TRANSFER_IN",
-    "TRANSFER_INBOUND",
-    "TRANSFER_INSTANT_INBOUND",
-    "TRANSFER_INSTANT_OUTBOUND",
-    "TRANSFER_OUT",
-    "TRANSFER_OUTBOUND",
-    "VIBAN_TRANSFER_INBOUND",
-    "VIBAN_TRANSFER_OUTBOUND"
-  ]);
-  function tradeRepublicCategory(row) {
-    if (!row) return void 0;
-    const { type } = row;
-    if (row.category === "TRADING") return type === "BUY" || type === "SELL" ? "savings-investing" : null;
-    if (row.category !== "CASH") return null;
-    if (salesAndPurchases.has(type)) return "savings-investing";
-    if (fees.has(type)) return "fees";
-    if (income.has(type)) return "interest-dividends";
-    if (cards.has(type) || transfers.has(type)) return void 0;
-    return row.asset_class.trim() || row.symbol.trim() ? null : void 0;
-  }
-  var merchantCategories = /* @__PURE__ */ new Map([
-    ["4112", "bus-train"],
-    // Passenger rail
-    ["4121", "taxi-sharing"],
-    // Taxis and ride-hailing
-    ["4131", "bus-train"],
-    // Bus lines
-    ["5045", "electronics"],
-    // Computers, peripherals and software
-    ["5411", "groceries"],
-    // Supermarkets and grocery stores
-    ["5541", "car-fuel"],
-    // Service stations
-    ["5542", "car-fuel"],
-    // Automatic fuel dispensers
-    ["5552", "car-fuel"],
-    // EV charging
-    ["5732", "electronics"],
-    // Electronics stores
-    ["5812", "eating-out"],
-    // Restaurants
-    ["5813", "going-out"],
-    // Bars and nightclubs
-    ["5912", "drugstore"],
-    // Drugstores and pharmacies
-    ["8011", "health"],
-    // Doctors
-    ["8021", "health"]
-    // Dentists and orthodontists
-  ]);
-  function tradeRepublicCardCategory(row) {
-    if (row?.category === "CASH" && cards.has(row.type) && Object.hasOwn(row, "mcc_code")) {
-      return merchantCategories.get(row.mcc_code ?? "");
-    }
-  }
-
   // src/engine/sorting/sort.ts
   var defaultSpending = new Set(DEFAULT_CATEGORIES.filter((category) => category.kind === "spend").map((category) => category.id));
   var leavesTotals = new Set([...DEFAULT_CATEGORIES, ...BUILT_IN_CATEGORIES].filter((category) => category.kind === "transfer").map((category) => category.id));
@@ -26383,14 +26649,13 @@ ${line}`;
     "nettolohn",
     "verdienstabrechnung"
   ]);
-  var clearEnglishSalaryWords = /* @__PURE__ */ new Set(["payroll", "salary", "wages"]);
   var reimbursementWord = /^(?:\p{L}*erstattung|auslagen|spesen|reisekosten|fahrtkosten|refund|reimbursement|expenses)/u;
   function hasClearSalaryWord(payment) {
     const english2 = inEnglishScope(payment);
     return [payment.description, payment.bookingText].some((text2) => {
       if (!text2) return false;
       const words2 = shopWords(withoutShopReferences(text2));
-      return words2.some((word, i2) => clearSalaryWords.has(word) || english2 && (clearEnglishSalaryWords.has(word) || word === "net" && words2[i2 + 1] === "pay"));
+      return words2.some((word) => clearSalaryWords.has(word)) || english2 && englishSalaryWords(words2);
     });
   }
   function mentionsReimbursement(payment) {
@@ -26434,7 +26699,7 @@ ${line}`;
       let decision;
       const starter = () => decision ?? (decision = starterDecision(payment, towns));
       const counted2 = key ? countedShops.get(identities.get(key)) : void 0;
-      const remembered = key && Object.hasOwn(learned, key) ? learned[key] : counted2 && !(inEnglishScope(payment) && starter().notAShop) ? counted2 : null;
+      const remembered = key && Object.hasOwn(learned, key) ? learned[key] : counted2 && !starter().notAShop ? counted2 : null;
       const amount2 = payment.amount ?? 0;
       const outgoingSalary = remembered === "salary" && Number.isFinite(amount2) && amount2 < 0;
       if (remembered && allowed.has(remembered) && !outgoingSalary) {
@@ -26474,8 +26739,16 @@ ${line}`;
     }
     return receipts.filter((r) => r.total > 0);
   }
-  var isCashWithdrawal = (p) => p.amount < 0 && findShop({ counterparty: p.counterparty, description: p.description, amount: p.amount })?.categoryId === "cash";
-  function countReceipts(payments, receipts, paymentIds, live, home) {
+  function isCashWithdrawal(p) {
+    return withdrawal(p);
+  }
+  function withdrawal(p, cashCategory) {
+    if (p.amount >= 0) return false;
+    const text2 = cashText({ counterparty: p.counterparty, description: p.description, amount: p.amount });
+    if (text2 !== "unknown") return text2 === "withdrawal";
+    return cashCategory !== void 0 && p.category === cashCategory && (p.categorySource === "manual" || p.categorySource === "single") || findShop({ counterparty: p.counterparty, description: p.description, amount: p.amount })?.categoryId === "cash";
+  }
+  function countReceipts(payments, receipts, paymentIds, live, home, cashCategory) {
     const rows = [];
     const row = (r, amount2) => ({
       id: r.id,
@@ -26505,7 +26778,7 @@ ${line}`;
       }
     }
     const number = (date2) => dayNumber(parseDay(date2));
-    const withdrawals = payments.filter(isCashWithdrawal);
+    const withdrawals = payments.filter((p) => withdrawal(p, cashCategory));
     const source = (kind, id, date2, euros, place, category, payment) => ({ kind, id, date: day(date2), day: number(date2), place, category, amount: cents3(euros), left: cents3(euros), by: [], payment });
     const sources = [
       ...withdrawals.map((p) => source("withdrawal", p.id, p.date, -p.amount, p.counterparty || p.description, p.category, p)),
@@ -26699,7 +26972,9 @@ ${line}`;
         raw: p.raw ?? evidence2?.raw,
         externalId: p.externalId,
         description: p.description,
-        counterparty: p.counterparty
+        counterparty: p.counterparty,
+        categorySource: p.categorySource,
+        paysBack: p.paysBack
       });
     }
     const evidence = [...context.values()];
@@ -26711,21 +26986,28 @@ ${line}`;
     const own = categories.find((c) => c.id === OWN_TRANSFERS && c.excludeFromTotals)?.name;
     const transfers2 = new Set(categories.filter((c) => c.excludeFromTotals).map((c) => c.name));
     const supportedTransfers = /* @__PURE__ */ new Set();
-    if (own !== void 0 && admitted.some((p) => p.category === own && p.categorySource === "structural" && !coveredLines.has(p.id) && isPaypalBankLine(context.get(p.id)))) {
-      ownTransfers(evidence, coverage).forEach((rule, i2) => {
+    const reconsider = /* @__PURE__ */ new Set();
+    for (const p of admitted) {
+      if (own === void 0 || p.category !== own || p.categorySource !== "structural" || coveredLines.has(p.id)) continue;
+      const row = context.get(p.id);
+      if (isPaypalBankLine(row) || cardBillSide(row)) reconsider.add(p.id);
+    }
+    if (reconsider.size) {
+      const admittedIds = new Set(admitted.map((p) => p.id));
+      resolveTransfers(evidence, coverage, admittedIds).forEach((rule, i2) => {
         if (rule) supportedTransfers.add(evidence[i2].id);
       });
     }
     const categoryChangedPaymentIds = [];
     const effective = admitted.map((p) => {
       const row = context.get(p.id);
-      if (!isPaypalBankLine(row) || protectedSources.has(p.categorySource ?? "")) return p;
+      if (!reconsider.has(p.id) && !coveredLines.has(p.id) || protectedSources.has(p.categorySource ?? "")) return p;
       const bankRow = tradeRepublicRow(row.raw);
       if (tradeRepublicCategory(bankRow) && (bankRow?.type !== "INTEREST_PAYMENT" || p.amount > 0)) return p;
       if (p.category !== own && p.category != null && transfers2.has(p.category)) return p;
       let category = p.category;
       if (own !== void 0 && coveredLines.has(p.id)) category = own;
-      else if (p.category === own && p.categorySource === "structural" && !supportedTransfers.has(p.id)) category = null;
+      else if (reconsider.has(p.id) && !supportedTransfers.has(p.id)) category = null;
       if (category === p.category) return p;
       categoryChangedPaymentIds.push(p.id);
       return { ...p, category };
@@ -26866,7 +27148,8 @@ ${line}`;
       input.receipts,
       new Set((phone?.admitted ?? originals).map((p) => p.id)),
       phone ? { today: cutoff, excludedPaymentIds: excluded2 } : void 0,
-      home
+      home,
+      input.categories.find((category) => category.id === "cash")?.name
     ) : null;
     const payments = fromReceipts?.rows.length ? withReceiptRows(stored, fromReceipts.rows) : stored;
     const known = new Set(input.categories.map((c) => c.name));

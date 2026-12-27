@@ -142,7 +142,7 @@ struct ReceiptCurrencyTests {
         await check.load()
         #expect(check.fieldsToCheck.isEmpty && check.currencyNote == nil && check.canSave && !check.showsHomeAmount)
         #expect(check.totalText == "27.65" && check.currency == "EUR")
-        #expect(check.currencyChoices == ["EUR", "GBP", "USD", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF"])
+        #expect(check.currencyChoices == ["EUR", "GBP", "USD", "CAD", "AUD", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF"])
         let draft = try #require(check.draft())
         #expect(draft == ReceiptDraft(date: "2025-10-26", time: "12:00", shop: "MUSTERMARKT LINDE", total: 27.65, currency: "EUR",
                                       euroAmount: nil, method: .card, category: nil, categorySource: .none,
@@ -196,8 +196,8 @@ struct ReceiptCurrencyTests {
         let usual = ReceiptCheckModel.currencies
         #expect(choices("EUR", .euro) == usual && choices(nil, .euro) == usual && choices("CHF", .euro) == usual)
         #expect(choices("JPY", .euro) == ["JPY"] + usual, "as always")
-        #expect(choices("GBP", T.pounds) == ["GBP", "EUR", "USD", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF"])
-        #expect(choices("BHD", T.pounds) == ["GBP", "EUR", "USD", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "BHD"])
+        #expect(choices("GBP", T.pounds) == ["GBP", "EUR", "USD", "CAD", "AUD", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF"])
+        #expect(choices("BHD", T.pounds) == ["GBP", "EUR", "USD", "CAD", "AUD", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "BHD"])
         #expect(choices("JPY", Self.yen) == ["JPY"] + usual)
     }
 

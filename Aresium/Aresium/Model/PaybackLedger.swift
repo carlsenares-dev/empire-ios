@@ -27,7 +27,7 @@ extension PhoneLedger {
     }
 
     /// No awaited work after the revision check: validation and one save are an atomic ledger operation.
-    func changePayback(from: String, to: String, amount: Double?, engine: AresiumEngine, catalog: CategoryCatalog,
+    func changePayback(from: String, to: String, amount: Double?, adding: Bool = false, engine: AresiumEngine, catalog: CategoryCatalog,
                        today: String, preferences: DashboardPreferences) async throws -> BatchLedgerUndo {
         let observer = batchObserver(), revision = observer.value
         let before = try batchSnapshot()
@@ -35,7 +35,8 @@ extension PhoneLedger {
         var links = payer.paysBack ?? []
         let previous = links.first(where: { $0.payment == to }).flatMap { Double($0.amount) }.flatMap(Paybacks.cents) ?? 0
         if let amount {
-            guard let requested = Paybacks.cents(amount), requested > 0 else { throw PaybackError.invalidAmount }
+            guard let cents = Paybacks.cents(amount), cents > 0 else { throw PaybackError.invalidAmount }
+            let requested = adding ? previous + cents : cents
             if requested > previous {
                 let candidates = try await paybackCandidates(engine: engine, catalog: catalog, today: today,
                                                              preferences: preferences, names: false)
@@ -126,6 +127,8 @@ extension PhoneLedger {
         let observer = batchObserver(), revision = observer.value
         let before = try batchSnapshot()
         let list = PhoneCategoryList(catalog: catalog, chosen: before.categories.filter { $0.id != id })
+        guard before.categories.contains(where: { $0.id == id }), !CategoryCatalog.alwaysThere.contains(id),
+              target.map({ list.isListed($0) }) ?? true else { throw LedgerError.notFound }
         let ibans = Dictionary(uniqueKeysWithValues: before.accounts.map { ($0.id, $0.iban) })
         let learned = Dictionary(uniqueKeysWithValues: before.learned.filter {
             !ChosenCategory.isCustom(id) || $0.category != id

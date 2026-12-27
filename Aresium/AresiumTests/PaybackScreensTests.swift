@@ -160,6 +160,62 @@ struct PaybackScreensTests {
 
     // MARK: the page and the window on a real store
 
+    @Test(arguments: [false, true])
+    func aSecondShareAddsAtSaveOrRefusesAStaleAmount(stale: Bool) async throws {
+        let (_, store) = try await setup([payment("trip", "-100.00"), payment("in", "100.00")])
+        _ = try await store.setPayback(from: "in", to: "trip", amount: 60)
+        let incoming = try await page("in", in: store)
+        incoming.paybacks.begin(detail: try #require(incoming.detail))
+        let window = try #require(incoming.paybacks.window)
+        await window.load()
+        window.query = "trip"
+        await window.search()
+        window.toggle(try #require(window.results?.first))
+        window.next()
+        window.amountText = "40"
+        #expect(window.canConfirm)
+        if stale { _ = try await store.setPayback(from: "in", to: "trip", amount: 75) }
+        let confirmed = await window.confirm()
+        #expect(confirmed == !stale)
+        #expect(store.dashboard?.total.expense == (stale ? 25 : 0))
+        if stale { #expect(window.problem != nil) }
+        else { #expect(incoming.paybacks.undo?.message == "Linked: €40.00 paid back.") }
+    }
+
+    /// 20 of an open 100, tapped twice while the window closes: 20, not 40.
+    @Test func aSecondTapOnLinkAddsNothing() async throws {
+        let (_, store) = try await setup([payment("trip", "-100.00"), payment("in", "100.00")])
+        let incoming = try await page("in", in: store)
+        incoming.paybacks.begin(detail: try #require(incoming.detail))
+        let window = try #require(incoming.paybacks.window)
+        await window.load()
+        window.toggle(try #require(window.suggestions?.first))
+        window.next()
+        window.amountText = "20"
+        #expect(await window.confirm())
+        #expect(await window.confirm() == false && window.problem == nil)
+        #expect(store.dashboard?.total.expense == 80)
+    }
+
+    @Test func addingUsesTheStoredCentsAndUndoRestoresThem() async throws {
+        let (_, store) = try await setup([payment("trip", "-100.00"), payment("in", "100.00")])
+        _ = try await store.setPayback(from: "in", to: "trip", amount: 60)
+        let incoming = try await page("in", in: store)
+        incoming.paybacks.begin(detail: try #require(incoming.detail))
+        let window = try #require(incoming.paybacks.window)
+        await window.load()
+        window.toggle(try #require(window.suggestions?.first))
+        window.next()
+        window.amountText = "39.99"
+        _ = try await store.setPayback(from: "in", to: "trip", amount: 50.01)
+        #expect(await window.confirm())
+        #expect(store.dashboard?.total.expense == 10)
+        let undo = try #require(incoming.paybacks.undo?.undo)
+        await undo()
+        await incoming.refresh()
+        #expect(try content(incoming).links.first?.linkedAmount == 50.01)
+    }
+
     @Test func linkFromAPaymentInThenChangeRemoveAndUndo() async throws {
         let (_, store) = try await setup([
             payment("trip", "-120.00", day: "2025-10-09", name: "Fictional Lake House", category: "groceries"),

@@ -25,6 +25,8 @@ nonisolated struct Dashboard: Codable {
     var accounts: AccountsProjection? = nil
 
     var accountNames: [String: String] = [:]
+    /// Latest admitted booking through the projection cutoff in the balance currency, by account.
+    var lastBookingDays: [String: String] = [:]
     var typedBalanceAccounts: Set<String> = []
     /// The accounts whose payments are all in another currency than the home one: `accounts` has none of them. Always
     /// empty with the euro as home. Not part of its JSON.

@@ -68,6 +68,8 @@ nonisolated struct AccountsPage {
     /// The months, oldest first (`YYYY-MM`).
     let keys: [String]
     let names: [String: String]
+    /// Latest evidence for each known balance at the dashboard cutoff.
+    let balanceDays: [String: String]
     /// The accounts that have a typed balance (`Dashboard.typedBalanceAccounts`).
     let typedBalances: Set<String>
     /// The accounts missing from `accounts` as their payments are in another currency (`Dashboard.otherCurrencyAccounts`).
@@ -81,9 +83,15 @@ nonisolated struct AccountsPage {
     /// nil: the accounts are unavailable (no projection, an engine failure such as `reconciliationMismatch`, or no month);
     /// the page then shows that state and never a part of the card.
     init?(_ accounts: AccountsProjection?, names: [String: String], typedBalances: Set<String> = [],
-          otherCurrency: Set<String> = [], months: [Month], savings: String, ownTransfers: String,
-          language: AppLanguage = .current) {
+          lastBookingDays: [String: String] = [:], otherCurrency: Set<String> = [], months: [Month],
+          savings: String, ownTransfers: String, language: AppLanguage = .current) {
         guard let accounts, accounts.error == nil, !accounts.months.isEmpty else { return nil }
+        var days: [String: String] = [:]
+        for row in accounts.latest.rows where row.balanceCents != nil {
+            let source = row.sourceDay.flatMap { LedgerExport.isDay($0) && $0 <= accounts.latest.asOf ? $0 : nil }
+            days[row.accountId] = [source, lastBookingDays[row.accountId]].compactMap { $0 }.max()
+        }
+        balanceDays = days
         self.accounts = accounts
         keys = accounts.months.keys.sorted()
         self.names = names
@@ -396,9 +404,11 @@ nonisolated struct AccountsPage {
     }
 
     /// A day as the page names it: "2 December" / "2. Dezember"; the text as given when it is no day.
-    static func day(_ value: String, language: AppLanguage = .current) -> String {
+    static func day(_ value: String, language: AppLanguage = .current, year: Bool = false) -> String {
         guard let date = WidgetFormatting.date(value) else { return value }
-        return DayWording.unbroken(written(date, language: language) { $0.day().month(.wide) })
+        return DayWording.unbroken(written(date, language: language) {
+            year ? $0.day().month(.wide).year() : $0.day().month(.wide)
+        })
     }
 
     /// The same, shorter for Numbers' row: "2 Dec" / "2. Dez.".
@@ -455,7 +465,7 @@ extension DashboardStore {
         let ownTransfers = catalog?.category(CategoryCatalog.ownTransfers)?.name(in: language)
             ?? language.string("Own transfers")
         return AccountsPage(dashboard.accounts, names: dashboard.accountNames,
-                            typedBalances: dashboard.typedBalanceAccounts,
+                            typedBalances: dashboard.typedBalanceAccounts, lastBookingDays: dashboard.lastBookingDays,
                             otherCurrency: dashboard.otherCurrencyAccounts, months: dashboard.months, savings: savings,
                             ownTransfers: ownTransfers, language: language)
     }

@@ -11,12 +11,20 @@ final class CategoryPickerModel {
             let name: String
             let look: CategoryLook
         }
-        let id: String
+        let id = UUID()
+        let categoryID: String
         let name: String
         let look: CategoryLook
         let count: Int
         /// The payments that have it only as an extra category, which they lose wherever its own go.
         let extraCount: Int
+        let hasJoinedReceipts: Bool
+        var isCustom: Bool { ChosenCategory.isCustom(categoryID) }
+
+        func title(language: AppLanguage = .current) -> String {
+            isCustom ? language.string("Delete \(name)?") : language.string("Untick \(name)?")
+        }
+
         let targets: [Target]
         let notSortedName: String
         let notSortedLook: CategoryLook
@@ -35,6 +43,10 @@ final class CategoryPickerModel {
     var showsRename = false
     private var renameOriginal = ""
     private(set) var removal: CategoryRemoval?
+    /// The question whose dialog closed last, while no other has been asked (`removalClosed`).
+    @ObservationIgnored private var closedRemoval: UUID?
+    /// The question that is open, of either kind.
+    private var openQuestion: UUID? { removal?.questionID ?? untick?.id }
 
     var canRename: Bool {
         !isWorking && !renameName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -74,28 +86,58 @@ final class CategoryPickerModel {
     }
 
     func askToRemove(_ id: String) async {
+        let open = openQuestion
         await work {
+            guard !self.asked(about: id, since: open) else { return }
             try await self.flushPending()
             guard let list = self.list, !CategoryCatalog.alwaysThere.contains(id), list.isChosen(id),
                   let name = list.name(of: id) else { return }
+            self.untick = nil
+            self.closedRemoval = nil
             self.removal = CategoryRemoval(id: id, name: name, count: try await self.phone.paymentCount(in: id),
-                                           extraCount: try await self.phone.extraPaymentCount(in: id))
+                                           extraCount: try await self.phone.extraPaymentCount(in: id),
+                                           hasJoinedReceipts: try await self.hasJoinedReceipts(id))
         }
     }
 
-    func cancelRemoval() { removal = nil }
+    /// Whether a tap made before this one, still at work at the time, has opened the question about `id`: it stays as it is,
+    /// as its dialog's answer belongs to it.
+    private func asked(about id: String, since open: UUID?) -> Bool {
+        (removal?.id == id || untick?.categoryID == id) && openQuestion != open
+    }
 
-    /// Remove or Delete: the question hands back what it asked about, as closing it has cleared `removal` by then, and
-    /// another category's question may be up.
-    func remove(_ asked: CategoryRemoval) async {
-        if removal == asked { removal = nil }
-        await work {
+    private func hasJoinedReceipts(_ id: String) async throws -> Bool {
+        guard ChosenCategory.isCustom(id) else { return false }
+        return try await phone.ledger.hasJoinedReceipts(in: id)
+    }
+
+    func cancelRemoval() {
+        removal = nil
+        closedRemoval = nil
+    }
+
+    /// The dialog is gone. iOS may say so before the answer of the button that closed it runs: that answer still counts.
+    func removalClosed() {
+        closedRemoval = removal?.questionID
+        removal = nil
+    }
+
+    /// The answer to the open question or to the one that just closed. A repeated tap or a later question cannot reuse it.
+    @discardableResult
+    func confirmRemoval(_ asked: CategoryRemoval) -> Task<Bool, Never>? {
+        guard asked.questionID == removal?.questionID ?? closedRemoval else { return nil }
+        cancelRemoval()
+        return enqueue {
             self.problem = nil
             self.notice = nil
             try await self.phone.unchoose(asked.id, moveTo: nil, sorting: false)
             try await self.selectionChanged()
             try await self.flushPending()
         }
+    }
+
+    func remove(_ asked: CategoryRemoval) async {
+        _ = await confirmRemoval(asked)?.value
     }
 
     private(set) var isWorking = false
@@ -242,12 +284,13 @@ final class CategoryPickerModel {
 
     private static let log = Logger(subsystem: "de.ares-empire.aresium", category: "categories")
 
-    /// Ticks or unticks a category. Unticking one with payments asks first where they go (`untick`), one that payments
-    /// have only as an extra category asks as Remove does (`removal`). Savings & investing is always there: its tick stays.
+    /// Unticking asks where primary assignments go. Even without any, deleting a custom category or removing
+    /// extra assignments needs confirmation. Savings & investing stays ticked.
     func toggle(_ id: String) async {
         guard !CategoryCatalog.alwaysThere.contains(id) else { return }
         let interval = PickerTiming.begin("toggle")
         defer { interval.end() }
+        let open = openQuestion
         await work {
             guard let list = self.list else { return }
             self.problem = nil
@@ -259,47 +302,45 @@ final class CategoryPickerModel {
                 try await self.selectionChanged()
                 return
             }
+            guard !self.asked(about: id, since: open) else { return }
             // The count must include choices made in the preceding burst.
             try await self.flushPending()
             let count = try await self.phone.paymentCount(in: id)
             let extraCount = try await self.phone.extraPaymentCount(in: id)
-            if count == 0, extraCount == 0 {
+            let joined = try await self.hasJoinedReceipts(id)
+            self.cancelRemoval()
+            self.untick = nil
+            if count == 0, extraCount == 0, !ChosenCategory.isCustom(id) {
                 try await self.phone.unchoose(id, moveTo: nil, sorting: false)
                 try await self.selectionChanged()
             } else if count == 0 {
-                self.removal = CategoryRemoval(id: id, name: list.name(of: id) ?? id, count: 0, extraCount: extraCount)
+                self.removal = CategoryRemoval(id: id, name: list.name(of: id) ?? id, count: 0,
+                                               extraCount: extraCount, hasJoinedReceipts: joined)
             } else {
                 let targets = list.listedIDs.filter { $0 != id }.compactMap { other in
                     list.name(of: other).map { Untick.Target(id: other, name: $0, look: list.look(of: other)) }
                 }
-                self.untick = Untick(id: id, name: list.name(of: id) ?? id, look: list.look(of: id), count: count,
-                                extraCount: extraCount, targets: targets, notSortedName: list.notSortedName,
-                                notSortedLook: list.look(of: CategoryCatalog.notSorted))
+                self.untick = Untick(categoryID: id, name: list.name(of: id) ?? id, look: list.look(of: id), count: count,
+                                     extraCount: extraCount, hasJoinedReceipts: joined, targets: targets,
+                                     notSortedName: list.notSortedName, notSortedLook: list.look(of: CategoryCatalog.notSorted))
             }
         }
     }
 
-    /// The answer from the dialog: taken at once (so the dialog's dismissal that follows finds nothing to cancel), then
-    /// carried out.
-    func resolve(moveTo target: String?) {
-        guard let untick else { return }
-        self.untick = nil
-        Task {
-            await work {
-                try await self.phone.unchoose(untick.id, moveTo: target, sorting: false)
-                try await self.selectionChanged()
-            }
-        }
-    }
-
-    /// The answer to "where do its payments go?": another category, or nil for Not sorted.
-    func resolveUntick(moveTo target: String?) async {
-        guard let untick else { return }
-        self.untick = nil
-        await work {
-            try await self.phone.unchoose(untick.id, moveTo: target, sorting: false)
+    @discardableResult
+    func resolve(_ asked: Untick, moveTo target: String?) -> Task<Bool, Never>? {
+        guard untick?.id == asked.id,
+              target.map({ id in asked.targets.contains { $0.id == id } }) ?? true else { return nil }
+        untick = nil
+        return enqueue {
+            try await self.phone.unchoose(asked.categoryID, moveTo: target, sorting: false)
             try await self.selectionChanged()
         }
+    }
+
+    func resolveUntick(moveTo target: String?) async {
+        guard let untick else { return }
+        _ = await resolve(untick, moveTo: target)?.value
     }
 
     func cancelUntick() { untick = nil }
@@ -346,11 +387,16 @@ final class CategoryPickerModel {
     /// Done and Back await the same queue as taps, including a tap whose save is still under way.
     @discardableResult
     func flush() async -> Bool {
+        cancelRemoval()
+        cancelUntick()
         let interval = PickerTiming.begin("close-or-settle")
         defer { interval.end() }
         debounce?.cancel()
         debounce = nil
         return await work {
+            // A tap already in the queue may have finished asking while the picker was closing.
+            self.cancelRemoval()
+            self.cancelUntick()
             try await self.flushPending()
             if self.pendingDashboard {
                 let interval = PickerTiming.begin("changed")
@@ -405,6 +451,11 @@ final class CategoryPickerModel {
 
     @discardableResult
     private func work(_ action: @escaping () async throws -> Void) async -> Bool {
+        await enqueue(action).value
+    }
+
+    /// Register the save synchronously so a close immediately after a confirmation waits for it too.
+    private func enqueue(_ action: @escaping () async throws -> Void) -> Task<Bool, Never> {
         let previous = workTail
         workCount += 1
         if !isWorking { isWorking = true }
@@ -425,7 +476,7 @@ final class CategoryPickerModel {
             }
         }
         workTail = task
-        return await task.value
+        return task
     }
 
 }

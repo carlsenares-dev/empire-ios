@@ -9,6 +9,8 @@ struct SettingsApp {
     var serverData: URL? = nil
     /// Licences besides the fonts', on the Fonts & licences page (Aresium: its shop list's).
     var licences: [BundledLicence] = []
+    /// A section to reveal once when opening Settings from a specific action.
+    var initialSection: String? = nil
 }
 
 struct SettingsScreen<AppSection: View, AppHelp: View>: View {
@@ -49,6 +51,7 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
     #endif
     @Environment(\.drawnLook) private var look
     @State private var path: [AccountPage] = []
+    @State private var revealedSection = false
     @State private var logOutQuestion = LogOutQuestion()
     @State private var browser = InAppBrowser()
     init(app: SettingsApp, session: EmpireSession, sample: Bool = false, logOut: @escaping () -> Void,
@@ -96,6 +99,13 @@ struct SettingsScreen<AppSection: View, AppHelp: View>: View {
                         }
                     }
                     .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 34)
+                }
+                .task {
+                    guard let section = app.initialSection, !revealedSection else { return }
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    proxy.scrollTo(section, anchor: .top)
+                    revealedSection = true
                 }
                 #if DEBUG
                 .task(id: session?.token == nil) {

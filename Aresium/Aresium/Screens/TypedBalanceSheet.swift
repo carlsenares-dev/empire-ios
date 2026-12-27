@@ -25,7 +25,7 @@ struct TypedBalanceSheet: View {
                         .foregroundStyle(AresiumColor.ink)
                         .accessibilityAddTraits(.isHeader)
                         .padding(.top, 8)
-                    Text("Enter the day’s closing balance, excluding pending payments.")
+                    Text("Enter the day’s closing balance, excluding pending payments. If this account is in debt, type a minus in front.")
                         .font(.system(.subheadline)).foregroundStyle(AresiumColor.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 6)

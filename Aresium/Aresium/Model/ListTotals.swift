@@ -70,10 +70,12 @@ extension NamePage.MonthAmount {
 
 extension NameSearch {
     /// The search's figure over the names found: their figures added up (money in less money out) and their payments,
-    /// leaving out names whose payments do not count; none while fewer than two counted names are found, as one
-    /// name's row already shows its figure and count.
-    static func total(_ results: [NameSearchResult]) -> ListTotal? {
+    /// leaving out names whose payments do not count. A single counted name needs a total only when its row is hidden.
+    nonisolated static func total(_ results: [NameSearchResult], shown: Int? = nil) -> ListTotal? {
         let counted = results.filter { !$0.notCounted }
+        if counted.count == 1, let only = counted.first, let shown, !results.prefix(shown).contains(only) {
+            return ListTotal(amount: only.moneyIn - only.moneyOut, payments: only.count)
+        }
         return ListTotal.shown(counted.reduce(0) { $0 + $1.moneyIn - $1.moneyOut },
                                payments: counted.reduce(0) { $0 + $1.count }, rows: counted.count)
     }

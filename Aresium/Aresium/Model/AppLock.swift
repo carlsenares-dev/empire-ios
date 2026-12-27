@@ -377,6 +377,43 @@ final class AppLock {
     }
 
     private(set) var knowledge: Knowledge = .unknown
+    private(set) var lockOffNoticePending = false
+    @ObservationIgnored private var checkingLaunchLock = true
+    @ObservationIgnored private var openedEmpty = false
+
+    private var noticeFile: LockInstallMarker? {
+        marker.map { LockInstallMarker(url: $0.root.appending(path: "lock-off-notice")) }
+    }
+
+    /// The opening count includes payments from files left out of the dashboard. The store can open before Retry.
+    func storeOpened(payments: Int) {
+        openedEmpty = payments == 0
+        if openedEmpty { endLockOffNotice() }
+    }
+
+    func endLockOffNotice() {
+        lockOffNoticePending = false
+        do { try noticeFile?.set(false) }
+        catch { Self.log.error("the lock notice could not be cleared") }
+    }
+
+    /// Notice storage never decides whether the app locks. Keep the original marker if recording the notice fails.
+    private func foundNoLock() {
+        guard checkingLaunchLock, !openedEmpty, let marker, let noticeFile else {
+            setMarker(false)
+            return
+        }
+        do {
+            if try marker.isPresent() {
+                try noticeFile.set(true)
+                setMarker(false)
+            }
+            lockOffNoticePending = try noticeFile.isPresent()
+        } catch {
+            Self.log.error("the lock notice could not be recorded")
+        }
+    }
+
     private(set) var isLocked = false
     private(set) var faceID = false
     private(set) var hasCode = false
@@ -481,6 +518,8 @@ final class AppLock {
     private func load() {
         authEpoch += 1
         knowledge = read()
+        if knowledge != .unknown { checkingLaunchLock = false }
+        if knowledge == .on { endLockOffNotice() }
         syncWidget()
     }
 
@@ -494,7 +533,7 @@ final class AppLock {
         do {
             guard let state = try storage.read(), state.isOn else {
                 apply(LockState())
-                setMarker(false)
+                foundNoLock()
                 return .off
             }
             if let marker, try !marker.isPresent() {
@@ -559,6 +598,7 @@ final class AppLock {
             try widget?.hideAmounts()
             try storage.save(state)
             knowledge = .on
+            endLockOffNotice()
             readOnce = true
             widgetSynced = true
             messagePrivacyChanged?(true)
@@ -569,6 +609,7 @@ final class AppLock {
         case (_, false):
             try storage.delete()
             knowledge = .off
+            endLockOffNotice()
             setMarker(false)
             syncWidget()
         }
@@ -800,6 +841,8 @@ final class AppLock {
             return false
         }
         resetPending = false
+        checkingLaunchLock = false
+        endLockOffNotice()
         apply(LockState())
         knowledge = .off
         authEpoch += 1
