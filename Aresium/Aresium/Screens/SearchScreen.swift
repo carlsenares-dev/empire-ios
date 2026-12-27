@@ -57,13 +57,18 @@ struct SearchScreen: View {
                 }
             }
         } else {
-            let results = store.searchNames(typed)
+            let matches = store.searchMatches(typed)
+            let results = matches.rows
             if results.isEmpty {
                 EmptyMessage(text: SearchPage.noMatch(typed), palette: palette)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let total = NameSearch.total(results) {
+                    if let total = matches.total {
                         PaymentListTotal(total: total).padding(.horizontal, LookSpace.margin).padding(.bottom, 12)
+                    }
+                    if let line = matches.limitLine() {
+                        Text(verbatim: line).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
+                            .padding(.horizontal, LookSpace.margin).padding(.bottom, 8)
                     }
                     rows(results)
                 }

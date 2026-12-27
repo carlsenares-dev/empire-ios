@@ -135,7 +135,7 @@ struct SharedFormatSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    SettingsNote(text: String(localized: "Only how your bank’s file is laid out: its column names, what each one holds and how dates and amounts are written. Never a payment, an amount, an IBAN or a name."))
+                    SettingsNote(text: String(localized: "Only how your bank’s file is laid out: its column names, what each one holds and how dates and amounts are written. None of your payments is sent. Check the column names below for anything personal."))
                         .padding(.top, 16)
                     SettingsSection(String(localized: "Bank")) {
                         line(Text("Name"), value: shared.bank.isEmpty ? Text("Not typed yet") : Text(verbatim: shared.bank),

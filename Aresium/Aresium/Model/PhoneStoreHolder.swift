@@ -16,6 +16,7 @@ final class PhoneStoreHolder {
     let dashboard: DashboardStore
     @ObservationIgnored private let imports: ImportStore?
     @ObservationIgnored private let outbox: BankOutbox?
+    @ObservationIgnored weak var launchLock: AppLock?
     @ObservationIgnored var onStoreDeletionStarted: (() -> Void)?
     @ObservationIgnored var onStoreDeleted: (() -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
@@ -109,6 +110,7 @@ final class PhoneStoreHolder {
         switch result {
         case .success(let phone):
             self.phone = phone
+            launchLock?.storeOpened(payments: phone.summary.payments)
             dashboard.use(phone, home: home)
             state = .open
             await dashboard.reload()
@@ -161,6 +163,7 @@ final class PhoneStoreHolder {
                 reportFailure(error)
                 throw error
             }
+            launchLock?.endLockOffNotice()
             await messages?.deleteAll()
             dashboard.sums.deleteAll()
             imports?.storeDeleted()

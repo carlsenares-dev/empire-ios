@@ -585,6 +585,12 @@ actor PhoneLedger: ModelActor {
             + fetchCount(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.category == category && $0.paymentID == nil }))
     }
 
+    func hasJoinedReceipts(in category: String) throws -> Bool {
+        try fetchCount(FetchDescriptor<StoredReceipt>(predicate: #Predicate {
+            $0.category == category && $0.paymentID != nil
+        })) > 0
+    }
+
     /// How many payments have a category only as an extra "Add" one: unticking it takes it off them.
     func extraPaymentCount(in category: String) throws -> Int {
         try fetch(FetchDescriptor<StoredPayment>()).count { $0.category != category && $0.extraCategories.contains(category) }
@@ -812,8 +818,17 @@ actor PhoneLedger: ModelActor {
             }
             let spans = importSpans(payments: payments, admission: PaymentAdmission(records))
             let ibans = Dictionary(uniqueKeysWithValues: try accounts().map { ($0.id, $0.iban) })
-            return SortingSnapshot(token: batchObserver().token, ids: payments.map(\.id),
-                                   payments: payments.map { $0.sorting(accountIban: ibans[$0.account] ?? nil) },
+            // Transfer matching needs both ends of a repayment and the person's choice. Name lookups need neither.
+            let rows = payments.map { payment in
+                var row = payment.sorting(accountIban: ibans[payment.account] ?? nil)
+                row.id = payment.id
+                if payment.categorySource != .none { row.categorySource = payment.categorySource }
+                if let links = payment.sourcePaybacks?.filter({ !excluding.contains($0.payment) }), !links.isEmpty {
+                    row.paysBack = links
+                }
+                return row
+            }
+            return SortingSnapshot(token: batchObserver().token, ids: payments.map(\.id), payments: rows,
                                    chosen: try chosen().map(\.id), phoneCoverage: .init(today: today, importSpans: spans),
                                    learned: try learned())
         }

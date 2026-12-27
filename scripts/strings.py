@@ -100,7 +100,7 @@ def sync() -> None:
         for key in sorted(keys):
             entry = dict(old.get(key, {}))
             entry.pop("extractionState", None)
-            if not translatable(key):
+            if not translatable(key) and not german(entry):   # German quotation marks stay
                 entry = {"shouldTranslate": False}
             strings[key] = entry
         dropped = sorted(set(old) - keys)

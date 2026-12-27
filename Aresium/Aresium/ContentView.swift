@@ -51,6 +51,8 @@ struct ContentView: View {
     /// Import's receipts : the document scanner, the photo picker and the sheet that reads, checks and keeps
     /// the receipt.
     @State private var receipts: ReceiptCaptureModel
+    @State private var requestsLockSettings = false
+    @State private var startsAtLock = false
     /// The window the app opened by itself, until it is answered (`takeTurn`).
     @State private var ownWindow: OwnWindow?
     /// How often it was asked for again (`askAgain`), part of its id: what UIKit refused SwiftUI never shows under the old one.
@@ -329,6 +331,7 @@ struct ContentView: View {
             .onChange(of: rememberedRed) { _, red in theme.follow(red: red) }
             .task(id: locale) {
                 guard !sampleActive else { return }
+                holder.launchLock = lock
                 if holder.state == .open {
                     // A language restart keeps the store and builds its dashboard in the new language.
                     store.showReview(month: nil)
@@ -376,14 +379,27 @@ struct ContentView: View {
                 }
             }
             .fileDrops(enabled: takesDrops, palette: palette, dropped: receiveDropped)
-            .sheet(isPresented: $cover.showsSettings, onDismiss: importPickedInGuide) {
+            .alert("Aresium’s lock is off", isPresented: $cover.showsLockNotice) {
+                Button("Settings") {
+                    lock.endLockOffNotice()
+                    requestsLockSettings = true
+                }
+                Button("OK") { lock.endLockOffNotice() }
+            } message: {
+                Text("It doesn’t move to a new iPhone. You can turn it on again in Settings.")
+            }
+            .sheet(isPresented: $cover.showsSettings, onDismiss: {
+                startsAtLock = false
+                importPickedInGuide()
+            }) { [startsAtLock] in
                 SettingsScreen(app: SettingsApp(name: "Aresium", accent: Palette.appAccent,
-                                                licences: [.marcellus(), .shopList(), .localPlaces()] + BundledLicence.enginePackages()),
+                                                licences: [.marcellus(), .shopList(), .localPlaces()] + BundledLicence.enginePackages(),
+                                                initialSection: startsAtLock ? "lock" : nil),
                                identity: .aresium, sample: sampleActive) {
                     // Look and Lists open their own pages; data, the lock and messages stay on the first page.
                     SettingsPagesSection(holder: holder, sums: holder.phone != nil ? store.sums : nil)
                     if holder.phone != nil { PhoneSettingsSection(holder: holder, data: phoneData, palette: palette) }
-                    LockSettingsSection(lock: lock).makesWay()
+                    LockSettingsSection(lock: lock).makesWay().id("lock")
                     if holder.phone != nil, let messages = store.messages {
                         MessagesSettingsSection(messages: messages, lock: lock)
                     }
@@ -466,7 +482,7 @@ struct ContentView: View {
         .onChange(of: store.homeChanges) { _, _ in tour?.end() }
         .onChange(of: place.quickSort != nil) { _, open in if open { imports.quickSortOfferAnswered() } }
         .onChange(of: quickSortOfferExpired) { _, expired in if expired { imports.quickSortOfferAnswered() } }
-        .task(id: somethingWaits) {
+        .task(id: [somethingWaits, scenePhase == .active]) {
             guard somethingWaits else { return }
             while !Task.isCancelled {
                 takeTurn()
@@ -549,8 +565,16 @@ struct ContentView: View {
         }
     }
 
-    /// Also while the window the app opened by itself or the file picker is asked for: another may come in its place.
-    private var somethingWaits: Bool { cover.link != nil || nextOwnWindow != nil || openOwnWindow != nil || picksFiles }
+    private var lockNoticeReady: Bool {
+        !sampleActive && scenePhase == .active && holder.state == .open && tour == nil
+            && lock.knowledge == .off && lock.lockOffNoticePending
+            && (holder.phone?.summary.payments ?? 0) > 0
+    }
+
+    private var somethingWaits: Bool {
+        cover.link != nil || nextOwnWindow != nil || openOwnWindow != nil || picksFiles
+            || cover.showsLockNotice || lockNoticeReady || (requestsLockSettings && scenePhase == .active)
+    }
 
     /// What waits for the screen comes one at a time and once no window is left: iOS opens none over another or while one
     /// still closes. First where something from outside leads, then what was asked for and never came, then what the app asks
@@ -561,14 +585,25 @@ struct ContentView: View {
         // A month needs the first dashboard, and holds nothing back until there is one.
         if let link = cover.link, link == .importData || store.dashboard != nil {
             if cover.follow(in: store) == .importData { picksFiles = true }
-        } else if !cover.windows.askAgain(), let next = nextOwnWindow {
-            ownWindow = next
+        } else if !cover.windows.askAgain() {
+            if requestsLockSettings {
+                // The person asked for Settings. Keep the next turn ahead of any automatic question.
+                guard scenePhase == .active, !windowOpen else { return }
+                requestsLockSettings = false
+                startsAtLock = true
+                cover.showsSettings = true
+            } else if let next = nextOwnWindow {
+                ownWindow = next
+            } else if !windowOpen, lockNoticeReady {
+                cover.showsLockNotice = true
+            }
         }
     }
 
     /// What was asked for and never came, as another window did: the file picker over the slot, as it has to be taken back first,
-    /// the window the app opened by itself as a new one.
+    /// the window the app opened by itself as a new one. Give a refused alert's slot back without answering it.
     private func askAgain() {
+        if cover.showsLockNotice { cover.showsLockNotice = false }
         if picksFiles {
             picksFiles = false
             cover.receive(.importData, in: store)
@@ -757,7 +792,7 @@ struct ContentView: View {
 
     /// The app's windows that are open or asked for, each in its place (`asksForWindow`).
     private var askedWindows: [AnyHashable?] {
-        [cover.showsSettings, showsGuide, picksFiles, restoringExport, receipts.reading != nil, receipts.scanning,
+        [cover.showsSettings, cover.showsLockNotice, showsGuide, picksFiles, restoringExport, receipts.reading != nil, receipts.scanning,
          receipts.pickingPhoto, cashEntry != nil].map { $0 ? true : nil } + [openOwnWindow.map { AskedWindow(window: $0, ask: asks).id }]
     }
 
@@ -796,6 +831,7 @@ struct ContentView: View {
     private var showsDashboard: Bool { store.isSample || holder.state == .open }
 
     private func closeStoreScreens() {
+        requestsLockSettings = false
         cashEntry = nil
         ownWindow = nil
         imports.closePaymentReview()

@@ -339,6 +339,18 @@ struct ReceiptBookTests {
                        sure: .init(shop: sure, date: sure, total: sure, method: sure))
     }
 
+    @Test func aFutureReadingLosesItsDayAndTimeButTodayAtNoonIsValid() async throws {
+        let phone = try await phone()
+        let morning = ReceiptDay.calendar.startOfDay(for: try #require(ReceiptDay.date("2025-10-25")))
+        let future = ReceiptCheckModel(reading: reading(), phone: phone, today: morning, language: .english)
+        #expect(future.note(.date) == "Not found on the receipt.")
+        #expect(future.draft()?.date == "2025-10-25" && future.draft()?.time == nil)
+        future.date = try #require(ReceiptDay.date("2025-10-26"))
+        #expect(future.draft()?.time == nil)
+        let today = ReceiptCheckModel(reading: reading(date: "2025-10-25"), phone: phone, today: morning)
+        #expect(today.mark(.date) == .sure && today.draft()?.time == "12:00")
+    }
+
     @Test func unsureFieldsComeFirst() async throws {
         let phone = try await phone()
         var unsure = reading()

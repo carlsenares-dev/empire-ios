@@ -68,10 +68,12 @@ nonisolated struct CashPage: Equatable {
 
     func movement(_ id: String) -> CashMovement? { cash.movements.first { $0.id == id } }
 
-    /// The sources a payment on `day` can be paid from: withdrawals and cash received on or before it, newest first
+    /// The sources a payment can be paid from: withdrawals and cash received, newest first
     /// (`besides`: the entry itself).
-    func sources(onOrBefore day: String, besides id: String? = nil) -> [CashSource] {
-        cash.movements.filter { $0.isSource && $0.date <= day && $0.id != id }.reversed().map(CashSource.init)
+    func sources(onOrBefore day: String? = nil, besides id: String? = nil) -> [CashSource] {
+        cash.movements.filter { movement in
+            movement.isSource && movement.id != id && (day.map { movement.date <= $0 } ?? true)
+        }.reversed().map(CashSource.init)
     }
 
     static let lookbackDays = 92
@@ -260,7 +262,9 @@ final class CashEntryModel: Identifiable {
         }
     }
     var amountText = ""
-    var date: Date
+    var date: Date {
+        didSet { clearLaterSource() }
+    }
     var what = ""
     /// A category id; nil: Not sorted.
     var category: String?
@@ -268,8 +272,20 @@ final class CashEntryModel: Identifiable {
     var paidFrom: String?
     private(set) var spendChoices: [ReceiptCheckModel.Choice] = []
     private(set) var incomeChoices: [ReceiptCheckModel.Choice] = []
+    private var availableSources: [CashSource]?
     /// Paid from's sources for the day chosen (nil until loaded).
-    private(set) var sources: [CashSource]?
+    var sources: [CashSource]? {
+        let cutoff = day
+        return availableSources?.filter { $0.date <= cutoff }
+    }
+
+    private func clearLaterSource() {
+        // The source itself may have moved since the entry was saved. Editing only the text keeps that choice.
+        guard editing?.date != day, let paidFrom, let source = availableSources?.first(where: { $0.id == paidFrom }),
+              source.date > day else { return }
+        self.paidFrom = nil
+    }
+
     private(set) var isSaving = false
     private(set) var problem: String?
     let newCategory = NewCategoryModel()
@@ -337,8 +353,7 @@ final class CashEntryModel: Identifiable {
     var offersPaidFrom: Bool { direction == .out && countsAtHome }
     private var countsAtHome: Bool { editing.map { $0.homeAmount(in: home) != nil } ?? true }
 
-    /// Paid from's current choice in words: the source, or Automatic (also for a source after the day chosen, which
-    /// `draft` leaves out).
+    /// Paid from's current choice in words: the source or Automatic.
     var paidFromName: String {
         CashWording.choice(sources?.first { $0.id == paidFrom }, language: language)
     }
@@ -397,15 +412,14 @@ final class CashEntryModel: Identifiable {
 
     /// Paid from's sources on or before the day chosen (the entry itself left out).
     func loadSources() async {
-        guard countsAtHome else {
-            sources = []
-            return
-        }
-        sources = (try? await phone.cashSources(onOrBefore: day, besides: editing?.id)) ?? []
+        guard countsAtHome else { availableSources = []; return }
+        // Keep the source dates even when the picker no longer offers them for the selected day.
+        guard let cash = try? await phone.cash(), !Task.isCancelled, countsAtHome else { return }
+        availableSources = CashPage(cash: cash).sources(besides: editing?.id)
+        clearLaterSource()
     }
 
-    /// The draft as typed; nil while the amount is missing. A Paid from source after the day is left out (it cannot
-    /// have paid for it).
+    /// The draft as typed, nil while the amount is missing. An unknown source stays until its day can be checked.
     func draft() -> CashEntryDraft? {
         guard let amount else { return nil }
         let source = direction == .out ? paidFrom : nil
@@ -420,11 +434,14 @@ final class CashEntryModel: Identifiable {
 
     /// Keeps the entry; nil when it could not be saved (`problem`).
     func save() async -> LedgerReceipt? {
-        guard canSave, let draft = draft() else { return nil }
+        guard canSave else { return nil }
         isSaving = true
         problem = nil
         defer { isSaving = false }
         do {
+            if paidFrom != nil && availableSources == nil { await loadSources() }
+            clearLaterSource()
+            guard let draft = draft() else { return nil }
             if let editing { return try await phone.updateCashEntry(editing.id, with: draft) }
             return try await phone.addCashEntry(draft)
         } catch {

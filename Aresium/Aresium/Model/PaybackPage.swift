@@ -496,6 +496,8 @@ final class PaybackWindow: Identifiable {
     var showsAmount = false
     var amountText = ""
     private(set) var isWorking = false
+    /// The amount is stored and the window closes: a second tap would add it again.
+    private(set) var isSaved = false
     /// Why the link, the save or the removal did not go through.
     private(set) var problem: String?
     @ObservationIgnored let store: DashboardStore
@@ -570,7 +572,7 @@ final class PaybackWindow: Identifiable {
     /// What was typed, checked against the most this link can take.
     var check: PaybackAmountCheck { PaybackAmountCheck(amountText, maximum: pick?.maximum ?? 0) }
     var canConfirm: Bool {
-        guard !isWorking, pick != nil, let amount = check.amount else { return false }
+        guard !isWorking, !isSaved, pick != nil, let amount = check.amount else { return false }
         return editing.map { Paybacks.cents($0.linkedAmount) != Paybacks.cents(amount) } ?? true
     }
 
@@ -670,7 +672,8 @@ final class PaybackWindow: Identifiable {
             await DebugLaunch.holdWork()
             #endif
             let ends = PaybackEnds(payment: ownID, direction: direction, other: pick.other.id)
-            let batch = try await store.setPayback(from: ends.from, to: ends.to, amount: amount)
+            let batch = try await store.setPayback(from: ends.from, to: ends.to, amount: amount, adding: !isEditing)
+            isSaved = true
             done(isEditing ? PaybackWording.changed(amount) : PaybackWording.linked(amount), batch)
             return true
         } catch {

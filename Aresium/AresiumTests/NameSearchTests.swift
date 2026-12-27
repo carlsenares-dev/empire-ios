@@ -100,6 +100,15 @@ struct NameSearchTests {
         let groups = Dictionary(uniqueKeysWithValues: (1...80).map { ("shop-\($0)", group("Luma", count: $0)) })
         let hits = NameSearch.results(for: "luma", in: groups)
         #expect(hits.count == 50 && hits.first?.count == 80 && hits.last?.count == 31)
+        let matches = NameSearch.Index(groups: groups).matches(for: "luma")
+        #expect(matches.rows == hits)
+        #expect(matches.total == ListTotal(amount: 80 * 3 - 3240 * 12, payments: 3240))
+        #expect(matches.limitLine(language: .english) == "50 of 80 names shown")
+        #expect(matches.limitLine(language: .german) == "50 von 80 Namen")
+        var transfers = hits
+        for index in transfers.indices { transfers[index].notCounted = true }
+        let last = NameSearch.results(for: "luma", in: ["last": group("Luma")])
+        #expect(NameSearch.Matches(transfers + last).total == ListTotal(amount: -9, payments: 1))
     }
 
     @MainActor @Test func indexedSearchOfFiveThousandPaymentsStaysFast() {

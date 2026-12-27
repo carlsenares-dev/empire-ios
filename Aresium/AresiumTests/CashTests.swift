@@ -135,6 +135,48 @@ struct CashTests {
 
     // MARK: Paid from
 
+    @Test func editingOnlyTheDescriptionKeepsASourceThatMovedLater() async throws {
+        let phone = try await phone()
+        let gift = try await phone.addCashEntry(entry(.in, 50, "2025-10-03", "Fictional fair"))
+        let spent = try await phone.addCashEntry(entry(.out, 12, "2025-10-05", "Fictional stall", paidFrom: gift.id))
+        try await phone.updateCashEntry(gift.id, with: entry(.in, 50, "2025-10-08", "Fictional fair"))
+
+        let edit = CashEntryModel(editing: try #require(try await phone.receipt(spent.id)), phone: phone)
+        await edit.load()
+        #expect(!edit.hasChanges && edit.paidFrom == gift.id)
+        edit.what = "Fictional market"
+        let saved = try #require(await edit.save())
+        #expect(saved.shop == "Fictional market" && saved.paidFrom == gift.id)
+        #expect(try await phone.receipt(spent.id)?.paidFrom == gift.id)
+    }
+
+    @Test func movingBeforeAKnownSourceResetsAddAndEdit() async throws {
+        let phone = try await phone([withdrawal("05.10.2025")])
+        let gift = try await phone.addCashEntry(entry(.in, 50, "2025-10-05", "Fictional fair"))
+        let same = try #require(ReceiptDay.date("2025-10-05"))
+        let before = try #require(ReceiptDay.date("2025-10-04"))
+        let add = CashEntryModel(phone: phone, today: same)
+        add.amountText = "12"
+        await add.load()
+        add.paidFrom = try #require(add.sources?.first { $0.kind == .withdrawal }?.id)
+        add.date = before
+        #expect(add.paidFrom == nil)
+        let added = try #require(await add.save())
+        #expect(added.paidFrom == nil)
+        let spent = try await phone.addCashEntry(entry(.out, 10, "2025-10-06", "Fictional stall", paidFrom: gift.id))
+        let edit = CashEntryModel(editing: spent, phone: phone)
+        edit.date = before
+        #expect(edit.draft()?.paidFrom == gift.id)
+        edit.date = same
+        await edit.load()
+        #expect(edit.paidFrom == gift.id)
+        edit.date = before
+        await edit.loadSources()
+        #expect(edit.paidFrom == nil)
+        let saved = try #require(await edit.save())
+        #expect(try await phone.receipt(saved.id)?.paidFrom == nil)
+    }
+
     /// Paid from is kept and passed to the engine: the spending takes from that source, the withdrawal stays untouched;
     /// set back to automatic, the latest source before it pays.
     @Test func paidFromIsSavedAndPassed() async throws {

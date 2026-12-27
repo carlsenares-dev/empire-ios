@@ -353,6 +353,72 @@ struct CoverSheetTests {
         try await expectFollowed(.category("Groceries"), in: app)
     }
 
+    /// Another window is up just as the notice is asked for, and a question waits too. iOS may show the notice once the way is
+    /// clear or have refused it: either way both come, one at a time and once.
+    @Test func aLockNoticeAskedForInVainComesBesideAWaitingQuestion() async throws {
+        let root = try LockTest.folder()
+        defer { LockTest.remove(root) }
+        let marker = LockInstallMarker(url: root.appending(path: LockInstallMarker.fileName))
+        try marker.set(true)
+        let app = try await ShownApp(opened: false, lockMarker: marker)
+        defer { app.close() }
+        let screen = try #require(app.window.rootViewController)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json])
+        screen.present(picker, animated: false)
+        try await app.open()
+        try await app.wait("the competing picker") { app.windows.first === picker && app.rests }
+        app.cover.showsLockNotice = true
+        app.cover.place.choosesCategories = true
+        #expect(app.cover.windows.areOpen)
+        // Let SwiftUI process the request while the picker still holds the screen.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.windows.count == 1 && app.lock.lockOffNoticePending)
+        screen.dismiss(animated: true)
+
+        var notices = 0, questions = 0
+        while notices + questions < 2 {
+            try await app.wait("the next window (\(notices) notices, \(questions) questions)") {
+                app.windows.count == 1 && app.windows.first !== picker && app.rests
+                    && (app.windows.first is UIAlertController || app.control("Done") != nil)
+            }
+            let window = app.windows.first
+            if window is UIAlertController {
+                notices += 1
+                try await app.tap("OK")
+            } else {
+                questions += 1
+                try await app.tap("Done")
+            }
+            try await app.wait("its end") { app.windows.first !== window }
+        }
+        #expect(notices == 1 && questions == 1)
+        try await app.wait("the dashboard") { app.windows.isEmpty && !app.cover.showsLockNotice }
+        try await Task.sleep(for: .milliseconds(1_500))
+        #expect(app.windows.isEmpty && !app.lock.lockOffNoticePending, "once")
+    }
+
+    @Test func lockSettingsOpensBeforeAnAutomaticQuestion() async throws {
+        let root = try LockTest.folder()
+        defer { LockTest.remove(root) }
+        let marker = LockInstallMarker(url: root.appending(path: LockInstallMarker.fileName))
+        try marker.set(true)
+        let app = try await ShownApp(lockMarker: marker)
+        defer { app.close() }
+        try await app.wait("the lock notice") { app.windows.last is UIAlertController && app.rests }
+        app.cover.place.choosesCategories = true
+        try await app.tap("Settings")
+        try await app.wait("the next window") { app.windows.count == 1 && !(app.windows.first is UIAlertController) && app.rests }
+        try #require(app.cover.showsSettings)
+        #expect(!app.lock.lockOffNoticePending && app.cover.place.choosesCategories)
+        try await app.wait("the lock section") { app.control("Own code") != nil }
+        app.cover.showsSettings = false
+        try await app.wait("the category question") {
+            app.windows.count == 1 && app.rests && app.control("Own code") == nil && app.control("Done") != nil
+        }
+        try await app.tap("Done")
+        try await app.wait("the dashboard") { app.windows.isEmpty }
+    }
+
     /// The file picker takes seconds at times: without another window in between, it is on its way.
     @Test func whatIsOnlySlowIsNotAskedForAgain() async throws {
         let cover = DashboardCover()

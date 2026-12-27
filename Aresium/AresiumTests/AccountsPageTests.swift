@@ -407,6 +407,19 @@ struct AccountsPageTests {
 /// total's and each account's balance at every month's end with gaps where there is none, the month's change, where a
 /// balance comes from, and the months to choose from.
 extension AccountsPageTests {
+    @Test @MainActor func aMixedTotalNamesTheOldestDayIncludingItsYear() throws {
+        let rows = [Self.row("vr", balance: 100, change: 0, source: "typed", day: "2024-12-31"),
+                    Self.row("tr", balance: 200, change: 0, source: "bank", day: "2025-01-03")]
+        let latest = Self.point("2025-01-03", total: 300, known: 2, count: 2, rows: rows)
+        let month = Self.month("2025-01-03", known: 2, count: 2, total: 300, rows: rows)
+        let projection = Self.projection(latest: latest, months: ["2025-01": month])
+        let page = try #require(Self.page(projection))
+        #expect(page.tab().caption == "Oldest balance: 31\u{a0}December\u{a0}2024")
+        #expect(page.account("vr", month: nil)?.when == "As of 31\u{a0}December\u{a0}2024")
+        #expect(page.account("tr", month: nil)?.when == "Today")
+        #expect(Self.page(projection, language: .german)?.tab().caption == "Ältester Stand: 31.\u{a0}Dezember\u{a0}2024")
+    }
+
     @Test @MainActor func theTabsTotalIsTheEnginesOrNone() throws {
         let page = try #require(Self.page(Self.threeAccounts()))
         let tab = page.tab()

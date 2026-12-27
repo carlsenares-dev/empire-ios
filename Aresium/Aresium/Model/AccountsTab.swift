@@ -22,8 +22,9 @@ struct AccountsTab: Equatable {
     let total: String?
     /// "2 of 3 known" while some but not all accounts have a balance today (the engine's counts); nil otherwise.
     let known: String?
-    /// The day the total is of ("17 December"), for VoiceOver.
-    let day: String
+    let caption: String
+    /// The day for VoiceOver when the caption doesn't already give it.
+    let day: String?
     /// The total at each month's end, today's marked; a month without a known total is a gap, its name still under the
     /// line (every month of the projection is on its axis).
     let graph: MonthGraph
@@ -75,17 +76,31 @@ struct BankAccountPage: Equatable {
         let rows = latest.rows.map { row in
             let name = name(of: row.accountId)
             let balance = row.balanceCents.map { Self.balance($0, language: language) }
+            let date = currentCaption(row.accountId)
             return AccountsTab.Row(id: row.accountId, name: name, balance: balance,
-                                   spoken: [name, balance ?? language.string("No balance")].joined(separator: ", "))
+                                   spoken: [name, balance ?? language.string("No balance"), date].compactMap { $0 }.joined(separator: ", "))
         }
         let series = totalSeries
         let today = keys.firstIndex(of: runningKey)
         let known = latest.totalCents == nil && latest.knownCount > 0
             ? language.string("\(latest.knownCount) of \(latest.accountCount) known") : nil
+        let days = Set(balanceDays.values)
+        let oldest = latest.totalCents == nil ? nil : days.min().flatMap(oldDay)
+        let caption = oldest.map { days.count > 1 ? language.string("Oldest balance: \($0)") : language.string("As of \($0)") }
         return AccountsTab(total: latest.totalCents.map { Self.balance($0, language: language) }, known: known,
-                           day: Self.day(latest.asOf, language: language),
+                           caption: caption ?? language.string("Today on your accounts"),
+                           day: caption == nil ? Self.day(latest.asOf, language: language) : nil,
                            graph: accountGraph(series, chosen: today ?? series.last?.index), rows: rows,
                            without: withoutLine)
+    }
+
+    private func oldDay(_ day: String) -> String? {
+        guard day < accounts.latest.asOf else { return nil }
+        return Self.day(day, language: language, year: day.prefix(4) != accounts.latest.asOf.prefix(4))
+    }
+
+    private func currentCaption(_ id: String) -> String? {
+        balanceDays[id].flatMap(oldDay).map { language.string("As of \($0)") }
     }
 
     /// The account's page on `month` (nil, or a month the projection does not have: the running month, else the
@@ -108,16 +123,17 @@ struct BankAccountPage: Equatable {
             offersBalanceEntry(id, in: before)
                 ? accounts.months[before].map(\.asOf).flatMap { LedgerExport.isDay($0) ? $0 : nil } : nil
         }
+        let current = currentCaption(id) ?? language.string("Today")
         let months = listed.reversed().map { key in
             let balance = self.row(id, in: key)?.balanceCents.map { Self.balance($0, language: language) }
-            let name = listName(key, year: newestYear)
+            let name = key == runningKey ? current : listName(key, year: newestYear)
             return MonthRoot.ListMonth(key: key, name: name, result: balance, running: key == runningKey,
                                        spoken: [name, balance ?? language.string("No balance")].joined(separator: ", "))
         }
         return BankAccountPage(
             id: id, name: name(of: id), month: key,
             balance: row?.balanceCents.map { Self.balance($0, language: language) },
-            when: key == runningKey ? language.string("Today")
+            when: key == runningKey ? current
                 : language.string("End of \(MonthRoot.title(key, language: language))"),
             editsTypedBalance: typedBalances.contains(id) || row?.source == "typed",
             offersBalanceEntry: offersBalanceEntry(id, in: key),
@@ -142,10 +158,9 @@ struct BankAccountPage: Equatable {
         keys.contains { $0 <= key && (row(id, in: $0)?.changeCents ?? 0) != 0 }
     }
 
-    /// A month in the account's list: "Today" for the running month, "…, left out", else its name, with its year where
+    /// A past month in the list: "…, left out", else its name, with its year where
     /// it is another than the newest month's.
     private func listName(_ key: String, year: Int?) -> String {
-        if key == runningKey { return language.string("Today") }
         if let month = dashboardMonths[key], month.isLeftOut { return CurrentMonthWording.other(month, language: language) }
         guard let year, Int(key.prefix(4)) != year else { return CurrentMonthWording.monthName(key, language: language) }
         return MonthRoot.title(key, language: language)

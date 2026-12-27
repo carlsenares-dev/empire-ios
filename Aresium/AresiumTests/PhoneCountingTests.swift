@@ -375,6 +375,35 @@ struct PhoneCountingTests {
 }
 
 extension PhoneCountingTests {
+    @Test func balanceDayUsesOnlyAdmittedBookingsThroughTheCutoffInItsCurrency() async throws {
+        let phone = try await Self.backend()
+        // Seed bookings directly. A foreign booking in a euro statement would interrupt the balance history.
+        let id = "fictional-bank"
+        func booking(_ day: String, _ amount: String, currency: String = "EUR") -> BankTxn {
+            BankTxn(externalId: day, bookingDate: day, amount: amount, currency: currency, description: "Fictional shop")
+        }
+        let rows = [booking("2025-10-02", "-12.00"), booking("2025-10-06", "-3.00"),
+                    booking("2025-10-12", "-7.00", currency: "USD"), booking("2025-11-02", "-5.00")]
+        _ = try await phone.ledger.add(BankFile(format: "csv", transactions: rows),
+                                       account: LedgerAccount(id: id, name: "Fictional Bank"), fileName: "fictional.csv", home: .euro)
+        try await phone.refresh()
+        let store = DashboardStore(phone: phone)
+        await store.reload()
+        #expect(store.accountPage(id, month: nil)?.when == "Today")
+        try await store.setTypedBalance(TypedBalance(day: "2025-10-02", cents: 10000), accountID: id,
+                                        matching: try #require(store.currentLedgerRevision))
+        let page = try #require(store.accountPage(id, month: nil))
+        #expect(store.dashboard?.accounts?.latest.rows.first?.balanceCents == 9700)
+        #expect(page.when == "As of 6\u{a0}October")
+        #expect(page.months.first?.name == page.when && page.months.first?.key == "2025-10")
+        #expect(page.months.first?.spoken.hasPrefix(page.when) == true)
+        #expect(store.accountsTab()?.caption == page.when)
+        #expect(store.accountPage(id, month: nil, language: .german)?.when == "Stand 6.\u{a0}Oktober")
+        try await store.setTypedBalance(TypedBalance(day: "2025-10-09", cents: 9500), accountID: id,
+                                        matching: try #require(store.currentLedgerRevision))
+        #expect(store.accountsTab()?.caption == "As of 9\u{a0}October")
+    }
+
     @Test func countedDashboardKeepsOnlyIncludedPaymentsAndRetainsStoredIDs() async throws {
         let phone = try await Self.backend()
         let first = try #require(try await phone.importFiles([PhoneTest.vrBank([
@@ -386,6 +415,7 @@ extension PhoneCountingTests {
         let record = try #require(try await phone.ledger.importRecords().first { $0.fileName == "bread.csv" })
         let before = try await phone.dashboard()
         #expect(before.total.expense == 44.34)
+        #expect(before.lastBookingDays.values.first == "2025-10-02")
         #expect(Set(before.transactions.map(\.id)) == [first, second])
         try await phone.setImportLeftOut(record.id, to: true)
         let after = try await phone.dashboard()
@@ -396,6 +426,9 @@ extension PhoneCountingTests {
         try await phone.setImportLeftOut(record.id, to: false)
         let back = try await phone.dashboard()
         #expect(back.total.expense == before.total.expense)
+        let later = try #require(try await phone.ledger.importRecords().first { $0.fileName == "books.csv" })
+        try await phone.setImportLeftOut(later.id, to: true)
+        #expect(try await phone.dashboard().lastBookingDays.values.first == "2025-10-01")
         #expect(Set(back.transactions.map(\.id)) == [first, second])
     }
 }
@@ -501,6 +534,43 @@ extension PhoneCountingTests {
 }
 
 extension PhoneCountingTests {
+    @Test func sortingSnapshotSendsChoicesAndRepaymentLinksOnlyForSorting() async throws {
+        let phone = try await Self.backend()
+        let account = LedgerAccount(id: "fictional-bank", name: "Fictional Bank")
+        func row(_ id: String, _ amount: String) -> LedgerPayment {
+            LedgerPayment(id: id, account: account.id, source: "bank", externalId: id, bookingDate: "2025-10-02",
+                          amount: amount, currency: "EUR", text: "Fictional purchase", categorySource: .none,
+                          extraCategories: [], sequence: 0)
+        }
+        var bill = row("bill", "-50.00")
+        bill.category = "other"
+        bill.categorySource = .manual
+        var payer = row("payer", "30.00")
+        payer.paysBack = [LedgerPayback(payment: bill.id, amount: "12.34")]
+        let plain = row("plain", "-5.00")
+        let file = LedgerExport(schema: 10, exported: "2025-10-15", accounts: [account], payments: [bill, payer, plain],
+                                categories: [ChosenCategory(id: "other", order: 0)], learned: [], layouts: [])
+        try await phone.ledger.restore(file, catalog: #require(phone.catalog))
+        let snapshot = try await phone.ledger.sortingSnapshot()
+        func json(_ rows: [SortingPayment]) throws -> [[String: Any]] {
+            let data = try JSONEncoder().encode(rows)
+            return try #require(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        }
+        let rows = try json(snapshot.payments)
+        #expect(rows.compactMap { $0["id"] as? String } == snapshot.ids)
+        let chosen = try #require(rows.first { $0["id"] as? String == bill.id })
+        #expect(chosen["categorySource"] as? String == "manual" && chosen["paysBack"] == nil)
+        let incoming = try #require(rows.first { $0["id"] as? String == payer.id })
+        let links = try #require(incoming["paysBack"] as? [[String: Any]])
+        #expect(links.count == 1 && links.first?["payment"] as? String == bill.id && links.first?["amount"] as? Double == 12.34)
+        let untouched = try #require(rows.first { $0["id"] as? String == plain.id })
+        #expect(untouched["categorySource"] == nil && untouched["paysBack"] == nil)
+        let names = try json([bill, payer].map { $0.sorting(raw: false) })
+        #expect(names.allSatisfy { $0["id"] == nil && $0["categorySource"] == nil && $0["paysBack"] == nil })
+        let remaining = try await phone.ledger.sortingSnapshot(excluding: [bill.id])
+        #expect(remaining.payments.allSatisfy { $0.paysBack == nil })
+    }
+
     @Test func transferContextSendsOmittedPayersLinksAndRawOnlyForOmittedBookings() async throws {
         let phone = try await Self.backend()
         let record = ImportAttempt(file: PhoneTest.vrBank([("02.10.2025", "Fictional friend", "Refund", 1500)]))

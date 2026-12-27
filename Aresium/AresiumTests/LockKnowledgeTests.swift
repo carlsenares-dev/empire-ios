@@ -20,6 +20,63 @@ struct LockKnowledgeTests {
             .appending(path: "server-dashboard.sample.json")))
     }
 
+    @Test func theMissingLockNoticeWaitsForAConfirmedReadAndSurvivesAStart() throws {
+        let root = try T.folder()
+        defer { T.remove(root) }
+        let marker = LockInstallMarker(url: root.appending(path: LockInstallMarker.fileName))
+        try marker.set(true)
+        let storage = T.Storage()
+        storage.readFails = true
+        let first = T.lock(storage, marker: marker)
+        #expect(first.isLocked && !first.lockOffNoticePending)
+        #expect(try marker.isPresent())
+        first.storeOpened(payments: 1)
+        storage.readFails = false
+        first.retryReadingSettings()
+        #expect(!first.isLocked && first.lockOffNoticePending)
+        #expect(try !marker.isPresent())
+        let next = T.lock(storage, marker: marker)
+        #expect(!next.isLocked && next.lockOffNoticePending)
+        next.endLockOffNotice()
+        #expect(!T.lock(storage, marker: marker).lockOffNoticePending)
+    }
+
+    @Test func emptyOpeningAndLockChangesEndTheNotice() async throws {
+        let root = try T.folder()
+        defer { T.remove(root) }
+        let marker = LockInstallMarker(url: root.appending(path: LockInstallMarker.fileName))
+        let storage = T.Storage()
+        try marker.set(true)
+        let empty = T.lock(storage, marker: marker)
+        #expect(empty.lockOffNoticePending)
+        empty.storeOpened(payments: 0)
+        #expect(!empty.lockOffNoticePending)
+        #expect(!T.lock(storage, marker: marker).lockOffNoticePending)
+        try marker.set(true)
+        let lock = T.lock(storage, marker: marker)
+        #expect(lock.lockOffNoticePending)
+        try await lock.setCode(T.code)
+        #expect(!lock.lockOffNoticePending)
+        try lock.removeCode()
+        #expect(!T.lock(storage, marker: marker).lockOffNoticePending)
+    }
+
+    @Test func anEmptyOpeningBeforeRetryCannotAnnounceTheLockAfterAnImport() throws {
+        let root = try T.folder()
+        defer { T.remove(root) }
+        let marker = LockInstallMarker(url: root.appending(path: LockInstallMarker.fileName))
+        try marker.set(true)
+        let storage = T.Storage()
+        storage.readFails = true
+        let lock = T.lock(storage, marker: marker)
+        lock.storeOpened(payments: 0)
+        storage.readFails = false
+        lock.retryReadingSettings()
+        #expect(!lock.isLocked && !lock.lockOffNoticePending)
+        #expect(try !marker.isPresent())
+        #expect(!T.lock(storage, marker: marker).lockOffNoticePending)
+    }
+
     // MARK: the widgets' gate
 
     @Test func noCommittedStateButOffPublishes() throws {

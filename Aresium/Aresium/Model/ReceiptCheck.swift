@@ -28,7 +28,7 @@ final class ReceiptCheckModel {
     }
 
     /// The currencies always offered beside the total (`currencyChoices`).
-    static let currencies = ["EUR", "GBP", "USD", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF"]
+    static let currencies = ["EUR", "GBP", "USD", "CAD", "AUD", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF"]
 
     let reading: ReceiptReading
     /// Editing a saved receipt (nil: checking a new reading).
@@ -88,7 +88,11 @@ final class ReceiptCheckModel {
         self.home = home
         self.language = language
         shop = reading.shop ?? ""
-        readDay = reading.date.flatMap { ReceiptDay.date($0) == nil ? nil : $0 }
+        readDay = reading.date.flatMap { day in
+            guard let read = ReceiptDay.date(day),
+                  ReceiptDay.calendar.compare(read, to: today, toGranularity: .day) != .orderedDescending else { return nil }
+            return day
+        }
         date = readDay.flatMap(ReceiptDay.date) ?? today
         let currency = reading.currency.map(CountedCurrency.code)
         self.currency = currency

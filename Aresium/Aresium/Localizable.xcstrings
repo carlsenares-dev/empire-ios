@@ -1561,6 +1561,22 @@
         }
       }
     },
+    "%lld of %lld names shown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld von %lld Namen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld names shown"
+          }
+        }
+      }
+    },
     "%lld of %lld payments don’t say their currency" : {
       "localizations" : {
         "de" : {
@@ -3971,6 +3987,16 @@
         }
       }
     },
+    "Aresium sorts bank payments again. Cash entries and receipts stay unsorted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aresium sortiert Bankbuchungen neu. Bareinträge und Belege bleiben unsortiert."
+          }
+        }
+      }
+    },
     "Aresium sorts them again" : {
       "localizations" : {
         "de" : {
@@ -4021,6 +4047,16 @@
         }
       }
     },
+    "Aresium’s lock is off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Sperre von Aresium ist aus"
+          }
+        }
+      }
+    },
     "As in your PayPal file" : {
       "localizations" : {
         "de" : {
@@ -4037,6 +4073,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "So steht es in der Bankdatei"
+          }
+        }
+      }
+    },
+    "As of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stand %@"
           }
         }
       }
@@ -5286,16 +5332,6 @@
         }
       }
     },
-    "EUR" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "EUR"
-          }
-        }
-      }
-    },
     "Earlier files used “%@” as money out and “%@” as money in." : {
       "localizations" : {
         "de" : {
@@ -5421,7 +5457,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kontostand bearbeiten"
+            "value" : "Kontostand"
           }
         }
       }
@@ -5536,12 +5572,12 @@
         }
       }
     },
-    "Enter the day’s closing balance, excluding pending payments." : {
+    "Enter the day’s closing balance, excluding pending payments. If this account is in debt, type a minus in front." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gib den gebuchten Tagessaldo ohne vorgemerkte Buchungen ein."
+            "value" : "Gib den gebuchten Tagessaldo ohne vorgemerkte Buchungen ein. Ist das Konto im Minus, tippe ein Minus davor."
           }
         }
       }
@@ -6606,6 +6642,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ist das dieselbe Buchung?"
+          }
+        }
+      }
+    },
+    "It doesn’t move to a new iPhone. You can turn it on again in Settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie zieht nicht mit auf ein neues iPhone um. Du kannst sie in den Einstellungen wieder einschalten."
           }
         }
       }
@@ -8072,6 +8118,16 @@
         }
       }
     },
+    "OK" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
     "Off" : {
       "localizations" : {
         "de" : {
@@ -8118,6 +8174,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alte Excel-Dateien (.xls) können nicht gelesen werden. Exportiere als CSV oder speichere sie als .xlsx."
+          }
+        }
+      }
+    },
+    "Oldest balance: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ältester Stand: %@"
           }
         }
       }
@@ -8212,12 +8278,12 @@
         }
       }
     },
-    "Only how your bank’s file is laid out: its column names, what each one holds and how dates and amounts are written. Never a payment, an amount, an IBAN or a name." : {
+    "Only how your bank’s file is laid out: its column names, what each one holds and how dates and amounts are written. None of your payments is sent. Check the column names below for anything personal." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nur der Aufbau der Datei deiner Bank: die Namen der Spalten, was in jeder steht und wie Daten und Beträge geschrieben sind. Nie eine Buchung, ein Betrag, eine IBAN oder ein Name."
+            "value" : "Nur der Aufbau der Datei deiner Bank: die Namen der Spalten, was in jeder steht und wie Daten und Beträge geschrieben sind. Keine deiner Buchungen wird gesendet. Sieh unten nach, ob in den Spaltennamen etwas Persönliches steht."
           }
         }
       }
@@ -8732,6 +8798,16 @@
         }
       }
     },
+    "Payments moved here lose their repayment links." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buchungen, die du hierhin verschiebst, verlieren ihre Verknüpfungen mit Rückzahlungen."
+          }
+        }
+      }
+    },
     "Payments out and in can only be changed separately." : {
       "localizations" : {
         "de" : {
@@ -8988,6 +9064,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Belege und Bargeld-Einträge behalten ihr Geschäft."
+          }
+        }
+      }
+    },
+    "Receipts joined to payments lose this category too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auch Belege, die mit Buchungen verbunden sind, verlieren diese Kategorie."
+          }
+        }
+      }
+    },
+    "Receipts joined to payments move too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belege, die mit Buchungen verbunden sind, wechseln ebenfalls die Kategorie."
           }
         }
       }
@@ -10966,22 +11062,22 @@
         }
       }
     },
-    "This ZIP file holds PayPal’s file and a bank’s. Unzip it and import them one by one." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese ZIP-Datei enthält die Datei von PayPal und die einer Bank. Entpacke sie und importiere beide einzeln."
-          }
-        }
-      }
-    },
     "This ZIP file has files in different formats. Nothing was imported. Unzip it and import the files one by one." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "In dieser ZIP-Datei sind Dateien in verschiedenen Formaten. Nichts wurde importiert. Entpacke sie und importiere die Dateien einzeln."
+          }
+        }
+      }
+    },
+    "This ZIP file holds PayPal’s file and a bank’s. Unzip it and import them one by one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese ZIP-Datei enthält die Datei von PayPal und die einer Bank. Entpacke sie und importiere beide einzeln."
           }
         }
       }
@@ -11102,6 +11198,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diese Änderung ist nicht mehr verfügbar."
+          }
+        }
+      }
+    },
+    "This deletes the category and what Aresium learned for it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Kategorie und alles, was Aresium dafür gelernt hat, werden gelöscht."
           }
         }
       }
@@ -11611,7 +11717,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kontostand eingeben"
+            "value" : "Kontostand"
           }
         }
       }
