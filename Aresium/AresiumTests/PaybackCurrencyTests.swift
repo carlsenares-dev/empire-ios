@@ -61,6 +61,10 @@ struct PaybackCurrencyTests {
                 #expect(window.canConfirm == (home.decimals == 2))
                 #expect(window.refusedTyping == (home.decimals == 2 ? nil : "\(code) has no decimals.") && window.check != .tooMuch)
                 if home.decimals == 0 { #expect(window.afterAmount == nil) }
+                for (text, refused) in [("4 5", "Type the amount."), ("12-34", "Type the amount."), ("", nil), ("0", nil)] {
+                    window.amountText = text
+                    #expect(!window.canConfirm && window.refusedTyping == refused, "\(text)")
+                }
                 window.amountText = "4"
                 #expect(await window.confirm())
                 #expect(store.dashboard?.total.expense == 16)

@@ -144,6 +144,8 @@ nonisolated enum ReceiptState: String, Equatable, Sendable {
 
 nonisolated enum ReceiptAmount {
     static let euro = "EUR"
+    /// The engine's limit for a payment: a pasted account number or reference is no amount.
+    static let limit = 1_000_000_000.0
 
     /// An amount as the store keeps it: with two decimals, and the third where there is one and its currency has it.
     static func stored(_ value: Double, currency: String = euro) -> String {
@@ -161,12 +163,12 @@ nonisolated enum ReceiptAmount {
         return value
     }
 
-    /// What a typed amount says. Letters and signs are passed over ("£12" is 12). A total in a currency that isn't the
-    /// home currency is read as `.euro`: with cents, whatever its own decimals, unless it has three.
+    /// What a typed amount says. Letters and signs around it are passed over ("£12" is 12), but two numbers in one field
+    /// aren't one amount ("12.3415.50", "£12 £345"). A total in a currency that isn't the home currency is read as `.euro`:
+    /// with cents, whatever its own decimals, unless it has three.
     static func read(_ text: String, currency: HomeCurrency = .current) -> TypedAmount {
         guard !text.allSatisfy(\.isWhitespace) else { return .empty }
-        let kept = text.filter { $0.isNumber || $0 == "," || $0 == "." }
-        guard !kept.isEmpty else { return .noNumber }
+        guard let kept = TypedBalanceAmount.number(in: text) else { return .noNumber }
         // The last separator with one or two digits after it is the decimal one; the others group thousands. In a currency
         // with three decimals it is that with three digits too, unless the same one stands before it ("1.234.567").
         let separators = kept.indices.filter { kept[$0] == "," || kept[$0] == "." }
@@ -175,17 +177,19 @@ nonisolated enum ReceiptAmount {
         guard after <= 3 else { return .noNumber }
         let isThousandths = currency.decimals == 3 && !separators.dropLast().contains { kept[$0] == kept[separators.last!] }
         if let last = separators.last, after <= (isThousandths ? 3 : 2) {
-            let whole = kept[..<last].filter(\.isNumber), cents = kept[kept.index(after: last)...]
+            guard let whole = TypedBalanceAmount.grouped(kept[..<last], decimal: kept[last]) else { return .noNumber }
+            let cents = kept[kept.index(after: last)...]
             normal = whole + "." + String(cents)
             decimals = cents.count
         } else {
-            normal = kept.filter(\.isNumber)
+            guard let whole = TypedBalanceAmount.grouped(Substring(kept), decimal: nil) else { return .noNumber }
+            normal = whole
         }
-        guard let value = Double(normal), value.isFinite else { return .noNumber }
+        guard let value = Double(normal), value < limit else { return .noNumber }
         if decimals > currency.decimals { return .noDecimals }
         let parts = currency.decimals == 3 ? 1_000.0 : 100
         let rounded = (value * parts).rounded() / parts
-        return value > 0 && rounded.isFinite ? .value(rounded) : .noNumber
+        return value > 0 ? .value(rounded) : .noNumber
     }
 
     /// An amount as the field holds it: the currency's decimals, no grouping, no symbol.

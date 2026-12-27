@@ -54,6 +54,25 @@ struct CashTests {
         #expect(CashPage.split(sources, before: "2025-10-28", selected: "mar").recent.map(\.id) == ["oct", "aug", "mar"])
     }
 
+    /// A withdrawal the bank's text doesn't name, put under Cash withdrawals by hand: a later one, sorted by the taught
+    /// name, pays for cash entries too when its line reads the same. The bank's own fee doesn't.
+    @Test func aWithdrawalSortedByATaughtNamePaysForCash() async throws {
+        let bank = "Fiktivbank Nebelwerth", line = "Auszahlung girocard Nebelwerth"
+        let phone = try await phone([("02.05.2025", bank, line, -5000)])
+        let first = try #require(try await phone.ledger.payments().first)
+        try await phone.ledger.setCategory(first.id, category: "cash", source: .manual)
+        let key = try #require(try await phone.engine.merchantKeys([first.sorting(raw: false)]).first)
+        try await phone.ledger.remember([key: "cash"])
+        _ = try await phone.importFiles([PhoneTest.vrBank([("02.10.2025", bank, line, -10000),
+                                                           ("03.10.2025", bank, "Entgelt Kontoführung", -700)], name: "later.csv")])
+        let later = try await phone.ledger.payments().filter { $0.id != first.id }
+        try #require(later.count == 2 && later.allSatisfy { $0.category == "cash" && $0.categorySource == .learned })
+
+        _ = try await phone.addCashEntry(entry(.out, 12, "2025-10-06", "Flohmarkt", category: "clothes"))
+        #expect(try await phone.cashSources(onOrBefore: "2025-10-06").map(\.date) == ["2025-10-02", "2025-05-02"])
+        #expect(try await dashboard(phone).byMonth["2025-10"]?.expense == 107, "the 12 came out of the 100")
+    }
+
     @Test func handEntriesKeepTheirFieldsAndNeverJoined() async throws {
         let phone = try await phone()
         let spent = try await phone.addCashEntry(entry(.out, 12, "2025-10-06", " Flohmarkt ", category: "clothes"))

@@ -583,8 +583,11 @@ final class PaybackWindow: Identifiable {
         return PaybackWording.afterAmount(open: left.open, income: left.income, subtracted: store.subtractPaybacks)
     }
 
-    /// What was typed can't be an amount of the home currency: "JPY has no decimals."
-    var refusedTyping: String? { check == .noDecimals ? HomeWords.noDecimals(in: HomeCurrency.current.code) : nil }
+    /// Why what was typed is no amount: "JPY has no decimals.", or two numbers in the field. A "0" may still become one.
+    var refusedTyping: String? {
+        if check == .noDecimals { return HomeWords.noDecimals(in: HomeCurrency.current.code) }
+        return check == .empty && amountText.contains { $0.isNumber && $0 != "0" } ? String(localized: "Type the amount.") : nil
+    }
 
     /// The suggestions (new links: this payment's group read first when the window comes from its page), or the link's
     /// other payment and how much both ends have free (a change).

@@ -275,6 +275,41 @@ struct HomeCurrencyTests {
         }
     }
 
+    /// Two numbers in one field, or a date, a phone number, an account number or a reference: no amount in any currency.
+    @Test(arguments: ["12.3415.50", "12,3415,50", "12,34 56,78", "12.34 56.78", "12.34.56", "31.12.26", "12 EUR 50", "12 34",
+                      "0171 234 567", "+44 20 7946 0000", "GB00 QUAR 0000 0012 3456 78", "0,004", "1,23,456", "1.234,567.89",
+                      "99999999999999999", "1000000000", "1.000.000.000,00", "12\n50", "£12 £345", "31/12/26", "12-34-56", "12€50", "2 x 12,50"])
+    func severalNumbersAreNoAmount(text: String) throws {
+        for home in [HomeCurrency.euro, try Self.home("GBP"), try Self.home("JPY"), .digits(of: "KWD")] where !(text == "0,004" && home.decimals == 3) {
+            #expect(ReceiptAmount.typed(text, currency: home) == nil)
+        }
+        #expect(ReceiptAmount.read(text) == .noNumber)
+    }
+
+    /// Every ordinary way to write an amount stays, also with a space beside the decimal separator.
+    @Test(arguments: [("12, 50", 12.5), ("12 .50 €", 12.5), ("1 234 567,89", 1_234_567.89), ("1\u{202f}234,56 €", 1_234.56),
+                      ("CHF 1’234.50", 1_234.5), ("$1,234.56", 1_234.56), ("1234567,89", 1_234_567.89), (",5", 0.5), ("5,", 5),
+                      ("0,50", 0.5), ("007", 7), ("Fr. 1’234.50", 1_234.5), ("Fr. 12.–", 12), ("Fr. 12", 12), ("Fr.12.50", 12.5), ("€ ,5", 0.5),
+                      (", 50 €", 0.5), ("CHF . 50", 0.5), ("Fr. 50", 50), ("1\u{2009}234,56 €", 1_234.56), ("$1\u{2007}234.56", 1_234.56),
+                      ("CHF 1′234.50", 1_234.5), ("1,234.", 1_234), ("1.234,–", 1_234),
+                      ("12,- €", 12), ("-€5", 5), ("(12.50)", 12.5), ("1.234.", 1_234), ("999.999.999,99", 999_999_999.99)])
+    func ordinaryAmountsStay(text: String, value: Double) {
+        #expect(ReceiptAmount.read(text) == .value(value))
+    }
+
+    @Test func aClosedWholeAmountHasNoThousandths() {
+        let dinar = HomeCurrency.digits(of: "KWD")
+        #expect(ReceiptAmount.read("KWD 1,234.", currency: dinar) == .value(1_234))
+        #expect(ReceiptAmount.read("1.234,– KWD", currency: dinar) == .value(1_234))
+        #expect(ReceiptAmount.read("1,234 KWD", currency: dinar) == .value(1.234))
+    }
+
+    /// The largest amount one can save, twice at one shop, still fits every sum.
+    @Test func theLimitIsTheEnginesOwn() {
+        #expect(ReceiptAmount.typed("999999999.99") != nil && ReceiptAmount.typed("999999999.999") == nil)
+        #expect(ReceiptAmount.limit * 100 * 1_000_000 < Double(Int.max))
+    }
+
     @Test func fieldsAndPlaceholders() throws {
         let yen = try Self.home("JPY"), franc = try Self.home("CHF")
         #expect(ReceiptAmount.field(1_234.5, language: .german) == "1234,50" && ReceiptAmount.field(1_234, currency: yen, language: .german) == "1234")
