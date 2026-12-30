@@ -7472,6 +7472,32 @@
         }
       }
     },
+    "Most payments in this file would count as money coming in, for example %@ (%@)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die meisten Buchungen in dieser Datei würden als Geldeingang zählen, zum Beispiel %@ (%@)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Most payments in this file would count as money coming in, for example %1$@ (%2$@)."
+          }
+        }
+      }
+    },
+    "Most payments in this file would count as money coming in." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die meisten Buchungen in dieser Datei würden als Geldeingang zählen."
+          }
+        }
+      }
+    },
     "Move its payments to" : {
       "localizations" : {
         "de" : {

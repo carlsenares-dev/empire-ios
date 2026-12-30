@@ -52,6 +52,11 @@ enum OpenCurrencySample {
                      "2025-10-02;Fictional Books;Card payment;\(amount(-18))",
                      "2025-10-03;Fictional Employer;Salary;\(amount(2_100))",
                      "2025-10-05;Fictional Cinema;Card payment;\(amount(-11.50))"]
+        // A card whose purchases have no minus: most of it would come in. `long`: with a name of 900 characters.
+        case "card", "long":
+            let hotel = String(repeating: "FICTIONAL HOTEL ", count: kind == "long" ? 56 : 1)
+            lines = ["Date;Description;Amount", "2025-10-01;FICTIONAL MARKET;54.20", "2025-10-14;\(hotel);220.00",
+                     "2025-10-16;FICTIONAL CINEMA;11.50", "2025-10-20;PAYMENT THANK YOU;-285.70"]
         // A bank Aresium knows, with empty cells in the currency column: the short sheet.
         case "known": lines = known(["", "", SampleHome.written.code, SampleHome.foreign.first])
         case "tie": lines = known(["GBP", "GBP", "GBP", "USD", "USD", "USD"])

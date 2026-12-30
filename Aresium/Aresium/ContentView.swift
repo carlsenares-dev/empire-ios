@@ -934,7 +934,7 @@ struct ContentView: View {
             if arguments.contains("-sampleLayout"), let file = PhoneSample.unknownBankFile() {
                 imports.debugImport([file])           // the window; `-sampleReading 2|columns` in it
             }
-            // `-sampleCurrency open|known|tie|bhd`: a made-up file that leaves something open about its currencies.
+            // `-sampleCurrency open|card|long|known|tie|bhd`: a made-up file that leaves something open about its currencies.
             if let file = LaunchArguments.value("-sampleCurrency").flatMap(OpenCurrencySample.file) { imports.debugImport([file]) }
             if arguments.contains("-sampleFormat") { await showSampleFormat(phone) }
             await startQuickSortSample(arguments)

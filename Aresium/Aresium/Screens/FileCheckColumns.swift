@@ -11,6 +11,7 @@ struct ColumnCheckPage: View {
     let goOn: () -> Void
     /// After Import: the window closes.
     let close: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,6 +82,7 @@ struct ColumnCheckPage: View {
                     if let account = model.account {
                         FileCheckAccount(line: account, isReading: model.isReading, pick: model.changeAccount)
                     }
+                    if typeSize.isAccessibilitySize { mostlyIncoming.padding(.top, 24) }
                 }
                 .padding(.horizontal, 18).padding(.bottom, 24)
             }
@@ -89,9 +91,18 @@ struct ColumnCheckPage: View {
         }
     }
 
+    /// Only where the columns make most payments money in: over Import, or in the scroll at the accessibility text sizes.
+    @ViewBuilder private var mostlyIncoming: some View {
+        if model.stop == nil, let incoming = model.question?.mostlyIncoming {
+            FileCheckQuestionText(text: FileCheckWording.mostlyIncoming(incoming, home: model.currency.total))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     /// Import, with Back before it as No sits before Yes in the readings: side by side when they fit, else Import first.
     private var actions: some View {
         VStack(spacing: 10) {
+            if !typeSize.isAccessibilitySize { mostlyIncoming }
             if model.stop != nil {
                 FileCheckStopButtons(choices: choices, account: model.account?.question, changeAccount: model.changeAccount,
                                      changeColumns: {}, importAnyway: model.canContinue ? goOn : importNow)

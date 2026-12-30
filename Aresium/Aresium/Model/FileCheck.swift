@@ -211,6 +211,9 @@ final class FileCheckModel {
     /// One of the engine's readings is shown, which nobody has confirmed yet.
     private var isUnconfirmed: Bool { if case .reading = step { true } else { false } }
 
+    /// The reading would count more payments as money in than as money out.
+    var mostlyIncoming: MostlyIncoming? { isUnconfirmed ? question?.mostlyIncoming : nil }
+
     /// The reading looks right, and a question about stored payments comes next.
     var canContinue: Bool { isUnconfirmed && !isReading && problem == nil && question?.overlap != nil && !isAnswered }
 
@@ -392,7 +395,8 @@ final class FileCheckModel {
         newest?.cancel()
         var answers = answers
         // Read another way they are other payments.
-        if step != self.step || answers.rows != self.answers.rows { answers.said = ImportAnswers() }
+        let readsAlike = step == self.step && answers.rows == self.answers.rows
+        if !readsAlike { answers.said = ImportAnswers() }
         let reading: FileReading? = if case let .reading(index) = step { readings[index] } else { nil }
         let dated: DateReading? = if case let .dates(index) = step { dateReadings[index] } else { nil }
         let agreed: CsvLayout? = if case let .agreed(layout) = step { layout } else { nil }
@@ -410,10 +414,11 @@ final class FileCheckModel {
         if isShown {
             self.step = step
             self.answers = answers
-            let account = question?.account
+            let account = question?.account, mostlyIncoming = readsAlike ? question?.mostlyIncoming : nil
             if let reading { show(reading) } else if let dated { show(dated.question) }
-            // The line stays while the ledger is asked again.
+            // The line stays while the ledger is asked again, and so does the question under the same payments.
             question?.account = account
+            question?.mostlyIncoming = mostlyIncoming
             question?.content = nil
         }
         isReading = !isShown
@@ -687,6 +692,25 @@ nonisolated enum FileCheckWording {
         case .direction: language.string("Earlier files were read with money in and out another way.")
         case .otherwise: language.string("Earlier files were read with other columns.")
         }
+    }
+
+    /// The question under a reading's payments. Where most of them would be money in, that is said before it.
+    static func asks(_ incoming: MostlyIncoming?, home: HomeCurrency, language: AppLanguage = .current) -> String {
+        [incoming.map { mostlyIncoming($0, home: home, language: language) }, language.string("Does this look right?")]
+            .compactMap(\.self).joined(separator: " ")
+    }
+
+    /// Said of a file that would bring in more payments than go out, with the largest as the example.
+    static func mostlyIncoming(_ incoming: MostlyIncoming, home: HomeCurrency, language: AppLanguage = .current) -> String {
+        guard let example = incoming.example else {
+            return language.string("Most payments in this file would count as money coming in.")
+        }
+        let value = Double(example.amount) ?? 0
+        let amount = home.counts(example.currency) ? Money.precise(value, currency: home, language: language)
+            : ForeignMoney.amount(value, code: example.currency, language: language)
+        // A payment text can be hundreds of characters long: the payments and the buttons keep their room.
+        let name = example.name.count > 40 ? example.name.prefix(40).trimmingCharacters(in: .whitespaces) + "…" : example.name
+        return language.string("Most payments in this file would count as money coming in, for example \(amount) (\(name)).")
     }
 
     /// "Amounts in GBP", with Change beside it.
