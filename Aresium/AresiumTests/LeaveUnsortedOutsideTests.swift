@@ -90,7 +90,7 @@ struct LeaveUnsortedOutsideTests {
         #expect(flow.outcomes == [.left(payments: 2)])
         #expect(flow.leftPayments == 2 && flow.sortedPayments == 0 && flow.skipped == 0)
         #expect(flow.canUndo && !flow.isBusy)
-        #expect(!store.offersQuickSort(on: route))
+        #expect(store.offersQuickSort(on: route) == !lastCard, "while anything is to sort")
         #expect(QuickSort.live(card.group, among: store.quickSortGroups, in: store.dashboard) == nil)
         let ids = Set(store.quickSortGroups.flatMap(\.ids))
         #expect(ids == (lastCard ? [] : ["p3"]))

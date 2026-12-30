@@ -81,26 +81,16 @@ nonisolated struct CashPage: Equatable {
     /// Paid from's sources (newest first) split for the list: the ones Automatic could take (at most `lookbackDays` before
     /// `day`) and the older ones. A chosen older source stays with the first, so the choice is always in sight.
     static func split(_ sources: [CashSource], before day: String, selected: String?) -> (recent: [CashSource], older: [CashSource]) {
-        guard let end = dayNumber(day) else { return (sources, []) }
+        guard let end = ReceiptDay.number(day) else { return (sources, []) }
         var recent: [CashSource] = [], older: [CashSource] = []
         for source in sources {
-            if source.id != selected, let start = dayNumber(source.date), end - start > lookbackDays {
+            if source.id != selected, let start = ReceiptDay.number(source.date), end - start > lookbackDays {
                 older.append(source)
             } else {
                 recent.append(source)
             }
         }
         return (recent, older)
-    }
-
-    /// Days since 1970 for a `YYYY-MM-DD` day (the engine's `dayNumber`), nil when it is not one.
-    private static func dayNumber(_ day: String) -> Int? {
-        let parts = day.prefix(10).split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        guard let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return nil }
-        return Int((date.timeIntervalSince1970 / 86_400).rounded())
     }
 }
 

@@ -44,7 +44,7 @@ struct ImportFileAccountBackupOutsideTests {
 
     @Test(arguments: ["EUR", "GBP"]) func theNextFileBehavesAsBefore(home: String) async throws {
         let (old, id) = try await Self.joined(home), export = try await old.phone.export()
-        #expect(export.schema == 15 && LedgerExport.currentSchema == 15)
+        #expect(export.schema == 16 && LedgerExport.currentSchema == 16)
         #expect(Set(export.imports.map(\.fileAccount)) == [id, Self.number], "one account, two kinds")
         let new = try await Self.restored(export)
         #expect(try await new.phone.export().imports == export.imports)
@@ -115,7 +115,7 @@ struct ImportFileAccountBackupOutsideTests {
     @Test(arguments: [15, 14, 13], ["EUR", "GBP"]) func withoutTheFields(schema: Int, home: String) async throws {
         let (old, id) = try await Self.joined(home), export = try await old.phone.export().beforeFileAccounts(schema: schema)
         let new = try await Self.restored(export), now = try await new.phone.export()
-        #expect(now.schema == 15 && now.payments == export.payments && now.accounts == export.accounts)
+        #expect(now.schema == 16 && now.payments == export.payments && now.accounts == export.accounts)
         #expect(now.imports == export.imports && now.imports.allSatisfy { $0.fileAccount == nil && $0.leftOutPayments == nil }, "nothing is made up")
         #expect(try await new.givesTruly(F.bank(Self.month(5, 1...4, home), name: "may"), [id]).result.accountID == id)
         let june = try await new.givesTruly(F.camt(Self.month(4, 1...3, home) + Self.month(6, 1...4, home), name: "june"), [id])

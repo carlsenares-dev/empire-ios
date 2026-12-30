@@ -667,12 +667,23 @@ struct ContentView: View {
                                                   chooseCategories: { cover.places.month.choosesCategories = true },
                                                   reviewPayments: imports.reviewPayments,
                                                   openImports: openImports,
+                                                  seeCountedTwice: seeCountedTwice,
                                                   openSettings: { cover.showsSettings = true },
+                                                  sortPayments: imports.offersQuickSort ? nil : {
+                                                      cover.places.month.quickSort = QuickSortFlow(store: store)
+                                                  },
                                                   band: {
             // Wine on or off at once: the window, its sheets and the cover follow red mode's flag.
             guard !theme.isAnimating else { return }
             theme.send(.band, reduceMotion: true)
         }))
+    }
+
+    /// The payments that counted twice before the update. Seen once, the row has said it.
+    private func seeCountedTwice() {
+        guard let told = store.phone?.countedTwice, let notice = told.notice(in: store.dashboard) else { return }
+        imports.openPaypalNotice = notice
+        told.settle()
     }
 
     private func openImports() {
@@ -896,6 +907,7 @@ struct ContentView: View {
             if arguments.contains("-sampleCash") { try await PhoneSample.addCash(phone) }
             if arguments.contains("-sampleShopReceipt") { try await PhoneSample.addShopReceipt(phone) }
             if arguments.contains("-sampleImportQuestion") { try await PhoneSample.addImportQuestions(phone) }
+            let paypalFile = try await PaypalSample.start(phone)
             if LaunchArguments.value("-sampleReceiptRefusal") == "list" {
                 try await startReceiptRefusalSample(phone, inList: true)
             }
@@ -914,6 +926,7 @@ struct ContentView: View {
             if arguments.contains("-sampleImportChecks") {
                 imports.debugImport([PhoneSample.importCheckFile])
             }
+            if let paypalFile { imports.debugImport([paypalFile]) }
             await startReceiptSample(phone, arguments: arguments)
             // `-sampleImport`: the made-up bank file imported as if picked; on `-samplePhoneEmpty` (no category chosen)
             // the category picker opens after it, as after a real import (`-sampleTick`, `-samplePickerDone` in it).

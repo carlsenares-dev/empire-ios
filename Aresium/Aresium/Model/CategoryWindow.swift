@@ -32,6 +32,8 @@ protocol CategoryWindow: AnyObject, Observable {
     /// The category the payments are in now: its tile says "current" and is never added to itself; nil: none.
     var currentCategory: String? { get }
     var countsOnNoSide: Bool { get }
+    /// What the window is for, in one line over the grid.
+    var line: String { get }
     var isSample: Bool { get }
     var isSaving: Bool { get }
     var saveError: String? { get }
@@ -197,6 +199,8 @@ extension CategoryWindow {
 
     /// By the category they are in now (a selection's list, the quick sort's Not sorted).
     var countsOnNoSide: Bool { dashboardStore.countsOnNoSide(category: currentCategory) }
+
+    var line: String { CategoryWindowWording.modeLine(mode) }
 
     var offersAdd: Bool { mode == .add || !countsOnNoSide }
 

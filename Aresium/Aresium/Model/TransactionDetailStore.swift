@@ -56,6 +56,10 @@ final class TransactionDetailStore: CategoryWindow {
         return followUp.map { .merchant(id: $0.id, wording: $0.wording) }
     }
     private var retryAnsweredRemoval = false
+    /// The window asks for the category this payment counts in, beside its purchase in PayPal's file.
+    private(set) var countsToo = false
+    /// After "Count this one too" or "Count once", with its Undo; nil: the page's own undo bar says it.
+    @ObservationIgnored var onCounted: ((BatchChangeResult) -> Void)?
 
     init(transaction: Transaction, dashboardStore: DashboardStore) {
         self.transaction = transaction
@@ -72,7 +76,8 @@ final class TransactionDetailStore: CategoryWindow {
     var offered: [Category] {
         guard let detail else { return [] }
         return (dashboardStore.dashboard?.recategorisationChoices(amount: detail.amount) ?? []).filter {
-            mode != .add || picks.list?.isAlwaysThere($0.name) != true || detail.tags.contains($0.name)
+            if countsToo { return picks.list?.isAlwaysThere($0.name) != true }     // those don't count
+            return mode != .add || picks.list?.isAlwaysThere($0.name) != true || detail.tags.contains($0.name)
         }
     }
     var heading: CategoryWindowHeading? {
@@ -83,7 +88,12 @@ final class TransactionDetailStore: CategoryWindow {
     var countsOnNoSide: Bool {
         transaction.isForeignCurrency || dashboardStore.countsOnNoSide(category: currentCategory)
     }
-    func retryLoad() async { await beginRecategorisationFromRow() }
+    var line: String { countsToo ? PaypalPairWording.chooseCategory() : CategoryWindowWording.modeLine(mode) }
+    /// Its category can be changed: there are others, and it says what the payment counts as.
+    var changesCategory: Bool {
+        !choices.isEmpty && detail?.paypalMark != .purchaseCounts
+    }
+    func retryLoad() async { await beginRecategorisationFromRow(countingToo: countsToo) }
     func working(_ work: () async throws -> Void) async {
         isSaving = true
         saveError = nil
@@ -114,7 +124,7 @@ final class TransactionDetailStore: CategoryWindow {
               let updated = try? await phone.transactionDetail(id: previous.id), phone === self.phone else { return }
         detail = updated
         if previous.category != updated.category || previous.tags != updated.tags {
-            beginRecategorisation(mode: mode)
+            beginRecategorisation(mode: mode, countingToo: countsToo)
         } else {
             editorRevision = updated.ledgerRevision
         }
@@ -217,8 +227,10 @@ final class TransactionDetailStore: CategoryWindow {
         } catch { saveError = error.ledgerFailureMessage }
     }
 
-    func beginRecategorisation(mode: RecategorisationMode = .switchCategory) {
-        guard !choices.isEmpty, !isSaving, let detail else { return }
+    func beginRecategorisation(mode: RecategorisationMode = .switchCategory, countingToo: Bool = false) {
+        guard countingToo || changesCategory, !isSaving, let detail else { return }
+        // Its pair can have ended while the window was open: then it is an ordinary change.
+        countsToo = countingToo && detail.paypalMark == .purchaseCounts
         picks.begin(mode: countsOnNoSide ? .switchCategory : mode, extras: detail.tags)
         editorRevision = detail.ledgerRevision
         needsEditorReload = false
@@ -228,15 +240,52 @@ final class TransactionDetailStore: CategoryWindow {
         showsRecategorisation = true
     }
 
-    func beginRecategorisationFromRow() async {
+    func beginRecategorisationFromRow(countingToo: Bool = false) async {
+        countsToo = countingToo
         showsRecategorisation = true
         if detail == nil { await load() }
         guard detail != nil else { return }                      // the sheet shows the load error
-        guard !choices.isEmpty else {                            // the page would show no Change either
+        guard countingToo || changesCategory else {              // the page would show no Change either
             showsRecategorisation = false
             return
         }
-        beginRecategorisation()
+        beginRecategorisation(countingToo: countingToo)
+    }
+
+    /// "Count this one too": at once in the category the payment has, or once the window has one for it.
+    func countToo() async {
+        await changeCount { store, id, revision in
+            if let result = try await store.countToo(id, expectedRevision: revision) { return result }
+            self.isSaving = false
+            self.beginRecategorisation(countingToo: true)
+            return nil
+        }
+    }
+
+    func countOnce() async {
+        await changeCount { try await $0.countOnce($1, expectedRevision: $2) }
+    }
+
+    private func changeCount(_ change: (DashboardStore, String, LedgerRevision) async throws -> BatchChangeResult?) async {
+        guard !isSaving, let detail, let revision = detail.ledgerRevision else { return }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            if let result = try await change(dashboardStore, detail.id, revision) { await counted(result) }
+        } catch {
+            if let message = PaypalPairWording.failure(error) { paybacks.undo = UndoOffer(message: message) }
+            await reloadDetail()
+        }
+    }
+
+    private func counted(_ result: BatchChangeResult) async {
+        if let onCounted { onCounted(result) } else { paybacks.offer(result.message, result.undo) }
+        await reloadDetail()
+    }
+
+    private func reloadDetail() async {
+        guard let phone, let updated = try? await phone.transactionDetail(id: transaction.id), phone === self.phone else { return }
+        detail = updated
     }
 
     /// The window's Save.
@@ -273,6 +322,14 @@ final class TransactionDetailStore: CategoryWindow {
                 return
             }
             let offers = picks.pickedOtherSide.intersection(picks.savedNames)
+            if countsToo {
+                guard let target, let result = try await dashboardStore.countToo(detail.id, in: target, offerOnOtherSide: offers,
+                                                                                 expectedRevision: editorRevision)
+                else { throw BatchChangeError.changed }
+                showsRecategorisation = false
+                await counted(result)
+                return
+            }
             let result: SwitchResult
             if mode == .switchCategory, let target {
                 result = try await phone.switchCategory(id: detail.id, to: target, expectedRevision: editorRevision,
@@ -297,7 +354,7 @@ final class TransactionDetailStore: CategoryWindow {
     func retrySave() async {
         if needsEditorReload {
             await load()
-            if loadError == nil { beginRecategorisation(mode: mode) }
+            if loadError == nil { beginRecategorisation(mode: mode, countingToo: countsToo) }
         } else {
             await save(dropCurrent: retryDropCurrent, answeredRemoval: retryAnsweredRemoval)
         }

@@ -161,7 +161,7 @@ private struct TimingViews: View {
             MonthRootScreen(store: dashboard, paymentsToCheck: 0,
                             imports: ImportTray.Contents(store: imports, choices: nil), wine: false,
                             actions: MonthRootActions(open: { _ in }, chooseCategories: {}, reviewPayments: {},
-                                                      openImports: {}, openSettings: {}, band: nil))
+                                                      openImports: {}, openSettings: {}, sortPayments: nil, band: nil))
             NavigationStack { CategoryPickerScreen(model: picker) }
         }
     }

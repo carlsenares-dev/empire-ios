@@ -18,7 +18,7 @@ struct PaypalNoticeScreen: View {
                     if rows.isEmpty {
                         FormNote(text: String(localized: "No payments to check."))
                     } else {
-                        FormNote(text: notice.guidance()).padding(.bottom, 12)
+                        FormNote(text: notice.guidance(for: rows)).padding(.bottom, 12)
                     }
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         if let day = PaymentDays.heading(at: index, days: days) {

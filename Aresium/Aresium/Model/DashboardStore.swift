@@ -248,6 +248,7 @@ final class DashboardStore {
                 }
                 onDashboardPublished?(loaded)
                 messages?.dashboardBuilt(loaded)
+                await phone?.nameCountedTwice()
                 return
             }
             // The store changed under every try. Numbers shown before stay; after a change of the currency there are none.
@@ -322,6 +323,8 @@ final class DashboardStore {
         guard try await phone.setHomeCurrency(currency), phone === self.phone else { return }
         dropShown(for: currency)
         onHomeSettled?(currency, true)
+        // Payments in this currency can make pairs now. The numbers in the other one are gone from the screens by then.
+        await phone.handOverCategories()
         await reload()
     }
 

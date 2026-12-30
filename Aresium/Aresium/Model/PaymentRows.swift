@@ -14,6 +14,9 @@ enum PaymentRowAction: Hashable {
     /// The payment page's Change: the change sheet (Switch or Add), and after a Switch "Also the other payments from
     /// <shop>?".
     case changeCategory
+    /// In a pair the category changes nothing: the page's "Count this one too" instead (`Transaction.followsPair`).
+    case countToo
+    case countOnce
     case rename
     case allFromName
     /// The receipt's or entry's page's Edit: the check window, or Add cash's window, filled from it.
@@ -36,7 +39,8 @@ extension DashboardStore {
         switch page(for: transaction) {
         case .payment:
             let choices = dashboard?.recategorisationChoices(amount: transaction.amount) ?? []
-            return (choices.isEmpty ? [] : [.changeCategory])
+            return (choices.isEmpty || transaction.followsPair ? [] : [.changeCategory])
+                + (transaction.paypalMark == .purchaseCounts ? [.countToo] : transaction.paypalMark == .apart ? [.countOnce] : [])
                 + (offersRename(for: transaction) ? [.rename] : [])
                 + allFrom
         case .receipt: return [.edit] + allFrom

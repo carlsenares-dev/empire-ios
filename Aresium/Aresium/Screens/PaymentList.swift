@@ -17,6 +17,8 @@ final class PaymentRowMenu {
     var lastOpened: String?
     /// The summed rows that show their payments (`SummedPayments.id`).
     var openSums: Set<String> = []
+    /// What a row's or the selection's action did, with Undo; or a line saying why it could not.
+    var undo: UndoOffer?
 
     /// Change category: the change sheet at once; it fills as the payment loads, and its Save and the shop question work
     /// as from the page (the tour's switch step, the learned shop, the dashboard built again).
@@ -25,6 +27,39 @@ final class PaymentRowMenu {
         lastOpened = transaction.id
         changing = detail
         Task { await detail.beginRecategorisationFromRow() }
+    }
+
+    /// Count this one too: at once in the category the payment has, else the window asks for one first.
+    func countToo(_ transaction: Transaction, in store: DashboardStore) {
+        changeCount(in: store) {
+            if let result = try await store.countToo(transaction.id) { return result }
+            let detail = store.transactionDetailStore(for: transaction)
+            detail.onCounted = { [weak self] in self?.offer($0) }
+            self.lastOpened = transaction.id
+            self.changing = detail
+            await detail.beginRecategorisationFromRow(countingToo: true)
+            return nil
+        }
+    }
+
+    func countOnce(_ transaction: Transaction, in store: DashboardStore) {
+        changeCount(in: store) { try await store.countOnce(transaction.id) }
+    }
+
+    private func changeCount(in store: DashboardStore, _ change: @escaping () async throws -> BatchChangeResult?) {
+        Task {
+            do {
+                if let result = try await change() { offer(result) }
+            } catch {
+                // The rows were out of date: with the new ones the next try works.
+                if error as? BatchChangeError == .changed { await store.reloadAfterTransactionChange() }
+                if let message = PaypalPairWording.failure(error) { undo = UndoOffer(message: message) }
+            }
+        }
+    }
+
+    private func offer(_ result: BatchChangeResult) {
+        undo = .offer(result.message, result.undo) { [weak self] in self?.undo = $0 }
     }
 
     func rename(_ transaction: Transaction, open: (Transaction) -> Void) {
@@ -112,6 +147,14 @@ struct PaymentRow<Label: View>: View {
             switch action {
             case .changeCategory:
                 Button("Change category", systemImage: "tag") { menu.change(transaction, in: store) }
+            case .countToo:
+                Section {
+                    Button(PaypalPairWording.countToo(), systemImage: PaypalPairSymbol.countToo) { menu.countToo(transaction, in: store) }
+                } header: {
+                    Text(verbatim: PaypalPairWording.counts())
+                }
+            case .countOnce:
+                Button(PaypalPairWording.countOnce(), systemImage: PaypalPairSymbol.countOnce) { menu.countOnce(transaction, in: store) }
             case .rename:
                 Button("Rename", systemImage: "pencil") { menu.rename(transaction, open: open) }
             case .allFromName:
@@ -219,10 +262,10 @@ struct PaymentPageSheet: View {
 
 extension View {
     func paymentListSheets(_ menu: PaymentRowMenu, store: DashboardStore, palette: Palette,
-                           selection: Binding<Transaction?>, namePage: String? = nil,
+                           selection: Binding<Transaction?>, namePage: String? = nil, showsUndo: Bool = true,
                            pick: @escaping (DashboardRoute) -> Void) -> some View {
         modifier(PaymentListSheets(menu: menu, store: store, palette: palette, selection: selection, namePage: namePage,
-                                   pick: pick))
+                                   showsUndo: showsUndo, pick: pick))
     }
 }
 
@@ -232,12 +275,16 @@ private struct PaymentListSheets: ViewModifier {
     let palette: Palette
     @Binding var selection: Transaction?
     let namePage: String?
+    /// False where the list places the undo bar itself.
+    let showsUndo: Bool
     let pick: (DashboardRoute) -> Void
     /// The list's month (`DashboardRoute.paymentsMonth`), read here, where the list is, for the page it opens.
     @Environment(\.paymentsMonth) private var month
 
     func body(content: Content) -> some View {
         content
+            .undoBar(Binding(get: { showsUndo ? menu.undo : nil }, set: { menu.undo = $0 }), accent: nil)
+            .onChange(of: store.phone?.importEdit) { menu.undo = nil }
             .sheet(isPresented: Binding(get: { menu.changing?.showsRecategorisation == true },
                                         set: { if !$0 { menu.changing?.showsRecategorisation = false } }),
                    onDismiss: { menu.changing = nil }) {

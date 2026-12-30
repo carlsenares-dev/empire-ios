@@ -83,6 +83,20 @@ final class BatchUndo {
     }
 }
 
+extension UndoOffer {
+    /// What a saved change did, with its Undo. `show` gets the line for an Undo that could not be done.
+    @MainActor static func offer(_ message: String, _ batch: BatchUndo, show: @escaping @MainActor (UndoOffer) -> Void) -> UndoOffer {
+        UndoOffer(message: message) {
+            do {
+                let outcome = try await batch.perform()
+                if outcome == .unavailable { show(UndoOffer(message: outcome.message)) }
+            } catch {
+                if let message = error.ledgerFailureMessage { show(UndoOffer(message: message)) }
+            }
+        }
+    }
+}
+
 /// One question for all selected shops. Applying it is single use.
 @MainActor
 final class BatchMerchantFollowUp {
@@ -131,15 +145,16 @@ final class BatchMerchantFollowUp {
     }
 }
 
-nonisolated enum BatchChangeKind: Sendable { case switchCategory, addCategory, rename, leaveUnsorted }
+nonisolated enum BatchChangeKind: Sendable { case switchCategory, addCategory, rename, leaveUnsorted, countToo, countOnce, stillCounts }
 
 @MainActor
 struct BatchChangeResult {
-    let action: BatchChangeKind
+    var action: BatchChangeKind
     let category: String?
     let changed: BatchCounts
-    /// Includes receipts/entries on Add and Rename, and bank rows already carrying the added category.
-    let skipped: BatchCounts
+    /// Includes receipts/entries on Add and Rename, bank rows already carrying the added category, and those whose category
+    /// would change nothing (`Transaction.followsPair`).
+    var skipped: BatchCounts
     let undo: BatchUndo
     let followUp: BatchMerchantFollowUp?
     var message: String { BatchWording.result(action, count: changed.total, category: category, skipped: skipped) }
@@ -154,6 +169,9 @@ nonisolated enum BatchWording {
         case .addCategory: line = language.string("\(category ?? "") added to \(count) payments")
         case .rename: line = language.string("Name changed for \(count) payments")
         case .leaveUnsorted: line = language.string("\(count) left unsorted")
+        case .countToo: line = PaypalPairWording.countsToo(language: language)
+        case .countOnce: line = PaypalPairWording.countsOnce(language: language)
+        case .stillCounts: line = PaypalPairWording.stillCounts(language: language)
         }
         guard skipped.total > 0 else { return line }
         return line + ", " + language.string("\(skipped.total) skipped")
@@ -222,7 +240,7 @@ extension DashboardStore {
         return PaymentSelectionSummary(counts: counts, side: sides.count == 1 ? sides.first : nil,
                                        total: Double(cents) / 100,
                                        currentCategory: categories.count == 1 ? categories.first : nil,
-                                       canSwitch: !rows.isEmpty && sides.count == 1,
+                                       canSwitch: rows.contains { !$0.followsPair } && sides.count == 1,
                                        canRename: counts.bankPayments > 0 && ownNames && sides.count == 1)
     }
 
@@ -246,9 +264,35 @@ extension DashboardStore {
         guard let phone else { throw BatchChangeError.unavailable }
         if let expectedRevision, expectedRevision != currentLedgerRevision { throw BatchChangeError.changed }
         try validateSelection(ids, span: span)
+        let (ids, skipped) = switchable(ids)
         return await publishBatch(try await phone.batch(ids: ids, bringing: bringing, action: .switchCategory(category), span: span,
             learnImmediately: learnImmediately, ticking: ticking, expectedRevision: expectedRevision,
-            offerOnOtherSide: offerOnOtherSide))
+            offerOnOtherSide: offerOnOtherSide), skipping: skipped)
+    }
+
+    /// Of `ids`, the payments whose category says what they count as, and how many are left out.
+    func switchable(_ ids: Set<String>) -> (ids: Set<String>, skipped: Int) {
+        let following = Set(selectionRows(ids).lazy.filter(\.followsPair).map(\.id))
+        return (ids.subtracting(following), following.count)
+    }
+
+    /// Lets a bank payment count beside its purchase in PayPal's file: in `category`, or in the one it has. Nil: it has none
+    /// that counts, so the person chooses one first.
+    func countToo(_ id: String, in category: String? = nil, offerOnOtherSide: Set<String> = [],
+                  expectedRevision: LedgerRevision? = nil) async throws -> BatchChangeResult? {
+        guard let phone, let revision = expectedRevision ?? currentLedgerRevision else { throw BatchChangeError.unavailable }
+        guard let result = try await phone.countToo(id, in: category, offerOnOtherSide: offerOnOtherSide, expectedRevision: revision)
+        else { return nil }
+        return await publishBatch(result)
+    }
+
+    func countOnce(_ id: String, expectedRevision: LedgerRevision? = nil) async throws -> BatchChangeResult? {
+        guard let phone, let revision = expectedRevision ?? currentLedgerRevision else { throw BatchChangeError.unavailable }
+        guard let result = try await phone.countOnce(id, expectedRevision: revision) else { return nil }
+        var published = await publishBatch(result)
+        // In Cash, with a repayment, or without PayPal's file it has no purchase that counts instead.
+        if selectionRows([id]).first?.paypalMark != .purchaseCounts { published.action = .stillCounts }
+        return published
     }
 
     /// Leaves these payments unsorted on purpose (quick sort): each must still be Not sorted, in the dashboard shown and in
@@ -274,10 +318,11 @@ extension DashboardStore {
         try validateSelection(ids)
         guard let revision = currentLedgerRevision, expectedRevision == nil || expectedRevision == revision
         else { throw BatchChangeError.changed }
+        let (ids, skipped) = switchable(ids)
         let promote = dashboard?.effectivelyUncategorisedPayments.intersection(ids) ?? []
         return await publishBatch(try await phone.batch(ids: ids,
             action: .editCategories(added: names, removed: removing, dropCurrent: removingCurrent, promote: promote),
-            expectedRevision: revision, offerOnOtherSide: offerOnOtherSide))
+            expectedRevision: revision, offerOnOtherSide: offerOnOtherSide), skipping: skipped)
     }
 
     func prepareAddCategories(ids: Set<String>, names: [String], currentCategory: String,
@@ -322,7 +367,9 @@ extension DashboardStore {
               selectionSummary(ids).side != nil else { throw BatchChangeError.invalidSelection }
     }
 
-    private func publishBatch(_ result: BatchChangeResult) async -> BatchChangeResult {
+    private func publishBatch(_ result: BatchChangeResult, skipping skipped: Int = 0) async -> BatchChangeResult {
+        var result = result
+        result.skipped.bankPayments += skipped
         result.undo.afterChange = { [weak self] in await self?.reloadAfterTransactionChange() }
         await reloadAfterTransactionChange()
         return result
@@ -366,6 +413,29 @@ extension PhoneBackend {
         let followUp = saved.followUp.map { BatchMerchantFollowUp(plan: $0, phone: self, undo: undo) }
         return BatchChangeResult(action: action.kind, category: action.category, changed: saved.changed,
                                  skipped: saved.skipped, undo: undo, followUp: followUp)
+    }
+
+    func countToo(_ id: String, in category: String?, offerOnOtherSide: Set<String>,
+                  expectedRevision: LedgerRevision) async throws -> BatchChangeResult? {
+        let list = try await categories()
+        func stored(_ name: String) throws -> String {
+            guard let id = list.id(named: name) else { throw LedgerError.notFound }
+            return id
+        }
+        let saved = try await ledger.countToo(id, in: category.map(stored), offerOnOtherSide: Set(offerOnOtherSide.map(stored)),
+                                              catalog: list.catalog, expectedRevision: expectedRevision)
+        return try await counted(saved, as: .countToo)
+    }
+
+    func countOnce(_ id: String, expectedRevision: LedgerRevision) async throws -> BatchChangeResult? {
+        try await counted(ledger.countOnce(id, expectedRevision: expectedRevision), as: .countOnce)
+    }
+
+    private func counted(_ saved: BatchLedgerResult?, as kind: BatchChangeKind) async throws -> BatchChangeResult? {
+        guard let saved else { return nil }
+        try await refreshAfterSave()
+        return BatchChangeResult(action: kind, category: nil, changed: saved.changed, skipped: saved.skipped,
+                                 undo: BatchUndo(token: saved.undo, phone: self), followUp: nil)
     }
 
     func leaveUnsorted(ids: Set<String>, shownUnsorted: Set<String> = [],

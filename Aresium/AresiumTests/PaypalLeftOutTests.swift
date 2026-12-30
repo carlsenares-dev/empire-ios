@@ -36,21 +36,23 @@ struct PaypalLeftOutTests {
         #expect(first.paypalNotices.isEmpty && desk.store.dashboard?.total.expense == 71)
 
         let result = try await desk.give(paypal([("15.09.2025", -20), ("15.09.2025", 20)]))
-        #expect(result.paypalNotices.map(\.kind) == [.leftOut])
-        #expect(leftOut(result) == [ids[1], ids[2]])
+        #expect(result.paypalNotices.map(\.kind) == [.pairs, .leftOut])
+        // One of the two equal payments has the purchase.
+        let paired = try #require(result.paypalNotices.first?.ids.first), other = paired == ids[0] ? ids[1] : ids[0]
+        #expect(ids.prefix(2).contains(paired) && leftOut(result) == [other, ids[2]])
         #expect(desk.store.dashboard?.total.expense == 20)
-        #expect(try line(ids[0], in: desk) == "PayPal top-up: the purchase counts")
-        #expect(try line(ids[1], in: desk) == "No match in PayPal’s file: doesn’t count")
+        #expect(try line(paired, in: desk) == "The purchase in PayPal’s file counts")
+        #expect(try line(other, in: desk) == "No match in PayPal’s file: doesn’t count")
         #expect(try line(ids[2], in: desk, language: .german) == "Kein Treffer in der PayPal-Datei: zählt nicht")
 
-        let notice = try #require(result.paypalNotices.first)
+        let notice = try #require(result.paypalNotices.last)
         let dashboard = try #require(desk.store.dashboard)
-        #expect(notice.rows(in: dashboard).map(\.id) == [ids[2], ids[1]])
+        #expect(notice.rows(in: dashboard).map(\.id) == [ids[2], other])
         #expect(notice.message(language: .english)
                 == "2 bank payments to PayPal don’t count: PayPal’s file has no match for them.")
         #expect(notice.message(language: .german)
                 == "2 Bankbuchungen an PayPal zählen nicht: In der PayPal-Datei steht nichts Passendes dazu.")
-        let one = PaypalNotice(kind: .leftOut, ids: [ids[1]])
+        let one = PaypalNotice(kind: .leftOut, ids: [other])
         #expect(one.message(language: .english)
                 == "1 bank payment to PayPal doesn’t count: PayPal’s file has no match for it.")
         #expect(one.message(language: .german)
@@ -94,7 +96,8 @@ struct PaypalLeftOutTests {
         // The file of the days before has the purchase of one of them.
         let earlier = try await desk.give(paypal([("10.09.2025", -13)], name: "earlier.csv"))
         #expect(leftOut(earlier) == [ids[0], ids[1], ids[3]])
-        #expect(try line(ids[2], in: desk) == "PayPal top-up: the purchase counts")
+        // The amounts match, but nothing in the file says that this is the money for it: the line doesn't say so either.
+        #expect(try line(ids[2], in: desk).hasPrefix("Own transfers"))
     }
 
     @Test func aMonthMissingInsideOneZip() async throws {
@@ -109,7 +112,8 @@ struct PaypalLeftOutTests {
         #expect(desk.store.dashboard?.total.expense == 90)
     }
 
-    /// PayPal's file has the whole purchase; the bank only parts of it. They are named, and rightly don't count.
+    /// PayPal's file has the whole purchase; the bank only parts of it. They are named, and rightly don't count. A deposit that
+    /// names its purchase makes a pair whatever the purchase cost.
     @Test func instalmentsAndAPartFromTheBalance() async throws {
         let desk = try await Desk()
         let first = try await desk.give(bank([("15.07.2025", 30), ("15.08.2025", 30), ("16.09.2025", 50), ("17.09.2025", 60)]))
@@ -139,7 +143,7 @@ struct PaypalLeftOutTests {
 
         // The purchase arrives after all: now it counts twice, and the other notice says so.
         let later = try await desk.give(paypal([("17.09.2025", -31)], name: "later.csv", shop: "Fiktivladen"))
-        #expect(later.paypalNotices == [PaypalNotice(kind: .sortedByHand, ids: [ids[1]])])
+        #expect(later.paypalNotices == [PaypalNotice(kind: .mayCountTwice, ids: [ids[1]])])
     }
 
     /// Both kinds in one import, each with its own payments, in the same order every time.
@@ -149,11 +153,11 @@ struct PaypalLeftOutTests {
         let more = try await desk.give(bank([("16.09.2025", 45)], text: "Another order"))
         let other = try #require(more.results.first?.newIDs.first)
         let result = try await desk.give(paypal([("15.09.2025", -20)]))
-        #expect(result.paypalNotices == [PaypalNotice(kind: .sortedByHand, ids: Set(ids)),
+        #expect(result.paypalNotices == [PaypalNotice(kind: .mayCountTwice, ids: Set(ids)),
                                          PaypalNotice(kind: .leftOut, ids: [other])])
         // The next result carries both over, and a file with the purchase takes its payment out.
         let next = try await desk.give(paypal([("16.09.2025", -45)], name: "later.csv"))
-        #expect(next.paypalNotices == [PaypalNotice(kind: .sortedByHand, ids: Set(ids))])
+        #expect(next.paypalNotices == [PaypalNotice(kind: .mayCountTwice, ids: Set(ids))])
         desk.imports.close()
         #expect(desk.imports.banner == nil)
     }
@@ -185,34 +189,6 @@ struct PaypalLeftOutTests {
         #expect(desk.imports.banner?.paypalNotices.isEmpty == true)
     }
 
-    /// The answer only words rows and a notice. Without it everything counts as before and says nothing untrue.
-    /// Without an answer before an import there is nothing to compare: old payments aren't named as if it affected them.
-    @Test func anAnswerMissingBeforeAnImportNamesNoOldPayments() async throws {
-        let url = try #require(AresiumEngine.bundledScriptURL())
-        // Four payments: the ledger just before the last import.
-        let script = try String(contentsOf: url, encoding: .utf8) + """
-        ;globalThis.AresiumEngine = (real => ({
-            ...real,
-            paypalTopUpMatches: (payments, coverage) => {
-                if (payments.length === 4) throw new Error("No answer");
-                return real.paypalTopUpMatches(payments, coverage);
-            }
-        }))(globalThis.AresiumEngine);
-        """
-        let desk = try await Desk(engine: AresiumEngine(script: script))
-        let sorted = try await desk.sorted([("16.09.2025", 20)])
-        try await desk.give(bank([("17.09.2025", 31)], text: "Another order"))
-        let silent = try await desk.give(paypal([("15.09.2025", -20), ("30.09.2025", -7)]))
-        #expect(silent.paypalNotices.isEmpty && desk.store.dashboard?.paypalMatchesMissing == true)
-
-        let next = try await desk.give(paypal([("20.09.2025", -9)], name: "next.csv", shop: "Fiktivladen"))
-        #expect(next.paypalNotices.isEmpty)
-        let dashboard = try #require(desk.store.dashboard)
-        #expect(!dashboard.paypalMatchesMissing)
-        #expect(dashboard.transactions.first { $0.id == sorted[0] }?.paypalMatched == true)
-        #expect(dashboard.transactions.first { $0.amount == -31 }?.paypalMatched == false)
-    }
-
     @Test func withoutAnAnswerTheRowsKeepTheirOrdinaryLine() async throws {
         let row = Transaction(id: "b", date: "2025-09-16", day: 16, month: "2025-09", amount: -20, categoryName: "Own transfers",
                               tags: [], place: "PayPal", city: "", categoriesIn: [], incomeBuckets: [],
@@ -220,12 +196,5 @@ struct PaypalLeftOutTests {
         let own = Aresium.Category(name: "Own transfers", icon: "ArrowLeftRight", color: "#767b80", kind: .transfer)
         #expect(NotCountedPayment(transaction: row, category: own).line(language: .english) == "Own transfers, Fictional Bank")
         #expect(!PaypalNotice.Kind.leftOut.applies(to: row))
-
-        let short = try AresiumEngine(script: "globalThis.AresiumEngine = { paypalTopUpMatches: () => [] };")
-        let payment = SortingPayment(description: "PayPal", source: "bank", account: "a", amount: -20, currency: "EUR",
-                                     date: "2025-09-16", id: "b")
-        await #expect(throws: (any Error).self) {
-            _ = try await short.paypalMatches([payment], phoneCoverage: EnginePhoneCoverage(today: "2025-09-30", importSpans: []))
-        }
     }
 }

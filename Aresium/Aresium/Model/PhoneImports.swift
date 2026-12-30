@@ -549,8 +549,15 @@ extension PhoneLedger {
         let paybacks = stored.reduce(0) { count, payment in
             count + (payment.paysBack ?? []).count { deleted.contains(payment.id) || deleted.contains($0.payment) }
         }
+        // A purchase's category isn't lost while a bank payment for it stays and has the same.
+        let staying = Dictionary(stored.lazy.filter { !deleted.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let bank = Dictionary(grouping: knownPairs, by: \.value).mapValues { $0.compactMap { staying[$0.key] } }
+        func isKept(_ payment: LedgerPayment) -> Bool {
+            let same = bank[payment.id, default: []].filter { $0.category == payment.category }
+            return !same.isEmpty && Set(payment.extraCategories).isSubset(of: same.flatMap(\.extraCategories))
+        }
         return ImportDeletionPlan(id: id, token: token, deleted: deleted, shared: 0,
-            categories: removed.count { $0.categorySource == .manual || $0.categorySource == .single || !$0.extraCategories.isEmpty },
+            categories: removed.count { ($0.categorySource.isByHand || !$0.extraCategories.isEmpty) && !isKept($0) },
             names: removed.count { $0.ownName != nil },
             joinedReceipts: receipts.count { $0.paymentID.map(deleted.contains) ?? false },
             declinedPayments: Set(receipts.flatMap { $0.declined.filter(deleted.contains) }).count,

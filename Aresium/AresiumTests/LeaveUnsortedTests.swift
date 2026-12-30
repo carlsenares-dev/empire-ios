@@ -423,7 +423,7 @@ struct LeaveUnsortedTests {
         await store.reload()
         _ = try await store.leaveUnsorted(ids: [cash.id])
         let backup = try await phone.export()
-        #expect(backup.schema == 15)
+        #expect(backup.schema == 16)
         let restored = try await PhoneCountingTests.backend(engine: phone.engine)
         let data = try backup.encoded()
         try await restored.restore(data)

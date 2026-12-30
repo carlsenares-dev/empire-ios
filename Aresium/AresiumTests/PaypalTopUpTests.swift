@@ -115,11 +115,11 @@ struct PaypalTopUpTests {
         // The subscription counts once a month, as an expense: PayPal's rows.
         #expect(page.count == 3 && page.moneyOut == 29.97 && page.moneyIn == 0)
         #expect(page.months.map(\.month.key) == ["2025-08", "2025-09", "2025-10"])
-        // Its top-ups stand under Not counted, newest first, and say what they are.
+        // The bank's payments for them stand under Not counted, newest first, and say what counts instead.
         #expect(page.notCounted.map(\.transaction.date) == ["2025-10-02", "2025-09-02", "2025-08-02"])
         #expect(page.notCounted.allSatisfy { $0.transaction.paypalTopUp == true })
-        #expect(page.notCounted.allSatisfy { $0.line(language: .english) == "PayPal top-up: the purchase counts" })
-        #expect(page.notCounted.allSatisfy { $0.line(language: .german) == "PayPal-Aufladung: der Einkauf zählt" })
+        #expect(page.notCounted.allSatisfy { $0.line(language: .english) == "The purchase in PayPal’s file counts" })
+        #expect(page.notCounted.allSatisfy { $0.line(language: .german) == "Der Einkauf aus der PayPal-Datei zählt" })
         #expect(page.notCounted[0].day(language: .english) == "2\u{00A0}Oct\u{00A0}2025", "the day stays as it was")
         // PayPal's own funding rows never reach the page: the dashboard leaves them out.
         #expect(!dashboard.transactions.contains { $0.amount == 9.99 })
@@ -145,19 +145,19 @@ struct PaypalTopUpTests {
         #expect(store.notCounted(month: "2025-10").first?.caption(language: .english) == "Between your accounts")
     }
 
-    /// A top-up moved out of Own transfers by hand counts where it went and leaves Not counted; moved back it says
-    /// again what it is.
-    @Test func aTopUpMovedByHandFollowsItsCategory() async throws {
+    /// Another category doesn't make the bank's payment count; letting it count does, until that is taken back.
+    @Test func thePurchasesPaymentCountsOnlyWhenLetCount() async throws {
         let store = try await store()
         let phone = try #require(store.phone)
         let topUp = try #require(store.dashboard?.transactions.first { $0.date == "2025-10-02" && $0.amount == -9.99 })
         let key = try #require(topUp.nameKey)
         _ = try await phone.switchCategory(id: topUp.id, to: "Groceries")
         await store.reload()
+        #expect(store.namePage(key)?.notCounted.count == 3)
+        _ = try #require(try await store.countToo(topUp.id))
         #expect(store.namePage(key)?.notCounted.count == 2)
-        _ = try await phone.switchCategory(id: topUp.id, to: "Own transfers")
-        await store.reload()
+        _ = try #require(try await store.countOnce(topUp.id))
         let back = try #require(store.namePage(key)?.notCounted.first { $0.id == topUp.id })
-        #expect(back.line(language: .english) == "PayPal top-up: the purchase counts")
+        #expect(back.line(language: .english) == "The purchase in PayPal’s file counts")
     }
 }

@@ -458,15 +458,8 @@ final class PaybackLinks {
         }
     }
 
-    private func offer(_ message: String, _ batch: BatchUndo) {
-        undo = UndoOffer(message: message) { [weak self] in
-            do {
-                let outcome = try await batch.perform()
-                if outcome == .unavailable { self?.undo = UndoOffer(message: outcome.message) }
-            } catch {
-                if let message = error.ledgerFailureMessage { self?.undo = UndoOffer(message: message) }
-            }
-        }
+    func offer(_ message: String, _ batch: BatchUndo) {
+        undo = .offer(message, batch) { [weak self] in self?.undo = $0 }
     }
 }
 

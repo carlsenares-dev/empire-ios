@@ -517,8 +517,6 @@ struct TransactionsScreen: View {
     /// The read behind Paid back while it runs; it ends when selecting ends.
     @State private var paybackTask: Task<Void, Never>?
     @State private var paybackWindow: PaybackWindow?
-    /// What an action on the selection did, with Undo (`UndoBar`); or a line saying why it could not.
-    @State private var undo: UndoOffer?
     @State private var slide = SlideTracker()
     /// The list's scroll position, which the slide moves near the edges.
     @State private var scroll = ScrollPosition()
@@ -623,8 +621,7 @@ struct TransactionsScreen: View {
         }
         .sensoryFeedback(.selection, trigger: slideSteps)
         // What an action did (with Undo), or why it could not: above the selection's bar while it shows.
-        .undoBar($undo, accent: nil)
-        .onChange(of: store.phone?.importEdit) { undo = nil }
+        .undoBar($menu.undo, accent: nil)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let ticking = listSelection {
                 SelectionBar(state: SelectionBarState(summary: store.selectionSummary(ticking.live(in: store)),
@@ -638,7 +635,7 @@ struct TransactionsScreen: View {
             }
         }
         .ignoresSafeArea(.keyboard)
-        .paymentListSheets(menu, store: store, palette: palette, selection: $selection, pick: pick)
+        .paymentListSheets(menu, store: store, palette: palette, selection: $selection, showsUndo: false, pick: pick)
         .sheet(item: $changing) { change in RecategoriseSheet(window: change, palette: palette) }
         .sheet(item: $paybackWindow) { window in PaybackSheet(window: window, store: store, palette: palette) }
         .selectionRenameAlerts($renaming, palette: palette)
@@ -783,7 +780,7 @@ struct TransactionsScreen: View {
                     ended(.done(message: message, undo: batch))
                 }
             } catch {
-                if let message = error.ledgerFailureMessage { undo = UndoOffer(message: message) }
+                if let message = error.ledgerFailureMessage { menu.undo = UndoOffer(message: message) }
             }
         }
     }
@@ -793,17 +790,10 @@ struct TransactionsScreen: View {
     private func ended(_ outcome: SelectionOutcome) {
         switch outcome {
         case let .failed(problem):
-            undo = UndoOffer(message: problem)
+            menu.undo = UndoOffer(message: problem)
         case let .done(message, batchUndo):
             withAnimation(SelectionMotion.animation(reduceMotion: reduceMotion)) { selecting = nil }
-            undo = UndoOffer(message: message) {
-                do {
-                    let outcome = try await batchUndo.perform()
-                    if outcome == .unavailable { undo = UndoOffer(message: outcome.message) }
-                } catch {
-                    if let message = error.ledgerFailureMessage { undo = UndoOffer(message: message) }
-                }
-            }
+            menu.undo = .offer(message, batchUndo) { menu.undo = $0 }
         }
     }
 
@@ -811,7 +801,7 @@ struct TransactionsScreen: View {
     private func debugSelection() async {
         guard !store.isSample, let count = LaunchArguments.value("-selectPayments") else {
             if LaunchArguments.current.contains("-sampleUndoRefused") {
-                undo = UndoOffer(message: BatchUndoOutcome.unavailable.message)
+                menu.undo = UndoOffer(message: BatchUndoOutcome.unavailable.message)
             }
             return
         }
@@ -830,7 +820,7 @@ struct TransactionsScreen: View {
             for entry in selectable.prefix(Int(count) ?? 0) { tick(entry) }
         }
         if LaunchArguments.current.contains("-sampleUndoRefused") {
-            undo = UndoOffer(message: BatchUndoOutcome.unavailable.message)
+            menu.undo = UndoOffer(message: BatchUndoOutcome.unavailable.message)
         }
         let arguments = LaunchArguments.current
         if arguments.contains("-selectionPayback") {

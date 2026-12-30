@@ -14,6 +14,9 @@ nonisolated enum CategorySource: String, Codable, Sendable, CaseIterable {
     case manual
     /// A hand-set category that does not teach a merchant rule.
     case single
+    /// As `single`, and the payment counts beside its purchase in PayPal's file: the person let this one count too. Only a
+    /// bank payment has it, and only in a category that counts.
+    case apart
     case receipt
     /// Not sorted on purpose: the person left it unsorted, so quick sort doesn't bring it up again. It has no category,
     /// as `none`.
@@ -35,12 +38,16 @@ nonisolated enum CategorySource: String, Codable, Sendable, CaseIterable {
     /// a rule only from what the person had sorted by hand (`PhoneLedger.rebuildMerchantRules`).
     static func movedSource(_ previous: String, target: String?, leavesTotals: Bool) -> Self {
         guard target != nil else { return .none }
+        if previous == apart.rawValue { return leavesTotals ? .single : .apart }
         return previous == single.rawValue || (leavesTotals && previous != manual.rawValue) ? .single : .manual
     }
 
+    /// The person chose the category by hand.
+    var isByHand: Bool { self == .manual || self == .single || self == .apart }
+
     /// A category the person gave (by hand, or through the receipt they checked): sorting and the "also the others"
     /// answer never change it.
-    static func keeps(_ source: String) -> Bool { source == manual.rawValue || source == single.rawValue || source == receipt.rawValue }
+    static func keeps(_ source: String) -> Bool { Self(rawValue: source).map { $0.isByHand || $0 == .receipt } ?? false }
 }
 
 nonisolated struct LedgerAccount: Codable, Equatable, Sendable {
@@ -579,10 +586,27 @@ actor PhoneLedger: ModelActor {
     }
 
     /// How many payments are in a category (as their category; extra "Add" categories not counted), cash entries and
-    /// receipts still without their payment among them: unticking it takes it off all of them.
+    /// receipts still without their payment among them: unticking it takes it off all of them. A purchase and the bank
+    /// payment for it (`Dashboard.pairs`) are one where both are in it.
     func paymentCount(in category: String) throws -> Int {
-        try fetchCount(FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.category == category }))
+        let paired = knownPairs
+        var payments = FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.category == category })
+        payments.propertiesToFetch = [\.id]
+        return try (paired.isEmpty ? fetchCount(payments) : Self.countingPairsOnce(Set(fetch(payments).map(\.id)), paired))
             + fetchCount(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.category == category && $0.paymentID == nil }))
+    }
+
+    /// Bank payment → its purchase, as the last count of everything had them. For numbers beside other things, which are not
+    /// worth a new count.
+    var knownPairs: [String: String] {
+        Dictionary((cachedDashboard?.dashboard.pairs ?? []).compactMap { pair in pair.purchase.map { (pair.bank, $0) } },
+                   uniquingKeysWith: { first, _ in first })
+    }
+
+    /// How many payments these are. A bank payment is left out only for a purchase among them: in another category it is one
+    /// more that the person sorted.
+    private static func countingPairsOnce(_ payments: Set<String>, _ paired: [String: String]) -> Int {
+        payments.count { paired[$0].map(payments.contains) != true }
     }
 
     func hasJoinedReceipts(in category: String) throws -> Bool {
@@ -591,18 +615,22 @@ actor PhoneLedger: ModelActor {
         })) > 0
     }
 
-    /// How many payments have a category only as an extra "Add" one: unticking it takes it off them.
+    /// How many payments have a category only as an extra "Add" one: unticking it takes it off them. A pair counts as in
+    /// `paymentCount(in:)`.
     func extraPaymentCount(in category: String) throws -> Int {
-        try fetch(FetchDescriptor<StoredPayment>()).count { $0.category != category && $0.extraCategories.contains(category) }
+        let payments = try fetch(FetchDescriptor<StoredPayment>()).filter { $0.category != category && $0.extraCategories.contains(category) }
+        return Self.countingPairsOnce(Set(payments.map(\.id)), knownPairs)
     }
 
     /// `paymentCount(in:)` for every category that has payments, by id.
     func paymentCounts() throws -> [String: Int] {
         try PickerTiming.measure("ledger.paymentCounts") {
-            var counts: [String: Int] = [:]
+            var payments: [String: Set<String>] = [:]
             for payment in try countedPayments().rows {
-                if let category = payment.category { counts[category, default: 0] += 1 }
+                if let category = payment.category { payments[category, default: []].insert(payment.id) }
             }
+            let paired = knownPairs
+            var counts = payments.mapValues { Self.countingPairsOnce($0, paired) }
             for receipt in try fetch(FetchDescriptor<StoredReceipt>(predicate: #Predicate { $0.paymentID == nil })) {
                 if let category = receipt.category { counts[category, default: 0] += 1 }
             }

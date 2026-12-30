@@ -208,21 +208,6 @@ actor AresiumEngine {
         return covered
     }
 
-    /// For each bank debit on the days PayPal's file covers, whether the file has a row of its amount near that day. The
-    /// matcher checks the coverage itself and lets all admitted payments compete for the rows. Other payments get no answer.
-    func paypalMatches(_ payments: [SortingPayment], phoneCoverage: EnginePhoneCoverage) throws -> [String: Bool] {
-        let input = PaypalInput(payments: payments, phoneCoverage: phoneCoverage)
-        let matches = try call("paypalTopUpMatches", input, as: [PaypalMatch].self)
-        guard matches.count == payments.count else {
-            throw EngineError.invalidAnswer("paypalTopUpMatches: wrong count")
-        }
-        var answers: [String: Bool] = [:]
-        for (payment, match) in zip(payments, matches) where match != .notCovered {
-            if let id = payment.id { answers[id] = match == .matched }
-        }
-        return answers
-    }
-
     /// `learn` for one correction: the rule it makes (merchant key → category id); empty when the payment names no
     /// merchant the engine would learn.
     func learn(_ payment: SortingPayment, categoryID: String) throws -> [String: String] {
@@ -375,7 +360,6 @@ actor AresiumEngine {
         fixedCostList: (input) => E.fixedCostList(input.entries, input.side),
         nextFixedDay: (input) => E.nextFixedDay(input.day, input.cadence),
         paypalTopUps: (input) => E.paypalTopUps(input.payments, input.phoneCoverage),
-        paypalTopUpMatches: (input) => E.paypalTopUpMatches(input.payments, input.phoneCoverage),
         sortPayments: (input) => E.sortPayments(input.payments, {
           categories: input.categories, learned: input.learned,
           ...(input.localPlaces === true ? { localPlaces: true } : {}),
@@ -521,7 +505,6 @@ actor AresiumEngine {
         let payments: [SortingPayment]
         let phoneCoverage: EnginePhoneCoverage
     }
-    private nonisolated enum PaypalMatch: String, Decodable { case notCovered, unmatched, matched }
     private nonisolated struct SortInput: Encodable {
         let payments: [SortingPayment]
         let categories: [CategoryID]

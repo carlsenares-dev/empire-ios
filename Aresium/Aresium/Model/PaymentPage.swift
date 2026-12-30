@@ -23,7 +23,11 @@ struct PaymentPage {
     init(_ detail: TransactionDetail, home: HomeCurrency = .current, language: AppLanguage = .current) {
         let words = PaymentWording.self
         date = words.date(detail.bookingDate, language: language) ?? detail.bookingDate
-        categoryReason = detail.categorized ? words.categoryReason(detail.categorySource, language: language) : nil
+        categoryReason = switch detail.paypalMark {
+        case .purchaseCounts: PaypalPairWording.counts(language: language)
+        case .ownTransfer: words.categoryReason(CategorySource.structural.rawValue, language: language)
+        case .apart, nil: detail.categorized ? words.categoryReason(detail.categorySource, language: language) : nil
+        }
         let name = words.accountName(detail.account, source: detail.source)
         let iban = words.groupedIBAN(detail.iban)
         let note = words.sourceNote(detail.source, accountName: name, language: language)
@@ -58,7 +62,7 @@ nonisolated enum PaymentWording {
         case "learned": language.string("Aresium learned this from a change you made.")
         case "starter": language.string("Sorted by Aresium’s built-in list.")
         case "receipt": language.string("Sorted by its receipt.")
-        case "manual", "single": language.string("You chose this category.")
+        case "manual", "single", "apart": language.string("You chose this category.")
         default: nil
         }
     }

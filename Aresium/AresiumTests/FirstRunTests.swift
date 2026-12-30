@@ -203,7 +203,7 @@ struct FirstRunTests {
         #expect(store.waitsForCategories)
         let notSorted = store.route(category: CategoryName.uncategorised, side: .expenses, scope: .current)
         #expect(store.offersCategoriesCard(on: notSorted))
-        #expect(store.quickSortTally.hasRepeats && !store.offersQuickSort(on: notSorted))
+        #expect(store.quickSortTally.payments > 0 && !store.offersQuickSort(on: notSorted))
         #expect(!store.offersCategoriesCard(on: store.route(category: CategoryName.uncategorised, side: .expenses,
                                                             scope: .overview)), "its months: no list yet")
         // One category chosen from the card's list: the card goes, the quick sort's card comes.

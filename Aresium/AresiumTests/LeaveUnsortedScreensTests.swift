@@ -132,7 +132,7 @@ struct LeaveUnsortedScreensTests {
         let route = store.route(category: CategoryName.uncategorised, side: .expenses, scope: .month("2025-10"))
         #expect(store.offersQuickSort(on: route))
         try await L.leave(L.shop, in: phone, store)
-        #expect(!store.offersQuickSort(on: route), "only single payments are to sort")
+        #expect(store.offersQuickSort(on: route), "a single payment is still to sort")
         try await L.leave(L.kiosk, in: phone, store)
         #expect(!store.offersQuickSort(on: route) && store.quickSortGroups.isEmpty)
         #expect(store.paymentList(route).rows.count == 2, "they are all still there")

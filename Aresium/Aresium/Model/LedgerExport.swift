@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated struct LedgerExport: Codable, Equatable, Sendable {
-    static let currentSchema = 15
+    static let currentSchema = 16
     /// The versions `decode` reads.
     static let readableSchemas = 1...currentSchema
     static let appName = "Aresium"
@@ -195,6 +195,11 @@ nonisolated struct LedgerExport: Codable, Equatable, Sendable {
         guard schema >= 15 || (!payments.contains { $0.categorySource == .left }
             && !receipts.contains { $0.categorySource == .left })
         else { throw LedgerError.invalidExport("left category source before schema 15") }
+        guard schema >= 16 || !payments.contains(where: { $0.categorySource == .apart })
+        else { throw LedgerError.invalidExport("apart category source before schema 16") }
+        guard !payments.contains(where: { $0.categorySource == .apart && $0.source != "bank" }),
+              !receipts.contains(where: { $0.categorySource == .apart })
+        else { throw LedgerError.invalidExport("apart category source without a bank payment") }
     }
 
     /// Store days use the local time zone and the Gregorian calendar.

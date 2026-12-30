@@ -173,14 +173,17 @@ extension PhoneLedger {
         } else { switchingPayments = []; switchingReceipts = [] }
         let switching = Set(switchingPayments.map(\.id) + switchingReceipts.map(\.id))
         let brought = try target.map { try broughtAlong(bringing, by: selected, to: $0, from: before) } ?? []
-        // The bank debit funds PayPal. Its text can name the very shop whose purchase must keep counting.
-        let topUps: Set<String> = target == CategoryCatalog.ownTransfers
-            ? await debitsToPaypal(among: switchingPayments, engine: engine) : []
-        let shopChanges = switching.subtracting(topUps)
+        // A bank payment to PayPal funds a purchase there, and money from PayPal was a sale. Their text can name the very shop
+        // whose purchases must keep counting.
+        let paypal: Set<String> = target == CategoryCatalog.ownTransfers ? await paypalLines(among: switchingPayments, engine: engine) : []
+        // One the person lets count beside PayPal's file stays so in another category, and never teaches its shop.
+        let apart = Set(switchingPayments.lazy.filter { $0.categorySource == .apart }.map(\.id))
+        let alone = paypal.union(apart)
+        let shopChanges = switching.subtracting(alone)
         var choice: CategoryChoice?
         var snapshot: ShopSnapshot?
         if !shopChanges.isEmpty, let target {
-            let shopPayments = switchingPayments.filter { !topUps.contains($0.id) }
+            let shopPayments = switchingPayments.filter { !alone.contains($0.id) }
             var corrections = shopPayments.map { $0.sorting(raw: false) }
             corrections += switchingReceipts.filter { $0.teachesShop && $0.category != target }.map(\.sorting)
             let taught = Set(try await engine.learn(corrections, categoryID: target).keys)
@@ -201,9 +204,10 @@ extension PhoneLedger {
         var followUp = choice?.question(category: action.category ?? "",
                                         switching: shopChanges.subtracting(snapshot?.serviceOnly ?? []), atOnce: learnImmediately)
         let teaches = followUp == nil || learnImmediately
-        /// PayPal funding and payments naming only a service stay single even after a shop question is answered.
+        /// Payments to and from PayPal and those naming only a service stay single even after a shop question is answered.
         func source(_ id: String) -> CategorySource {
-            teaches && !topUps.contains(id) && snapshot?.serviceOnly.contains(id) != true ? .manual : .single
+            if apart.contains(id), let target, !catalog.transferIDs.contains(target) { return .apart }
+            return teaches && !alone.contains(id) && snapshot?.serviceOnly.contains(id) != true ? .manual : .single
         }
         do {
             if let ticking { insertChosen(ticking, after: try fetch(FetchDescriptor<StoredChosen>())) }
@@ -289,7 +293,7 @@ extension PhoneLedger {
                     changed.bankPayments += 1
                 }
             }
-            followUp?.selectedCount = changed.total - topUps.count
+            followUp?.selectedCount = changed.total - alone.count
             try removeTransferPaybacks()
             try saveChanges()
         } catch {

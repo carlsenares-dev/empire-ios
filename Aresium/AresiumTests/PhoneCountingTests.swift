@@ -521,7 +521,7 @@ extension PhoneCountingTests {
         let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appending(path: "Aresium")
         let allowed: Set<String> = ["BatchLedger.swift", "CountedPayments.swift", "ImportAccounts.swift", "ImportAdmission.swift",
-            "ImportPaypal.swift", "MessageScheduler.swift", "PaybackLedger.swift", "PaymentNames.swift",
+            "ImportPaypal.swift", "MessageScheduler.swift", "PaybackLedger.swift", "PaymentNames.swift", "PaypalPairs.swift",
             "PhoneImports.swift", "PhoneLedger.swift", "PhonePickerWork.swift", "PhoneReceipts.swift",
             "PhoneSample.swift", "PhoneStore.swift", "ShopIdentities.swift"]
         let files = try #require(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
