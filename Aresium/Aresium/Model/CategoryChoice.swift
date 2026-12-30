@@ -65,7 +65,7 @@ nonisolated extension ShopSnapshot {
             let shop = shops.ruleIdentity(key)
             choice.titles[shop] = shownShop(at: index, lines: names[shop]?.count == 1 ? [:] : lines)
             guard !selected.contains(payment.id) else { continue }
-            if payment.categorySource == .manual || payment.categorySource == .single, payment.category != category {
+            if payment.categorySource.isByHand, payment.category != category {
                 choice.conflicts = true
             }
             guard !CategorySource.keeps(payment.categorySource.rawValue),
@@ -78,8 +78,7 @@ nonisolated extension ShopSnapshot {
         for (receipt, key) in zip(receipts, receiptKeys) where receipt.kind == .receipt && covered.contains(key) {
             let shop = shops.ruleIdentity(key)
             if choice.titles[shop] == nil { choice.titles[shop] = receipt.shop }
-            if !selected.contains(receipt.id), receipt.categorySource == .manual || receipt.categorySource == .single,
-               receipt.category != category { choice.conflicts = true }
+            if !selected.contains(receipt.id), receipt.categorySource.isByHand, receipt.category != category { choice.conflicts = true }
         }
         return choice
     }

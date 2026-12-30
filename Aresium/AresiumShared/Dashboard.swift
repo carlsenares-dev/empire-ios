@@ -22,6 +22,9 @@ nonisolated struct Dashboard: Codable {
     var paybacksIgnored: [PaybackIgnored]? = nil
     var categoryChangedPaymentIds: [String]? = nil
     var suspendedPaybacks: [SuspendedPayback]? = nil
+    /// The payments that stand in the bank's file and in PayPal's, by the bank's day. Worked out at every count, so another
+    /// file, day or category can change them.
+    var pairs: [PaypalPair]? = nil
     var accounts: AccountsProjection? = nil
 
     var accountNames: [String: String] = [:]
@@ -39,8 +42,6 @@ nonisolated struct Dashboard: Codable {
     var homeCurrency = HomeCurrency.euro
     /// PayPal purchases whose conversion is only partly in the numbers (never with the euro as home). Not part of its JSON.
     var splitPaypalPurchaseIds: Set<String> = []
-    /// The engine didn't say which bank debits PayPal's file matches: no row has `paypalMatched`. Not part of its JSON.
-    var paypalMatchesMissing = false
     /// Rows whose name teaches nothing when they are sorted: no shop is known for them, or they are cash entered by hand
     /// (`PaymentNames.apply`). Not part of its JSON.
     var teachesNothingIds: Set<String> = []
@@ -52,7 +53,7 @@ nonisolated struct Dashboard: Codable {
     // is built by PaymentNames.apply and must never decode or encode under that API key.
     private enum CodingKeys: String, CodingKey {
         case version, months, categories, incomeBuckets, transactions, overview, total, byMonth, spend, income, pick
-        case cash, paybacksIgnored, categoryChangedPaymentIds, suspendedPaybacks, accounts
+        case cash, paybacksIgnored, categoryChangedPaymentIds, suspendedPaybacks, pairs, accounts
     }
 
     static func decode(_ data: Data) throws -> Dashboard {
@@ -67,6 +68,28 @@ nonisolated struct Dashboard: Codable {
         }
         return try decode(Data(contentsOf: url))
     }
+}
+
+/// One movement of money that stands in the bank's file and in PayPal's. Exactly one of `purchase` and `withdrawal` is there.
+nonisolated struct PaypalPair: Codable, Equatable, Sendable {
+    /// The bank's line: a debit to PayPal, which doesn't count, or a credit from it.
+    let bank: String
+    /// The row of PayPal's file that counts for the debit. Several debits can pay for one purchase.
+    var purchase: String? = nil
+    /// PayPal's row for the credit: both are moves between the person's own accounts.
+    var withdrawal: String? = nil
+    /// Neither row fits another one, and no other debit for the purchase was given another category.
+    let unambiguous: Bool
+}
+
+/// What a row says about standing in the bank's file and in PayPal's.
+nonisolated enum PaypalMark: String, Codable, Sendable {
+    /// A bank payment to PayPal: the purchase in PayPal's file counts, this payment doesn't (`PaypalPair.purchase`).
+    case purchaseCounts
+    /// Money from PayPal to the bank, either of its two rows: a move between the person's own accounts.
+    case ownTransfer
+    /// A bank payment that the person lets count beside PayPal's file (`CategorySource.apart`).
+    case apart
 }
 
 nonisolated struct CategoryChoices: Codable {
@@ -193,9 +216,16 @@ nonisolated struct Transaction: Codable, Identifiable {
     var leftUnsorted: Bool? = nil
     var accountName: String? = nil
     var paypalTopUp: Bool? = nil
-    /// Of a bank debit to PayPal on the days its file covers: whether the file has a purchase or funding row for it.
+    /// Of a bank debit to PayPal on the days its file covers, or in a pair: whether a purchase of the file fits it. Of a bank
+    /// credit from PayPal that the person sorted as income: true when the file has the withdrawal. Only `paypalMark` says that
+    /// the purchase counts instead: a debit with a repayment or a cash entry has a match too, and no pair.
     var paypalMatched: Bool? = nil
+    var paypalMark: PaypalMark? = nil
     var uncountedCurrency: CurrencyMark? = nil
+
+    /// Its purchase counts, whatever category it has itself: another one would change nothing. Money from PayPal is a move
+    /// between the person's own accounts only until they give it another category.
+    var followsPair: Bool { paypalMark == .purchaseCounts }
 
     /// A card receipt counted on its own until its bank payment comes.
     var isWaitingReceipt: Bool { provisional == true }

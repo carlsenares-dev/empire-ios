@@ -31,7 +31,7 @@ struct LeaveUnsortedBackupOutsideTests {
         let before = try await LeaveUnsortedFixture.snapshot(old)
         let data = try before.encoded()
         let decoded = try LedgerExport.decode(data)
-        #expect(LedgerExport.currentSchema == 15 && before.schema == 15)
+        #expect(LedgerExport.currentSchema == 16 && before.schema == 16)
         #expect(before.payments.filter { $0.categorySource == .left }.map(\.id) == [bank.id])
         #expect(Set(before.receipts.filter { $0.categorySource == .left }.map(\.id)) == [receipt.id, entry.id])
 
@@ -57,10 +57,10 @@ struct LeaveUnsortedBackupOutsideTests {
         case bank, receipt, cashEntry
     }
 
-    @Test(arguments: Kind.allCases, [13, 14, 15])
+    @Test(arguments: Kind.allCases, [13, 14, 15, 16])
     func backupsRejectTheMarkInOldSchemasAndRejectAMarkWithACategory(kind: Kind, schema: Int) async throws {
         let phone = try await PhoneCountingTests.backend()
-        let category = schema == 15 ? "groceries" : nil
+        let category = schema >= 15 ? "groceries" : nil
         var payments: [LedgerPayment] = []
         var receipts: [LedgerReceipt] = []
         switch kind {

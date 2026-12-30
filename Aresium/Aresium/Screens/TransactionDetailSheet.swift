@@ -500,6 +500,11 @@ private struct PaymentDetailPage: View {
                 .rowBlock(palette, rule: true).padding(.top, 16)
         }
         VStack(alignment: .leading, spacing: 0) {
+            if detail.paypalMark == .purchaseCounts {
+                countRow(PaypalPairWording.countToo(), symbol: PaypalPairSymbol.countToo, identifier: "countToo") { await store.countToo() }
+            } else if detail.paypalMark == .apart {
+                countRow(PaypalPairWording.countOnce(), symbol: PaypalPairSymbol.countOnce, identifier: "countOnce") { await store.countOnce() }
+            }
             if let openName, let line = store.nameRoute(namePage: namePage, month: month), let name = line.route.name {
                 Button { openName(line.route) } label: {
                     AllFromLine(name: name, group: line.group, palette: palette,
@@ -519,6 +524,18 @@ private struct PaymentDetailPage: View {
         .clipShape(RoundedRectangle(cornerRadius: AresiumRadius.large, style: .continuous))
         .rowBlock(palette)
         .padding(.top, 16)
+    }
+
+    /// Whether the payment counts beside its purchase in PayPal's file: a tap changes it at once, or asks for a category.
+    private func countRow(_ title: String, symbol: String, identifier: String, action: @escaping () async -> Void) -> some View {
+        Button { Task { await action() } } label: {
+            ActionRow(symbol: symbol, title: title, palette: palette) {
+                if store.isSaving { ProgressView().tint(AresiumColor.ink2) }
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(store.isSaving)
+        .accessibilityIdentifier(identifier)
     }
 
     /// The payment's category, for its badge: its icon and colour as its rows show them.
@@ -592,8 +609,15 @@ private struct PaymentDetailPage: View {
         Group {
             switch line {
             case .category:
-                if store.choices.isEmpty {
-                    CategoryChip(name: detail.category, palette: palette)
+                if !store.changesCategory {
+                    VStack(alignment: .leading, spacing: 3) {
+                        CategoryChip(name: detail.category, palette: palette)
+                        if detail.paypalMark != nil, let reason = page.categoryReason {
+                            Text(verbatim: reason).lookFont(12.5).foregroundStyle(AresiumColor.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("categoryReason")
+                        }
+                    }
                 } else {
                     HStack(alignment: .center, spacing: 4) {
                         Button { store.beginRecategorisation() } label: {
@@ -612,7 +636,7 @@ private struct PaymentDetailPage: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(detail.tags, id: \.self) { name in
                         let chip = CategoryChip(name: name, palette: palette)
-                        if store.choices.isEmpty {
+                        if !store.changesCategory {
                             chip
                         } else {
                             Button { store.beginRecategorisation(mode: .add) } label: { chip.minimumTapArea() }

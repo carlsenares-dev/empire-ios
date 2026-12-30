@@ -81,6 +81,9 @@ private struct LookAroundShell<Header: View>: View {
                                                       chooseCategories: openCategories,
                                                       reviewPayments: {}, openImports: {},
                                                       openSettings: tour.openSettings,
+                                                      sortPayments: {
+                                                          tabs.places.month.quickSort = QuickSortFlow(store: world.dashboard)
+                                                      },
                                                       band: nil),
                             leave: tour.end)
         } bottom: {

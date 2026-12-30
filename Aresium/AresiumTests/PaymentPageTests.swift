@@ -24,6 +24,7 @@ struct PaymentPageTests {
             "starter": "Sorted by Aresium’s built-in list.",
             "manual": "You chose this category.",
             "single": "You chose this category.",
+            "apart": "You chose this category.",
             "receipt": "Sorted by its receipt.",
         ]
         let german: [String: String] = [
@@ -32,6 +33,7 @@ struct PaymentPageTests {
             "starter": "Nach Aresiums eingebauter Liste sortiert.",
             "manual": "Du hast diese Kategorie gewählt.",
             "single": "Du hast diese Kategorie gewählt.",
+            "apart": "Du hast diese Kategorie gewählt.",
             "receipt": "Nach seinem Beleg sortiert.",
         ]
         let phone = CategorySource.allCases.map(\.rawValue)

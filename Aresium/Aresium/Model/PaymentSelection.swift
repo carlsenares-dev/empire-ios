@@ -186,6 +186,8 @@ enum SelectionOutcome {
 final class SelectionCategoryChange: CategoryWindow, Identifiable {
     let id = UUID()
     private(set) var ids: Set<String>
+    /// Ticked too, but left out: another category would change nothing (`Transaction.followsPair`).
+    private var following: Int
     /// The list's category: the one the payments are in now (Add never adds it, and asks about removing it).
     private(set) var currentCategory: String?
     let side: DashboardSide
@@ -205,7 +207,9 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
 
     init(ids: Set<String>, route: DashboardRoute, store: DashboardStore,
          finished: @escaping (SelectionOutcome) -> Void) {
+        let (ids, following) = store.switchable(ids)
         self.ids = ids
+        self.following = following
         currentCategory = route.category
         dashboardStore = store
         let initialSummary = store.selectionSummary(ids)
@@ -284,7 +288,7 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
         await dashboardStore.reloadAfterTransactionChange()
         guard phone === dashboardStore.phone, dashboardStore.revision != previousDashboardRevision,
               let revision = dashboardStore.currentLedgerRevision else { return false }
-        let liveIDs = Set(dashboardStore.selectionRows(ids).map(\.id))
+        let liveIDs = Set(dashboardStore.selectionRows(ids).lazy.filter { !$0.followsPair }.map(\.id))
         let updated = dashboardStore.selectionSummary(liveIDs)
         let changed = liveIDs != ids || summary.currentCategory != updated.currentCategory || summary.side != updated.side
         if changed { currentCategory = updated.currentCategory }
@@ -379,6 +383,8 @@ final class SelectionCategoryChange: CategoryWindow, Identifiable {
     }
 
     private func received(_ result: BatchChangeResult) {
+        var result = result
+        result.skipped.bankPayments += following
         if let asked = result.followUp {
             followUp = (result, asked)
             question = .merchant(id: UUID(), wording: asked.wording)

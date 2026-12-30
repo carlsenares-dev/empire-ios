@@ -214,39 +214,51 @@ nonisolated struct QuickSortTally: Equatable, Sendable {
     /// Names, each direction counted on its own.
     let names: Int
     let payments: Int
-    /// Some name has two or more payments: the card on Not sorted's list shows (single payments alone are as quick to
-    /// sort in the list).
-    let hasRepeats: Bool
     /// Some name has more than one card, because its payments are sorted one at a time (`QuickSortGroup.isAlone`).
     let splitsNames: Bool
 
     init(_ groups: [QuickSortGroup]) {
         names = Set(groups.map(\.nameID)).count
         payments = groups.reduce(0) { $0 + $1.count }
-        hasRepeats = groups.contains { $0.count >= 2 }
         splitsNames = groups.count > names
     }
 }
 
 extension DashboardStore {
-    var quickSortGroups: [QuickSortGroup] {
-        builtQuickSort.revision == revision && dashboard != nil ? builtQuickSort.groups : []
+    var quickSortGroups: [QuickSortGroup] { currentQuickSort?.groups ?? [] }
+
+    var quickSortTally: QuickSortTally { currentQuickSort?.tally ?? QuickSortTally([]) }
+
+    private var currentQuickSort: QuickSortCache? {
+        builtQuickSort.revision == revision && dashboard != nil ? builtQuickSort : nil
     }
 
-    var quickSortTally: QuickSortTally { QuickSortTally(quickSortGroups) }
+    /// What Quick sort has to go through now: the Month screen's line and Not sorted's card show it. Nil: nothing, or not
+    /// yet (no category chosen; an import runs, whose payments are still being sorted).
+    var quickSortNow: QuickSortTally? {
+        guard !waitsForCategories, !isImporting() else { return nil }
+        let tally = quickSortTally
+        return tally.payments > 0 ? tally : nil
+    }
 
-    /// Not while an import runs, as the offer after one: its payments are still being sorted.
+    /// Not sorted's list of a month has the card that opens Quick sort.
     func offersQuickSort(on route: DashboardRoute) -> Bool {
-        guard phone != nil, route.isCategoryList, route.category == CategoryName.uncategorised,
-              !waitsForCategories, !isImporting() else { return false }
-        return quickSortTally.hasRepeats
+        route.isCategoryList && route.category == CategoryName.uncategorised && quickSortNow != nil
     }
 }
 
-/// The groups built for one dashboard (`DashboardStore.revision`).
+/// The groups built for one dashboard (`DashboardStore.revision`), counted once: the Month screen asks for the tally at
+/// every redraw.
 nonisolated struct QuickSortCache: Sendable {
-    var revision = -1
-    var groups: [QuickSortGroup] = []
+    let revision: Int
+    let groups: [QuickSortGroup]
+    let tally: QuickSortTally
+
+    init(revision: Int = -1, groups: [QuickSortGroup] = []) {
+        self.revision = revision
+        self.groups = groups
+        tally = QuickSortTally(groups)
+    }
 
     /// Off the main thread: the dashboard's rows are only read.
     static func build(_ dashboard: Dashboard) async -> [QuickSortGroup] {
@@ -304,6 +316,11 @@ nonisolated enum QuickSortWording {
     /// The offer's question: "34 payments not sorted".
     static func offerTitle(_ tally: QuickSortTally, language: AppLanguage = .current) -> String {
         language.string("\(tally.payments) payments not sorted")
+    }
+
+    /// The Month screen's line: "34 not sorted".
+    static func monthLine(_ tally: QuickSortTally, language: AppLanguage = .current) -> String {
+        language.string("\(tally.payments) not sorted")
     }
 
     /// The offer's line: "From 12 names. One tap sorts all payments of a name." The second sentence only where it holds.

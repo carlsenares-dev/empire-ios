@@ -183,9 +183,10 @@ final class ImportStore {
         guard remaining != shown.paypalNotices else { return }
         banner?.paypalBeforeCorrection = original
         banner?.paypalNotices = remaining
-        if remaining.isEmpty, dismissAfterPaypal == shown.id, !asksForCategories {
+        let waited = shown.paypalNotices.contains(where: \.waits), waits = remaining.contains(where: \.waits)
+        if !waits, dismissAfterPaypal == shown.id, !asksForCategories {
             dismissLater(shown.id)
-        } else if shown.paypalNotices.isEmpty, !remaining.isEmpty {
+        } else if !waited, waits {
             bannerTask?.cancel()
         }
     }
@@ -258,10 +259,10 @@ final class ImportStore {
     private func dismissLater(_ id: UUID) {
         // Keep one-time offers and the way to the PayPal payments on screen until Close.
         guard let banner, banner.id == id, banner.pdfNames.isEmpty, banner.home == nil else { return }
-        guard banner.paypalNotices.isEmpty else { dismissAfterPaypal = id; return }
+        guard !banner.paypalNotices.contains(where: \.waits) else { dismissAfterPaypal = id; return }
         bannerTask?.cancel()
         bannerTask = bannerScheduler(.milliseconds(4500)) { [weak self] in
-            if self?.banner?.id == id, self?.banner?.paypalNotices.isEmpty == true { self?.dismiss() }
+            if self?.banner?.id == id, self?.banner?.paypalNotices.contains(where: \.waits) == false { self?.dismiss() }
         }
     }
 
@@ -679,9 +680,11 @@ final class ImportStore {
     }
     /// `-sampleQuickSortOffer` in the phone sample: as after an import, the quick sort offers what is Not sorted.
     func debugOfferQuickSort() { offersQuickSort = true }
-    /// `-sampleImportResult` in the phone sample: an import's result that stays (no timer), for screenshots.
+    /// `-sampleImportResult` in the phone sample: an import's result that stays (no timer), for screenshots. As after a
+    /// real import that added payments, the quick sort's offer waits behind it.
     func debugShowResult(_ results: [PhoneImportResult]) {
         bannerTask?.cancel()
+        if results.contains(where: { $0.added > 0 }) { offersQuickSort = true }
         banner = ImportBanner(success: true, home: HomeOffer(results), results: results)
     }
     func seedDebugImportFailure() {

@@ -403,6 +403,7 @@ final class PhoneBackend {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private(set) var isEnded = false
     @ObservationIgnored private let engineVersion: () throws -> String
+    @ObservationIgnored let countedTwice: CountedTwice
     private static let storageLog = Logger(subsystem: "de.ares-empire.aresium", category: "storage")
 
     init(ledger: PhoneLedger, engine: AresiumEngine, defaults: UserDefaults = .standard,
@@ -413,6 +414,7 @@ final class PhoneBackend {
         self.ownNames = defaults.object(forKey: Self.ownNamesKey) as? Bool ?? true
         self.subtractPaybacks = defaults.object(forKey: Self.subtractPaybacksKey) as? Bool ?? true
         self.engineVersion = engineVersion
+        countedTwice = CountedTwice(defaults: defaults)
     }
 
     /// Stop main-actor writes before the holder waits for the ledger's executor.
@@ -423,6 +425,7 @@ final class PhoneBackend {
         let catalog = try await engine.catalog()
         self.catalog = catalog
         await ledger.configurePaybacks(catalog: catalog)
+        countedTwice.storeOpened(countedBefore: defaults.string(forKey: Self.learnedVersionKey) != nil)
         try await refreshAfterSortingIfNeeded()
         _ = try await runImportWork { _ in true }
         try await refresh()
@@ -916,6 +919,7 @@ final class PhoneBackend {
             let fresh = Set(due.filter { $0.kind == .sortAndMatch }.flatMap(\.paymentIDs))
             try await sort(fresh: fresh)
             let round = fresh.isEmpty ? ReceiptMatchRound() : try await matchWaitingReceipts(among: fresh)
+            if !round.joined.isEmpty { await handOverCategories() }
             try checkActive()
             try await ledger.finishImportWork(ids)
             return round
@@ -933,6 +937,9 @@ final class PhoneBackend {
         let before = leftOut ? try await ledger.countedPayments().ids : []
         guard try await ledger.setImportLeftOut(id, to: leftOut, token: token) else { return }
         let removed = leftOut ? before.subtracting(try await ledger.countedPayments().ids) : []
+        // Only for payments that come back. One that goes can leave a single pair of two that were in doubt, which decides
+        // nothing.
+        if !leftOut { await handOverCategories() }
         await finishImportEdit(removing: removed)
     }
 
@@ -965,6 +972,7 @@ final class PhoneBackend {
         else if let candidate { confirmed = try await mergePlan(id, keeping: candidate) }
         else { confirmed = nil }
         let removed = try await ledger.answerImportMark(id, keeping: candidate, plan: confirmed)
+        await handOverCategories()
         await finishImportEdit(removing: removed)
     }
 
@@ -1011,7 +1019,18 @@ final class PhoneBackend {
         #endif
         let interval = PickerTiming.begin("sort")
         defer { interval.end() }
-        return try await ledger.sort(engine: engine, catalog: catalogValue(), fresh: fresh, today: today())
+        return try await ledger.sort(engine: engine, catalog: catalogValue(), fresh: fresh, today: today(),
+                                     preferences: dashboardPreferences)
+    }
+
+    /// After a change that gave a bank payment its category or its pair. The change is saved: when this can't be done now, the
+    /// next sort does it.
+    func handOverCategories() async {
+        do {
+            try await ledger.handOverCategories(engine: engine, catalog: catalogValue(), today: today(), preferences: dashboardPreferences)
+        } catch {
+            Self.storageLog.error("purchases keep their category for now: \(String(describing: error), privacy: .private)")
+        }
     }
 
     // MARK: categories (the picker)
@@ -1173,6 +1192,7 @@ final class PhoneBackend {
         defaults.removeObject(forKey: Self.learnedVersionKey)
         defaults.removeObject(forKey: Self.sortingRevisionKey)
         try await ledger.restore(export, catalog: catalog)
+        countedTwice.settle()
         restoredPaymentCountAwaitingRefresh = export.payments.count
         restoreRefreshProblem = nil
         // The backup is restored as soon as the ledger saves. Keep follow-up failures separate.
@@ -1260,6 +1280,20 @@ nonisolated enum PhoneDashboard {
             guard row.categoryName == CategoryName.uncategorised else { continue }
             let id = row.coveredBy == nil ? row.id : String(row.id.dropLast(":covered".count))
             if left.contains(id) { dashboard.transactions[index].leftUnsorted = true }
+        }
+    }
+
+    /// What the rows say of `Dashboard.pairs`, and which payments the person lets count all the same.
+    static func markPaypal(in dashboard: inout Dashboard, payments: [LedgerPayment]) {
+        var marks: [String: PaypalMark] = [:]
+        for payment in payments where payment.categorySource == .apart { marks[payment.id] = .apart }
+        for pair in dashboard.pairs ?? [] {
+            marks[pair.bank] = pair.purchase == nil ? .ownTransfer : .purchaseCounts
+            if let withdrawal = pair.withdrawal { marks[withdrawal] = .ownTransfer }
+        }
+        guard !marks.isEmpty else { return }
+        for index in dashboard.transactions.indices {
+            if let mark = marks[dashboard.transactions[index].id] { dashboard.transactions[index].paypalMark = mark }
         }
     }
 

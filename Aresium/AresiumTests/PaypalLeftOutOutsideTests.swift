@@ -25,13 +25,17 @@ struct PaypalLeftOutOutsideTests {
         OutsideFiles.bank(rows, number: OutsideFiles.iban, name: name)
     }
 
+    /// A deposit names the purchase of its day and shop.
     private static func paypal(_ purchases: [Booking], funding: [Booking] = [], name: String = "activity.csv") -> ImportFile {
         func row(_ booking: Booking, type: String, prefix: String) -> [String] {
             let amount = booking.amount.replacingOccurrences(of: ".", with: ",")
             return [booking.germanDay, booking.shop, type, booking.code ?? "EUR", amount, amount,
-                    "\(prefix)-\(booking.day)-\(abs(booking.cents))", booking.cents < 0 ? "Debit" : "Credit"]
+                    "\(prefix)-\(booking.day)-\(abs(booking.cents))", booking.cents < 0 ? "Debit" : "Credit",
+                    booking.cents < 0 ? "" : purchases.first { $0.day == booking.day && $0.shop == booking.shop }
+                        .map { "SALE-\($0.day)-\(abs($0.cents))" } ?? ""]
         }
-        let header = ["Datum", "Name", "Typ", "Währung", "Brutto", "Netto", "Transaktionscode", "Auswirkung auf Guthaben"]
+        let header = ["Datum", "Name", "Typ", "Währung", "Brutto", "Netto", "Transaktionscode", "Auswirkung auf Guthaben",
+                      "Zugehöriger Transaktionscode"]
         let rows = purchases.map { row($0, type: "Allgemeine Zahlung", prefix: "SALE") }
             + funding.map { row($0, type: "Bankgutschrift auf PayPal-Konto", prefix: "FUND") }
         return ImportFile(name: name, data: OutsideFiles.data([header] + rows.sorted { $0[0] < $1[0] }, separator: ","))
@@ -135,22 +139,34 @@ struct PaypalLeftOutOutsideTests {
             return try #require(store.namePage(key)?.notCounted.first { $0.id == id })
         }
 
-        @MainActor func wording(_ id: String, matched: Bool, sourceLocation: SourceLocation = #_sourceLocation) throws {
+        @MainActor func wording(_ id: String, matched: Bool, paired: Bool = false,
+                                sourceLocation: SourceLocation = #_sourceLocation) throws {
             let row = try notCounted(id)
-            let english = matched ? "PayPal top-up: the purchase counts" : "No match in PayPal’s file: doesn’t count"
-            let german = matched ? "PayPal-Aufladung: der Einkauf zählt" : "Kein Treffer in der PayPal-Datei: zählt nicht"
+            // As for any payment that doesn't count: its category, named in the dashboard's language, and its account.
+            let ordinary = "Own transfers" + (row.transaction.accountName.map { ", " + $0 } ?? "")
+            let english = paired ? "The purchase in PayPal’s file counts"
+                : matched ? ordinary : "No match in PayPal’s file: doesn’t count"
+            let german = paired ? "Der Einkauf aus der PayPal-Datei zählt"
+                : matched ? ordinary : "Kein Treffer in der PayPal-Datei: zählt nicht"
             #expect(row.line(language: .english) == english, sourceLocation: sourceLocation)
             #expect(row.line(language: .german) == german, sourceLocation: sourceLocation)
         }
 
-        @MainActor func notices(leftOut: Set<String> = [], sortedByHand: Set<String> = [], visibleOnly: Bool = false,
+        @MainActor func notices(pairs: Set<String> = [], mayCountTwice: Set<String> = [], leftOut: Set<String> = [], visibleOnly: Bool = false,
                                 sourceLocation: SourceLocation = #_sourceLocation) throws {
             let banner = try #require(imports.banner, sourceLocation: sourceLocation)
             let dashboard = try #require(store.dashboard, sourceLocation: sourceLocation)
             var kinds: [PaypalNotice.Kind] = []
-            if !sortedByHand.isEmpty { kinds.append(.sortedByHand) }
+            if !pairs.isEmpty { kinds.append(.pairs) }
+            if !mayCountTwice.isEmpty { kinds.append(.mayCountTwice) }
             if !leftOut.isEmpty { kinds.append(.leftOut) }
-            func expectedIDs(_ kind: PaypalNotice.Kind) -> Set<String> { kind == .leftOut ? leftOut : sortedByHand }
+            func expectedIDs(_ kind: PaypalNotice.Kind) -> Set<String> {
+                switch kind {
+                case .pairs: pairs
+                case .mayCountTwice: mayCountTwice
+                case .leftOut: leftOut
+                }
+            }
             if !visibleOnly {
                 #expect(banner.paypalNotices.map(\.kind) == kinds, sourceLocation: sourceLocation)
                 for notice in banner.paypalNotices {
@@ -198,14 +214,14 @@ struct PaypalLeftOutOutsideTests {
         try await desk.totals(2_317 + 719 + 137 + 263, income: 12_345)
         let match = try await desk.id(matched), miss = try await desk.id(missing)
         let snackID = try await desk.id(snack), saleID = try await desk.id(sale, fromPaypal: true)
-        try desk.notices(leftOut: [miss])
+        try desk.notices(pairs: [match], leftOut: [miss])
         try desk.mark(match, true)
         try desk.mark(miss, false)
         try desk.mark(snackID, nil)
         try desk.mark(saleID, nil)
-        try desk.wording(match, matched: true)
+        try desk.wording(match, matched: true, paired: true)
         try desk.wording(miss, matched: false)
-        let notice = try #require(desk.imports.banner?.paypalNotices.first)
+        let notice = try #require(desk.imports.banner?.paypalNotices.last)
         #expect(notice.message(language: .english).replacingOccurrences(of: "\u{00A0}", with: " ")
                 == "1 bank payment to PayPal doesn’t count: PayPal’s file has no match for it.")
         #expect(notice.message(language: .german).replacingOccurrences(of: "\u{00A0}", with: " ")
@@ -230,8 +246,10 @@ struct PaypalLeftOutOutsideTests {
         try await desk.take(Self.bank([farther, nearer]),
                             Self.paypal(Self.edges() + [sale], funding: hasFunding ? [funding] : []))
         try await desk.totals(3_173 + 137 + 263)
-        let near = try await desk.id(nearer), far = try await desk.id(farther)
-        try desk.notices(leftOut: [far])
+        var near = try await desk.id(nearer), far = try await desk.id(farther)
+        // With a deposit one of the two is in the pair; which one is the engine's to say.
+        if hasFunding, desk.store.dashboard?.pairs?.map(\.bank) == [far] { swap(&near, &far) }
+        try desk.notices(pairs: hasFunding ? [near] : [], leftOut: [far])
         try desk.mark(near, true)
         try desk.mark(far, false)
         try desk.wording(far, matched: false)
@@ -339,9 +357,9 @@ struct PaypalLeftOutOutsideTests {
         try await desk.take(Self.bank([debit]), Self.paypal(Self.edges() + [sale], funding: hasFunding ? [funding] : []))
         try await desk.totals(4_719 + 137 + 263)
         let id = try await desk.id(debit)
-        try desk.notices(leftOut: hasFunding ? [] : [id])
+        try desk.notices(pairs: hasFunding ? [id] : [], leftOut: hasFunding ? [] : [id])
         try desk.mark(id, hasFunding)
-        try desk.wording(id, matched: hasFunding)
+        try desk.wording(id, matched: hasFunding, paired: hasFunding)
     }
 
     @Test(arguments: [false, true])
@@ -357,7 +375,7 @@ struct PaypalLeftOutOutsideTests {
                                         funding: firstFundingRow ? [funding] : []))
         try await desk.totals(7_425 + 137 + 263, months: ["2025-09": 7_425 + 137, "2025-10": 0, "2025-11": 263])
         let a = try await desk.id(first), b = try await desk.id(second), c = try await desk.id(third)
-        try desk.notices(leftOut: firstFundingRow ? [b, c] : [a, b, c])
+        try desk.notices(pairs: firstFundingRow ? [a] : [], leftOut: firstFundingRow ? [b, c] : [a, b, c])
         try desk.mark(a, firstFundingRow)
         try desk.mark(b, false)
         try desk.mark(c, false)
@@ -574,7 +592,7 @@ struct PaypalLeftOutOutsideTests {
         try await desk.totals(1_873 + 2_947)
         try await desk.take(Self.paypal(Self.edges() + [Self.purchase("2025-09-14", 1_873)]))
         try await desk.totals(2 * 1_873 + 137 + 263)
-        try desk.notices(leftOut: [left], sortedByHand: [sorted])
+        try desk.notices(mayCountTwice: [sorted], leftOut: [left])
         try desk.mark(sorted, true, topUp: false)
         try desk.mark(left, false)
     }
@@ -596,25 +614,5 @@ struct PaypalLeftOutOutsideTests {
         try desk.notices(leftOut: [id])
         try desk.mark(id, false)
         #expect(try await desk.phone.ledger.receipt(joinedTo: id) != nil)
-    }
-
-    @Test func anUnavailableMatchAnswerLeavesTheTotalsAndTheOrdinaryLine() async throws {
-        let url = try #require(AresiumEngine.bundledScriptURL())
-        let script = try String(contentsOf: url, encoding: .utf8) + """
-        ;globalThis.AresiumEngine = {
-            ...globalThis.AresiumEngine,
-            paypalTopUpMatches: () => { throw new Error("Match answer unavailable"); }
-        };
-        """
-        let desk = try await Desk.open(engine: AresiumEngine(script: script))
-        let debit = Self.debit("2025-09-20", 3_181)
-        try await desk.take(Self.bank([debit]), Self.paypal(Self.edges()))
-        try await desk.totals(137 + 263)
-        let id = try await desk.id(debit)
-        try desk.notices()
-        try desk.mark(id, nil, topUp: true)
-        let row = try desk.notCounted(id)
-        let account = try #require(row.transaction.accountName)
-        #expect(row.line(language: .english) == "Own transfers, \(account)")
     }
 }

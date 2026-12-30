@@ -119,7 +119,7 @@ struct TourScreen<Header: View>: View {
                                                       tour.setCategoriesShown(true)
                                                   },
                                                   reviewPayments: {}, openImports: {}, openSettings: tour.openSettings,
-                                                  band: nil))
+                                                  sortPayments: nil, band: nil))
     }
 
     /// Filling the made-up store (a moment), or it could not be made.

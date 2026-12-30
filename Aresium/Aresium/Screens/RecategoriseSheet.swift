@@ -30,7 +30,7 @@ struct RecategoriseSheet<Window: CategoryWindow>: View {
                                 }
                                     .disabled(window.newCategory.isMaking)   // the new category is picked in the mode it was asked in
                             }
-                            Text(verbatim: CategoryWindowWording.modeLine(window.mode))
+                            Text(verbatim: window.line)
                                 .lookFont(13).foregroundStyle(palette.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             tiles

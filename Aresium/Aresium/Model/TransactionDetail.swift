@@ -38,6 +38,8 @@ struct TransactionDetail: Codable {
     let externalId: String
     let raw: JSONValue
     var ledgerRevision: LedgerRevision? = nil
+    /// From the dashboard's row, as its category.
+    var paypalMark: PaypalMark? = nil
 
     private enum CodingKeys: String, CodingKey {
         case id, place, bankName, isOwnName, ownNameSource, nameKey, amount, counted, paidBack, paidBackBy, paysBack
@@ -151,6 +153,7 @@ extension TransactionDetail {
             categorized = category != CategoryName.uncategorised
             categorySource = nil
         }
+        paypalMark = row.paypalMark
         counted = row.counted
         paidBack = row.paidBack
         func links(_ links: [PaymentLink]?) -> [PaybackDetailLink]? {

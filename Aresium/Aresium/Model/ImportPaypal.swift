@@ -99,71 +99,57 @@ nonisolated extension ImportTables {
 }
 
 extension PhoneLedger {
-    /// The bank debits among `payments` that go to PayPal, whatever days its files have: the one with a purchase can come
-    /// later, and a shop rule made from its debit would hide it.
-    func debitsToPaypal(among payments: [LedgerPayment], engine: AresiumEngine) async -> Set<String> {
+    /// The bank payments among `payments` to PayPal or from it, whatever days its files have and whether they are there: the
+    /// one with a purchase can come later, and a shop rule made from its bank payment would hide it.
+    func paypalLines(among payments: [LedgerPayment], engine: AresiumEngine) async -> Set<String> {
         let bank = payments.filter { $0.source == "bank" }
         guard let first = bank.map(\.bookingDate).min(), let last = bank.map(\.bookingDate).max() else { return [] }
-        // The engine names the debits on days that PayPal's file covers: ask as if one covered them all.
+        // The engine names the debits on days that PayPal's file covers: ask as if one covered them all, and as if money from
+        // PayPal went there, for it tells PayPal by the same text.
         let everyDay = EngineImportSpan(accountId: "paypal", source: "paypal", firstDay: first, lastDay: last, isIncluded: true)
+        let asked = bank.map { payment in
+            var line = payment.sorting()
+            line.amount = -abs(line.amount)
+            return line
+        }
         do {
-            let debits = try await engine.paypalTopUps(bank.map { $0.sorting() },
-                                                       phoneCoverage: EnginePhoneCoverage(today: last, importSpans: [everyDay]))
-            return Set(bank.indices.compactMap { debits[$0] ? bank[$0].id : nil })
+            let lines = try await engine.paypalTopUps(asked, phoneCoverage: EnginePhoneCoverage(today: last, importSpans: [everyDay]))
+            return Set(bank.indices.compactMap { lines[$0] ? bank[$0].id : nil })
         } catch {
             // Without an answer each selected bank payment changes alone. A shop rule could hide real purchases.
             return Set(bank.map(\.id))
         }
     }
 
-    /// The bank debits to PayPal each kind of notice would name as the ledger is now.
-    func paypalPayments(engine: AresiumEngine, catalog: CategoryCatalog, today: String,
-                        preferences: DashboardPreferences) async throws -> [PaypalNotice.Kind: Set<String>] {
+    /// Whether PayPal's own file was ever imported. Most stores have none, and nothing about PayPal is counted there.
+    func hasPaypalPayments() throws -> Bool {
         var paypal = FetchDescriptor<StoredPayment>(predicate: #Predicate { $0.source == "paypal" })
         paypal.fetchLimit = 1
-        guard try !fetch(paypal).isEmpty else { return [:] }
+        return try !fetch(paypal).isEmpty
+    }
 
-        let stored = try allStoredPayments()
-        let admission = PaymentAdmission(try importRecords())
-        let counted = countedPayments(in: stored, admission: admission)
-        let byHand = counted.rows.filter { $0.categorySource == .manual || $0.categorySource == .single }
-        var sorted = try sortedByHand(byHand, stored: stored, transfers: catalog.transferIDs)
+    /// The bank payments each kind of notice would name as the ledger is now.
+    func paypalPayments(engine: AresiumEngine, catalog: CategoryCatalog, today: String,
+                        preferences: DashboardPreferences) async throws -> [PaypalNotice] {
+        guard try hasPaypalPayments() else { return [] }
+        let counted = try countedPayments()
         let dashboard = try await dashboard(engine: engine, catalog: catalog, language: .current, today: today,
                                             preferences: preferences)
         guard counted.token == dashboard.ledgerRevision else { throw BatchChangeError.changed }
-        // Empty sets would say that nothing was affected, and the next answer would name old payments as new ones.
-        guard !dashboard.paypalMatchesMissing else { throw BatchChangeError.unavailable }
-        for movement in dashboard.cash?.movements ?? [] where movement.kind == .receipt {
-            sorted.subtract(movement.paidFrom ?? [])
-        }
-        // Whoever put a payment into Own transfers by hand has decided that it doesn't count.
-        let decided = Set(byHand.map(\.id))
-        var named: [PaypalNotice.Kind: Set<String>] = [:]
-        for row in dashboard.transactions {
-            if sorted.contains(row.id), row.paypalMatched == true, PaypalNotice.Kind.sortedByHand.applies(to: row) {
-                named[.sortedByHand, default: []].insert(row.id)
-            } else if !decided.contains(row.id), PaypalNotice.Kind.leftOut.applies(to: row) {
-                named[.leftOut, default: []].insert(row.id)
-            }
-        }
-        return named
+        let pairs = pairs(dashboard.pairs ?? [], in: counted.rows, transfers: catalog.transferIDs)
+        let decided = Set(counted.rows.lazy.filter(\.categorySource.isByHand).map(\.id))
+        return (pairs.ids.isEmpty ? [] : [pairs]) + PaypalNotice.alone(in: dashboard, decided: decided)
     }
 
-    /// The bank's debits that the person gave a category which counts, without those linked to a receipt or a repayment.
-    private func sortedByHand(_ byHand: [LedgerPayment], stored: [LedgerPayment], transfers: Set<String>) throws -> Set<String> {
-        var candidates = Set<String>()
-        for row in byHand where row.source == "bank" {
-            if let category = row.category, !transfers.contains(category) { candidates.insert(row.id) }
+    private func pairs(_ pairs: [PaypalPair], in payments: [LedgerPayment], transfers: Set<String>) -> PaypalNotice {
+        let purchases = Dictionary(pairs.compactMap { pair in pair.purchase.map { (pair.bank, $0) } }, uniquingKeysWith: { first, _ in first })
+        guard !purchases.isEmpty else { return PaypalNotice(kind: .pairs, ids: []) }
+        let rows = Dictionary(payments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var sorted: [String: Bool] = [:]
+        for (bank, purchase) in purchases {
+            guard let bank = rows[bank], PaypalHandover.isChosen(bank, transfers: transfers) else { continue }
+            sorted[bank.id] = rows[purchase].map { $0.category == bank.category || !PaypalHandover.isOpen($0) } ?? false
         }
-        guard !candidates.isEmpty else { return [] }
-
-        // Even a repayment in a file left out of the totals still holds its link.
-        for row in stored {
-            for link in row.paysBack ?? [] {
-                candidates.remove(row.id)
-                candidates.remove(link.payment)
-            }
-        }
-        return candidates.subtracting(try takenPayments(besides: nil))
+        return PaypalNotice(pairs: purchases, sorted: sorted)
     }
 }

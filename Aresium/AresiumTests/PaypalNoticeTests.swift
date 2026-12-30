@@ -45,16 +45,17 @@ struct PaypalNoticeTests {
         }
     }
 
-    /// A purchase (negative) or a deposit from the bank (positive), in whole units.
+    /// A purchase (negative) or a deposit from the bank (positive), in whole units. A deposit names the purchase of its day.
     func paypal(_ rows: [(String, Int)], name: String = "fictional.csv", currency: String = "EUR",
                         shop: String = "Fictional Shop") -> ImportFile {
-        var lines = ["Datum,Name,Typ,Währung,Brutto,Netto,Transaktionscode,Auswirkung auf Guthaben"]
+        var lines = ["Datum,Name,Typ,Währung,Brutto,Netto,Transaktionscode,Auswirkung auf Guthaben,Zugehöriger Transaktionscode"]
+        func code(_ index: Int) -> String { "FICTIONAL-\(currency)-\(rows[index].0)-\(index)" }
         for (index, row) in rows.enumerated() {
             let type = row.1 < 0 ? "Allgemeine Zahlung" : "Bankgutschrift auf PayPal-Konto"
             let amount = "\"\(row.1),00\""
             let side = row.1 < 0 ? "Debit" : "Credit"
-            let code = "FICTIONAL-\(currency)-\(row.0)-\(index)"
-            lines.append("\(row.0),\(shop),\(type),\(currency),\(amount),\(amount),\(code),\(side)")
+            let purchase = row.1 < 0 ? nil : rows.firstIndex { $0.0 == row.0 && $0.1 < 0 }
+            lines.append("\(row.0),\(shop),\(type),\(currency),\(amount),\(amount),\(code(index)),\(side),\(purchase.map(code) ?? "")")
         }
         return ImportFile(name: name, data: Data((lines.joined(separator: "\n") + "\n").utf8))
     }
@@ -193,19 +194,22 @@ struct PaypalNoticeTests {
         #expect(try await desk.phone.ledger.learned()["fiktivladen"] == "groceries")
     }
 
-    @Test func sharedBankAccountOnlyTheNearestDebitUsesThePurchaseAndItsFunding() async throws {
+    @Test func sharedBankAccountOnlyOneOfTheEqualDebitsUsesThePurchaseAndItsFunding() async throws {
         let desk = try await Desk()
         // The second user of the shared account paid the same amount a day later and made another purchase.
         let ids = try await desk.sorted([("16.09.2025", 20), ("17.09.2025", 20), ("18.09.2025", 31)])
         let file = paypal([("15.09.2025", -20), ("15.09.2025", 20)])
         let result = try await desk.give(file)
         let notice = try #require(result.paypalNotices.first)
-        #expect(notice.ids == [ids[0]])
-        #expect(notice.message(language: .english) == "1 bank payment to PayPal that you sorted yourself still counts. If the purchase counts in PayPal’s file too, it counts twice.")
-        #expect(notice.message(language: .german) == "1 Bankbuchung an PayPal, die du selbst einsortiert hast, zählt weiterhin. Zählt der Einkauf auch über die PayPal-Datei, zählt er doppelt.")
+        #expect(result.paypalNotices.map(\.kind) == [.pairs])
+        #expect(notice.ids.count == 1 && notice.ids.isSubset(of: [ids[0], ids[1]]))
+        #expect(notice.message(language: .english) == "You paid for 1 purchase with PayPal. It is in your bank’s file too, so it counts once. Your categories stay.")
+        #expect(notice.message(language: .german) == "1 Einkauf hast du mit PayPal bezahlt. Er steht auch in der Datei deiner Bank, deshalb zählt er nur einmal. Deine Kategorien bleiben.")
         desk.timer.advance(by: .seconds(30))
         #expect(desk.imports.banner?.id == result.id)
-        #expect(desk.store.dashboard?.total.expense == 91)
+        #expect(desk.store.dashboard?.total.expense == 71)
+        let purchaseID = try #require(result.results.first?.newIDs.first)
+        #expect(try await desk.phone.payment(purchaseID)?.category == "groceries", "the purchase takes the payment's category over")
         #expect(try await desk.phone.payment(ids[0])?.categorySource == .manual)
         #expect(try await desk.phone.payment(ids[1])?.categorySource == .single)
 
@@ -222,8 +226,8 @@ struct PaypalNoticeTests {
         let result = try await desk.give(paypal([("15.09.2025", -18), ("20.09.2025", -22)]))
         let notice = try #require(result.paypalNotices.first)
         #expect(notice.ids == Set(ids))
-        #expect(notice.message(language: .english) == "2 bank payments to PayPal that you sorted yourself still count. If the purchases count in PayPal’s file too, they count twice.")
-        #expect(notice.message(language: .german) == "2 Bankbuchungen an PayPal, die du selbst einsortiert hast, zählen weiterhin. Zählen die Einkäufe auch über die PayPal-Datei, zählen sie doppelt.")
+        #expect(notice.message(language: .english) == "2 payments may count twice: from your bank’s file and from PayPal’s.")
+        #expect(notice.message(language: .german) == "2 Buchungen zählen vielleicht doppelt: aus der Datei deiner Bank und aus der von PayPal.")
         let dashboard = try #require(desk.store.dashboard)
         #expect(dashboard.total.expense == 80)
         let rows = notice.rows(in: dashboard)
@@ -279,7 +283,7 @@ struct PaypalNoticeTests {
         #expect(restored.paypalNotices.first?.ids == Set(ids))
     }
 
-    @Test func moneyInAnOrdinaryShopAndAutomaticCategoriesAreNotHandSortedDebits() async throws {
+    @Test func moneyInAnOrdinaryShopAndAutomaticCategoriesAreNotNamed() async throws {
         let desk = try await Desk()
         let bank = PhoneTest.vrBank([("15.09.2025", "PayPal Europe", "Fictional credit", 1100),
                                      ("15.09.2025", "Fictional Books", "Fictional order", -1200),
@@ -293,7 +297,82 @@ struct PaypalNoticeTests {
             try await desk.phone.ledger.setCategory(id, category: "groceries", source: source)
         }
         let result = try await desk.give(paypal((11...14).map { ("15.09.2025", -$0) }))
-        #expect(result.paypalNotices.isEmpty)
+        // The one with a receipt's category counts, as the purchase does.
+        #expect(result.paypalNotices == [PaypalNotice(kind: .mayCountTwice, ids: [ids[3]])])
+    }
+
+    /// The engine says it of a bank credit too: the person sorted it as income, and PayPal's file has the withdrawal.
+    @Test func moneyFromPaypalSortedAsIncomeMayCountTwice() async throws {
+        let desk = try await Desk(), phone = desk.phone
+        try await phone.choose("selling-things")
+        let first = try await desk.give(PhoneTest.vrBank([("15.09.2025", "PayPal Europe", "PayPal Auszahlung", 2500),
+                                                          ("16.09.2025", "PayPal Europe", "Fictional order", -1200),
+                                                          ("17.09.2025", "PayPal Europe", "PayPal Auszahlung", 3000)]))
+        let ids = try #require(first.results.first?.newIDs)
+        try await phone.ledger.setCategory(ids[0], category: "selling-things", source: .single)
+        try await phone.ledger.setCategory(ids[1], category: "groceries", source: .single)
+        try await phone.ledger.setCategory(ids[2], category: CategoryCatalog.ownTransfers, source: .single)
+        await desk.store.reloadAfterTransactionChange()
+
+        func named(_ marked: Set<String>, apart: Bool = false, topUp: Bool? = nil) throws -> (notice: PaypalNotice?, rows: [TransactionRow]) {
+            var dashboard = try #require(desk.store.dashboard)
+            for index in dashboard.transactions.indices where marked.contains(dashboard.transactions[index].id) {
+                dashboard.transactions[index].paypalMatched = true
+                dashboard.transactions[index].paypalTopUp = topUp
+                if apart { dashboard.transactions[index].paypalMark = .apart }
+            }
+            let notices = PaypalNotice.alone(in: dashboard, decided: [])
+            #expect(notices.count <= 1 && notices.allSatisfy { $0.kind == .mayCountTwice && $0.waits })
+            return (notices.first, notices.first?.rows(in: dashboard) ?? [])
+        }
+        let onlyPurchases = "If a purchase already counts in PayPal’s file, open the bank payment and change its category to Own transfers."
+        let moneyIn = " Money that came from PayPal belongs in Own transfers if the sale is in PayPal’s file."
+
+        // The third one is in Own transfers: it counts nowhere, so it can't count twice.
+        let both = try named(Set(ids))
+        #expect(both.notice?.ids == [ids[0], ids[1]] && both.rows.map(\.id) == [ids[1], ids[0]])
+        #expect(both.notice?.message(language: .english) == "2 payments may count twice: from your bank’s file and from PayPal’s.")
+        #expect(both.notice?.guidance(for: both.rows, language: .english) == onlyPurchases + moneyIn)
+        #expect(both.notice?.guidance(for: both.rows, language: .german).hasSuffix(
+            " Geld, das von PayPal kam, gehört in „Eigene Umbuchungen“, wenn der Verkauf in der PayPal-Datei steht.") == true)
+        let credit = try named([ids[0]])
+        #expect(credit.notice?.ids == [ids[0]] && credit.notice?.guidance(for: credit.rows, language: .english) == onlyPurchases + moneyIn)
+        let debit = try named([ids[1]])
+        #expect(debit.notice?.ids == [ids[1]] && debit.notice?.guidance(for: debit.rows, language: .english) == onlyPurchases)
+
+        // One the person lets count is decided, and one with a repayment or a cash entry counts nowhere anyway.
+        #expect(try named(Set(ids), apart: true).notice == nil && named(Set(ids), topUp: true).notice == nil)
+
+        // As the guidance says: for this payment alone, and then it isn't named any more.
+        let moved = try await desk.store.switchCategory(ids: [ids[0]], to: "Own transfers")
+        #expect(moved.followUp == nil && moved.changed.bankPayments == 1)
+        #expect(try await phone.ledger.learned().isEmpty)
+        #expect(try named(Set(ids)).notice?.ids == [ids[1]])
+    }
+
+    /// The same through the files: the income stays as the person sorted it until they put it into Own transfers.
+    @Test func aWithdrawalSortedAsIncomeStaysAndIsNamed() async throws {
+        let desk = try await Desk(), phone = desk.phone
+        try await phone.choose("selling-things")
+        let first = try await desk.give(PhoneTest.vrBank([("17.09.2025", "PayPal Europe", "PayPal Auszahlung", 2500)]))
+        let id = try #require(first.results.first?.newIDs.first)
+        try await phone.ledger.setCategory(id, category: "selling-things", source: .single)
+        await desk.store.reloadAfterTransactionChange()
+        let file = ImportFile(name: "sale.csv", data: Data("""
+            Datum,Name,Typ,Währung,Brutto,Netto,Transaktionscode,Auswirkung auf Guthaben,Zugehöriger Transaktionscode
+            14.09.2025,Fictional Buyer,Allgemeine Zahlung,EUR,"25,00","25,00",FICTIONAL-SALE,Credit,
+            16.09.2025,,Von Nutzer eingeleitete Abbuchung,EUR,"-25,00","-25,00",FICTIONAL-OUT,Debit,
+
+            """.utf8))
+        let result = try await desk.give(file)
+        #expect(result.paypalNotices == [PaypalNotice(kind: .mayCountTwice, ids: [id])])
+        func row() throws -> Transaction { try #require(desk.store.dashboard?.transactions.first { $0.id == id }) }
+        #expect(try row().categoryName == "Selling things" && row().incomeBuckets == ["Selling things"] && row().paypalMark == nil)
+        #expect(try desk.store.rowActions(for: row()).contains(.changeCategory))
+
+        _ = try await desk.store.switchCategory(ids: [id], to: "Own transfers")
+        #expect(try row().incomeBuckets.isEmpty)
+        #expect(desk.imports.banner?.paypalNotices.isEmpty == true)
     }
 
     @Test func theMissingMonthIsCoveredByOneZipButNotByTwoSeparateFiles() async throws {
@@ -318,7 +397,7 @@ struct PaypalNoticeTests {
                                          ("16.09.2025", 50), ("17.09.2025", 60)])
         let result = try await desk.give(paypal([("15.07.2025", -90), ("16.09.2025", -80),
                                                  ("17.09.2025", -95), ("17.09.2025", 60)]))
-        #expect(result.paypalNotices.first?.ids == [ids[4]])
+        #expect(result.paypalNotices.map(\.kind) == [.pairs] && result.paypalNotices.first?.ids == [ids[4]])
     }
 
     @Test func theDateLimitsCurrencyAndTodayStillApplyInsideCoverage() async throws {
@@ -442,7 +521,7 @@ struct PaypalNoticeTests {
         #expect(next.paypalNotices.isEmpty)
     }
 
-    @Test func transferCategoriesReceiptsAndEitherEndOfARepaymentStayOut() async throws {
+    @Test func transferCategoriesStayOutAndReceiptsAndRepaymentsDoNot() async throws {
         let desk = try await Desk()
         let ids = try await desk.sorted((11...15).map { ("15.09.2025", $0) })
         let phone = desk.phone
@@ -457,7 +536,7 @@ struct PaypalNoticeTests {
         _ = try await phone.setPayback(from: payer, to: ids[3], amount: 5)
         phone.setSubtractPaybacks(false)
         let result = try await desk.give(paypal((11...15).map { ("15.09.2025", -$0) }))
-        #expect(result.paypalNotices.first?.ids == [ids[4]])
+        #expect(result.paypalNotices == [PaypalNotice(kind: .mayCountTwice, ids: [ids[2], ids[3], ids[4]])])
         #expect(try await phone.receipt(joinedTo: ids[2])?.id == receipt.id)
         #expect(try await phone.payment(payer)?.paysBack?.first?.payment == ids[3])
     }

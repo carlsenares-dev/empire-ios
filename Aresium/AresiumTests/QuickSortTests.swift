@@ -102,7 +102,7 @@ struct QuickSortTests {
         #expect(Set(groups.flatMap(\.ids)) == Set(notSorted.map(\.id)))
 
         let tally = store.quickSortTally
-        #expect(tally.names == 6 && tally.payments == 14 && tally.hasRepeats)
+        #expect(tally.names == 6 && tally.payments == 14)
     }
 
     @Test func serverModeHasNoGroups() async throws {
@@ -212,7 +212,7 @@ struct QuickSortTests {
         #expect(QuickSortWording.offerTitle(store.quickSortTally) == "3 payments not sorted")
         #expect(QuickSortWording.offerLine(store.quickSortTally) == "From 1 name.", "each takes a tap of its own")
         let notSorted = store.route(category: CategoryName.uncategorised, side: .expenses, scope: .month("2025-10"))
-        #expect(!store.offersQuickSort(on: notSorted), "only single payments, as quick to sort in the list")
+        #expect(store.offersQuickSort(on: notSorted))
 
         let flow = QuickSortFlow(store: store)
         let first = try #require(flow.card)
@@ -409,7 +409,7 @@ struct QuickSortTests {
 
     // MARK: the card on Not sorted's list
 
-    @Test func theCardShowsOnNotSortedsMonthListWhileANameHasMore() async throws {
+    @Test func theCardShowsOnNotSortedsMonthListWhileSomethingIsToSort() async throws {
         let (_, store) = try await setup([
             payment("k1", "Fiktiv Kiosk", day: "2025-09-05"), payment("k2", "Fiktiv Kiosk", day: "2025-10-05"),
             payment("l1", "Fiktiv Laden", day: "2025-10-06"),
@@ -424,10 +424,11 @@ struct QuickSortTests {
         #expect(!store.offersQuickSort(on: store.route(category: "Groceries", side: .expenses, scope: .month("2025-10"))))
         #expect(QuickSortWording.cardLine(store.quickSortTally) == "2 names, 3 payments, all months")
 
-        // Only single payments left: a list's own tap is as quick, so no card.
+        // Also when every name has only one payment.
         let (_, singles) = try await setup([payment("k1", "Fiktiv Kiosk"), payment("l1", "Fiktiv Laden")])
-        #expect(!singles.offersQuickSort(on: singles.route(category: CategoryName.uncategorised, side: .expenses,
-                                                           scope: .month("2025-10"))))
+        #expect(singles.offersQuickSort(on: singles.route(category: CategoryName.uncategorised, side: .expenses,
+                                                          scope: .month("2025-10"))))
+        #expect(QuickSortWording.cardLine(singles.quickSortTally) == "2 names, 2 payments, all months")
     }
 
     // MARK: words

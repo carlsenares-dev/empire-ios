@@ -166,6 +166,7 @@ extension PhoneBackend {
         try await ledger.addReceipt(receipt, learning: learning)
         if let change = ShopNames.change(read: receipt.shopAsRead, saved: receipt.shop) { try await ledger.apply(change) }
         let matched = try await matchSaved(receipt.id)
+        if case .joined = matched { await handOverCategories() }
         try await refresh()
         return try await ledger.receiptSaved(receipt.id, matched: matched)
     }
@@ -192,6 +193,7 @@ extension PhoneBackend {
         // A payment left without the category it had from the receipt is sorted again with the others not sorted.
         if replaced.paymentID != nil, again || after.category == nil { try await sort() }
         let matched = again ? try await matchSaved(id) : .updated
+        if case .joined = matched { await handOverCategories() }
         try await refresh()
         return try await ledger.receiptSaved(id, matched: matched)
     }
@@ -267,6 +269,7 @@ extension PhoneBackend {
             }
             return .refused(reason, next)
         case .joined, .alreadyJoined, .declined:
+            if choice != .declined { await handOverCategories() }
             #if DEBUG
             try await beforeWork?(.refreshReceiptAnswer)
             #endif
@@ -300,6 +303,7 @@ extension PhoneBackend {
         switch choice {
         case .joined, .alreadyJoined:
             retireReceiptQuestions(for: receipt)
+            await handOverCategories()
             try await refresh()
         case .refused, .declined: break
         }
@@ -487,6 +491,16 @@ nonisolated enum ReceiptDay {
     }
 
     static func day(_ date: Date) -> String { LedgerExport.day(date, calendar: calendar) }
+
+    /// Days since 1970 for a `YYYY-MM-DD` day (the engine's `dayNumber`), nil when it is not one.
+    static func number(_ day: String) -> Int? {
+        let parts = day.prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        guard let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return nil }
+        return Int((date.timeIntervalSince1970 / 86_400).rounded())
+    }
 }
 
 /// The words for receipts (English here, German in the catalog): pure, so tests pin both languages.

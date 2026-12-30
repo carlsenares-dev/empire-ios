@@ -89,12 +89,15 @@ struct MonthRoot {
         case paymentsToCheck(Int)
         /// Every import with bank payments is left out: Imports.
         case everyImportLeftOut
+        /// After an update (`CountedTwice`): their list.
+        case countedTwice(Int)
 
         var id: String {
             switch self {
             case .chooseCategories: "chooseCategories"
             case .paymentsToCheck: "paymentsToCheck"
             case .everyImportLeftOut: "openImports"
+            case .countedTwice: "countedTwice"
             }
         }
 
@@ -103,6 +106,7 @@ struct MonthRoot {
             case .chooseCategories: ChooseCategoriesWording.cardTitle(language: language)
             case let .paymentsToCheck(count): ImportPresentation.openChecks(count, language: language)
             case .everyImportLeftOut: language.string("No bank payment counts")
+            case let .countedTwice(count): language.string("\(count) payments counted twice")
             }
         }
 
@@ -112,6 +116,9 @@ struct MonthRoot {
             case .paymentsToCheck: ImportPresentation.checkLine(language: language)
             case .everyImportLeftOut:
                 language.string("Every import with bank payments is left out. Open Imports to take one back in.")
+            case let .countedTwice(count):
+                count == 1 ? language.string("Now it counts once. Some past months can show less spending.")
+                    : language.string("Now each counts once. Some past months can show less spending.")
             }
         }
 
@@ -121,6 +128,7 @@ struct MonthRoot {
             case .chooseCategories: language.string("Choose categories")
             case .paymentsToCheck: language.string("Check payments")
             case .everyImportLeftOut: language.string("Open Imports")
+            case .countedTwice: language.string("See payments")
             }
         }
     }
@@ -229,13 +237,15 @@ struct MonthCategories {
     let paymentCount: Int
 }
 
-/// What `monthRoot` built last: for the store's revision, the month shown, the day the app opened on and the language.
+/// What `monthRoot` built last: for the store's revision, the month shown, the day the app opened on, the language and the
+/// payments that were counted twice.
 struct MonthRootCache {
     let revision: Int
     let month: String?
     let openedOn: String?
     let language: AppLanguage
-    /// Without its notices, which are read anew each time.
+    let countedTwice: Set<String>
+    /// Its notices: only the payments counted twice, for which every payment is looked at. The others are read anew each time.
     let root: MonthRoot
 }
 
@@ -286,23 +296,26 @@ extension MonthRoot {
 
 extension DashboardStore {
     /// The Month screen for Current's month. `paymentsToCheck`: what an import holds back for a check (`ImportStore`).
-    /// Built once per revision, month, opening day and language; the notices are read anew each time.
+    /// Built once per revision, month, opening day, language and payments counted twice; the other notices are read anew
+    /// each time.
     func monthRoot(paymentsToCheck: Int = 0, language: AppLanguage = .current) -> MonthRoot {
         var notices: [MonthRoot.Notice] = []
         if waitsForCategories { notices.append(.chooseCategories) }
         if paymentsToCheck > 0 { notices.append(.paymentsToCheck(paymentsToCheck)) }
         if everyImportLeftOut { notices.append(.everyImportLeftOut) }
+        let countedTwice = phone?.countedTwice.payments ?? []
         let month = currentMonth?.key
         var root: MonthRoot
         if let built = builtMonthRoot, built.revision == revision, built.month == month, built.openedOn == openedOn,
-           built.language == language {
+           built.language == language, built.countedTwice == countedTwice {
             root = built.root
         } else {
             root = buildMonthRoot(language: language)
+            if let twice = phone?.countedTwice.notice(in: dashboard) { root.notices = [.countedTwice(twice.ids.count)] }
             builtMonthRoot = MonthRootCache(revision: revision, month: month, openedOn: openedOn, language: language,
-                                            root: root)
+                                            countedTwice: countedTwice, root: root)
         }
-        root.notices = notices
+        root.notices = notices + root.notices
         return root
     }
 

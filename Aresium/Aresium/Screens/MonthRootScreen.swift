@@ -8,16 +8,20 @@ struct MonthRootActions {
     let chooseCategories: () -> Void
     let reviewPayments: () -> Void
     let openImports: () -> Void
+    var seeCountedTwice: () -> Void = {}
     let openSettings: () -> Void
+    /// The line for the payments not sorted opens Quick sort; nil: no line (in the tour, and while the offer after an
+    /// import waits for its answer).
+    let sortPayments: (() -> Void)?
     /// The band at the end: Wine on, or off back to the appearance chosen before; nil: the band is only the word (Look
     /// around changes no setting).
     let band: (() -> Void)?
 }
 
 /// The Month screen: the gear, the name and the import at the top; the month's result as the big chrome number with
-/// the month's name under it; the cards for Income and Expenses; the notices; the months to choose from by year, the chosen one
-/// on a clear glass capsule; the band at the very end. Every figure comes from
-/// `DashboardStore.monthRoot`.
+/// the month's name under it; the cards for Income and Expenses; the notices; the line for the payments not sorted;
+/// the months to choose from by year, the chosen one on a clear glass capsule; the band at the very end. Every figure
+/// comes from `DashboardStore.monthRoot`, the line's number from Quick sort (`quickSortNow`).
 struct MonthRootScreen: View {
     let store: DashboardStore
     let paymentsToCheck: Int
@@ -113,8 +117,12 @@ struct MonthRootScreen: View {
                 }
                 .padding(.top, 20).padding(.horizontal, 20)
             }
+            let unsorted = actions.sortPayments == nil ? nil : store.quickSortNow
+            if let unsorted, let sort = actions.sortPayments {
+                UnsortedLine(tally: unsorted, sort: sort).padding(.top, root.notices.isEmpty ? 14 : 4)
+            }
             if !root.months.isEmpty {
-                months(root).id("months").padding(.top, 34)
+                months(root).id("months").padding(.top, unsorted == nil ? 34 : 24)
             }
         }
     }
@@ -167,6 +175,7 @@ struct MonthRootScreen: View {
         case .chooseCategories: actions.chooseCategories()
         case .paymentsToCheck: actions.reviewPayments()
         case .everyImportLeftOut: actions.openImports()
+        case .countedTwice: actions.seeCountedTwice()
         }
     }
 }
@@ -460,6 +469,37 @@ struct QuietLink: View {
         .foregroundStyle(ink)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Not sorted
+
+/// How many payments of all months wait to be sorted ("26 not sorted"), in the figures' type with their small chevron,
+/// centred under both: quieter than a notice. The line's whole width, at least 44 pt high, is the button to Quick sort.
+/// VoiceOver says the full words and where it leads.
+private struct UnsortedLine: View {
+    let tally: QuickSortTally
+    let sort: () -> Void
+
+    var body: some View {
+        Button(action: sort) {
+            HStack(spacing: 5) {
+                Text(verbatim: QuickSortWording.monthLine(tally)).font(.system(.subheadline, weight: .medium))
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(AresiumColor.label)
+                Image(systemName: "chevron.right").scaledFont(10, weight: .bold)
+                    .foregroundStyle(AresiumColor.chevron)
+                    .accessibilityHidden(true)
+            }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)          // as the figures' labels, never above the figures
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MonthFigureStyle())
+        .padding(.horizontal, 20)
+        .accessibilityLabel(Text(verbatim: QuickSortWording.offerTitle(tally)))
+        .accessibilityHint(Text("Opens the sorting."))
+        .accessibilityIdentifier("unsortedLine")
     }
 }
 
