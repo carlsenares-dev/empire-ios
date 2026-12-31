@@ -41,11 +41,6 @@ nonisolated struct PaypalCardBill: Equatable, Sendable {
         language.string("Taken off for these PayPal purchases")
     }
 
-    /// Under them. No file says which bill a purchase is on, so neither does this.
-    static func note(language: AppLanguage = .current) -> String {
-        language.string("Each purchase counts on its own. Your files don’t say which card bill it is on.")
-    }
-
     /// The purchase's day, and what it cost where only a part of it was taken off here.
     func purchaseLine(_ purchase: Purchase, now: Date = .now, language: AppLanguage = .current) -> String {
         let day = PaybackWording.day(purchase.date, now: now, language: language)

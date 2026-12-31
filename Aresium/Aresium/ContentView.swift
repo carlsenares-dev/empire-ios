@@ -667,7 +667,6 @@ struct ContentView: View {
                                                   chooseCategories: { cover.places.month.choosesCategories = true },
                                                   reviewPayments: imports.reviewPayments,
                                                   openImports: openImports,
-                                                  seeCountedTwice: seeCountedTwice,
                                                   openSettings: { cover.showsSettings = true },
                                                   sortPayments: imports.offersQuickSort ? nil : {
                                                       cover.places.month.quickSort = QuickSortFlow(store: store)
@@ -677,13 +676,6 @@ struct ContentView: View {
             guard !theme.isAnimating else { return }
             theme.send(.band, reduceMotion: true)
         }), allowsPaypalCardQuestion: !imports.isBusy && !imports.asksPaypalCard)
-    }
-
-    /// The payments that counted twice before the update. Seen once, the row has said it.
-    private func seeCountedTwice() {
-        guard let told = store.phone?.countedTwice, let notice = told.notice(in: store.dashboard) else { return }
-        imports.openPaypalNotice = notice
-        told.settle()
     }
 
     private func openImports() {

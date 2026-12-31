@@ -29,6 +29,11 @@ struct PaypalNoticeTests {
             return banner
         }
 
+        /// The bank payments that don't count because the purchase in PayPal's file does.
+        func paired() -> Set<String> {
+            Set((store.dashboard?.transactions ?? []).filter { $0.paypalMark == .purchaseCounts }.map(\.id))
+        }
+
         /// One account, with a different reference for each payment. Return the bank IDs in file order.
         func sorted(_ debits: [(String, Int)]) async throws -> [String] {
             let bank = PhoneTest.vrBank(debits.enumerated().map { index, debit in
@@ -200,13 +205,9 @@ struct PaypalNoticeTests {
         let ids = try await desk.sorted([("16.09.2025", 20), ("17.09.2025", 20), ("18.09.2025", 31)])
         let file = paypal([("15.09.2025", -20), ("15.09.2025", 20)])
         let result = try await desk.give(file)
-        let notice = try #require(result.paypalNotices.first)
-        #expect(result.paypalNotices.map(\.kind) == [.pairs])
-        #expect(notice.ids.count == 1 && notice.ids.isSubset(of: [ids[0], ids[1]]))
-        #expect(notice.message(language: .english) == "You paid for 1 purchase with PayPal. It is in your bank’s file too, so it counts once. Your categories stay.")
-        #expect(notice.message(language: .german) == "1 Einkauf hast du mit PayPal bezahlt. Er steht auch in der Datei deiner Bank, deshalb zählt er nur einmal. Deine Kategorien bleiben.")
-        desk.timer.advance(by: .seconds(30))
-        #expect(desk.imports.banner?.id == result.id)
+        #expect(result.paypalNotices.isEmpty && desk.paired().count == 1 && desk.paired().isSubset(of: [ids[0], ids[1]]))
+        desk.timer.advance(by: .seconds(5))
+        #expect(desk.imports.banner == nil, "what went right needs no message: it closes by itself")
         #expect(desk.store.dashboard?.total.expense == 71)
         let purchaseID = try #require(result.results.first?.newIDs.first)
         #expect(try await desk.phone.payment(purchaseID)?.category == "groceries", "the purchase takes the payment's category over")
@@ -226,8 +227,10 @@ struct PaypalNoticeTests {
         let result = try await desk.give(paypal([("15.09.2025", -18), ("20.09.2025", -22)]))
         let notice = try #require(result.paypalNotices.first)
         #expect(notice.ids == Set(ids))
-        #expect(notice.message(language: .english) == "2 payments may count twice: from your bank’s file and from PayPal’s.")
-        #expect(notice.message(language: .german) == "2 Buchungen zählen vielleicht doppelt: aus der Datei deiner Bank und aus der von PayPal.")
+        #expect(notice.message(language: .english) == "2 payments may count twice")
+        #expect(notice.message(language: .german) == "2 Buchungen zählen vielleicht doppelt")
+        #expect(notice.guidance(language: .english) == "Is the same purchase or sale in Aresium twice? Tap the payment and choose Own transfers.")
+        #expect(notice.guidance(language: .german) == "Steht derselbe Einkauf oder Verkauf zweimal in Aresium? Tippe die Zahlung an und wähle „Eigene Umbuchungen“.")
         let dashboard = try #require(desk.store.dashboard)
         #expect(dashboard.total.expense == 80)
         let rows = notice.rows(in: dashboard)
@@ -321,24 +324,16 @@ struct PaypalNoticeTests {
                 dashboard.transactions[index].paypalTopUp = topUp
                 if apart { dashboard.transactions[index].paypalMark = .apart }
             }
-            let notices = PaypalNotice.alone(in: dashboard, decided: [])
-            #expect(notices.count <= 1 && notices.allSatisfy { $0.kind == .mayCountTwice && $0.waits })
+            let notices = PaypalNotice.all(in: dashboard, decided: [])
+            #expect(notices.count <= 1 && notices.allSatisfy { $0.kind == .mayCountTwice })
             return (notices.first, notices.first?.rows(in: dashboard) ?? [])
         }
-        let onlyPurchases = "If a purchase already counts in PayPal’s file, open the bank payment and change its category to Own transfers."
-        let moneyIn = " Money that came from PayPal belongs in Own transfers if the sale is in PayPal’s file."
 
         // The third one is in Own transfers: it counts nowhere, so it can't count twice.
         let both = try named(Set(ids))
         #expect(both.notice?.ids == [ids[0], ids[1]] && both.rows.map(\.id) == [ids[1], ids[0]])
-        #expect(both.notice?.message(language: .english) == "2 payments may count twice: from your bank’s file and from PayPal’s.")
-        #expect(both.notice?.guidance(for: both.rows, language: .english) == onlyPurchases + moneyIn)
-        #expect(both.notice?.guidance(for: both.rows, language: .german).hasSuffix(
-            " Geld, das von PayPal kam, gehört in „Eigene Umbuchungen“, wenn der Verkauf in der PayPal-Datei steht.") == true)
-        let credit = try named([ids[0]])
-        #expect(credit.notice?.ids == [ids[0]] && credit.notice?.guidance(for: credit.rows, language: .english) == onlyPurchases + moneyIn)
-        let debit = try named([ids[1]])
-        #expect(debit.notice?.ids == [ids[1]] && debit.notice?.guidance(for: debit.rows, language: .english) == onlyPurchases)
+        #expect(both.notice?.message(language: .english) == "2 payments may count twice")
+        #expect(try named([ids[0]]).notice?.ids == [ids[0]] && named([ids[1]]).notice?.ids == [ids[1]])
 
         // One the person lets count is decided, and one with a repayment or a cash entry counts nowhere anyway.
         #expect(try named(Set(ids), apart: true).notice == nil && named(Set(ids), topUp: true).notice == nil)
@@ -397,7 +392,7 @@ struct PaypalNoticeTests {
                                          ("16.09.2025", 50), ("17.09.2025", 60)])
         let result = try await desk.give(paypal([("15.07.2025", -90), ("16.09.2025", -80),
                                                  ("17.09.2025", -95), ("17.09.2025", 60)]))
-        #expect(result.paypalNotices.map(\.kind) == [.pairs] && result.paypalNotices.first?.ids == [ids[4]])
+        #expect(result.paypalNotices.isEmpty && desk.paired() == [ids[4]])
     }
 
     @Test func theDateLimitsCurrencyAndTodayStillApplyInsideCoverage() async throws {

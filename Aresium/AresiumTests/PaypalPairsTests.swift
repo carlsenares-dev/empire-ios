@@ -88,13 +88,9 @@ struct PaypalPairsTests {
             #expect(after.map(\.category) == before.map(\.category) && after.map(\.categorySource) == before.map(\.categorySource))
         }
 
-        #expect(result.paypalNotices.map(\.kind) == [.pairs] && result.paypalNotices.first?.ids == Set(ids))
-        let notice = try #require(result.paypalNotices.first)
-        #expect(notice.message(language: .english) == "You paid for 3 purchases with PayPal. They are in your bank’s file too, so each counts once. Your categories stay.")
-        #expect(notice.message(language: .german) == "3 Einkäufe hast du mit PayPal bezahlt. Sie stehen auch in der Datei deiner Bank, deshalb zählt jeder nur einmal. Deine Kategorien bleiben.")
-        desk.timer.advance(by: .seconds(30))
-        #expect(desk.imports.banner?.id == result.id, "it stays until Close")
-        for id in ids { #expect(try row(id, in: desk).paypalMark == .purchaseCounts) }
+        #expect(desk.paired() == Set(ids) && result.paypalNotices.isEmpty)
+        desk.timer.advance(by: .seconds(5))
+        #expect(desk.imports.banner == nil, "nothing to tell: it closes by itself")
     }
 
     /// The purchase keeps what the person chose for it, also leaving it unsorted.
@@ -138,11 +134,9 @@ struct PaypalPairsTests {
         _ = try await desk.phone.switchCategory(id: bought[0].id, to: "Groceries")
         let result = try await desk.give(bank())
         #expect(spending(desk) == 96)
-        let notice = try #require(result.paypalNotices.first)
-        #expect(result.paypalNotices.count == 1 && notice.kind == .pairs && notice.ids.count == 3 && !notice.waits)
-        #expect(notice.message(language: .english) == "You paid for 3 purchases with PayPal. They are in your bank’s file too, so each counts once.")
+        #expect(desk.paired().count == 3 && result.paypalNotices.isEmpty)
         desk.timer.advance(by: .seconds(5))
-        #expect(desk.imports.banner == nil, "nothing of theirs changed: it closes by itself")
+        #expect(desk.imports.banner == nil, "nothing to tell: it closes by itself")
 
         for file in [bank(), paypal()] { #expect(try await desk.give(file).paypalNotices.isEmpty) }
         #expect(spending(desk) == 96)
@@ -151,7 +145,7 @@ struct PaypalPairsTests {
     @Test func bothInOneSelection() async throws {
         let desk = try await Desk()
         let result = try await desk.give(bank(), paypal())
-        #expect(result.paypalNotices.map(\.kind) == [.pairs] && result.paypalNotices.first?.ids.count == 3)
+        #expect(desk.paired().count == 3 && result.paypalNotices.isEmpty)
         #expect(spending(desk) == 96)
     }
 
@@ -168,11 +162,11 @@ struct PaypalPairsTests {
         await desk.store.reloadAfterTransactionChange()
         #expect(spending(desk) == 96, "the bank's payments, in the categories they kept")
         #expect(desk.store.dashboard?.total.categories.first { $0.name == "Groceries" }?.total == 96)
-        #expect(desk.imports.banner?.paypalNotices.isEmpty == true)
+        #expect(desk.paired().isEmpty)
         try await phone.setImportLeftOut(id, to: false)
         await desk.store.reloadAfterTransactionChange()
         #expect(spending(desk) == 96)
-        #expect(desk.imports.banner?.paypalNotices.first?.ids == Set(ids))
+        #expect(desk.paired() == Set(ids) && desk.imports.banner?.paypalNotices.isEmpty == true)
 
         let plan = try await phone.deletionPlan(id)
         #expect(plan.categories == 0, "the bank's payments keep the same category")
@@ -211,7 +205,7 @@ struct PaypalPairsTests {
         #expect(spending(desk) == 96.0 + 31)
         #expect(try row(ids[1], in: desk).paypalMark == .apart && row(ids[1], in: desk).categoryName == "Groceries")
         #expect(try await phone.payment(ids[1])?.categorySource == .apart)
-        #expect(desk.imports.banner?.paypalNotices.first?.ids == [ids[0], ids[2]])
+        #expect(desk.paired() == [ids[0], ids[2]])
         #expect(try await change.undo.perform() == .undone)
         #expect(spending(desk) == 96)
 
@@ -221,7 +215,7 @@ struct PaypalPairsTests {
         try await desk.give(paypal([("25.09.2025", 12)], name: "later.csv"))
         #expect(spending(desk) == 96.0 + 31 + 12)
         let again = try await desk.give(bank())
-        #expect(again.paypalNotices.allSatisfy { !$0.ids.contains(ids[1]) }, "the person has decided it")
+        #expect(again.paypalNotices.isEmpty, "the person has decided it")
         let once = try #require(try await desk.store.countOnce(ids[1]))
         #expect(once.message == "This payment counts once")
         #expect(spending(desk) == 96.0 + 12)
@@ -453,58 +447,37 @@ struct PaypalPairsTests {
         #expect(try await restored.dashboard().total.expense == 96)
         let bought = try await restored.ledger.payments().filter { $0.source == "paypal" && $0.amountValue < 0 }
         #expect(bought.count == 3 && bought.allSatisfy { $0.category == "groceries" && $0.categorySource == .single })
-        #expect(restored.countedTwice.payments.isEmpty && !restored.countedTwice.isDue)
     }
 
-    // MARK: once after the update
+    // MARK: the update
 
-    /// The store as an earlier version left it, opened by this one.
-    private func updated(_ desk: Desk, defaults: UserDefaults) async throws -> (PhoneBackend, DashboardStore) {
+    /// The store as an earlier version left it, its purchases without their payments' categories, opened by this one.
+    /// `hasPaypal`: PayPal's file was in it, or comes in now.
+    @Test(arguments: [true, false]) func aStoreFromAnEarlierVersionCountsOnce(hasPaypal: Bool) async throws {
+        let desk = try await Desk()
+        _ = try await sorted(desk, [("16.09.2025", 20), ("19.09.2025", 31)])
+        try await desk.give(bank([("22.09.2025", 45)]))
+        if hasPaypal {
+            try await desk.give(paypal())
+            for one in try await purchases(desk) { try await desk.phone.ledger.setCategory(one.id, category: nil, source: .none) }
+        }
+        let defaults = PhoneTest.defaults()
+        defaults.set("old", forKey: PhoneBackend.learnedVersionKey)
         let phone = PhoneBackend(ledger: desk.phone.ledger, engine: desk.phone.engine, defaults: defaults, engineVersion: { "new" })
         phone.today = { "2025-10-30" }
         try await phone.load()
         let store = DashboardStore(phone: phone, showsCurrency: false)
         await store.reload()
-        return (phone, store)
-    }
-
-    @Test func theMonthScreenSaysItOnceAfterTheUpdate() async throws {
-        let desk = try await Desk()
-        let ids = try await sorted(desk, [("16.09.2025", 20), ("19.09.2025", 31)])
-        let third = try #require(try await desk.give(bank([("22.09.2025", 45)])).results.first?.newIDs.first)
-        try await desk.give(paypal())
-        for one in try await purchases(desk) { try await desk.phone.ledger.setCategory(one.id, category: nil, source: .none) }
-        let defaults = PhoneTest.defaults()
-        defaults.set("old", forKey: PhoneBackend.learnedVersionKey)
-
-        let (phone, store) = try await updated(desk, defaults: defaults)
+        if !hasPaypal {
+            _ = try await phone.importFiles([paypal()])
+            await store.reload()
+        }
         #expect(store.dashboard?.total.expense == 96)
-        #expect(phone.countedTwice.payments == Set(ids) && !phone.countedTwice.payments.contains(third), "an unsorted one never counted")
-        #expect(store.monthRoot().notices == [.countedTwice(2)])
-        #expect(store.builtMonthRoot?.root.notices == [.countedTwice(2)], "read once for each dashboard, not at every redraw")
-        let notice = MonthRoot.Notice.countedTwice(2)
-        #expect(notice.title(language: .english) == "2 payments counted twice" && notice.title(language: .german) == "2 Zahlungen zählten doppelt")
-        #expect(notice.line(language: .english) == "Now each counts once. Some past months can show less spending.")
-        #expect(notice.line(language: .german) == "Jetzt zählt jede einmal. In manchen Monaten können deine Ausgaben dadurch niedriger sein.")
-        #expect(notice.action(language: .english) == "See payments" && notice.action(language: .german) == "Buchungen ansehen")
-        #expect(MonthRoot.Notice.countedTwice(1).title(language: .german) == "1 Zahlung zählte doppelt")
-        #expect(MonthRoot.Notice.countedTwice(1).line(language: .german).hasPrefix("Jetzt zählt sie einmal."))
-
-        // Still there at the next start, without the one that is no pair any more.
-        let (next, later) = try await updated(desk, defaults: defaults)
-        #expect(later.monthRoot().notices == [.countedTwice(2)])
-        _ = try await later.countToo(ids[0])
-        #expect(later.monthRoot().notices == [.countedTwice(1)])
-        let list = try #require(next.countedTwice.notice(in: later.dashboard))
-        #expect(list.rows(in: try #require(later.dashboard)).map(\.id) == [ids[1]])
-        next.countedTwice.settle()
-        #expect(later.monthRoot().notices.isEmpty)
-        let (_, last) = try await updated(desk, defaults: defaults)
-        #expect(last.monthRoot().notices.isEmpty, "seen once")
+        #expect(store.monthRoot().notices.isEmpty)
     }
 
-    /// A payment in dollars pairs with the purchase in euros that PayPal took it for. It was in no total before either.
-    @Test func aPaymentInAnotherCurrencyNeverCountedTwice() async throws {
+    /// A payment in dollars pairs with the purchase in euros that PayPal took it for. It is in no total.
+    @Test func aPaymentInAnotherCurrencyMakesAPairToo() async throws {
         let desk = try await Desk()
         _ = try await desk.phone.setHomeCurrency(.euro)
         let first = try await desk.give(ImportFile(name: "vr.csv", data: Data("""
@@ -526,41 +499,6 @@ struct PaypalPairsTests {
             """.utf8)))
         for id in ids { #expect(try row(id, in: desk).paypalMark == .purchaseCounts) }
         #expect(try row(ids[1], in: desk).isForeignCurrency && spending(desk) == 41)
-        let defaults = PhoneTest.defaults()
-        defaults.set("old", forKey: PhoneBackend.learnedVersionKey)
-
-        let (phone, store) = try await updated(desk, defaults: defaults)
-        #expect(phone.countedTwice.payments == [ids[0]])
-        #expect(store.monthRoot().notices == [.countedTwice(1)])
-    }
-
-    @Test func aNewStoreAndARestoredOneSayNothing() async throws {
-        let desk = try await Desk()
-        _ = try await sorted(desk)
-        try await desk.give(paypal())
-        #expect(desk.phone.countedTwice.payments.isEmpty && desk.store.monthRoot().notices.isEmpty)
-
-        let defaults = PhoneTest.defaults()
-        defaults.set("old", forKey: PhoneBackend.learnedVersionKey)
-        let phone = try await PhoneCountingTests.backend(engine: desk.phone.engine, defaults: defaults)
-        #expect(phone.countedTwice.isDue)
-        try await phone.restore(try await desk.phone.export().encoded())
-        let store = DashboardStore(phone: phone, showsCurrency: false)
-        await store.reload()
-        #expect(store.dashboard?.total.expense == 96 && store.monthRoot().notices.isEmpty)
-    }
-
-    /// The first dashboard after the update has none: pairs that come later never counted twice.
-    @Test func anUpdateWithoutPairsIsDone() async throws {
-        let desk = try await Desk()
-        _ = try await sorted(desk)
-        let defaults = PhoneTest.defaults()
-        defaults.set("old", forKey: PhoneBackend.learnedVersionKey)
-        let (phone, store) = try await updated(desk, defaults: defaults)
-        #expect(!phone.countedTwice.isDue)
-        _ = try await phone.importFiles([paypal()])
-        await store.reload()
-        #expect(store.dashboard?.total.expense == 96 && store.monthRoot().notices.isEmpty)
     }
 }
 

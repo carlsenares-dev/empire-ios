@@ -15,13 +15,9 @@ nonisolated struct PaypalCardQuestion: Equatable, Sendable {
 
         /// "Card bill: €500.00 on 5 Nov": its latest one that would count less.
         func billLine(currency: HomeCurrency, now: Date = .now, language: AppLanguage = .current) -> String {
-            let (amount, day) = bill(currency: currency, now: now, language: language)
+            let amount = Money.precise(Double(candidate.bill.cents) / 100, currency: currency, language: language)
+            let day = PaybackWording.day(candidate.bill.day, now: now, language: language)
             return language.string("Card bill: \(amount) on \(day)")
-        }
-
-        fileprivate func bill(currency: HomeCurrency, now: Date, language: AppLanguage) -> (amount: String, day: String) {
-            (Money.precise(Double(candidate.bill.cents) / 100, currency: currency, language: language),
-             PaybackWording.day(candidate.bill.day, now: now, language: language))
         }
     }
 
@@ -47,23 +43,14 @@ nonisolated struct PaypalCardQuestion: Equatable, Sendable {
         return language.string("\(single.candidate.purchases) PayPal purchases may count twice")
     }
 
-    /// Why, and with one account one of its bills. The files don't say that the purchases are on that one.
-    func reason(now: Date = .now, language: AppLanguage = .current) -> String {
-        guard let single else { return language.string("You paid them by card, and the card’s bill counts too.") }
-        let (amount, day) = single.bill(currency: currency, now: now, language: language)
-        return language.string("You paid them by card, and the card’s bill counts too, for example \(amount) on \(day) from “\(single.name)”.")
-    }
-
     func question(language: AppLanguage = .current) -> String {
         guard let single else { return Self.whichAccount(language: language) }
         return language.string("Are all cards you use at PayPal paid from “\(single.name)”?")
     }
 
-    /// What an answer does, and when No is the right one. With several accounts No says that itself (`noDetail`).
-    func notes(language: AppLanguage = .current) -> [String] {
-        guard single != nil else { return [language.string("Its card bills then count without these purchases.")] }
-        return [language.string("Yes: the card bills count without these purchases."),
-                language.string("No: if another account pays too, or you also import the card’s own file.")]
+    /// When No is the right answer. With several accounts that answer says it itself.
+    func note(language: AppLanguage = .current) -> String? {
+        single == nil ? nil : language.string("If another account pays too, choose No.")
     }
 
     func title(for choice: Choice, language: AppLanguage = .current) -> String {
@@ -86,10 +73,6 @@ nonisolated struct PaypalCardQuestion: Equatable, Sendable {
     }
 
     static func noAccount(language: AppLanguage = .current) -> String { language.string("Another account, or several") }
-
-    static func noDetail(language: AppLanguage = .current) -> String {
-        language.string("Also if you import the card’s own file")
-    }
 }
 
 nonisolated struct PaypalCardSetting: Equatable, Sendable {
@@ -145,13 +128,13 @@ nonisolated struct PaypalCardSetting: Equatable, Sendable {
             options.insert(Option(account: id, title: selectedAccountName, isChosen: true), at: 0)
         }
         return options + [Option(account: nil, title: PaypalCardQuestion.noAccount(language: language),
-                                 detail: PaypalCardQuestion.noDetail(language: language), isChosen: answer == .no)]
+                                 detail: language.string("Also if you import the card’s own file"), isChosen: answer == .no)]
     }
 
     static func title(language: AppLanguage = .current) -> String { language.string("PayPal purchases by card") }
 
     static func explanation(language: AppLanguage = .current) -> String {
-        language.string("If you choose an account, its card bills count without what you paid by card at PayPal. Otherwise both count in full.")
+        language.string("If you choose an account, PayPal purchases by card count once.")
     }
 }
 
