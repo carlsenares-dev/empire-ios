@@ -156,6 +156,8 @@ final class PhoneStoreHolder {
             // An open on a detached task may still be touching the files.
             _ = await oldOpening?.result
             await messages?.idle()
+            // First, as anything after it can fail: an answer about these accounts says nothing about the next ones.
+            CardPurchaseAnswer.write(nil, to: defaults)
             do { try deleteStore(storage) }
             catch {
                 messages?.resumeAfterDeletion()

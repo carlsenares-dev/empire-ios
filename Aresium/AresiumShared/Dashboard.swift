@@ -26,6 +26,7 @@ nonisolated struct Dashboard: Codable {
     /// file, day or category can change them.
     var pairs: [PaypalPair]? = nil
     var accounts: AccountsProjection? = nil
+    var paypalCard: [PaypalCard]? = nil
 
     var accountNames: [String: String] = [:]
     /// Latest admitted booking through the projection cutoff in the balance currency, by account.
@@ -34,6 +35,8 @@ nonisolated struct Dashboard: Codable {
     /// The accounts whose payments are all in another currency than the home one: `accounts` has none of them. Always
     /// empty with the euro as home. Not part of its JSON.
     var otherCurrencyAccounts: Set<String> = []
+    /// The bank and card accounts with an import that isn't left out (`accountNames` has all). Not part of its JSON.
+    var countingAccounts: Set<String> = []
     var everyImportLeftOut = false
     var ledgerRevision: LedgerRevision? = nil
     var reviewAccounts: [String: Set<String>]? = nil
@@ -53,7 +56,7 @@ nonisolated struct Dashboard: Codable {
     // is built by PaymentNames.apply and must never decode or encode under that API key.
     private enum CodingKeys: String, CodingKey {
         case version, months, categories, incomeBuckets, transactions, overview, total, byMonth, spend, income, pick
-        case cash, paybacksIgnored, categoryChangedPaymentIds, suspendedPaybacks, pairs, accounts
+        case cash, paybacksIgnored, categoryChangedPaymentIds, suspendedPaybacks, pairs, accounts, paypalCard
     }
 
     static func decode(_ data: Data) throws -> Dashboard {
@@ -68,6 +71,24 @@ nonisolated struct Dashboard: Codable {
         }
         return try decode(Data(contentsOf: url))
     }
+}
+
+nonisolated struct CardPurchase: Codable, Equatable, Sendable {
+    let payment: String
+    let cents: Int
+}
+
+nonisolated struct PaypalCard: Codable, Equatable, Sendable {
+    struct Bill: Codable, Equatable, Sendable {
+        let payment: String
+        let day: String
+        let cents: Int
+    }
+
+    let account: String
+    let purchases: Int
+    let cents: Int
+    let bill: Bill
 }
 
 /// One movement of money that stands in the bank's file and in PayPal's. Exactly one of `purchase` and `withdrawal` is there.
@@ -189,6 +210,7 @@ nonisolated struct Transaction: Codable, Identifiable {
     let incomeBuckets: [String]
     var counted: Double? = nil
     var paidBack: Double? = nil
+    var cardPurchases: [CardPurchase]? = nil
     var paidBackBy: [PaymentLink]? = nil
     var paysBack: [PaymentLink]? = nil
     var countedAmount: Double { counted ?? amount }

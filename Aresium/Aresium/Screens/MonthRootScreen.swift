@@ -36,6 +36,10 @@ struct MonthRootScreen: View {
     let actions: MonthRootActions
     /// Look around's way out, "Done" at the top's start; nil in the person's own app.
     var leave: (() -> Void)? = nil
+    /// The line that opens the question about PayPal purchases paid by card may show (never while an import runs or its result asks
+    /// the same).
+    var allowsPaypalCardQuestion = false
+    @State private var showsPaypalCardQuestion = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var chosenMonth
     /// The year a tap opened in the month list (`YearList`): 0: every year closed; nil: the chosen month's (or the newest).
@@ -81,6 +85,8 @@ struct MonthRootScreen: View {
         // A container of its own, so its buttons keep their names (on the whole screen the name would replace theirs).
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("monthRoot")
+        .sheet(isPresented: $showsPaypalCardQuestion) { PaypalCardMonthSheet(store: store) }
+        .asksForWindow { [showsPaypalCardQuestion ? "paypalCardQuestion" : nil] }
     }
 
     /// The content's top, where a link shows the screen from.
@@ -117,12 +123,21 @@ struct MonthRootScreen: View {
                 }
                 .padding(.top, 20).padding(.horizontal, 20)
             }
+            let asksPaypalCard = allowsPaypalCardQuestion && store.paypalCardQuestion != nil
             let unsorted = actions.sortPayments == nil ? nil : store.quickSortNow
-            if let unsorted, let sort = actions.sortPayments {
-                UnsortedLine(tally: unsorted, sort: sort).padding(.top, root.notices.isEmpty ? 14 : 4)
+            if asksPaypalCard || unsorted != nil {
+                VStack(spacing: 0) {
+                    if asksPaypalCard {
+                        MonthQuietLink(title: PaypalCardQuestion.monthLine()) { showsPaypalCardQuestion = true }
+                            .accessibilityHint(Text("Opens the question."))
+                            .accessibilityIdentifier("paypalCardMonthLine")
+                    }
+                    if let unsorted, let sort = actions.sortPayments { UnsortedLine(tally: unsorted, sort: sort) }
+                }
+                .padding(.top, root.notices.isEmpty ? 14 : 4)
             }
             if !root.months.isEmpty {
-                months(root).id("months").padding(.top, unsorted == nil ? 34 : 24)
+                months(root).id("months").padding(.top, asksPaypalCard || unsorted != nil ? 24 : 34)
             }
         }
     }
@@ -482,9 +497,22 @@ private struct UnsortedLine: View {
     let sort: () -> Void
 
     var body: some View {
-        Button(action: sort) {
+        MonthQuietLink(title: QuickSortWording.monthLine(tally), action: sort)
+            .accessibilityLabel(Text(verbatim: QuickSortWording.offerTitle(tally)))
+            .accessibilityHint(Text("Opens the sorting."))
+            .accessibilityIdentifier("unsortedLine")
+    }
+}
+
+/// A quiet line under the figures that opens something: in the figures' type, centred, with their small chevron.
+private struct MonthQuietLink: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
             HStack(spacing: 5) {
-                Text(verbatim: QuickSortWording.monthLine(tally)).font(.system(.subheadline, weight: .medium))
+                Text(verbatim: title).font(.system(.subheadline, weight: .medium))
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(AresiumColor.label)
                 Image(systemName: "chevron.right").scaledFont(10, weight: .bold)
@@ -497,9 +525,6 @@ private struct UnsortedLine: View {
         }
         .buttonStyle(MonthFigureStyle())
         .padding(.horizontal, 20)
-        .accessibilityLabel(Text(verbatim: QuickSortWording.offerTitle(tally)))
-        .accessibilityHint(Text("Opens the sorting."))
-        .accessibilityIdentifier("unsortedLine")
     }
 }
 

@@ -380,8 +380,32 @@ final class PhoneBackend {
         subtractPaybacks = enabled
     }
 
+    private(set) var cardPurchaseAnswer: CardPurchaseAnswer?
+
+    private func saveCardPurchaseAnswer(_ answer: CardPurchaseAnswer?) {
+        guard cardPurchaseAnswer != answer else { return }
+        CardPurchaseAnswer.write(answer, to: defaults)
+        cardPurchaseAnswer = answer
+    }
+
+    private func recheckCardPurchaseAnswer() async {
+        guard cardPurchaseAnswer?.accountID != nil, let accounts = try? await ledger.cardPurchaseAccounts(), !isEnded else { return }
+        saveCardPurchaseAnswer(cardPurchaseAnswer?.kept(with: accounts))
+    }
+
+    /// Answer against the accounts that were on screen. If the ledger changed while the question
+    /// was open, refresh it before taking an answer.
+    func answerCardPurchases(paidFrom id: String?, matching token: LedgerRevision) async throws {
+        let observer = await ledger.batchObserver()
+        let accounts = try await ledger.cardPurchaseAccounts()
+        try checkActive()
+        guard let answer = CardPurchaseAnswer.given(for: id, among: accounts),
+              observer.publish(at: token, { saveCardPurchaseAnswer(answer) }) else { throw BatchChangeError.changed }
+    }
+
     var dashboardPreferences: DashboardPreferences {
-        DashboardPreferences(ownNames: ownNames, subtractPaybacks: subtractPaybacks)
+        DashboardPreferences(ownNames: ownNames, subtractPaybacks: subtractPaybacks,
+                             cardPurchaseAnswer: cardPurchaseAnswer)
     }
     /// Today as `YYYY-MM-DD` for the dashboard (tests pin it).
     @ObservationIgnored var today: () -> String = { LedgerExport.day(.now) }
@@ -413,6 +437,7 @@ final class PhoneBackend {
         self.defaults = defaults
         self.ownNames = defaults.object(forKey: Self.ownNamesKey) as? Bool ?? true
         self.subtractPaybacks = defaults.object(forKey: Self.subtractPaybacksKey) as? Bool ?? true
+        self.cardPurchaseAnswer = CardPurchaseAnswer.read(from: defaults)
         self.engineVersion = engineVersion
         countedTwice = CountedTwice(defaults: defaults)
     }
@@ -428,7 +453,8 @@ final class PhoneBackend {
         countedTwice.storeOpened(countedBefore: defaults.string(forKey: Self.learnedVersionKey) != nil)
         try await refreshAfterSortingIfNeeded()
         _ = try await runImportWork { _ in true }
-        try await refresh()
+        // The app can have ended between an account's deletion and the answer's own save.
+        try await refresh(revalidatingCardPurchaseAnswer: true)
     }
 
     private func refreshAfterSortingIfNeeded() async throws {
@@ -470,7 +496,7 @@ final class PhoneBackend {
         return SHA256.hash(data: script).map { String(format: "%02x", $0) }.joined()
     }
 
-    func refresh() async throws {
+    func refresh(revalidatingCardPurchaseAnswer: Bool = false) async throws {
         let interval = PickerTiming.begin("refresh")
         defer { interval.end() }
         #if DEBUG
@@ -480,9 +506,12 @@ final class PhoneBackend {
         for _ in 0..<3 {
             let token = observer.token
             let value = try await ledger.summary()
+            let accounts = revalidatingCardPurchaseAnswer && cardPurchaseAnswer?.accountID != nil
+                ? try await ledger.cardPurchaseAccounts() : nil
             guard !isEnded else { throw LedgerError.ended }
             let published = observer.publish(at: token) {
                 PickerTiming.measure("summary.publish") { if summary != value { summary = value } }
+                if let accounts { saveCardPurchaseAnswer(cardPurchaseAnswer?.kept(with: accounts)) }
                 restoredPaymentCountAwaitingRefresh = nil
             }
             if published { return }
@@ -740,7 +769,7 @@ final class PhoneBackend {
         for payment in round.joined.values {
             if let index = results.firstIndex(where: { $0.newIDs.contains(payment) }) { results[index].receiptsJoined += 1 }
         }
-        try await refresh()
+        try await refresh(revalidatingCardPurchaseAnswer: true)
         return results
     }
 
@@ -799,6 +828,9 @@ final class PhoneBackend {
                 try await ask(FileQuestion(read, proposal: proposal))
             case let .saved(added, account):
                 guard let account else { return }
+                // Before the work can be stopped: the file is stored, and its account can end the answer.
+                await recheckCardPurchaseAnswer()
+                try checkActive()
                 result.record(added, account: account)
                 if added.firstHome != nil, choice.home == nil, case .ask = read.firstHome { result.homeQuestion = read.firstHome }
                 attempt.saved.homeQuestion = result.homeQuestion
@@ -987,7 +1019,7 @@ final class PhoneBackend {
                 return question.options.isEmpty ? nil : question
             }
         }
-        do { try await refresh() } catch {
+        do { try await refresh(revalidatingCardPurchaseAnswer: true) } catch {
             Self.storageLog.error("could not refresh after import edit: \(String(describing: error), privacy: .private)")
         }
     }
@@ -1224,7 +1256,7 @@ final class PhoneBackend {
 nonisolated enum PhoneDashboard {
     static func input(payments: [LedgerPayment], list: PhoneCategoryList, today: String, home: HomeCurrency,
                       receipts: [LedgerReceipt] = [], subtractPaybacks: Bool = true,
-                      phoneLedger: EnginePhoneLedger? = nil) -> DashboardSourceInput {
+                      phoneLedger: EnginePhoneLedger? = nil, cardPurchasesPaidFrom: String? = nil) -> DashboardSourceInput {
         let named = Dictionary(list.sortingIDs.compactMap { id in list.name(of: id).map { (id, $0) } },
                                uniquingKeysWith: { first, _ in first })
         let transactions = payments.map { payment in
@@ -1241,7 +1273,7 @@ nonisolated enum PhoneDashboard {
         return DashboardSourceInput(transactions: transactions, categories: list.sourceCategories, today: today,
                                     receipts: receipts.map { source($0, named: named, home: home) },
                                     subtractPaybacks: subtractPaybacks ? nil : false, phoneLedger: phoneLedger,
-                                    homeCurrency: home.code)
+                                    homeCurrency: home.code, cardPurchasesPaidFrom: cardPurchasesPaidFrom)
     }
 
     /// A receipt or cash entry as the engine counts it: in the home currency (a cash receipt in another one with the

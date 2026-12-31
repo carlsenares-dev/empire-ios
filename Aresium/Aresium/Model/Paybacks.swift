@@ -60,6 +60,11 @@ nonisolated enum Paybacks {
         total(((row.amount < 0 ? row.paidBackBy : row.paysBack) ?? []).map(\.amount))
     }
 
+    /// PayPal card deductions are already in whole cents and are independent of repayment links.
+    static func cardPurchaseCents(_ purchases: [CardPurchase]?) -> Int {
+        (purchases ?? []).reduce(0) { addingCents(max(0, $1.cents), to: $0) }
+    }
+
     static func stored(_ cents: Int) -> String {
         String(cents / 100) + String(format: ".%02d", abs(cents % 100))
     }

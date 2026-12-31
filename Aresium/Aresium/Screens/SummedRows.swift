@@ -143,9 +143,8 @@ struct SummedRowLabel: View {
 
     private var line: String {
         let days = SumWording.days(from: sum.firstDay, to: sum.lastDay)
-        let original = sum.rows.reduce(0) { $0 + $1.transaction.amount }
-        guard let back = PaybackWording.summedLine(original: original, counted: sum.total) else { return days }
-        return days.isEmpty ? back : days + ", " + back
+        guard let adjustments = SumWording.adjustments(sum) else { return days }
+        return days.isEmpty ? adjustments : days + ", " + adjustments
     }
 
     @ScaledMetric(relativeTo: .body) private var symbolDrop: CGFloat = 6

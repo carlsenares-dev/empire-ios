@@ -139,7 +139,11 @@ struct LookPaymentLabel: View {
         } else if transfers.map(transaction.isNotCounted) ?? transaction.countsOnNoSide {
             symbols.append("arrow.left.arrow.right")
         }
-        if PaybackWording.rowLine(transaction, name: { _ in nil }) != nil { symbols.append("arrow.uturn.backward") }
+        if Paybacks.cardPurchaseCents(transaction.cardPurchases) > 0 {
+            symbols.append("creditcard")
+        } else if PaybackWording.rowLine(transaction, name: { _ in nil }) != nil {
+            symbols.append("arrow.uturn.backward")
+        }
         return symbols
     }
 

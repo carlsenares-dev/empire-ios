@@ -315,6 +315,11 @@ extension PhoneLedger {
             .map(\.value)
     }
 
+    func cardPurchaseAccounts() throws -> CardPurchaseAnswer.Accounts {
+        let counting = try fetch(FetchDescriptor<StoredImport>(predicate: #Predicate { !$0.isLeftOut })).map(\.account)
+        return CardPurchaseAnswer.Accounts(stored: try accounts().map(\.id), counting: counting)
+    }
+
     @discardableResult
     func setImportLeftOut(_ id: UUID, to leftOut: Bool, token: LedgerRevision? = nil) throws -> Bool {
         if let token, token != batchObserver().token { throw BatchChangeError.changed }

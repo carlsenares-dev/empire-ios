@@ -192,9 +192,7 @@ struct FileCheckSheet: View {
 
     private var readingQuestion: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Does this look right?").font(Font.system(.body, weight: .semibold)).foregroundStyle(AresiumColor.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+            FileCheckQuestionText(text: FileCheckWording.asks(model.mostlyIncoming, home: model.currency.total))
                 .accessibilityAddTraits(.isHeader)
             ViewThatFits(in: .horizontal) {
                 EqualWidthRow {
@@ -298,6 +296,17 @@ struct FileCheckChange: View {
         Text(verbatim: text).font(Font.system(.subheadline, weight: .semibold)).foregroundStyle(AresiumColor.ink)
             .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
             .padding(.top, 16).padding(.horizontal, 4)
+    }
+}
+
+/// The words over the buttons.
+struct FileCheckQuestionText: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text).font(Font.system(.body, weight: .semibold)).foregroundStyle(AresiumColor.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
     }
 }
 

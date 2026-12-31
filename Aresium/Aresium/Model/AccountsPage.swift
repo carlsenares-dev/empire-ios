@@ -250,6 +250,9 @@ nonisolated struct AccountsPage {
             }
             lines.append(line(language.string("Counted differently"), differently, detail: parts.joined(separator: ", ")))
         }
+        if let card = month.paypalCardAdjustmentCents, card != 0 {
+            lines.append(line(language.string("PayPal purchases by card"), card))
+        }
         // "From … to …" only when both ends are known and lie exactly the booked change apart. The ends come from balance
         // anchors (a file's closing, a typed balance), the booked change from the bookings: anchors that disagree (a break
         // between them, statements that don't add up) would put ends beneath the line that contradict it. The running

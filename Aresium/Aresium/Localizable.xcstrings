@@ -77,6 +77,16 @@
         }
       }
     },
+    "%@ already counted at PayPal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ schon bei PayPal gezählt"
+          }
+        }
+      }
+    },
     "%@ and %@" : {
       "localizations" : {
         "de" : {
@@ -93,6 +103,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ zurück"
+          }
+        }
+      }
+    },
+    "%@ booked, %@ already counted at PayPal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ abgebucht, %2$@ schon bei PayPal gezählt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ booked, %2$@ already counted at PayPal"
           }
         }
       }
@@ -697,6 +723,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: Die Daten darin lassen sich auf zwei Arten lesen"
+          }
+        }
+      }
+    },
+    "%lld PayPal purchases may count twice" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld PayPal-Einkauf zählt vielleicht doppelt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld PayPal-Einkäufe zählen vielleicht doppelt"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld PayPal purchase may count twice"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld PayPal purchases may count twice"
+                }
+              }
+            }
           }
         }
       }
@@ -3479,6 +3545,16 @@
         }
       }
     },
+    "Also if you import the card’s own file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auch, wenn du die Kartenumsätze importierst"
+          }
+        }
+      }
+    },
     "Also in" : {
       "localizations" : {
         "de" : {
@@ -3897,6 +3973,16 @@
         }
       }
     },
+    "Another account, or several" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein anderes Konto oder mehrere"
+          }
+        }
+      }
+    },
     "Another bank" : {
       "localizations" : {
         "de" : {
@@ -3953,6 +4039,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App-Version"
+          }
+        }
+      }
+    },
+    "Are all cards you use at PayPal paid from “%@”?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werden alle Karten, die du bei PayPal nutzt, von „%@“ abgebucht?"
           }
         }
       }
@@ -4567,6 +4663,22 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "K"
+          }
+        }
+      }
+    },
+    "Card bill: %@ on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kartenabrechnung: %1$@ am %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Card bill: %1$@ on %2$@"
           }
         }
       }
@@ -5508,6 +5620,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abgelegte Datei"
+          }
+        }
+      }
+    },
+    "Each purchase counts on its own. Your files don’t say which card bill it is on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Einkauf zählt für sich. Auf welcher Kartenabrechnung er steht, sagen deine Dateien nicht."
           }
         }
       }
@@ -6576,6 +6698,16 @@
         }
       }
     },
+    "If you choose an account, its card bills count without what you paid by card at PayPal. Otherwise both count in full." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wählst du ein Konto, zählen seine Kartenabrechnungen ohne das, was du bei PayPal mit Karte bezahlt hast. Sonst zählt beides voll."
+          }
+        }
+      }
+    },
     "Import" : {
       "localizations" : {
         "de" : {
@@ -6952,6 +7084,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seine Buchung, falls er eine hat, zählt wie vorher."
+          }
+        }
+      }
+    },
+    "Its card bills then count without these purchases." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seine Abrechnungen zählen dann ohne die Einkäufe."
           }
         }
       }
@@ -7468,6 +7610,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mehr"
+          }
+        }
+      }
+    },
+    "Most payments in this file would count as money coming in, for example %@ (%@)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die meisten Buchungen in dieser Datei würden als Geldeingang zählen, zum Beispiel %@ (%@)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Most payments in this file would count as money coming in, for example %1$@ (%2$@)."
+          }
+        }
+      }
+    },
+    "Most payments in this file would count as money coming in." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die meisten Buchungen in dieser Datei würden als Geldeingang zählen."
           }
         }
       }
@@ -8058,6 +8226,16 @@
         }
       }
     },
+    "No: if another account pays too, or you also import the card’s own file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nein: Wenn noch ein anderes Konto zahlt oder du auch die Kartenumsätze importierst."
+          }
+        }
+      }
+    },
     "None" : {
       "localizations" : {
         "de" : {
@@ -8094,6 +8272,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine davon"
+          }
+        }
+      }
+    },
+    "Not answered: the card bill counts in full" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch offen: die Kartenabrechnung zählt voll"
           }
         }
       }
@@ -8398,6 +8586,16 @@
         }
       }
     },
+    "Off: the card bill counts in full" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus: die Kartenabrechnung zählt voll"
+          }
+        }
+      }
+    },
     "Old Excel files (.xls) can’t be read. Export as CSV, or save it as .xlsx." : {
       "localizations" : {
         "de" : {
@@ -8678,6 +8876,16 @@
         }
       }
     },
+    "Opens the question." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet die Frage."
+          }
+        }
+      }
+    },
     "Opens the sorting." : {
       "localizations" : {
         "de" : {
@@ -8918,6 +9126,16 @@
         }
       }
     },
+    "Paid from “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgebucht von „%@“"
+          }
+        }
+      }
+    },
     "Paid in another currency" : {
       "localizations" : {
         "de" : {
@@ -8974,6 +9192,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PayPal-Buchungen aus diesen Tagen sind schon gespeichert, aus der kurzen Datei von PayPal. Sie würden doppelt zählen, darum wurde nichts importiert."
+          }
+        }
+      }
+    },
+    "PayPal purchases by card" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PayPal-Einkäufe mit Karte"
+          }
+        }
+      }
+    },
+    "PayPal purchases may count twice" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PayPal-Einkäufe zählen vielleicht doppelt"
           }
         }
       }
@@ -10576,6 +10814,16 @@
         }
       }
     },
+    "Taken off for these PayPal purchases" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgezogen für diese PayPal-Einkäufe"
+          }
+        }
+      }
+    },
     "Taken out, not earned" : {
       "localizations" : {
         "de" : {
@@ -10858,6 +11106,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Währung wurde nicht geändert."
+          }
+        }
+      }
+    },
+    "The data changed. Please answer again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Daten haben sich geändert. Bitte antworte noch einmal."
           }
         }
       }
@@ -12402,6 +12660,16 @@
         }
       }
     },
+    "Which account pays for all cards you use at PayPal?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von welchem Konto werden alle Karten abgebucht, die du bei PayPal nutzt?"
+          }
+        }
+      }
+    },
     "Which column is money in?" : {
       "localizations" : {
         "de" : {
@@ -12742,6 +13010,16 @@
         }
       }
     },
+    "Yes, count them once" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ja, nur einmal zählen"
+          }
+        }
+      }
+    },
     "Yes, import" : {
       "localizations" : {
         "de" : {
@@ -12758,6 +13036,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ja, diese %lld weglassen"
+          }
+        }
+      }
+    },
+    "Yes: the card bills count without these purchases." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ja: Die Abrechnungen zählen ohne diese Einkäufe."
           }
         }
       }
@@ -12818,6 +13106,32 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "You paid them by card, and the card’s bill counts too, for example %@ on %@ from “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hast sie mit Karte bezahlt, und die Kartenabrechnung zählt auch, zum Beispiel %1$@ am %2$@ von „%3$@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You paid them by card, and the card’s bill counts too, for example %1$@ on %2$@ from “%3$@”."
+          }
+        }
+      }
+    },
+    "You paid them by card, and the card’s bill counts too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hast sie mit Karte bezahlt, und die Kartenabrechnung zählt auch."
           }
         }
       }
@@ -13210,6 +13524,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "plus %@"
+          }
+        }
+      }
+    },
+    "purchase of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einkauf über %@"
           }
         }
       }

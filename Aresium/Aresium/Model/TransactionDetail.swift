@@ -40,6 +40,7 @@ struct TransactionDetail: Codable {
     var ledgerRevision: LedgerRevision? = nil
     /// From the dashboard's row, as its category.
     var paypalMark: PaypalMark? = nil
+    var paypalCardBill: PaypalCardBill? = nil
 
     private enum CodingKeys: String, CodingKey {
         case id, place, bankName, isOwnName, ownNameSource, nameKey, amount, counted, paidBack, paidBackBy, paysBack
@@ -156,6 +157,18 @@ extension TransactionDetail {
         paypalMark = row.paypalMark
         counted = row.counted
         paidBack = row.paidBack
+        let cents = Paybacks.cardPurchaseCents(row.cardPurchases)
+        if let counted = row.counted, cents > 0 {
+            let purchases = (row.cardPurchases ?? []).compactMap { part -> PaypalCardBill.Purchase? in
+                guard part.cents > 0, let purchase = rows[part.payment] else { return nil }
+                return .init(payment: purchase.id, place: purchase.place, date: purchase.date,
+                             amount: purchase.amount, cents: part.cents)
+            }
+            paypalCardBill = PaypalCardBill(booked: row.amount, counted: counted, cents: cents,
+                                           purchases: purchases, currency: dashboard.homeCurrency)
+        } else {
+            paypalCardBill = nil
+        }
         func links(_ links: [PaymentLink]?) -> [PaybackDetailLink]? {
             links.map { $0.compactMap { link in
                 rows[link.payment].map {

@@ -75,6 +75,8 @@ nonisolated struct FileQuestion: Equatable, Sendable {
     var earlier: EarlierReading?
     /// How many of its bookings can't be read, so that they would be missing. 0 where the file is refused: that says why.
     var unread = 0
+    /// More of its payments come in than go out; nil: they don't, it is refused, or only its first payments are known.
+    var mostlyIncoming: MostlyIncoming?
 
     /// `basis`: what the file was read with.
     init(check: CurrencyCheck, codes: [String: Int], preview: [BankTxn], basis: ReadBasis, layout: CsvLayout? = nil) {
@@ -107,6 +109,7 @@ nonisolated struct FileQuestion: Equatable, Sendable {
         earlier = proposal?.earlier
         unread = refusal == nil ? read.file.skippedBookedCount ?? 0 : 0
         columns = stop == nil ? nil : LayoutGuess(asRead: read.file)
+        mostlyIncoming = refusal == nil ? MostlyIncoming(read.file.transactions) : nil
     }
 
     var payments: Int { codes.values.reduce(0, +) }
@@ -119,6 +122,21 @@ nonisolated struct FileQuestion: Equatable, Sendable {
 
     /// What the person chooses among when the file can't say what a new store adds up in.
     var homeChoices: [HomeCurrency] { if case let .ask(among, _)? = home { among } else { [] } }
+}
+
+/// More of a file's payments come in than go out. A card whose purchases have no minus reads like this.
+nonisolated struct MostlyIncoming: Equatable, Sendable {
+    /// The largest that comes in and has a name; nil: none has one.
+    let example: BankTxn?
+
+    /// nil: as many go out, or there are too few payments to tell.
+    init?(_ payments: [BankTxn]) {
+        func value(_ payment: BankTxn) -> Double { Double(payment.amount) ?? 0 }
+        let incoming = payments.filter { value($0) > 0 }
+        guard payments.count >= 3, incoming.count > payments.count(where: { value($0) < 0 }) else { return nil }
+        // The engine writes "(no description)" where a row has no words.
+        example = incoming.filter { !["", "(no description)"].contains($0.name) }.max { value($0) < value($1) }
+    }
 }
 
 /// PayPal's file read in one of the two orders its dates allow.
