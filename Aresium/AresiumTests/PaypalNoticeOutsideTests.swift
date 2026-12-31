@@ -138,6 +138,13 @@ struct PaypalNoticeOutsideTests {
             }.sorted()
         }
 
+        /// The bank payments that don't count because the purchase in PayPal's file does.
+        func paired() async throws -> [String] {
+            try await phone.dashboard().transactions.filter { $0.paypalMark == .purchaseCounts }.map {
+                "\($0.date) \(Int(($0.amount * 100).rounded()))"
+            }.sorted()
+        }
+
         /// PayPal's stored payment for this row.
         func storedPurchase(_ purchase: B) async throws -> LedgerPayment {
             let wanted = PaypalNoticeOutsideTests.text(purchase)
@@ -181,8 +188,8 @@ struct PaypalNoticeOutsideTests {
 
         try await desk.take(Self.paypal(Self.edges("2025-08-01", "2025-08-31") + [Self.purchase("2025-08-11", -2_000), Self.purchase("2025-08-25", -999, "Fern Kerzen")],
                                         funding: [Self.purchase("2025-08-11", 2_000)]))
-        #expect(try await desk.named() == Self.texts(mine))
-        #expect(try await desk.listed() == Self.texts(mine), "the list has the same payment")
+        #expect(try await desk.paired() == Self.texts(mine))
+        #expect(try await desk.named().isEmpty, "the result has nothing to say about it")
         #expect(desk.imports.question == nil, "it asks nothing")
 
         let after = [try await desk.stored(mine), try await desk.stored(partners)]
@@ -190,12 +197,6 @@ struct PaypalNoticeOutsideTests {
         #expect(after.map(\.categorySource) == before.map(\.categorySource) && after.map(\.extraCategories) == before.map(\.extraCategories))
         #expect(try await desk.spending() == 4_510 + 1_240 + 2_000 + 999 + 111 + 222, "the purchase counts, its line doesn't")
         #expect(try await desk.storedPurchase(Self.purchase("2025-08-11", -2_000)).category == "groceries")
-
-        let notices = try #require(desk.imports.banner).paypalNotices
-        #expect(notices.map(\.kind) == [.pairs])
-        let words = try #require(notices.first)
-        #expect(Self.plain(words.message(language: .english))
-                == "You paid for 1 purchase with PayPal. It is in your bank's file too, so it counts once. Your categories stay.")
 
         _ = try await desk.phone.switchCategory(id: before[0].id, to: "Own transfers")
         #expect(try await desk.spending() == 4_510 + 1_240 + 2_000 + 999 + 111 + 222, "its category changes nothing")
@@ -220,9 +221,8 @@ struct PaypalNoticeOutsideTests {
         try await desk.take(paypal)
         #expect(try await desk.named().isEmpty)
         try await desk.take(bank)
-        #expect(desk.kinds() == [.pairs])
-        #expect(try await desk.named() == Self.texts(line))
-        #expect(desk.imports.banner?.paypalNotices.first?.waits == false, "nothing the person sorted")
+        #expect(try await desk.paired() == Self.texts(line))
+        #expect(try await desk.named().isEmpty)
         #expect(try await desk.spending() == 2_000 + 1_240 + 111 + 222)
         desk.imports.close()
 
@@ -327,7 +327,7 @@ struct PaypalNoticeOutsideTests {
     }
 
     /// Two lines of one amount and one such purchase: one line is named, the nearer one where only the amounts speak.
-    /// `isFunded`: PayPal's file also has the money it took from the bank for this purchase, which is still one purchase.
+    /// `isFunded`: PayPal's file also has the money it took from the bank for this purchase: then one line is its payment.
     @Test(arguments: [false, true]) func onePurchaseNamesOneOfTwoLines(isFunded: Bool) async throws {
         let desk = try await Desk.open()
         let near = Self.toPaypal("2025-09-10", -2_000), far = Self.toPaypal("2025-09-20", -2_000)
@@ -335,9 +335,10 @@ struct PaypalNoticeOutsideTests {
         try await desk.sort([near, far])
         try await desk.take(Self.paypal(Self.edges("2025-09-01", "2025-09-30") + [Self.purchase("2025-09-09", -2_000)],
                                         funding: isFunded ? [Self.purchase("2025-09-09", 2_000)] : []))
-        let named = try await desk.named()
-        #expect(isFunded ? named == Self.texts(near) || named == Self.texts(far) : named == Self.texts(near))
-        #expect(desk.kinds() == [isFunded ? .pairs : .mayCountTwice])
+        let paired = try await desk.paired()
+        #expect(isFunded ? paired == Self.texts(near) || paired == Self.texts(far) : paired.isEmpty)
+        #expect(try await desk.named() == (isFunded ? [] : Self.texts(near)))
+        #expect(desk.kinds() == (isFunded ? [] : [.mayCountTwice]))
     }
 
     /// The purchase belongs to a line nobody sorted, which leaves the totals: the line sorted by hand is another payment.
@@ -358,8 +359,8 @@ struct PaypalNoticeOutsideTests {
         try await desk.sort([line])
         try await desk.take(Self.paypal(Self.edges("2025-09-01", "2025-09-30") + [Self.purchase("2025-09-19", -3_000)],
                                         funding: [Self.purchase("2025-09-19", 2_000)]))
-        #expect(try await desk.named() == Self.texts(line))
-        #expect(desk.kinds() == [.pairs])
+        #expect(try await desk.paired() == Self.texts(line))
+        #expect(try await desk.named().isEmpty)
         #expect(try await desk.spending() == 3_000 + 111 + 222)
     }
 
@@ -440,8 +441,10 @@ struct PaypalNoticeOutsideTests {
         try await desk.sort([line])
         try await desk.take(Self.paypal(Self.edges("2025-09-01", "2025-09-30") + [Self.purchase("2025-09-19", -2_000)],
                                         funding: isFunded ? [Self.purchase("2025-09-19", 2_000)] : []))
-        #expect(try await desk.named() == Self.texts(line))
-        #expect(desk.kinds() == [isFunded && !isRepaid ? .pairs : .mayCountTwice])
+        let isPair = isFunded && !isRepaid
+        #expect(try await desk.paired() == (isPair ? Self.texts(line) : []))
+        #expect(try await desk.named() == (isPair ? [] : Self.texts(line)))
+        #expect(desk.kinds() == (isPair ? [] : [.mayCountTwice]))
     }
 
     /// The purchase of 9 August is in an earlier PayPal file, whose days end before the bank's line; the next file covers the
@@ -774,16 +777,16 @@ struct PaypalNoticeOutsideTests {
     @Test(arguments: [1, 2, 5]) func theEnglishWords(count: Int) {
         let words = Self.plain(Self.notice(count).message(language: .english))
         if count == 1 {
-            #expect(words == "1 payment may count twice: from your bank's file and from PayPal's.")
+            #expect(words == "1 payment may count twice")
         } else {
-            #expect(words == "\(count) payments may count twice: from your bank's file and from PayPal's.")
+            #expect(words == "\(count) payments may count twice")
         }
     }
 
     @Test(arguments: [1, 2, 5]) func theGermanWords(count: Int) {
         let words = Self.plain(Self.notice(count).message(language: .german))
         #expect(words != Self.plain(Self.notice(count).message(language: .english)), "it has its German text")
-        #expect(words.contains("PayPal") && (words.contains("doppelt") || words.contains("zweimal")))
+        #expect(words.contains("doppelt"))
         #expect(words.contains("zählen") == (count > 1), "one payment “zählt”, several “zählen”")
         if count == 1 { #expect(words.contains("zählt")) }
     }

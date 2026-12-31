@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The question about PayPal purchases paid by card, in the import's result and in Month's window: what may count twice,
-/// what is asked, what each answer does, and the answers. With several accounts each one is an answer.
+/// what is asked, and the answers. With several accounts each one is an answer.
 struct PaypalCardQuestionContent: View {
     /// A window of its own shows it a step larger than the import's result, which has other lines around it.
     enum Place { case result, window }
@@ -21,20 +21,14 @@ struct PaypalCardQuestionContent: View {
             Text(verbatim: question.heading(language: language))
                 .font(.system(place == .window ? .body : .subheadline, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
-            Text(verbatim: question.reason(language: language))
-                .font(place == .window ? .system(.subheadline) : .system(.footnote, weight: .medium))
-                .foregroundStyle(AresiumColor.ink2).lineSpacing(2)
-                .padding(.top, 4)
             Text(verbatim: question.question(language: language))
                 .font(.system(place == .window ? .body : .subheadline, weight: .semibold))
                 .padding(.top, place == .window ? 20 : 12)
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(question.notes(language: language), id: \.self) { note in
-                    Text(verbatim: note).font(.system(.footnote, weight: .medium)).lineSpacing(2)
-                }
+            if let note = question.note(language: language) {
+                Text(verbatim: note).font(.system(.footnote, weight: .medium)).lineSpacing(2)
+                    .foregroundStyle(AresiumColor.ink2)
+                    .padding(.top, 4)
             }
-            .foregroundStyle(AresiumColor.ink2)
-            .padding(.top, 4)
             answers.padding(.top, place == .window ? 18 : 12)
             if let problem { FormProblem(text: problem).padding(.top, 8) }
         }
@@ -64,7 +58,7 @@ struct PaypalCardQuestionContent: View {
                 ForEach(question.accounts) { account in
                     row(.account(account.id), detail: account.billLine(currency: question.currency, language: language))
                 }
-                row(.no, detail: PaypalCardQuestion.noDetail(language: language))
+                row(.no)
             }
         }
     }
@@ -87,7 +81,7 @@ struct PaypalCardQuestionContent: View {
         .accessibilityIdentifier("paypalCardNo")
     }
 
-    private func row(_ choice: PaypalCardQuestion.Choice, detail: String) -> some View {
+    private func row(_ choice: PaypalCardQuestion.Choice, detail: String? = nil) -> some View {
         Button { choose(choice) } label: {
             PaypalCardOptionLabel(title: question.title(for: choice, language: language), detail: detail) {
                 if working == choice { ProgressView().tint(AresiumColor.ink2) }
@@ -120,7 +114,7 @@ private struct PaypalCardOutlineStyle: ButtonStyle {
     }
 }
 
-/// An account to choose, with its latest card bill under it, or none; the same in the question and in Settings.
+/// An account to choose, with its latest card bill under it, or none of them; the same in the question and in Settings.
 private struct PaypalCardOptionLabel<Mark: View>: View {
     let title: String
     let detail: String?
@@ -285,9 +279,6 @@ struct PaypalCardBillSection: View {
                     .accessibilityIdentifier("paypalCardPurchase")
                 }
             }
-            Text(verbatim: PaypalCardBill.note(language: language))
-                .font(.system(.footnote)).foregroundStyle(AresiumColor.ink2)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Spacing.inner).padding(.vertical, 12)

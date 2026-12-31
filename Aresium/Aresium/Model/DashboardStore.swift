@@ -248,7 +248,6 @@ final class DashboardStore {
                 }
                 onDashboardPublished?(loaded)
                 messages?.dashboardBuilt(loaded)
-                await phone?.nameCountedTwice()
                 return
             }
             // The store changed under every try. Numbers shown before stay; after a change of the currency there are none.

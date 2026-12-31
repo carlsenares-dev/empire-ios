@@ -136,20 +136,7 @@ extension PhoneLedger {
         let dashboard = try await dashboard(engine: engine, catalog: catalog, language: .current, today: today,
                                             preferences: preferences)
         guard counted.token == dashboard.ledgerRevision else { throw BatchChangeError.changed }
-        let pairs = pairs(dashboard.pairs ?? [], in: counted.rows, transfers: catalog.transferIDs)
         let decided = Set(counted.rows.lazy.filter(\.categorySource.isByHand).map(\.id))
-        return (pairs.ids.isEmpty ? [] : [pairs]) + PaypalNotice.alone(in: dashboard, decided: decided)
-    }
-
-    private func pairs(_ pairs: [PaypalPair], in payments: [LedgerPayment], transfers: Set<String>) -> PaypalNotice {
-        let purchases = Dictionary(pairs.compactMap { pair in pair.purchase.map { (pair.bank, $0) } }, uniquingKeysWith: { first, _ in first })
-        guard !purchases.isEmpty else { return PaypalNotice(kind: .pairs, ids: []) }
-        let rows = Dictionary(payments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var sorted: [String: Bool] = [:]
-        for (bank, purchase) in purchases {
-            guard let bank = rows[bank], PaypalHandover.isChosen(bank, transfers: transfers) else { continue }
-            sorted[bank.id] = rows[purchase].map { $0.category == bank.category || !PaypalHandover.isOpen($0) } ?? false
-        }
-        return PaypalNotice(pairs: purchases, sorted: sorted)
+        return PaypalNotice.all(in: dashboard, decided: decided)
     }
 }

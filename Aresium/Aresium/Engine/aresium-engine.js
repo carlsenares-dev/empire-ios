@@ -24261,6 +24261,14 @@ ${line}`;
       left.uncertain = right.uncertain = true;
     }
   }
+  var SPACED_DECIMAL = /(?<![\p{L}\p{N}.,']|\d[.,] )(\d{1,3}(?:[.,']\d{3})+|\d+)([.,]) (\d{2})(?!\p{N}|\s?[.,:/]\s?\d)/gu;
+  function closedDecimals(text2) {
+    const units = currencyTokens(text2);
+    return text2.replace(SPACED_DECIMAL, (found, whole, mark, fraction, at) => {
+      const end = at + found.length;
+      return units.some((unit) => unit.end <= at ? !text2.slice(unit.end, at).trim() : unit.start >= end && !text2.slice(end, unit.start).trim()) ? `${whole}${mark}${fraction}` : found;
+    });
+  }
   var priceText = (raw) => zeroes(raw).replace(/’/g, "'").replace(/(\d)\s*[xX*]\s*(\d)/g, "$1 x $2");
   function amountsIn(text2, withCurrency = false) {
     return pricesIn(priceText(text2), withCurrency ? AMOUNT_WITH_UNIT : AMOUNT, withCurrency);
@@ -24577,6 +24585,8 @@ ${line}`;
     }
     return found;
   }
+  var SPACED_DATE = /^\s*(\d{1,2})\. ?(\d{1,2})\. ?(\d{4})((?:\s+\d{1,2}:\d{2}(?::\d{2})?)?)\s*$/;
+  var spacedDates = (text2) => SPACED_DATE.test(text2) ? datesIn(text2.replace(SPACED_DATE, "$1.$2.$3$4"), false).map((hit) => ({ ...hit, ambiguous: true })) : [];
   var pad2 = (n) => String(n).padStart(2, "0");
   function timesIn(text2) {
     const times = [];
@@ -24764,8 +24774,20 @@ ${line}`;
     const between = hitsIn(shopWords(line.text.slice(first.end, price.start)));
     if (between.some(({ kind }) => NEVER_TOTAL.includes(kind))) return first;
   }
-  function priceByLastTotalWord(line) {
+  var onlyAmounts = (line) => line.amounts.every((price, i2) => {
+    const next = line.amounts[i2 + 1];
+    return !/\p{L}/u.test(line.text.slice(lastFieldEnd(price), next && Math.min(next.start, ...next.units.map((unit) => unit.start))));
+  });
+  function grossOf(line) {
+    if (line.amounts.length !== 3 || line.amounts.some(({ amount: amount3 }) => amount3 < 0) || !onlyAmounts(line)) return void 0;
+    const sum = line.amounts.reduce((all, { amount: amount3 }) => all + cents(amount3), 0);
+    return line.amounts.find(({ amount: amount3 }) => amount3 > 0 && 2 * cents(amount3) === sum);
+  }
+  var isNetAndTax = ({ line, strength }, totals) => line.amounts.length === 2 && onlyAmounts(line) && totals.some((other) => other.line !== line && other.strength >= strength && cents(other.price.amount) === cents(line.amounts[0].amount) + cents(line.amounts[1].amount));
+  function priceByLastTotalWord(line, taxTable) {
     if (line.amounts.length < 2) return void 0;
+    const gross = taxTable ? grossOf(line) : void 0;
+    if (gross) return gross;
     const lastTotal = Math.max(0, ...line.hits.filter(({ kind }) => TOTAL_KINDS.includes(kind)).map(({ end }) => end));
     if (!lastTotal) return void 0;
     const wordEnd = printedWords(line.text)?.[lastTotal - 1]?.end;
@@ -24823,7 +24845,8 @@ ${line}`;
     }
     return fields2;
   }
-  function decideReceiptTotal(lines, assumed, code) {
+  function decideReceiptTotal(lines, assumed, code, again = false) {
+    const taxTable = again && lines.some((line) => has(line, "tax"));
     const split = splitFields(lines);
     const rates = lines.some((line) => line.rate);
     const fields2 = lines.flatMap((line, i2) => split.has(i2 - 1) || line.rate ? [] : [split.get(i2) ?? withWholePrice(line)]);
@@ -24855,11 +24878,12 @@ ${line}`;
       }];
     });
     const paymentRows = new Set(payments.map(({ line }) => line));
-    const merchantCandidates = fields2.flatMap((line) => {
+    const totals = fields2.flatMap((line) => {
       if (paymentRows.has(line)) return [];
       const candidate2 = totalCandidate(line);
       return candidate2 ? [candidate2] : [];
     });
+    const merchantCandidates = taxTable ? totals.filter((candidate2) => !isNetAndTax(candidate2, totals)) : totals;
     const candidates = merchantCandidates.length ? merchantCandidates : payments.flatMap(({ line }) => {
       if (rates || !TRANSACTION_AMOUNT.test(line.text)) return [];
       const candidate2 = totalCandidate(line);
@@ -24983,7 +25007,7 @@ ${line}`;
     if (conflictingPayment) source = "ambiguous";
     const totalRows = selected ? [selected.line] : fields2.filter((line) => !paymentRows.has(line));
     for (const line of totalRows) {
-      const proposal = priceByLastTotalWord(line);
+      const proposal = priceByLastTotalWord(line, taxTable);
       if (!proposal) continue;
       const check2 = amountWithSeparateDigits(line, proposal);
       return { amount: check2 ? check2.amount : proposal.amount, currency, source, sure: false, line, first, monthFirst };
@@ -25080,14 +25104,28 @@ ${line}`;
     const assumed = readerCurrency(input?.assumedCurrency, "assumedCurrency");
     if (assumed === void 0) return readWithoutOptions(input);
     const rows = receiptRows(input?.observations ?? []);
-    const lines = rows.map((text2, i2) => readLine(text2, i2, false, true));
     const code = registerCode(input);
-    const total = decideReceiptTotal(lines, assumed, code);
+    let lines = rows.map((text2, i2) => readLine(text2, i2, false, true));
+    let total = decideReceiptTotal(lines, assumed, code);
+    if (!total.sure) {
+      const second = secondLook(rows, assumed, total);
+      if (second) ({ lines, total } = second);
+    }
     if (total.monthFirst) {
       for (const line of lines) line.dates = datesIn(line.text, true);
     }
+    if (!lines.some((line) => line.dates.length)) {
+      for (const line of lines) if (!line.amounts.length) line.dates = spacedDates(line.text);
+    }
     const languageCurrency = total.source === "assumed" ? "EUR" : total.currency;
     return presentReceipt(rows, lines, total, total.currency, languageCurrency, code, total.source);
+  }
+  function secondLook(rows, assumed, before) {
+    const closed = rows.map(closedDecimals);
+    const lines = closed.map((text2, i2) => readLine(text2, i2, false, true));
+    const total = decideReceiptTotal(lines, assumed, void 0, true);
+    if (total.amount === null || total.amount === before.amount && closed.every((text2, i2) => text2 === rows[i2])) return void 0;
+    return { lines, total: { ...total, sure: false } };
   }
   function readWithoutOptions(input) {
     const rows = receiptRows(input?.observations ?? []);

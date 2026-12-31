@@ -152,17 +152,16 @@ struct PaypalLeftOutOutsideTests {
             #expect(row.line(language: .german) == german, sourceLocation: sourceLocation)
         }
 
-        @MainActor func notices(pairs: Set<String> = [], mayCountTwice: Set<String> = [], leftOut: Set<String> = [], visibleOnly: Bool = false,
+        /// What the result names. `pairs`: the payments whose purchase counts instead; it doesn't name them.
+        @MainActor func notices(pairs: Set<String>? = nil, mayCountTwice: Set<String> = [], leftOut: Set<String> = [], visibleOnly: Bool = false,
                                 sourceLocation: SourceLocation = #_sourceLocation) throws {
             let banner = try #require(imports.banner, sourceLocation: sourceLocation)
             let dashboard = try #require(store.dashboard, sourceLocation: sourceLocation)
             var kinds: [PaypalNotice.Kind] = []
-            if !pairs.isEmpty { kinds.append(.pairs) }
             if !mayCountTwice.isEmpty { kinds.append(.mayCountTwice) }
             if !leftOut.isEmpty { kinds.append(.leftOut) }
             func expectedIDs(_ kind: PaypalNotice.Kind) -> Set<String> {
                 switch kind {
-                case .pairs: pairs
                 case .mayCountTwice: mayCountTwice
                 case .leftOut: leftOut
                 }
@@ -172,6 +171,9 @@ struct PaypalLeftOutOutsideTests {
                 for notice in banner.paypalNotices {
                     #expect(notice.ids == expectedIDs(notice.kind), sourceLocation: sourceLocation)
                 }
+            }
+            if let pairs {
+                #expect(Set(dashboard.transactions.filter { $0.paypalMark == .purchaseCounts }.map(\.id)) == pairs, sourceLocation: sourceLocation)
             }
             let visible = imports.visiblePaypalNotices(banner)
             #expect(visible.map(\.kind) == kinds, sourceLocation: sourceLocation)
@@ -223,9 +225,9 @@ struct PaypalLeftOutOutsideTests {
         try desk.wording(miss, matched: false)
         let notice = try #require(desk.imports.banner?.paypalNotices.last)
         #expect(notice.message(language: .english).replacingOccurrences(of: "\u{00A0}", with: " ")
-                == "1 bank payment to PayPal doesn’t count: PayPal’s file has no match for it.")
+                == "Check 1 payment to PayPal")
         #expect(notice.message(language: .german).replacingOccurrences(of: "\u{00A0}", with: " ")
-                == "1 Bankbuchung an PayPal zählt nicht: In der PayPal-Datei steht nichts Passendes dazu.")
+                == "Prüfe 1 Zahlung an PayPal")
 
         desk.imports.close()
         #expect(desk.imports.banner == nil)
@@ -290,13 +292,11 @@ struct PaypalLeftOutOutsideTests {
         try desk.mark(try await desk.id(outsideAfter), nil)
         let notice = try #require(desk.imports.banner?.paypalNotices.first)
         #expect(notice.message(language: .english).replacingOccurrences(of: "\u{00A0}", with: " ")
-                == "2 bank payments to PayPal don’t count: PayPal’s file has no match for them.")
+                == "Check 2 payments to PayPal")
         #expect(notice.message(language: .german).replacingOccurrences(of: "\u{00A0}", with: " ")
-                == "2 Bankbuchungen an PayPal zählen nicht: In der PayPal-Datei steht nichts Passendes dazu.")
-        let guidance = notice.guidance(language: .english)
-        #expect(guidance.hasPrefix("Check them in PayPal."))
-        #expect(guidance.contains("instalments") && guidance.contains("balance"))
-        #expect(notice.guidance(language: .german).contains("Guthaben"))
+                == "Prüfe 2 Zahlungen an PayPal")
+        #expect(notice.guidance(language: .english) == "They don’t count. Is a whole purchase missing? Tap its payment and choose a category.")
+        #expect(notice.guidance(language: .german) == "Sie zählen nicht mit. Fehlt ein ganzer Einkauf? Tippe die Zahlung an und wähle eine Kategorie.")
     }
 
     nonisolated struct PurchaseDay: Sendable {

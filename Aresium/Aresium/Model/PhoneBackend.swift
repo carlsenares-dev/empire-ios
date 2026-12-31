@@ -427,7 +427,6 @@ final class PhoneBackend {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private(set) var isEnded = false
     @ObservationIgnored private let engineVersion: () throws -> String
-    @ObservationIgnored let countedTwice: CountedTwice
     private static let storageLog = Logger(subsystem: "de.ares-empire.aresium", category: "storage")
 
     init(ledger: PhoneLedger, engine: AresiumEngine, defaults: UserDefaults = .standard,
@@ -439,7 +438,6 @@ final class PhoneBackend {
         self.subtractPaybacks = defaults.object(forKey: Self.subtractPaybacksKey) as? Bool ?? true
         self.cardPurchaseAnswer = CardPurchaseAnswer.read(from: defaults)
         self.engineVersion = engineVersion
-        countedTwice = CountedTwice(defaults: defaults)
     }
 
     /// Stop main-actor writes before the holder waits for the ledger's executor.
@@ -450,7 +448,6 @@ final class PhoneBackend {
         let catalog = try await engine.catalog()
         self.catalog = catalog
         await ledger.configurePaybacks(catalog: catalog)
-        countedTwice.storeOpened(countedBefore: defaults.string(forKey: Self.learnedVersionKey) != nil)
         try await refreshAfterSortingIfNeeded()
         _ = try await runImportWork { _ in true }
         // The app can have ended between an account's deletion and the answer's own save.
@@ -1224,7 +1221,6 @@ final class PhoneBackend {
         defaults.removeObject(forKey: Self.learnedVersionKey)
         defaults.removeObject(forKey: Self.sortingRevisionKey)
         try await ledger.restore(export, catalog: catalog)
-        countedTwice.settle()
         restoredPaymentCountAwaitingRefresh = export.payments.count
         restoreRefreshProblem = nil
         // The backup is restored as soon as the ledger saves. Keep follow-up failures separate.

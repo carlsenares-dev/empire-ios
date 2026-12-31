@@ -240,6 +240,11 @@ struct CountedOnceOutsideTests {
         }
         func sums() async throws -> [String] { CountedOnceOutsideTests.sums(try await dashboard()) }
 
+        /// The bank payments that don't count because the purchase in PayPal's file does.
+        func paired() async throws -> Set<String> {
+            Set(try await dashboard().transactions.filter { $0.paypalMark == .purchaseCounts }.map(\.id))
+        }
+
         /// Everything the store has, without the day.
         func everything() async throws -> LedgerExport { try await phone.ledger.export(on: .distantPast) }
 
@@ -283,8 +288,8 @@ struct CountedOnceOutsideTests {
     }
 
     /// The bank's file, its three debits sorted by hand.
-    private static func sortedDesk(defaults: UserDefaults? = nil) async throws -> Desk {
-        let desk = try await Desk.open(defaults: defaults)
+    private static func sortedDesk() async throws -> Desk {
+        let desk = try await Desk.open()
         try await desk.take(bankFile)
         try await desk.sort(debitA, groceries)
         try await desk.sort(debitB, hobbies)
@@ -294,8 +299,8 @@ struct CountedOnceOutsideTests {
     }
 
     /// And PayPal's.
-    private static func fullDesk(defaults: UserDefaults? = nil) async throws -> Desk {
-        let desk = try await sortedDesk(defaults: defaults)
+    private static func fullDesk() async throws -> Desk {
+        let desk = try await sortedDesk()
         try await desk.take(paypalFile)
         #expect(try await desk.sums() == sums(once()))
         return desk
@@ -401,11 +406,8 @@ struct CountedOnceOutsideTests {
         let after = try await desk.stored(paypal: false)
         #expect(after.filter { !hasRule || !isC($0) } == before.filter { !hasRule || !isC($0) })
 
-        let notice = try #require(banner.paypalNotices.first)
-        #expect(banner.paypalNotices.map(\.kind) == [.pairs])
-        #expect(notice.ids == [try await desk.id(Self.debitA), try await desk.id(Self.debitB), try await desk.id(Self.debitC)])
-        #expect(notice.message(language: .english)
-                == "You paid for 3 purchases with PayPal. They are in your bank’s file too, so each counts once. Your categories stay.")
+        #expect(banner.paypalNotices.isEmpty)
+        #expect(try await desk.paired() == [desk.id(Self.debitA), desk.id(Self.debitB), desk.id(Self.debitC)])
 
         try await desk.take(Self.paypalFile, Self.bankFile)
         #expect(try await desk.sums() == Self.sums(Self.once()), "the same files again change nothing")
@@ -439,10 +441,8 @@ struct CountedOnceOutsideTests {
         #expect(try await desk.sums() == Self.sums(Self.once()), "the same as with the bank's file first")
         #expect(try Self.accounts(try await desk.dashboard()) == Self.bothAccounts)
         #expect(try await desk.stored(paypal: true) == before)
-        #expect(banner.paypalNotices.map(\.kind) == [.pairs])
-        #expect(banner.paypalNotices.first?.message(language: .english)
-                == "You paid for 3 purchases with PayPal. They are in your bank’s file too, so each counts once.")
-        #expect(banner.paypalNotices.first?.waits == false, "the person sorted none of the bank's payments")
+        #expect(banner.paypalNotices.isEmpty)
+        #expect(try await desk.paired() == [desk.id(Self.debitA), desk.id(Self.debitB), desk.id(Self.debitC)])
     }
 
     // MARK: 2 · the category moves once
@@ -550,9 +550,8 @@ struct CountedOnceOutsideTests {
             let banner = try await desk.take(Self.paypal([one, one.paid(), two, two.paid()]))
             #expect(try await [desk.stored(one), desk.stored(two)] == [pair.given, pair.given], "\(pair)")
             #expect(try await desk.sums() == Self.sums(pair.sums), "\(pair)")
-            #expect(banner.paypalNotices.map(\.kind) == [.pairs])
-            // One category goes on, or nothing does: then the sentence doesn't promise that it stays.
-            #expect(banner.paypalNotices.first?.message(language: .english).contains("Your categories stay.") == (pair.given != "- none"), "\(pair)")
+            #expect(banner.paypalNotices.isEmpty)
+            #expect(try await desk.paired() == [desk.id(lineOne), desk.id(lineTwo)], "\(pair)")
         }
     }
 
@@ -566,8 +565,8 @@ struct CountedOnceOutsideTests {
         // 133.03 with every purchase once, and the 20.00 of the cash.
         #expect(try await desk.sums().contains("all spent 15303"))
         #expect(try await desk.sums().contains("2025-08 spent 9861"))
-        #expect(banner.paypalNotices.map(\.kind) == [.pairs, .mayCountTwice])
-        #expect(banner.paypalNotices.last?.ids == [try await desk.id(Self.debitA)])
+        #expect(banner.paypalNotices == [PaypalNotice(kind: .mayCountTwice, ids: [try await desk.id(Self.debitA)])])
+        #expect(try await desk.paired() == [desk.id(Self.debitB), desk.id(Self.debitC)])
     }
 
     @Test(arguments: [transfers, "Savings & investing"]) func nothingMovesFromACategoryOutsideTheTotals(_ category: String) async throws {
@@ -592,9 +591,8 @@ struct CountedOnceOutsideTests {
             let category = given == "- none" ? Self.unsorted : Self.groceries
             #expect(try await desk.stored(purchase) == given)
             #expect(try await desk.sums() == Self.sums([E("2025-08", -5_000, category)]))
-            let notice = try #require(banner.paypalNotices.first)
-            #expect(notice.message(language: .english).hasPrefix("You paid for 1 purchase with PayPal."))
-            #expect(notice.rows(in: try await desk.dashboard()).count == 2, "the list has both debits")
+            #expect(banner.paypalNotices.isEmpty)
+            #expect(try await desk.paired() == [desk.id(big), desk.id(small)])
 
             try await desk.countToo(big)
             #expect(try await desk.sums() == Self.sums([E("2025-08", -5_000, category), E("2025-08", -3_000, Self.groceries)]))
@@ -609,7 +607,7 @@ struct CountedOnceOutsideTests {
         for line in [one, two] { try await desk.sort(line, Self.groceries) }
         let banner = try await desk.take(Self.paypal([purchase, purchase.paid(), purchase.paid(on: "2025-08-13")]))
         #expect(try await desk.sums() == Self.sums([E("2025-08", -5_000, Self.groceries), E("2025-08", -5_000, Self.groceries), E("2025-08", -5_000, Self.unsorted)]))
-        #expect(!banner.paypalNotices.contains { $0.kind == .pairs })
+        #expect(try await desk.paired().isEmpty)
         #expect(banner.paypalNotices.contains { $0.kind == .mayCountTwice })
     }
 
@@ -624,7 +622,8 @@ struct CountedOnceOutsideTests {
         let banner = try await desk.take(Self.paypal([Self.first, Self.buyA, Self.buyA.paid(), Self.last]))
         let counted = [E("2025-08", -2_000, Self.groceries)] + (isPair ? [] : [E("2025-08", -2_000, Self.unsorted)])
         #expect(try await desk.sums() == Self.sums(counted + Self.edges))
-        #expect(banner.paypalNotices.map(\.kind) == [isPair ? .pairs : .mayCountTwice])
+        #expect(banner.paypalNotices.map(\.kind) == (isPair ? [] : [.mayCountTwice]))
+        #expect(try await desk.paired() == (isPair ? [desk.id(line)] : []))
     }
 
     /// Someone else pays from this account too, 20.00 euros again: one purchase in PayPal's file and two payments, so 40.00.
@@ -1010,39 +1009,6 @@ struct CountedOnceOutsideTests {
 
     // MARK: 6 · what is said
 
-    /// How many purchases, how many of their debits sorted, and both sentences.
-    @Test(arguments: [(1, 0), (1, 1), (3, 0), (3, 2)]) func theSentenceAfterAnImport(count: Int, sorted: Int) async throws {
-        let shops = ["Quarz Atelier", "Tavrix Papier", "Fern Kerzen"]
-        let purchases = (0..<count).map { Self.buy("2025-08-1\($0)", -1_100 * ($0 + 1), shops[$0]) }
-        let lines = (0..<count).map { Self.debit("2025-08-2\($0)", -1_100 * ($0 + 1), shops[$0]) }
-        let desk = try await Desk.open()
-        try await desk.take(Self.bank(lines))
-        for line in lines.prefix(sorted) { try await desk.sort(line, Self.groceries) }
-        let banner = try await desk.take(Self.paypal(purchases.flatMap { [$0, $0.paid()] }))
-        let notice = try #require(banner.paypalNotices.first)
-        #expect(banner.paypalNotices.map(\.kind) == [.pairs])
-        let english = count == 1 ? "You paid for 1 purchase with PayPal. It is in your bank’s file too, so it counts once."
-            : "You paid for 3 purchases with PayPal. They are in your bank’s file too, so each counts once."
-        let german = count == 1 ? "1 Einkauf hast du mit PayPal bezahlt. Er steht auch in der Datei deiner Bank, deshalb zählt er nur einmal."
-            : "3 Einkäufe hast du mit PayPal bezahlt. Sie stehen auch in der Datei deiner Bank, deshalb zählt jeder nur einmal."
-        #expect(notice.message(language: .english) == english + (sorted > 0 ? " Your categories stay." : ""))
-        #expect(notice.message(language: .german) == german + (sorted > 0 ? " Deine Kategorien bleiben." : ""))
-        #expect(notice.waits == (sorted > 0))
-        let dashboard = try await desk.dashboard()
-        #expect(notice.rows(in: dashboard).count == count, "the list has as many")
-        #expect(desk.imports.visiblePaypalNotices(banner).map(\.ids) == [notice.ids])
-        #expect(notice.guidance(language: .english) == "The purchase at PayPal counts, not the payment from your bank. Does one belong to a different purchase, for example because someone else pays from this account too? Then let it count.")
-        #expect(notice.guidance(language: .german) == "Es zählt der Einkauf bei PayPal, nicht die Abbuchung bei deiner Bank. Gehört eine Abbuchung zu einem anderen Einkauf, etwa weil noch jemand über dieses Konto bezahlt? Dann lass sie mitzählen.")
-
-        // Closed: the next file with another purchase names only that one.
-        desk.imports.close()
-        let more = Self.buy("2025-09-10", -900, "Quarz Laterne"), line = Self.debit("2025-09-12", -900, "Quarz Laterne")
-        #expect(try await desk.take(Self.bank([line], name: "september.csv")).paypalNotices.isEmpty)
-        let next = try await desk.take(Self.paypal([more, more.paid()], name: "september-paypal.csv"))
-        #expect(next.paypalNotices.map(\.ids) == [[try await desk.id(line)]])
-        #expect(next.paypalNotices.first?.message(language: .german) == "1 Einkauf hast du mit PayPal bezahlt. Er steht auch in der Datei deiner Bank, deshalb zählt er nur einmal.")
-    }
-
     /// No record of the money: both count, and the result names them.
     @Test(arguments: [1, 2]) func theSentenceForPaymentsThatMayCountTwice(count: Int) async throws {
         let purchases = Array([Self.buyA, Self.buyC].prefix(count)), lines = Array([Self.debitA, Self.debitC].prefix(count))
@@ -1052,10 +1018,8 @@ struct CountedOnceOutsideTests {
         let banner = try await desk.take(Self.paypal([Self.first] + purchases + [Self.last]))
         let notice = try #require(banner.paypalNotices.first)
         #expect(banner.paypalNotices.map(\.kind) == [.mayCountTwice])
-        #expect(notice.message(language: .english) == (count == 1 ? "1 payment may count twice: from your bank’s file and from PayPal’s."
-                                                       : "2 payments may count twice: from your bank’s file and from PayPal’s."))
-        #expect(notice.message(language: .german) == (count == 1 ? "1 Buchung zählt vielleicht doppelt: aus der Datei deiner Bank und aus der von PayPal."
-                                                      : "2 Buchungen zählen vielleicht doppelt: aus der Datei deiner Bank und aus der von PayPal."))
+        #expect(notice.message(language: .english) == (count == 1 ? "1 payment may count twice" : "2 payments may count twice"))
+        #expect(notice.message(language: .german) == (count == 1 ? "1 Buchung zählt vielleicht doppelt" : "2 Buchungen zählen vielleicht doppelt"))
         #expect(notice.rows(in: try await desk.dashboard()).count == count)
         let twice = purchases.map { E(String($0.day.prefix(7)), $0.cents, Self.unsorted) } + lines.map { E(String($0.day.prefix(7)), $0.cents, Self.groceries) }
         #expect(try await desk.sums() == Self.sums(twice + Self.edges))
@@ -1075,79 +1039,48 @@ struct CountedOnceOutsideTests {
         let banner = try await desk.take(Self.paypal([Self.first, Self.buyA, Self.buyA.paid(), payout, Self.last]))
         let counted = [E("2025-08", -2_000, Self.unsorted)] + Self.edges + (isIncome ? [E("2025-08", 2_500, "Salary & side jobs")] : [])
         #expect(try await desk.sums() == Self.sums(counted))
-        #expect(banner.paypalNotices.map(\.kind) == (isIncome ? [.pairs, .mayCountTwice] : [.pairs]))
-        #expect(banner.paypalNotices.first?.message(language: .english).hasPrefix("You paid for 1 purchase with PayPal.") == true, "the move is no purchase")
-        #expect(banner.paypalNotices.first?.ids == [try await desk.id(Self.debitA)])
-        if isIncome { #expect(banner.paypalNotices.last?.ids == [try await desk.id(credit)]) }
+        #expect(banner.paypalNotices == (isIncome ? [PaypalNotice(kind: .mayCountTwice, ids: [try await desk.id(credit)])] : []))
+        #expect(try await desk.paired() == [desk.id(Self.debitA)], "the move is no purchase")
     }
 
     /// The store as an app that counted both left it: A and B by hand, C by nobody, and a fourth by hand in Own transfers. Its
     /// next start is the new app's.
-    private static func updated(sorted: Int = 2, _ defaults: UserDefaults) async throws -> Desk {
-        let fourth = buy("2025-08-15", -770, "Quarz Laterne"), line = debit("2025-08-17", -770, "Quarz Laterne")
-        let desk = try await Desk.open()
-        try await desk.take(bankFile, bank([line], name: "fourth.csv"), paypal([first, buyA, buyA.paid(), buyB, buyB.paid(), buyC, buyC.paid(), fourth, fourth.paid(), last]))
-        try await desk.sort(debitA, groceries)
-        if sorted > 1 { try await desk.sort(debitB, hobbies, as: .manual) }
-        try await desk.sort(line, transfers)
-        for row in [buyA, buyB, buyC, fourth] { try await desk.phone.ledger.setCategory(try await desk.id(row), category: nil, source: .none) }
+    @Test func theStoreOfAnAppThatCountedBoth() async throws {
+        let fourth = Self.buy("2025-08-15", -770, "Quarz Laterne"), line = Self.debit("2025-08-17", -770, "Quarz Laterne")
+        let desk = try await Desk.open(), defaults = PhoneTest.defaults()
+        try await desk.take(Self.bankFile, Self.bank([line], name: "fourth.csv"),
+                            Self.paypal([Self.first, Self.buyA, Self.buyA.paid(), Self.buyB, Self.buyB.paid(), Self.buyC, Self.buyC.paid(),
+                                         fourth, fourth.paid(), Self.last]))
+        try await desk.sort(Self.debitA, Self.groceries)
+        try await desk.sort(Self.debitB, Self.hobbies, as: .manual)
+        try await desk.sort(line, Self.transfers)
+        for row in [Self.buyA, Self.buyB, Self.buyC, fourth] {
+            try await desk.phone.ledger.setCategory(try await desk.id(row), category: nil, source: .none)
+        }
         defaults.set("an-older-engine", forKey: PhoneBackend.learnedVersionKey)
-        return try await desk.restarted(version: "this-engine", defaults: defaults)
-    }
-
-    @Test func theMonthScreenSaysItUntilItIsOpened() async throws {
-        let defaults = PhoneTest.defaults(), desk = try await Self.updated(defaults)
-        #expect(try await desk.sums() == Self.sums([E("2025-08", -2_000, Self.groceries), E("2025-08", -4_510, Self.hobbies), E("2025-09", -3_330, Self.unsorted),
-                                                   E("2025-08", -770, Self.unsorted)] + Self.others + Self.edges))
-        #expect(desk.store.monthRoot().notices == [.countedTwice(2)])
-        let row = try #require(desk.store.monthRoot().notices.first)
-        #expect(row.title(language: .english) == "2 payments counted twice" && row.title(language: .german) == "2 Zahlungen zählten doppelt")
-        #expect(row.line(language: .english) == "Now each counts once. Some past months can show less spending.")
-        #expect(row.line(language: .german) == "Jetzt zählt jede einmal. In manchen Monaten können deine Ausgaben dadurch niedriger sein.")
-        #expect(row.action(language: .english) == "See payments" && row.action(language: .german) == "Buchungen ansehen")
-
-        let next = try await desk.restarted(version: "this-engine", defaults: defaults)
-        #expect(next.store.monthRoot().notices == [.countedTwice(2)], "it waits")
-        let list = try #require(next.phone.countedTwice.notice(in: next.store.dashboard))
-        let rows = list.rows(in: try #require(next.store.dashboard)).map(\.id)
-        #expect(Set(rows) == [try await desk.id(Self.debitA), try await desk.id(Self.debitB)] && rows.count == 2, "its list has as many")
-        next.phone.countedTwice.settle()
-        #expect(next.store.monthRoot().notices.isEmpty)
         for version in ["this-engine", "a-later-engine"] {
-            #expect(try await desk.restarted(version: version, defaults: defaults).store.monthRoot().notices.isEmpty, "never again")
+            let next = try await desk.restarted(version: version, defaults: defaults)
+            #expect(try await next.sums() == Self.sums([E("2025-08", -2_000, Self.groceries), E("2025-08", -4_510, Self.hobbies), E("2025-09", -3_330, Self.unsorted),
+                                                        E("2025-08", -770, Self.unsorted)] + Self.others + Self.edges))
+            #expect(next.store.monthRoot().notices.isEmpty, "the Month screen has nothing to say about it")
         }
     }
 
-    @Test func theMonthScreenForOnePayment() async throws {
-        let row = try #require(try await Self.updated(sorted: 1, PhoneTest.defaults()).store.monthRoot().notices.first)
-        #expect(row == .countedTwice(1))
-        #expect(row.title(language: .english) == "1 payment counted twice" && row.title(language: .german) == "1 Zahlung zählte doppelt")
-    }
-
-    /// A new installation has never counted anything twice, not even when a later app has another engine; nor has a store that
-    /// comes out of a backup, or one that had no PayPal file at the update.
-    @Test func theMonthScreenSaysNothingOtherwise() async throws {
-        let defaults = PhoneTest.defaults(), new = try await Self.fullDesk(defaults: defaults)
-        await new.reload()
-        #expect(new.store.monthRoot().notices.isEmpty)
-        for version in ["counting-test", "a-later-engine"] {
-            #expect(try await new.restarted(version: version, defaults: defaults).store.monthRoot().notices.isEmpty, "\(version)")
-        }
-
+    /// The same for a store that comes out of a backup, and for one that gets PayPal's file after the update.
+    @Test func aBackupAndAFileAfterTheUpdate() async throws {
         let old = PhoneTest.defaults()
         old.set("an-older-engine", forKey: PhoneBackend.learnedVersionKey)
         let empty = try await Desk.open(defaults: old)
-        try await empty.phone.restore(try await new.phone.export().encoded())
+        try await empty.phone.restore(try await Self.fullDesk().phone.export().encoded())
         #expect(try await empty.sums() == Self.sums(Self.once()))
         #expect(empty.store.monthRoot().notices.isEmpty)
 
-        let third = PhoneTest.defaults(), bankOnly = try await Self.sortedDesk()
-        third.set("an-older-engine", forKey: PhoneBackend.learnedVersionKey)
-        let updated = try await bankOnly.restarted(version: "this-engine", defaults: third)
+        let defaults = PhoneTest.defaults(), bankOnly = try await Self.sortedDesk()
+        defaults.set("an-older-engine", forKey: PhoneBackend.learnedVersionKey)
+        let updated = try await bankOnly.restarted(version: "this-engine", defaults: defaults)
         try await updated.take(Self.paypalFile)
         #expect(try await updated.sums() == Self.sums(Self.once()))
         #expect(updated.store.monthRoot().notices.isEmpty)
-        #expect(try await updated.restarted(version: "this-engine", defaults: third).store.monthRoot().notices.isEmpty)
     }
 
     // MARK: 7 · without PayPal's file

@@ -223,11 +223,10 @@ final class ImportStore {
         guard remaining != shown.paypalNotices else { return }
         banner?.paypalBeforeCorrection = original
         banner?.paypalNotices = remaining
-        let waited = shown.paypalNotices.contains(where: \.waits), waits = remaining.contains(where: \.waits)
-        if !waits, dismissAfterPaypal == shown.id, !asksForCategories {
-            dismissLater(shown.id)
-        } else if !waited, waits {
+        if !remaining.isEmpty {
             bannerTask?.cancel()
+        } else if dismissAfterPaypal == shown.id, !asksForCategories {
+            dismissLater(shown.id)
         }
     }
 
@@ -308,12 +307,12 @@ final class ImportStore {
     private func dismissLater(_ id: UUID) {
         // Keep one-time offers and the way to the PayPal payments on screen until Close.
         guard let banner, banner.id == id, banner.pdfNames.isEmpty, banner.home == nil else { return }
-        guard !banner.paypalNotices.contains(where: \.waits) else { dismissAfterPaypal = id; return }
+        guard banner.paypalNotices.isEmpty else { dismissAfterPaypal = id; return }
         guard !showsPaypalCardQuestion(in: banner) || dashboard.paypalCardQuestion == nil else { return }
         bannerTask?.cancel()
         bannerTask = bannerScheduler(.milliseconds(4500)) { [weak self] in
             guard let self, let current = self.banner, current.id == id,
-                  !current.paypalNotices.contains(where: \.waits),
+                  current.paypalNotices.isEmpty,
                   !showsPaypalCardQuestion(in: current) || dashboard.paypalCardQuestion == nil else { return }
             dismiss()
         }

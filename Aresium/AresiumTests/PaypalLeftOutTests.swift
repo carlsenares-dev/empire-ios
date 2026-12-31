@@ -36,10 +36,10 @@ struct PaypalLeftOutTests {
         #expect(first.paypalNotices.isEmpty && desk.store.dashboard?.total.expense == 71)
 
         let result = try await desk.give(paypal([("15.09.2025", -20), ("15.09.2025", 20)]))
-        #expect(result.paypalNotices.map(\.kind) == [.pairs, .leftOut])
+        #expect(result.paypalNotices.map(\.kind) == [.leftOut])
         // One of the two equal payments has the purchase.
-        let paired = try #require(result.paypalNotices.first?.ids.first), other = paired == ids[0] ? ids[1] : ids[0]
-        #expect(ids.prefix(2).contains(paired) && leftOut(result) == [other, ids[2]])
+        let paired = try #require(desk.paired().first), other = paired == ids[0] ? ids[1] : ids[0]
+        #expect(desk.paired().count == 1 && ids.prefix(2).contains(paired) && leftOut(result) == [other, ids[2]])
         #expect(desk.store.dashboard?.total.expense == 20)
         #expect(try line(paired, in: desk) == "The purchase in PayPal’s file counts")
         #expect(try line(other, in: desk) == "No match in PayPal’s file: doesn’t count")
@@ -48,15 +48,13 @@ struct PaypalLeftOutTests {
         let notice = try #require(result.paypalNotices.last)
         let dashboard = try #require(desk.store.dashboard)
         #expect(notice.rows(in: dashboard).map(\.id) == [ids[2], other])
-        #expect(notice.message(language: .english)
-                == "2 bank payments to PayPal don’t count: PayPal’s file has no match for them.")
-        #expect(notice.message(language: .german)
-                == "2 Bankbuchungen an PayPal zählen nicht: In der PayPal-Datei steht nichts Passendes dazu.")
+        #expect(notice.message(language: .english) == "Check 2 payments to PayPal")
+        #expect(notice.message(language: .german) == "Prüfe 2 Zahlungen an PayPal")
         let one = PaypalNotice(kind: .leftOut, ids: [other])
-        #expect(one.message(language: .english)
-                == "1 bank payment to PayPal doesn’t count: PayPal’s file has no match for it.")
-        #expect(one.message(language: .german)
-                == "1 Bankbuchung an PayPal zählt nicht: In der PayPal-Datei steht nichts Passendes dazu.")
+        #expect(one.message(language: .english) == "Check 1 payment to PayPal")
+        #expect(one.message(language: .german) == "Prüfe 1 Zahlung an PayPal")
+        #expect(one.guidance(language: .english) == "They don’t count. Is a whole purchase missing? Tap its payment and choose a category.")
+        #expect(one.guidance(language: .german) == "Sie zählen nicht mit. Fehlt ein ganzer Einkauf? Tippe die Zahlung an und wähle eine Kategorie.")
         desk.timer.advance(by: .seconds(30))
         #expect(desk.imports.banner?.id == result.id, "it stays until Close")
     }

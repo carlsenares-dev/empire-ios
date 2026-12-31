@@ -144,8 +144,7 @@ private struct ImportToast: View {
                 Button { store.openPaypalNotice = notice } label: {
                     HStack(spacing: 9) {
                         Text(verbatim: notice.message(language: language))
-                            .font(Font.system(.footnote, weight: notice.waits ? .semibold : .medium))
-                            .foregroundStyle(notice.waits ? AresiumColor.ink : AresiumColor.ink2)
+                            .font(Font.system(.footnote, weight: .semibold)).foregroundStyle(AresiumColor.ink)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").scaledFont(11, weight: .medium)

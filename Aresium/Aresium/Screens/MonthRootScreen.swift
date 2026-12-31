@@ -8,7 +8,6 @@ struct MonthRootActions {
     let chooseCategories: () -> Void
     let reviewPayments: () -> Void
     let openImports: () -> Void
-    var seeCountedTwice: () -> Void = {}
     let openSettings: () -> Void
     /// The line for the payments not sorted opens Quick sort; nil: no line (in the tour, and while the offer after an
     /// import waits for its answer).
@@ -190,7 +189,6 @@ struct MonthRootScreen: View {
         case .chooseCategories: actions.chooseCategories()
         case .paymentsToCheck: actions.reviewPayments()
         case .everyImportLeftOut: actions.openImports()
-        case .countedTwice: actions.seeCountedTwice()
         }
     }
 }
