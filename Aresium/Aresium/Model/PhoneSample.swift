@@ -22,8 +22,9 @@ enum PhoneSample {
                                                                      directoryHint: .isDirectory)
         let storage = suppliedStorage ?? PhoneStorage(root: root)
         let ledger = try await Task.detached { try storage.open() }.value
-        let backend = PhoneBackend(ledger: ledger, engine: try await AresiumEngine.bundledForPhone(),
-                                   defaults: UserDefaults(suiteName: "aresium.phone.sample")!)
+        let defaults = UserDefaults(suiteName: "aresium.phone.sample")!
+        CardPurchaseAnswer.write(nil, to: defaults)             // an earlier launch's answer was about another store
+        let backend = PhoneBackend(ledger: ledger, engine: try await AresiumEngine.bundledForPhone(), defaults: defaults)
         // Pin the generated statement and quick-sort example independently of the dashboard's opening day.
         let sampleDay = SampleLaunch.value("-sampleOn").flatMap { ReceiptDay.date($0) }
         if let sampleDay { backend.today = { LedgerExport.day(sampleDay) } }

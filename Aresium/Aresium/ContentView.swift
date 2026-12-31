@@ -676,7 +676,7 @@ struct ContentView: View {
             // Wine on or off at once: the window, its sheets and the cover follow red mode's flag.
             guard !theme.isAnimating else { return }
             theme.send(.band, reduceMotion: true)
-        }))
+        }), allowsPaypalCardQuestion: !imports.isBusy && !imports.asksPaypalCard)
     }
 
     /// The payments that counted twice before the update. Seen once, the row has said it.
@@ -907,7 +907,8 @@ struct ContentView: View {
             if arguments.contains("-sampleCash") { try await PhoneSample.addCash(phone) }
             if arguments.contains("-sampleShopReceipt") { try await PhoneSample.addShopReceipt(phone) }
             if arguments.contains("-sampleImportQuestion") { try await PhoneSample.addImportQuestions(phone) }
-            let paypalFile = try await PaypalSample.start(phone)
+            var paypalFile = try await PaypalSample.start(phone)
+            if paypalFile == nil { paypalFile = try await PaypalCardSample.start(phone) }
             if LaunchArguments.value("-sampleReceiptRefusal") == "list" {
                 try await startReceiptRefusalSample(phone, inList: true)
             }
@@ -934,7 +935,7 @@ struct ContentView: View {
             if arguments.contains("-sampleLayout"), let file = PhoneSample.unknownBankFile() {
                 imports.debugImport([file])           // the window; `-sampleReading 2|columns` in it
             }
-            // `-sampleCurrency open|known|tie|bhd`: a made-up file that leaves something open about its currencies.
+            // `-sampleCurrency open|card|long|known|tie|bhd`: a made-up file that leaves something open about its currencies.
             if let file = LaunchArguments.value("-sampleCurrency").flatMap(OpenCurrencySample.file) { imports.debugImport([file]) }
             if arguments.contains("-sampleFormat") { await showSampleFormat(phone) }
             await startQuickSortSample(arguments)

@@ -7,6 +7,11 @@ nonisolated struct DashboardPreferences: Equatable, Sendable {
     var ownNames = true
     /// Linked money paid back comes off spending and income; off, both payments count as the bank booked them.
     var subtractPaybacks = true
+    var cardPurchaseAnswer: CardPurchaseAnswer? = nil
+
+    func cardPurchasesPaidFrom(among accounts: CardPurchaseAnswer.Accounts) -> String? {
+        cardPurchaseAnswer?.kept(with: accounts)?.accountID
+    }
 }
 
 /// Keep both the work and the lifetime of large payment arrays on the ledger's worker. Merely awaiting a snapshot
@@ -150,14 +155,15 @@ extension PhoneLedger {
         let stored = try allStoredPayments()
         let admission = PaymentAdmission(try importRecords())
         let counted = countedPayments(in: stored, admission: admission)
-        let accounts = try accounts()
+        let accounts = try accounts(), cardAccounts = try cardPurchaseAccounts()
         let context = try enginePhoneLedger(counted: counted, stored: stored, accounts: accounts, admission: admission, home: home)
         let receipts = try receipts().filter { $0.paymentID.map(counted.ids.contains) ?? true }
         let snapshot = try await shopSnapshot(engine: engine, counted: counted)
         let payments = snapshot.payments
         let input = PickerTiming.measure("dashboard.input") {
             PhoneDashboard.input(payments: counted.rows, list: list, today: today, home: home, receipts: receipts,
-                                 subtractPaybacks: preferences.subtractPaybacks, phoneLedger: context)
+                                 subtractPaybacks: preferences.subtractPaybacks, phoneLedger: context,
+                                 cardPurchasesPaidFrom: preferences.cardPurchasesPaidFrom(among: cardAccounts))
         }
         var dashboard = try await engine.dashboard(input)
         #if DEBUG
@@ -188,6 +194,7 @@ extension PhoneLedger {
         dashboard.typedBalanceAccounts = Set(accounts.filter { $0.typedBalance(in: home) != nil }.map(\.id))
         // Under the euro the pages stay as they were: such an account is missing there without a word.
         if home != .euro { dashboard.otherCurrencyAccounts = counted.accounts(without: home, today: today) }
+        dashboard.countingAccounts = cardAccounts.counting
         dashboard.everyImportLeftOut = admission.everyImportLeftOut(stored)
         dashboard.reviewAccounts = Dictionary(grouping: payments.filter { $0.bookingDate <= today }, by: { String($0.bookingDate.prefix(7)) })
             .mapValues { Set($0.map(\.account)) }

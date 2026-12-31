@@ -35,6 +35,7 @@ nonisolated struct AccountsProjection: Codable, Equatable, Sendable {
         let savingsAndInvestingCents: Int
         let ownTransfersCents: Int
         let paybackAdjustmentCents: Int
+        var paypalCardAdjustmentCents: Int? = nil
         let receiptAndCashEntriesCents: Int
         let coveredCashCents: Int
         let paypalFoldingTimingCents: Int

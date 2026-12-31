@@ -189,6 +189,8 @@ nonisolated enum PaybackWording {
     }
 
     static func rowLine(_ transaction: Transaction, name: (String) -> String?, language: AppLanguage = .current) -> String? {
+        let card = Paybacks.cardPurchaseCents(transaction.cardPurchases)
+        if card > 0 { return PaypalCardBill.bookedLine(transaction.amount, cents: card, language: language) }
         let original = transaction.counted == nil ? ""
             : Money.precise(abs(transaction.amount), language: language) + ", "
         if transaction.amount < 0, let back = transaction.paidBack, back > 0 {
@@ -203,11 +205,20 @@ nonisolated enum PaybackWording {
         return nil
     }
 
-    static func summedLine(original: Double, counted: Double, language: AppLanguage = .current) -> String? {
-        let difference = (Paybacks.cents(abs(original)) ?? 0) - (Paybacks.cents(abs(counted)) ?? 0)
-        guard difference > 0 else { return nil }
-        let amount = Money.precise(Double(difference) / 100, language: language)
-        return original < 0 ? language.string("\(amount) back") : language.string("\(amount) not income")
+    static func summedLine(original: Double, counted: Double, cardPurchaseCents: Int = 0,
+                           language: AppLanguage = .current) -> String? {
+        // Put the card deductions back into the signed net before finding the remaining difference.
+        let beforeCard = counted - Double(cardPurchaseCents) / 100
+        let difference = (Paybacks.cents(abs(original)) ?? 0) - (Paybacks.cents(abs(beforeCard)) ?? 0)
+        var parts: [String] = []
+        if difference > 0 {
+            let amount = Money.precise(Double(difference) / 100, language: language)
+            parts.append(original < 0 ? language.string("\(amount) back") : language.string("\(amount) not income"))
+        }
+        if cardPurchaseCents > 0 {
+            parts.append(PaypalCardBill.deduction(cardPurchaseCents, language: language))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
     /// The pen beside a link card, and the long press's entries.

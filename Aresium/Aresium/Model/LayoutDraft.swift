@@ -281,7 +281,8 @@ nonisolated struct ColumnChoice: Equatable, Identifiable, Sendable {
 @MainActor @Observable
 final class ColumnCheckModel {
     let file: ImportFile
-    private(set) var draft: LayoutDraft
+    /// Other columns can turn the payments: nothing is said about them until the file is read again.
+    private(set) var draft: LayoutDraft { didSet { question?.mostlyIncoming = nil } }
     private(set) var answers: FileCheckAnswers
     private(set) var preview: [BankTxn]
     private(set) var previewProblem: String?

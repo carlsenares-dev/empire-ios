@@ -57,7 +57,7 @@ struct LookSettingsScreen: View {
     }
 }
 
-/// Settings → Lists: adding up same names, own names and taking off money paid back.
+/// Settings → Lists: adding up same names, own names, taking off money paid back and PayPal purchases paid by card.
 struct ListsSettingsScreen: View {
     let holder: PhoneStoreHolder
     let sums: PaymentSums?
@@ -74,6 +74,10 @@ struct ListsSettingsScreen: View {
                     OwnNamesSetting(dashboard: holder.dashboard)
                     SettingsDivider()
                     SubtractPaybacksSetting(dashboard: holder.dashboard)
+                    if let setting = holder.dashboard.paypalCardSetting {
+                        SettingsDivider()
+                        PaypalCardSettingRow(setting: setting, dashboard: holder.dashboard)
+                    }
                 }
                 .glassCard()
                 .padding(.top, 26)
@@ -83,7 +87,7 @@ struct ListsSettingsScreen: View {
 }
 
 /// A Settings page of Aresium's own: its title in the bar and its sections on the wall, as Own code.
-private struct SettingsPage<Content: View>: View {
+struct SettingsPage<Content: View>: View {
     let title: String
     @ViewBuilder let content: () -> Content
 

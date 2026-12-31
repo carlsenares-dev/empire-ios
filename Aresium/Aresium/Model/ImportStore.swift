@@ -138,6 +138,8 @@ final class ImportStore {
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
     /// Only a result that would otherwise time out can do so once its last listed debit stops counting.
     @ObservationIgnored private var dismissAfterPaypal: UUID?
+    /// The result that the question about card purchases holds on screen. Answered in Month or Settings, it can go.
+    @ObservationIgnored private var heldByPaypalCard: UUID?
     @ObservationIgnored private var uploadTask: Task<Void, Never>?
     /// The file that asks the person something, which every other one waits for: its answer can decide what the store adds
     /// up in, and what the next files are read with. It is answered, skipped, or read again.
@@ -167,6 +169,44 @@ final class ImportStore {
 
     func reviewPayments() { wantsPaymentReview = paymentsToCheck > 0 }
     func closePaymentReview() { wantsPaymentReview = false }
+
+    private var deferredPaypalCardBanner: UUID?
+
+    func paypalCardQuestion(in result: ImportBanner) -> PaypalCardQuestion? {
+        guard showsPaypalCardQuestion(in: result), !isBusy, question == nil else { return nil }
+        return dashboard.paypalCardQuestion
+    }
+
+    /// The result on screen asks it; Month's line for it waits then.
+    var asksPaypalCard: Bool { banner.map { paypalCardQuestion(in: $0) != nil } ?? false }
+
+    private func showsPaypalCardQuestion(in result: ImportBanner) -> Bool {
+        deferredPaypalCardBanner != result.id && result.results.contains { $0.accountID != nil }
+    }
+
+    func answerPaypalCard(_ choice: PaypalCardQuestion.Choice, matching revision: LedgerRevision?,
+                          in result: ImportBanner) async throws {
+        guard banner?.id == result.id else { return }
+        if choice == .later {
+            deferPaypalCard(in: result)
+        } else {
+            try await dashboard.answerPaypalCard(choice, matching: revision)
+            paypalCardSettled(in: result)
+        }
+    }
+
+    /// Nothing is asked in it any more: a result that goes by itself goes after the usual pause.
+    private func paypalCardSettled(in result: ImportBanner) {
+        heldByPaypalCard = nil
+        if result.success, result.share == nil { dismissLater(result.id) }
+    }
+
+    /// Later: the question leaves this result unanswered.
+    func deferPaypalCard(in result: ImportBanner) {
+        guard banner?.id == result.id else { return }
+        deferredPaypalCardBanner = result.id
+        paypalCardSettled(in: result)
+    }
 
     /// A correction on the payment's page also takes it out of the notice behind the list.
     func visiblePaypalNotices(_ result: ImportBanner) -> [PaypalNotice] {
@@ -208,13 +248,22 @@ final class ImportStore {
         self.background = background
         self.outbox = outbox
         dashboard.onHomeSettled = { [weak self] in self?.homeSettled(as: $0, chosen: $1) }
-        dashboard.onDashboardPublished = { [weak self] in self?.refreshPaypalNotices(in: $0) }
+        dashboard.onDashboardPublished = { [weak self] in
+            guard let self else { return }
+            if let banner, showsPaypalCardQuestion(in: banner) {
+                if self.dashboard.paypalCardQuestion != nil {
+                    bannerTask?.cancel()
+                    heldByPaypalCard = banner.id
+                } else if heldByPaypalCard == banner.id { paypalCardSettled(in: banner) }
+            }
+            refreshPaypalNotices(in: $0)
+        }
         dashboard.isImporting = { [weak self] in self?.isBusy ?? false }
     }
 
     var phone: PhoneBackend? { dashboard.phone }
 
-    func showSampleUnavailable() { show("Not available with sample data", success: false) }
+    func showSampleUnavailable() { show(String(localized: "Not available with sample data"), success: false) }
 
     func showReceiptResult(_ line: String) {
         show(line, success: true)
@@ -260,9 +309,13 @@ final class ImportStore {
         // Keep one-time offers and the way to the PayPal payments on screen until Close.
         guard let banner, banner.id == id, banner.pdfNames.isEmpty, banner.home == nil else { return }
         guard !banner.paypalNotices.contains(where: \.waits) else { dismissAfterPaypal = id; return }
+        guard !showsPaypalCardQuestion(in: banner) || dashboard.paypalCardQuestion == nil else { return }
         bannerTask?.cancel()
         bannerTask = bannerScheduler(.milliseconds(4500)) { [weak self] in
-            if self?.banner?.id == id, self?.banner?.paypalNotices.contains(where: \.waits) == false { self?.dismiss() }
+            guard let self, let current = self.banner, current.id == id,
+                  !current.paypalNotices.contains(where: \.waits),
+                  !showsPaypalCardQuestion(in: current) || dashboard.paypalCardQuestion == nil else { return }
+            dismiss()
         }
     }
 

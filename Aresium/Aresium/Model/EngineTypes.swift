@@ -518,6 +518,7 @@ nonisolated struct DashboardSourceInput: Codable, Equatable, Sendable {
     var phoneLedger: EnginePhoneLedger? = nil
     /// The currency the dashboard counts in, one of `homeCurrencies()`; euros when left out.
     var homeCurrency: String? = nil
+    var cardPurchasesPaidFrom: String? = nil
 }
 
 nonisolated struct EngineImportSpan: Codable, Equatable, Sendable {

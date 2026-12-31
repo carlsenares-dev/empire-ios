@@ -487,6 +487,10 @@ private struct PaymentDetailPage: View {
             PaymentBadge(detail: detail, category: badgeCategory(detail), palette: palette).padding(.bottom, 6)
             title(detail).tourAnchor(.paymentName)
             PageFigure(amount: PaymentAmount.big(detail), size: 34).padding(.top, 2)
+            if let bill = detail.paypalCardBill {
+                Text(verbatim: bill.bookedLine()).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(page.date).aresiumType(.note).foregroundStyle(AresiumColor.ink2)
         }
         .multilineTextAlignment(.center)
@@ -513,6 +517,10 @@ private struct PaymentDetailPage: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("allFromName")
                 .overlay(alignment: .top) { CardDivider(palette: palette, inset: Spacing.actionText) }
+            }
+            if let bill = detail.paypalCardBill {
+                PaypalCardBillSection(bill: bill, open: openLinked)
+                    .overlay(alignment: .top) { CardDivider(palette: palette, inset: Spacing.actionText) }
             }
             PaybackSection(detail: detail, links: store.paybacks, palette: palette, open: openLinked)
                 .overlay(alignment: .top) { CardDivider(palette: palette, inset: Spacing.actionText) }
@@ -852,6 +860,7 @@ struct PaymentBadge: View {
 
 enum PaymentAmount {
     static func big(_ detail: TransactionDetail, language: AppLanguage = .current) -> String {
+        if let bill = detail.paypalCardBill { return bill.countedAmount(language: language) }
         guard HomeCurrency.current.counts(detail.currency) else {
             return ForeignMoney.signed(detail.amount, code: detail.currency, language: language)
         }

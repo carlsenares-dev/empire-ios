@@ -364,9 +364,19 @@ enum SumWording {
         return DayWording.unbroken(days)
     }
 
+    static func adjustments(_ sum: SummedPayments, language: AppLanguage = .current) -> String? {
+        let original = sum.rows.reduce(0) { $0 + $1.transaction.amount }
+        let cardCents = sum.rows.reduce(0) {
+            Paybacks.addingCents(Paybacks.cardPurchaseCents($1.transaction.cardPurchases), to: $0)
+        }
+        return PaybackWording.summedLine(original: original, counted: sum.total, cardPurchaseCents: cardCents,
+                                        language: language)
+    }
+
     static func spoken(_ sum: SummedPayments, language: AppLanguage = .current) -> String {
         [MerchantNameRule.shown(sum.title, of: sum.newest), language.string("\(sum.count) payments"),
          days(from: sum.firstDay, to: sum.lastDay, language: language),
-         Money.transaction(sum.total, language: language)].filter { !$0.isEmpty }.joined(separator: ", ")
+         Money.transaction(sum.total, language: language), adjustments(sum, language: language)]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

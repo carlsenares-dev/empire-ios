@@ -92,22 +92,42 @@ struct PaybackLinkCard: View {
     let palette: Palette
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous)
-        HStack(spacing: 10) {
+        PaymentLinkCardLabel(title: link.place,
+                             line: link.dormant == true ? String(localized: "Payback paused") : PaybackWording.linkLine(link),
+                             amount: PaybackWording.linkedAmount(link), showsChevron: link.dormant != true)
+    }
+}
+
+struct PaymentLinkCardLabel: View {
+    let title: String
+    let line: String
+    let amount: String
+    let showsChevron: Bool
+    var wraps = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = wraps && typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 10))
+        layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: link.place).font(Font.system(.subheadline, weight: .semibold)).lineLimit(1)
-                Text(verbatim: link.dormant == true ? String(localized: "Payback paused") : PaybackWording.linkLine(link)).font(Font.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted)
-                    .lineLimit(1)
+                Text(verbatim: title).font(.system(.subheadline, weight: .semibold)).lineLimit(wraps ? nil : 1)
+                Text(verbatim: line).font(.system(.footnote, weight: .medium)).foregroundStyle(AresiumColor.muted)
+                    .lineLimit(wraps ? nil : 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: PaybackWording.linkedAmount(link)).font(Font.system(.subheadline, weight: .semibold).monospacedDigit()).fixedSize()
-            if link.dormant != true {
-                Image(systemName: "chevron.right").scaledFont(11, weight: .medium).foregroundStyle(AresiumColor.muted)
+            HStack(spacing: 10) {
+                Text(verbatim: amount).font(.system(.subheadline, weight: .semibold).monospacedDigit()).fixedSize()
+                if showsChevron {
+                    Image(systemName: "chevron.right").scaledFont(11, weight: .medium).foregroundStyle(AresiumColor.muted)
+                        .accessibilityHidden(true)
+                }
             }
         }
         .foregroundStyle(AresiumColor.ink)
         .padding(.horizontal, 12).padding(.vertical, 10)
-        .contentShape(shape)
+        .frame(minHeight: wraps ? 44 : nil)
+        .contentShape(RoundedRectangle(cornerRadius: AresiumRadius.medium, style: .continuous))
     }
 }
 

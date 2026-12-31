@@ -117,6 +117,7 @@ private struct ImportToast: View {
 
     private var content: some View {
         let language = AppLanguage.preferred([locale.identifier])
+        let paypalCard = store.paypalCardQuestion(in: banner)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 9) {
                 Image(systemName: banner.success ? "checkmark.circle" : "exclamationmark.circle")
@@ -194,6 +195,12 @@ private struct ImportToast: View {
                 }
                 .font(Font.system(.footnote, weight: .bold)).tint(AresiumColor.ink)
             }
+            if let paypalCard {
+                Rectangle().fill(AresiumColor.rowLine).frame(height: 1).padding(.vertical, 2)
+                PaypalCardQuestionContent(question: paypalCard) { choice, revision in
+                    try await store.answerPaypalCard(choice, matching: revision, in: banner)
+                }
+            }
             if let share = banner.share {
                 // An unknown bank's file just read with the confirmed layout: the offer to send its format.
                 Rectangle().fill(AresiumColor.rowLine).frame(height: 1).padding(.vertical, 2)
@@ -204,6 +211,9 @@ private struct ImportToast: View {
                     if store.canRetry {
                         Button { Task { await store.importPendingFiles() } } label: { Text("Retry").minimumTapArea() }
                         Button { store.discard() } label: { Text("Discard").minimumTapArea() }
+                    } else if paypalCard != nil {
+                        // In Close's place: the question goes, the result stays a moment. Month keeps a line for it.
+                        Button { store.deferPaypalCard(in: banner) } label: { Text("Later").minimumTapArea() }
                     } else {
                         Button { store.close() } label: {
                             Text("Close", comment: "The import result's button: closes the notice, nothing else.")

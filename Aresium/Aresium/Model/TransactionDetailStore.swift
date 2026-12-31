@@ -304,7 +304,7 @@ final class TransactionDetailStore: CategoryWindow {
     private func save(dropCurrent: Bool, answeredRemoval: Bool) async {
         guard canSave, let detail, !dropCurrent || (mode == .add && !extras.isEmpty) else { return }
         guard !isSample else {
-            saveError = "Not available with sample data"
+            saveError = String(localized: "Not available with sample data")
             return
         }
         let asksRemoval = mode == .add && !dropCurrent && !answeredRemoval && canRemoveCurrent
